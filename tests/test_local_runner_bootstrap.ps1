@@ -15,6 +15,13 @@ if ($runnerSource -notmatch '-m tools\.local_runner_agent' -or
     $runnerSource -match '-m tools\.runner_agent\.agent') {
     throw 'Windows launcher must invoke the unified Local Runner Agent.'
 }
+$setupSource = Get-Content -LiteralPath $setup -Raw
+if ($setupSource -notmatch '\[IO\.File\]::Replace\(' -or
+    $setupSource -notmatch '\[IO\.File\]::Move\(' -or
+    $setupSource -match 'Move-Item -LiteralPath \$temporary -Destination \$Path -Force') {
+    throw 'Protected JSON publication must use same-directory replace/create operations, not Move-Item -Force.'
+}
+
 $testRoot = Join-Path $env:RUNNER_TEMP 'dcp-local-runner-credential-test'
 $previousLocalAppData = $env:LOCALAPPDATA
 
