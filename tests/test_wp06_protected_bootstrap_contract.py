@@ -38,7 +38,8 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertLess(restrict, write)
 
     def test_contract_does_not_claim_two_file_crash_atomicity(self):
-        self.assertIn("not a crash-atomic transaction across both JSON files", CONTRACT)
+        self.assertIn("crash-atomic transaction across both JSON files", CONTRACT)
+        self.assertIn("must not be described as an atomic two-file commit", CONTRACT)
         self.assertIn("durable transaction journal", CONTRACT)
         self.assertIn("Parent directory and path-race review", CONTRACT)
 
