@@ -18,8 +18,11 @@ if ($runnerSource -notmatch '-m tools\.local_runner_agent' -or
 $setupSource = Get-Content -LiteralPath $setup -Raw
 if ($setupSource -notmatch '\[IO\.File\]::Replace\(' -or
     $setupSource -notmatch '\[IO\.File\]::Move\(' -or
+    $setupSource -notmatch '\$backupPath = \$Path \+ .*\.bak' -or
+    $setupSource -notmatch '\[IO\.File\]::Replace\(\$backupPath, \$Path, \$failedPath\)' -or
+    $setupSource -match '\[IO\.File\]::Replace\(\$temporary, \$Path, \$null\)' -or
     $setupSource -match 'Move-Item -LiteralPath \$temporary -Destination \$Path -Force') {
-    throw 'Protected JSON publication must use same-directory replace/create operations, not Move-Item -Force.'
+    throw 'Protected JSON publication must use same-directory replace/create operations with a rollback backup, not a null backup or Move-Item -Force.'
 }
 
 $testRoot = Join-Path $env:RUNNER_TEMP 'dcp-local-runner-credential-test'
