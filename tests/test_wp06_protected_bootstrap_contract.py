@@ -37,6 +37,14 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertLess(create, restrict)
         self.assertLess(restrict, write)
 
+    def test_existing_acl_is_rejected_before_protected_json_is_read(self):
+        credential_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $credentialFile")
+        credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
+        settings_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $settingsFile")
+        settings_read = BOOTSTRAP.index("Get-Content -LiteralPath $settingsFile -Raw")
+        self.assertLess(credential_check, credential_read)
+        self.assertLess(settings_check, settings_read)
+
     def test_broad_builtin_users_acl_pattern_matches_single_path_separator(self):
         self.assertIn("'Everyone|Authenticated Users|BUILTIN\\\\Users'", BOOTSTRAP)
         self.assertNotIn("BUILTIN\\\\\\\\Users", BOOTSTRAP)
