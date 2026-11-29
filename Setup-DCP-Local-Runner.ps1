@@ -95,8 +95,13 @@ function Write-ProtectedJsonFile {
         # file that appeared after the existence check. Never emulate replacement
         # with delete-then-move or Move-Item -Force.
         $destinationBeforePublish = Get-ExistingRegularFile -Path $Path -MaximumBytes $MaximumBytes -Label 'Existing protected local DCP'
+        $backupPath = $null
         if ($null -ne $destinationBeforePublish) {
-            [IO.File]::Replace($temporary, $Path, $null)
+            # File.Replace requires a real backup path on Windows/.NET Framework.
+            # Retain the prior protected file until the new destination passes ACL
+            # verification so a post-publish failure can roll back safely.
+            $backupPath = $Path + '.' + [Guid]::NewGuid().ToString('N') + '.bak'
+            [IO.File]::Replace($temporary, $Path, $backupPath)
         } else {
             [IO.File]::Move($temporary, $Path)
         }
@@ -122,6 +127,26 @@ function Write-ProtectedJsonFile {
         if ($LASTEXITCODE -ne 0 -or $aclOutput -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
             throw "Protected file '$Path' has a broad or unverifiable ACL."
         }
+
+        if ($null -ne $backupPath -and (Test-Path -LiteralPath $backupPath)) {
+            Remove-Item -LiteralPath $backupPath -Force
+        }
+    } catch {
+        # If replacement completed but destination verification failed, restore
+        # the original file. Preserve the failed new file only as a temporary
+        # rollback target and remove it after the old file is restored.
+        if ($null -ne $backupPath -and (Test-Path -LiteralPath $backupPath)) {
+            $failedPath = $Path + '.' + [Guid]::NewGuid().ToString('N') + '.failed'
+            try {
+                [IO.File]::Replace($backupPath, $Path, $failedPath)
+                if (Test-Path -LiteralPath $failedPath) {
+                    Remove-Item -LiteralPath $failedPath -Force
+                }
+            } catch {
+                throw "Protected file publication failed and automatic rollback could not complete. Original backup retained at '$backupPath'."
+            }
+        }
+        throw
     } finally {
         if (Test-Path -LiteralPath $temporary) {
             Remove-Item -LiteralPath $temporary -Force
