@@ -20,6 +20,12 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertIn("[IO.File]::Move($temporary, $Path)", BOOTSTRAP)
         self.assertNotIn("Move-Item -LiteralPath $temporary -Destination $Path -Force", BOOTSTRAP)
 
+    def test_existing_file_acl_is_checked_before_it_becomes_a_backup(self):
+        acl_check = BOOTSTRAP.index("$existingAclOutput = (& icacls.exe $Path)")
+        replace = BOOTSTRAP.index("[IO.File]::Replace($temporary, $Path, $backupPath)")
+        self.assertLess(acl_check, replace)
+        self.assertIn("Existing protected file '$Path' has a broad or unverifiable ACL.", BOOTSTRAP)
+
     def test_failed_post_publish_verification_attempts_restore(self):
         self.assertIn("[IO.File]::Replace($backupPath, $Path, $failedPath)", BOOTSTRAP)
         self.assertIn("Original backup retained at '$backupPath'", BOOTSTRAP)
