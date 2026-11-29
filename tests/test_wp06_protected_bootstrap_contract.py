@@ -37,6 +37,10 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertLess(create, restrict)
         self.assertLess(restrict, write)
 
+    def test_broad_builtin_users_acl_pattern_matches_single_path_separator(self):
+        self.assertIn("'Everyone|Authenticated Users|BUILTIN\\\\Users'", BOOTSTRAP)
+        self.assertNotIn("BUILTIN\\\\\\\\Users", BOOTSTRAP)
+
     def test_contract_does_not_claim_two_file_crash_atomicity(self):
         self.assertIn("crash-atomic transaction across both JSON files", CONTRACT)
         self.assertIn("must not be described as an atomic two-file commit", CONTRACT)
