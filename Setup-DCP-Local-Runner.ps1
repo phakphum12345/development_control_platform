@@ -89,7 +89,17 @@ function Write-ProtectedJsonFile {
             $stream.Dispose()
         }
 
-        Move-Item -LiteralPath $temporary -Destination $Path -Force
+        # Publish within the same directory/volume. File.Replace provides the
+        # Windows replace operation for an existing destination; File.Move is
+        # create-only for a new destination and fails rather than overwriting a
+        # file that appeared after the existence check. Never emulate replacement
+        # with delete-then-move or Move-Item -Force.
+        $destinationBeforePublish = Get-ExistingRegularFile -Path $Path -MaximumBytes $MaximumBytes -Label 'Existing protected local DCP'
+        if ($null -ne $destinationBeforePublish) {
+            [IO.File]::Replace($temporary, $Path, $null)
+        } else {
+            [IO.File]::Move($temporary, $Path)
+        }
 
         $destination = Get-ExistingRegularFile -Path $Path -MaximumBytes $MaximumBytes -Label 'Protected local DCP'
         if ($null -eq $destination) {
