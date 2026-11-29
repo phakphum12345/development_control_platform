@@ -97,6 +97,14 @@ function Write-ProtectedJsonFile {
         $destinationBeforePublish = Get-ExistingRegularFile -Path $Path -MaximumBytes $MaximumBytes -Label 'Existing protected local DCP'
         $backupPath = $null
         if ($null -ne $destinationBeforePublish) {
+            # File.Replace moves the old destination into the backup path and
+            # preserves its ACL. Refuse to create a backup containing secrets
+            # under a broad/unverifiable ACL.
+            $existingAclOutput = (& icacls.exe $Path) -join [Environment]::NewLine
+            if ($LASTEXITCODE -ne 0 -or $existingAclOutput -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
+                throw "Existing protected file '$Path' has a broad or unverifiable ACL."
+            }
+
             # File.Replace requires a real backup path on Windows/.NET Framework.
             # Retain the prior protected file until the new destination passes ACL
             # verification so a post-publish failure can roll back safely.
