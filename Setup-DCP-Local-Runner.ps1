@@ -38,6 +38,18 @@ function Get-ExistingRegularFile {
     return $item
 }
 
+function Assert-RestrictedFileAcl {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+
+    $aclOutput = (& icacls.exe $Path) -join [Environment]::NewLine
+    if ($LASTEXITCODE -ne 0 -or $aclOutput -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
+        throw "$Label has a broad or unverifiable ACL."
+    }
+}
+
 function Write-ProtectedJsonFile {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -100,10 +112,7 @@ function Write-ProtectedJsonFile {
             # File.Replace moves the old destination into the backup path and
             # preserves its ACL. Refuse to create a backup containing secrets
             # under a broad/unverifiable ACL.
-            $existingAclOutput = (& icacls.exe $Path) -join [Environment]::NewLine
-            if ($LASTEXITCODE -ne 0 -or $existingAclOutput -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
-                throw "Existing protected file '$Path' has a broad or unverifiable ACL."
-            }
+            Assert-RestrictedFileAcl -Path $Path -Label "Existing protected file '$Path'"
 
             # File.Replace requires a real backup path on Windows/.NET Framework.
             # Retain the prior protected file until the new destination passes ACL
@@ -184,6 +193,7 @@ $settingsFileExists = $false
 
 $existingCredentialItem = Get-ExistingRegularFile -Path $credentialFile -MaximumBytes $maxCredentialBytes -Label 'Existing Runner credential'
 if ($null -ne $existingCredentialItem) {
+    Assert-RestrictedFileAcl -Path $credentialFile -Label 'Existing Runner credential file'
     try {
         $existingTokens = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json -ErrorAction Stop
     } catch {
@@ -215,6 +225,7 @@ if ($null -ne $existingCredentialItem) {
 
 $existingSettingsItem = Get-ExistingRegularFile -Path $settingsFile -MaximumBytes $maxSettingsBytes -Label 'Existing local Gateway settings'
 if ($null -ne $existingSettingsItem) {
+    Assert-RestrictedFileAcl -Path $settingsFile -Label 'Existing Gateway settings file'
     try {
         $existingSettings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json -ErrorAction Stop
     } catch {
