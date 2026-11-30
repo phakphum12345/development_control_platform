@@ -33,6 +33,8 @@ from tools.local_runner_agent.windows_handle_relative_file_ops import (
 TOKEN_QUERY = 0x0008
 TOKEN_USER_CLASS = 1
 LOCKFILE_EXCLUSIVE_LOCK = 0x00000002
+OWNER_SECURITY_INFORMATION = 0x00000001
+SE_FILE_OBJECT = 1
 LOCK_BYTES = 1
 BROAD_SIDS = {
     "WD", "AU", "BU", "AN", "IU", "NU", "S-1-1-0",
@@ -154,15 +156,40 @@ class WindowsProtectedStateSession:
         finally:
             kernel.CloseHandle(token)
 
+    def _owner_sid(self, entry) -> str:
+        owner = wintypes.LPVOID()
+        group = wintypes.LPVOID()
+        dacl = wintypes.LPVOID()
+        sacl = wintypes.LPVOID()
+        descriptor = wintypes.LPVOID()
+        result = self.api.advapi32.GetSecurityInfo(
+            entry.handle, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+            ctypes.byref(owner), ctypes.byref(group), ctypes.byref(dacl),
+            ctypes.byref(sacl), ctypes.byref(descriptor),
+        )
+        if result != 0 or not owner:
+            raise WindowsProtectedStateError(
+                f"protected object owner SID is unavailable: {entry.path}"
+            )
+        rendered = wintypes.LPWSTR()
+        try:
+            if not self.api.advapi32.ConvertSidToStringSidW(owner, ctypes.byref(rendered)):
+                self.api._raise_win32("ConvertSidToStringSidW(file owner)")
+            return rendered.value or ""
+        finally:
+            if rendered:
+                self.api.kernel32.LocalFree(rendered)
+            if descriptor:
+                self.api.kernel32.LocalFree(descriptor)
+
     def verify_private_acl(self, entry) -> None:
         """Require a present DACL restricted to the current user, SYSTEM and Administrators."""
         self.api.snapshot_dacl(entry)
-        sddl = self.api.read_sddl(entry)
-        owner_match = re.search(r"(?:^|)O:([^GDS]+)", sddl, flags=re.IGNORECASE)
-        if owner_match is None or owner_match.group(1).upper() != self.user_sid.upper():
+        if self._owner_sid(entry).upper() != self.user_sid.upper():
             raise WindowsProtectedStateError(
                 f"protected object owner is not the current user: {entry.path}"
             )
+        sddl = self.api.read_sddl(entry)
 
         seen = set()
         aces = re.findall(r"\(([^()]*)\)", sddl)
