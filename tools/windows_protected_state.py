@@ -365,17 +365,20 @@ class WindowsProtectedStateSession:
                 )
                 if self.lock_file is None:
                     raise
-        existing = self.ops.read_all(self.lock_file, 1)
-        if not existing:
-            self.ops.write_all(self.lock_file, b"\0")
-        elif len(existing) != 1:
-            raise WindowsProtectedStateError("protected transaction lock has an invalid size")
+        # Acquire the byte-range lock before touching lock-file contents. A
+        # concurrent opener must wait here; reading before LockFileEx races with
+        # another process holding the byte range and yields ERROR_LOCK_VIOLATION.
         if not self.api.kernel32.LockFileEx(
             self.lock_file.entry.handle, LOCKFILE_EXCLUSIVE_LOCK, 0,
             LOCK_BYTES, 0, ctypes.byref(self.overlapped),
         ):
             self.api._raise_win32("LockFileEx(protected transaction lock)")
         self.locked = True
+        existing = self.ops.read_all(self.lock_file, 1)
+        if not existing:
+            self.ops.write_all(self.lock_file, b"\\0")
+        elif len(existing) != 1:
+            raise WindowsProtectedStateError("protected transaction lock has an invalid size")
 
     def assert_regular_or_missing(self, name: str, label: str) -> None:
         opened = self._open_existing(name, FILE_READ_DATA)
