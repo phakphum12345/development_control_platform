@@ -56,6 +56,13 @@ class IdentityMigrationTests(unittest.TestCase):
             "SELECT count(*) FROM identity_principals"
         ).fetchone()[0], 2)
 
+    def test_non_https_issuer_is_rejected(self):
+        self.migrate()
+        for issuer in ("http://issuer.example", "issuer.example", "javascript://issuer"):
+            with self.subTest(issuer=issuer):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.add_principal("p-" + str(len(issuer)), issuer, "subject")
+
     def test_duplicate_exact_issuer_subject_is_rejected(self):
         self.migrate()
         self.add_principal("p1", "https://issuer.example", "subject")
@@ -174,7 +181,7 @@ class IdentityMigrationTests(unittest.TestCase):
     def test_newer_schema_version_fails_without_mutation(self):
         self.db.execute(
             f"CREATE TABLE {MIGRATION_TABLE} "
-            "(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)"
+            "(version INTEGER PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)"
         )
         self.db.execute(
             f"INSERT INTO {MIGRATION_TABLE} VALUES(99,'future-checksum',1)"
@@ -201,14 +208,22 @@ class IdentityMigrationTests(unittest.TestCase):
             "SELECT * FROM identity_principals"
         ).fetchall(), before)
 
-    def test_unversioned_partial_identity_schema_is_not_adopted(self):
-        self.db.execute("CREATE TABLE identity_principals(principal_id TEXT)")
-        with self.assertRaisesRegex(IdentityMigrationError, "Unversioned"):
-            self.migrate()
-        self.assertEqual(
-            self.db.execute("PRAGMA table_info(identity_principals)").fetchall()[0][1],
-            "principal_id",
+    def test_applied_schema_with_weakened_constraints_is_rejected(self):
+        self.migrate()
+        self.db.execute("DROP TABLE identity_principals")
+        self.db.execute(
+            """CREATE TABLE identity_principals (
+                principal_id TEXT PRIMARY KEY NOT NULL,
+                issuer TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                UNIQUE(issuer, subject)
+            )"""
         )
+        with self.assertRaisesRegex(IdentityMigrationError, "constraints"):
+            self.migrate()
 
     def test_migration_rejects_nested_transaction_and_invalid_timestamp(self):
         self.db.execute("BEGIN")
