@@ -38,6 +38,23 @@ from tools.windows_protected_state import (
 )
 
 
+def _repository_head() -> str:
+    """Read the exact checkout HEAD; never trust caller-supplied environment values."""
+    repository_root = Path(__file__).resolve().parents[1]
+    completed = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=str(repository_root), stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", timeout=10,
+        check=False, shell=False,
+    )
+    head = completed.stdout.strip().lower()
+    if completed.returncode != 0 or len(head) != 40 or any(c not in "0123456789abcdef" for c in head):
+        detail = completed.stderr.strip() or f"git exited with {completed.returncode}"
+        raise RuntimeError(f"could not establish exact repository HEAD: {detail}")
+    return head
+
+
 def _volume_metadata(path: Path) -> dict:
     import ctypes
     from ctypes import wintypes
@@ -294,7 +311,7 @@ def run(parent: Path, evidence: Path) -> int:
             "python_version": platform.python_version(),
             "python_executable": sys.executable,
             "volume": volume,
-            "repository_head": os.environ.get("GITHUB_SHA") or os.environ.get("DCP_REPOSITORY_HEAD") or "NOT_SUPPLIED",
+            "repository_head": _repository_head(),
         },
         "scope": "Disposable test directory and synthetic token/settings only; no real credentials or production state.",
         "results": {},
