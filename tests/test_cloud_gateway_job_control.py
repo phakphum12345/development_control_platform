@@ -372,6 +372,24 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(recovered[0]["state"], "unknown")
         self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
 
+    def test_expired_lease_rejects_malformed_checkpoint_digest(self):
+        job, _ = self.create("job-malformed-checkpoint-digest-01")
+        self.store.claim("malformed-digest-worker")
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish",
+            "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {}},
+        }
+        self.store.checkpoint(job["id"], "malformed-digest-worker", 1, checkpoint)
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET checkpoint_sha256=?,lease_until=? WHERE id=?",
+                ("not-a-sha256", "2000-01-01T00:00:00+00:00", job["id"]),
+            )
+        recovered = self.store.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "unknown")
+        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+
     def test_expired_lease_requires_checkpoint_digest_for_replay(self):
         job, _ = self.create("job-missing-checkpoint-digest-01")
         self.store.claim("digest-worker")
