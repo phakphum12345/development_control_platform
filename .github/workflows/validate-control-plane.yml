@@ -25,7 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -402,7 +403,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -494,7 +496,8 @@ jobs:
     steps:
       - name: Checkout repository for workspace test
         uses: actions/checkout@v7
-
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python for Local Folder Runner acceptance
         uses: actions/setup-python@v6
         with:
