@@ -38,6 +38,32 @@ New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $env:LOCALAPPDATA = $testRoot
 
 try {
+    # A broadly readable data directory must be rejected before credentials/settings
+    # are created or read. This mutation is confined to an ephemeral CI directory.
+    $unsafeRoot = Join-Path $testRoot 'unsafe-acl'
+    $unsafeDataDir = Join-Path $unsafeRoot 'DCP'
+    New-Item -ItemType Directory -Path $unsafeDataDir -Force | Out-Null
+    & icacls.exe $unsafeDataDir /grant '*S-1-1-0:(OI)(CI)(RX)' | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not prepare the isolated broad-ACL regression fixture.'
+    }
+    $env:LOCALAPPDATA = $unsafeRoot
+    $unsafeAclRejected = $false
+    try {
+        & $setup -WorkerId 'ci-unsafe-acl'
+    } catch {
+        $unsafeAclRejected = $true
+    } finally {
+        $env:LOCALAPPDATA = $testRoot
+    }
+    if (-not $unsafeAclRejected) {
+        throw 'Setup accepted a DCP data directory with an Everyone read grant.'
+    }
+    if ((Test-Path -LiteralPath (Join-Path $unsafeDataDir 'runner-tokens.json')) -or
+        (Test-Path -LiteralPath (Join-Path $unsafeDataDir 'gateway-local-settings.json'))) {
+        throw 'Rejected broad data-directory ACL created protected files.'
+    }
+
     & $setup -WorkerId 'ci-runner-01' -TrustedRepository 'owner/mobile-app'
     if (-not $?) { throw 'Local Runner credential setup failed on first run.' }
     $credentialFile = Join-Path $testRoot 'DCP\runner-tokens.json'
