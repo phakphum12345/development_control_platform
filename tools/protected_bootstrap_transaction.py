@@ -13,6 +13,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -39,6 +40,49 @@ def _unique_json_object(pairs):
             raise ValueError("duplicate JSON object key")
         result[key] = value
     return result
+
+
+_WORKER_ID = re.compile(r"[A-Za-z0-9_.:-]{1,100}\\Z")
+_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\\Z")
+
+
+def _validate_runner_tokens(value: object, *, allow_empty: bool) -> dict:
+    if not isinstance(value, dict) or len(value) > 16 or (not allow_empty and not value):
+        raise TransactionError("Runner token map must contain 1..16 worker credentials")
+    tokens = []
+    for worker_id, token in value.items():
+        if (
+            not isinstance(worker_id, str)
+            or _WORKER_ID.fullmatch(worker_id) is None
+            or not isinstance(token, str)
+            or not 32 <= len(token) <= 256
+        ):
+            raise TransactionError("Runner token map contains an invalid worker credential")
+        tokens.append(token)
+    if len(tokens) != len(set(tokens)):
+        raise TransactionError("Runner credentials must be unique per worker")
+    return value
+
+
+def _validate_gateway_settings(value: object) -> dict | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {"allowed_repositories"}:
+        raise TransactionError("Gateway settings must contain only allowed_repositories")
+    repositories = value.get("allowed_repositories")
+    if not isinstance(repositories, list) or len(repositories) > 20:
+        raise TransactionError("Gateway repository allowlist must contain at most 20 entries")
+    normalized = set()
+    for repository in repositories:
+        if (
+            not isinstance(repository, str)
+            or _REPOSITORY.fullmatch(repository) is None
+            or any(part in (".", "..") for part in repository.split("/"))
+            or repository.casefold() in normalized
+        ):
+            raise TransactionError("Gateway repository allowlist contains an invalid or duplicate entry")
+        normalized.add(repository.casefold())
+    return value
 
 
 def _is_reparse(path: Path) -> bool:
@@ -370,14 +414,14 @@ def read_protected_state(directory: Path) -> dict:
             settings_value = json.loads(settings.decode("utf-8"), object_pairs_hook=_unique_json_object) if settings is not None else None
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             raise TransactionError("Protected Runner/Gateway JSON is invalid") from None
+        _validate_runner_tokens(token_value, allow_empty=True)
+        _validate_gateway_settings(settings_value)
         return {"runner_tokens": token_value, "gateway_settings": settings_value}
 
 
 def commit_protected_state(directory: Path, runner_tokens: dict, gateway_settings: dict | None) -> None:
-    if not isinstance(runner_tokens, dict):
-        raise TransactionError("Runner token map must be a JSON object")
-    if gateway_settings is not None and not isinstance(gateway_settings, dict):
-        raise TransactionError("Gateway settings must be a JSON object or null")
+    _validate_runner_tokens(runner_tokens, allow_empty=False)
+    _validate_gateway_settings(gateway_settings)
     token_bytes = json.dumps(runner_tokens, sort_keys=True, separators=(",", ":")).encode("utf-8")
     settings_bytes = (
         json.dumps(gateway_settings, sort_keys=True, separators=(",", ":")).encode("utf-8")
