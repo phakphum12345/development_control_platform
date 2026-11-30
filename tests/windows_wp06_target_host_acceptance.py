@@ -145,19 +145,33 @@ def _run_functional_acceptance(root: Path) -> dict:
         entries = api.api.enumerate_directory(parent)
         identities = []
         for entry in entries:
-            if entry.name in (*FILES, JOURNAL, "dcp-wp06-acceptance.lock"):
+            if entry.name not in (*FILES, JOURNAL, "dcp-wp06-acceptance.lock"):
+                continue
+            # DirectoryEntry carries the enumerated name, attributes and file ID.
+            # Volume serial and link count are available only after reopening that
+            # exact identity relative to the retained parent handle.
+            opened_entry = api.api.open_child(
+                parent,
+                entry.name,
+                is_directory=False,
+                expected_file_id=entry.file_id,
+                write_dac=False,
+            )
+            try:
                 identities.append({
                     "name": entry.name,
-                    "file_id": int(entry.file_id),
-                    "volume_serial": int(entry.volume_serial),
-                    "attributes": int(entry.attributes),
-                    "link_count": int(entry.link_count),
+                    "file_id": int(opened_entry.file_id),
+                    "volume_serial": int(opened_entry.volume_serial),
+                    "attributes": int(opened_entry.attributes),
+                    "link_count": int(opened_entry.link_count),
                     "short_name": entry.short_name,
                 })
-                if entry.attributes & 0x400:
+                if opened_entry.attributes & 0x400:
                     raise RuntimeError(f"reparse attribute found on protected entry: {entry.name}")
-                if entry.link_count != 1:
+                if opened_entry.link_count != 1:
                     raise RuntimeError(f"protected entry has unexpected hard-link count: {entry.name}")
+            finally:
+                api.api.close_handle(opened_entry.handle)
         required = set(FILES) | {"dcp-wp06-acceptance.lock"}
         found = {item["name"] for item in identities}
         if not required.issubset(found):
