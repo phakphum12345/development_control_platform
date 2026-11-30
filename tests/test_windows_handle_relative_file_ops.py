@@ -9,6 +9,7 @@ from tools.local_runner_agent.windows_handle_relative_file_ops import (
     HandleRelativeFileError,
     OpenedProtectedFile,
     WindowsHandleRelativeFileOps,
+    FILE_READ_DATA,
 )
 
 
@@ -36,18 +37,71 @@ class FakeKernel:
         return 1
 
 
+class FakeNtDll:
+    def NtCreateFile(self, output, access, attrs, iosb, allocation, file_attributes,
+                     share, disposition, options, ea, ea_length):
+        ctypes.cast(output, ctypes.POINTER(ctypes.c_void_p)).contents.value = 303
+        return 0
+
+
 class FakeApi:
     def __init__(self):
         self.kernel32 = FakeKernel()
+        self.ntdll = FakeNtDll()
+        self.opened_identity = 123
+
+    def _handle_entry(self, handle, path, *, expected_directory, expected_file_id,
+                      volume_serial):
+        if expected_file_id is not None and expected_file_id != self.opened_identity:
+            raise HandleRelativeFileError("enumerated file identity changed")
+        return SimpleNamespace(
+            handle=handle, path=path, is_directory=expected_directory,
+            volume_serial=volume_serial, file_id=self.opened_identity,
+            attributes=0, link_count=1,
+        )
+
+    @staticmethod
+    def _raise_nt(operation, status):
+        raise HandleRelativeFileError(operation)
+
+    @staticmethod
+    def _raise_win32(operation):
+        raise HandleRelativeFileError(operation)
+
+    @staticmethod
+    def close_handle(handle):
+        return None
 
 
 class HandleRelativeWriteContractTests(unittest.TestCase):
     def setUp(self):
         self.api = FakeApi()
         self.entry = SimpleNamespace(handle=101)
-        self.parent = SimpleNamespace(handle=202)
+        self.parent = SimpleNamespace(handle=202, path=r"C:\\DCP", is_directory=True, attributes=0, volume_serial=7)
         self.opened = OpenedProtectedFile(self.entry, self.parent, "runner-tokens.json")
         
+    def test_existing_open_requires_and_checks_enumerated_file_identity(self):
+        ops = WindowsHandleRelativeFileOps(api=self.api)
+        with self.assertRaisesRegex(HandleRelativeFileError, "enumerated file identity"):
+            ops.open_file(self.parent, "runner-tokens.json", access=FILE_READ_DATA,
+                          expected_file_id=None)
+        opened = ops.open_file(self.parent, "runner-tokens.json", access=FILE_READ_DATA,
+                               expected_file_id=123)
+        self.assertEqual(opened.entry.file_id, 123)
+
+    def test_replaced_file_identity_fails_closed_after_relative_open(self):
+        self.api.opened_identity = 456
+        ops = WindowsHandleRelativeFileOps(api=self.api)
+        with self.assertRaisesRegex(HandleRelativeFileError, "identity changed"):
+            ops.open_file(self.parent, "runner-tokens.json", access=FILE_READ_DATA,
+                          expected_file_id=123)
+
+    def test_create_only_open_does_not_claim_existing_identity(self):
+        ops = WindowsHandleRelativeFileOps(api=self.api)
+        opened = ops.open_file(self.parent, "new-journal.json", access=FILE_READ_DATA,
+                               expected_file_id=None, create_new=True)
+        self.assertEqual(opened.entry.file_id, 123)
+
     def test_write_requires_handle_acl_verifier_before_any_bytes(self):
         ops = WindowsHandleRelativeFileOps(api=self.api)
         with self.assertRaisesRegex(HandleRelativeFileError, "ACL verifier"):
