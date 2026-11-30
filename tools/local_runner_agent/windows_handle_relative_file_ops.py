@@ -42,7 +42,7 @@ FILE_WRITE_DATA = 0x00000002
 FILE_APPEND_DATA = 0x00000004
 DELETE = 0x00010000
 FILE_CREATE = 2
-FILE_RENAME_INFO_CLASS = 3
+FILE_RENAME_INFORMATION_CLASS = 10
 FILE_DISPOSITION_INFO_CLASS = 4
 FILE_END_OF_FILE_INFO_CLASS = 6
 FILE_BEGIN = 0
@@ -74,6 +74,16 @@ class WindowsHandleRelativeFileOps:
             raise HandleRelativeFileError("handle-relative protected files require Windows")
         self.api = api or _WindowsHandleAclApi()
         self.acl_verifier = acl_verifier
+        n = getattr(self.api, "ntdll", None)
+        if n is not None and hasattr(n, "NtSetInformationFile"):
+            try:
+                n.NtSetInformationFile.argtypes = [
+                    wintypes.HANDLE, ctypes.POINTER(_IO_STATUS_BLOCK),
+                    wintypes.LPVOID, wintypes.ULONG, ctypes.c_int,
+                ]
+                n.NtSetInformationFile.restype = ctypes.c_long
+            except AttributeError:
+                pass
         k = self.api.kernel32
         signatures = {
             "ReadFile": ([wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
@@ -218,10 +228,13 @@ class WindowsHandleRelativeFileOps:
         ctypes.c_void_p.from_buffer(raw, handle_offset).value = ctypes.cast(opened.parent.handle, ctypes.c_void_p).value
         ctypes.c_uint32.from_buffer(raw, length_offset).value = len(encoded)
         ctypes.memmove(ctypes.addressof(raw) + name_offset, encoded, len(encoded))
-        if not self.api.kernel32.SetFileInformationByHandle(
-            opened.entry.handle, FILE_RENAME_INFO_CLASS, raw, len(raw)
-        ):
-            self.api._raise_win32("SetFileInformationByHandle(FileRenameInfo)")
+        iosb = _IO_STATUS_BLOCK()
+        status = int(self.api.ntdll.NtSetInformationFile(
+            opened.entry.handle, ctypes.byref(iosb), raw, len(raw),
+            FILE_RENAME_INFORMATION_CLASS,
+        ))
+        if status < 0:
+            self.api._raise_nt("NtSetInformationFile(FileRenameInformation)", status)
         opened.name = new_name
 
     def delete(self, opened: OpenedProtectedFile) -> None:
