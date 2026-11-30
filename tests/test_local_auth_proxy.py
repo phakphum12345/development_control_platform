@@ -284,6 +284,18 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
         )
         self.assertEqual(denied, 401)
 
+        extra_field, _, _ = self.request(
+            "/api/auth/login",
+            "POST",
+            {
+                "username": "owner-test",
+                "password": "correct horse battery staple 2026!",
+                "role": "owner",
+            },
+            preauth["csrfToken"],
+        )
+        self.assertEqual(extra_field, 400)
+
         denied, _, _ = self.request(
             "/api/auth/login",
             "POST",
