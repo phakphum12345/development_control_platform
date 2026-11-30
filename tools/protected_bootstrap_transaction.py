@@ -32,6 +32,15 @@ class TransactionError(RuntimeError):
     """Fail-closed error that deliberately excludes protected file contents."""
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
 def _is_reparse(path: Path) -> bool:
     try:
         info = path.lstat()
@@ -271,20 +280,27 @@ def _load_journal(directory: Path) -> dict | None:
     if raw is None:
         return None
     try:
-        value = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         raise TransactionError("Transaction journal is corrupt; preserve it for manual recovery") from None
+    files = value.get("files") if isinstance(value, dict) else None
     if (
         not isinstance(value, dict)
         or value.get("version") != 1
         or value.get("state") not in STATES
-        or value.get("files") is None
-        or set(value.get("files", {})) != set(FILES)
+        or not isinstance(files, dict)
+        or set(files) != set(FILES)
+        or not isinstance(value.get("transaction_id"), str)
+        or not value["transaction_id"]
+        or len(value["transaction_id"]) > 128
     ):
         raise TransactionError("Transaction journal schema is invalid; preserve it for manual recovery")
     for name in FILES:
-        _decode_snapshot(value["files"][name]["original"], f"{name} original")
-        _decode_snapshot(value["files"][name]["desired"], f"{name} desired")
+        entry = files[name]
+        if not isinstance(entry, dict) or set(entry) != {"original", "desired"}:
+            raise TransactionError("Transaction journal file entry schema is invalid")
+        _decode_snapshot(entry["original"], f"{name} original")
+        _decode_snapshot(entry["desired"], f"{name} desired")
     return value
 
 
@@ -350,9 +366,9 @@ def read_protected_state(directory: Path) -> dict:
         tokens = _safe_read(locked / FILES[0], MAX_RUNNER_BYTES, "Runner credential file")
         settings = _safe_read(locked / FILES[1], MAX_SETTINGS_BYTES, "Gateway settings file")
         try:
-            token_value = json.loads(tokens.decode("utf-8")) if tokens is not None else {}
-            settings_value = json.loads(settings.decode("utf-8")) if settings is not None else None
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            token_value = json.loads(tokens.decode("utf-8"), object_pairs_hook=_unique_json_object) if tokens is not None else {}
+            settings_value = json.loads(settings.decode("utf-8"), object_pairs_hook=_unique_json_object) if settings is not None else None
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             raise TransactionError("Protected Runner/Gateway JSON is invalid") from None
         return {"runner_tokens": token_value, "gateway_settings": settings_value}
 
@@ -431,7 +447,7 @@ def _cli() -> int:
         elif args.command == "read-state":
             print(json.dumps(read_protected_state(directory), separators=(",", ":")))
         else:
-            payload = json.load(sys.stdin)
+            payload = json.load(sys.stdin, object_pairs_hook=_unique_json_object)
             commit_protected_state(
                 directory,
                 payload.get("runner_tokens"),
