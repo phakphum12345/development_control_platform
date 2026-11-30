@@ -288,19 +288,30 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - This is static source analysis only. WP-01 remains IN_PROGRESS; no runtime source/tests changed and no acceptance, merge, deployment, Terminal activation or cloud provisioning is claimed.
 - Re-poll all CI against the resulting exact branch head before making any status claim.
 
+### 2026-11-19 — WP-00B Dashboard Code Navigator completion candidate
+- Branch: `fix/dashboard-code-navigator-cover-all-views-20261119`.
+- Implemented explicit `project-import` and `document-generator` entries in `CODE_NAV_MAPPINGS`.
+- Mapping count now equals all 23 Dashboard navigation tabs; no navigation tab remains unmapped on this branch.
+- Added an exact navigation-vs-mapping assertion and a contract test validating every declared test file/function/class reference.
+- New mapping DOM checks: 18 Project Import IDs and 25 Document Generator IDs all exist in Dashboard source.
+- This is a candidate branch only. CI, browser smoke and review must pass before considering the mapping complete in main.
+- No project import, document generation, authentication, or write behavior was changed; only mapping metadata and tests were modified.
+- Cloud provisioning, VM creation, Terminal execution and PR mutation remain unchanged and gated.
 
-## 2026-11-25 — WP-00 current-main baseline reconciliation checkpoint
 
-- Repository: `phakphum12345/development_control_platform`.
-- Main baseline: `57589873583c706d4af9756709596fdba7c22de9`.
-- Audit branch: `docs/wp00-baseline-reconciliation-20261125`.
-- Current audit report: `docs/DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md`.
-- Current tree: 371 entries / 343 blobs; 212 Python files; 101 `tools/`; 116 `tests/` paths; 73 `docs/`; 9 workflows.
-- Exact-main required CI: validate PASS; Linux Minimal Emulator PASS; Windows dynamic-port launcher integration PASS; Windows 11 Auth Proxy + Gateway E2E PASS. Optional Windows runner acceptance SKIPPED.
-- Open PR snapshot: #138, #149, #150, #151, #152, #155. Exact heads and current check states are recorded in the audit report.
-- WP-00A: PASS for path enumeration only. WP-00B: PARTIAL. WP-00C: PARTIAL. WP-00D: PARTIAL. WP-00E: IN_PROGRESS.
-- PR #150 is 48 commits ahead / 0 behind main in the current comparison; retain its useful unique material but reconcile all historical baselines and counts before disposition.
-- PR #155 is a documentation-only UB-00 architecture/source audit on the current main SHA; independent review of ownership and tenant authorization remains open.
-- No runtime source, schema, credentials, roles, provider configuration, cloud resources or deployments changed in this checkpoint.
-- No PR was merged, closed, force-pushed or deleted.
-- Next action: finish WP-00B/00C/00D traceability and reconcile PR #150 unique documents; then proceed to WP-06/#152 when the baseline checkpoint is complete.
+### 2026-11-19 — Code Navigator reference audit
+- Audited all 57 declared Code Navigator test references across 14 unique mainline test files.
+- Found six stale symbol references in existing mappings: five references to `test_github_requests_are_public_read_only` and one to `test_registry_remains_empty_and_write_actions_disabled`; neither symbol exists in `tests/test_dashboard_contract.py`.
+- Replaced them with existing tests: `test_public_research_and_private_github_app_import_are_separate` and `test_all_tool_views_exist`.
+- Re-ran source-backed symbol/path inspection: 57 references, 14 files, 0 missing file/function/class symbols.
+- New automated test uses multiline-aware matching so methods inside test classes are validated correctly.
+
+- Branch head before this ledger update: `edc67743c1510f8d9cd5f8e31fba28191f207772`.
+
+
+### 2026-11-19 — Dashboard navigation count correction
+- The Control Center initially displayed `22 tools` despite 23 actual navigation tabs.
+- Updated the initial display to `23 tools` and extended the Code Navigator contract test to assert the displayed count.
+- Runtime search count remains dynamically calculated from the actual navigation buttons.
+
+- Branch head before this ledger update: `7d2d9f93e1a00163f69d6a8bbd260b27401879ed`.
