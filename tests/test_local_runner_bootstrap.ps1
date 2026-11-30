@@ -16,7 +16,7 @@ if ($runnerSource -notmatch '-m tools\.local_runner_agent' -or
     throw 'Windows launcher must invoke the unified Local Runner Agent.'
 }
 $setupSource = Get-Content -LiteralPath $setup -Raw
-if ($setupSource -notmatch "BUILTIN\\Users") {
+if (-not $setupSource.Contains('BUILTIN\\Users')) {
     throw 'Protected bootstrap ACL rejection must match BUILTIN\\Users.'
 }
 if ($setupSource -notmatch '\[IO\.File\]::Replace\(' -or
