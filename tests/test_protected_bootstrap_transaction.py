@@ -5,6 +5,8 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -253,6 +255,162 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         self.assertTrue(injected["fired"])
         self.assertEqual((self.directory / tx.FILES[0]).read_bytes(), original_tokens)
         self.assertEqual((self.directory / tx.FILES[1]).read_bytes(), original_settings)
+        self.assertFalse((self.directory / tx.JOURNAL).exists())
+
+    def test_failure_persisting_committed_marker_rolls_back_original_pair(self):
+        self.write_pair()
+        original = [(self.directory / name).read_bytes() for name in tx.FILES]
+        real_save = tx._save_journal
+
+        def fail_committed(directory, journal):
+            if journal["state"] == "COMMITTED":
+                raise OSError("injected failure persisting COMMITTED marker")
+            return real_save(directory, journal)
+
+        from unittest.mock import patch
+        with patch.object(tx, "_save_journal", side_effect=fail_committed):
+            with self.assertRaisesRegex(tx.TransactionError, "original state was restored"):
+                tx.commit_protected_state(
+                    self.directory,
+                    {"worker-a": "b" * 40},
+                    {"allowed_repositories": ["owner/new-app"]},
+                )
+        self.assertEqual([(self.directory / name).read_bytes() for name in tx.FILES], original)
+        self.assertFalse((self.directory / tx.JOURNAL).exists())
+
+    def test_rollback_failure_retains_recovery_required_journal(self):
+        self.write_pair()
+        real_write = tx._atomic_write
+        runner_writes = {"count": 0}
+
+        def fail_publish_and_rollback(path, data, maximum, label):
+            if label == tx.FILES[0]:
+                runner_writes["count"] += 1
+                if runner_writes["count"] == 1:
+                    real_write(path, data, maximum, label)
+                    raise OSError("injected failure after first destination publish")
+                if runner_writes["count"] == 2:
+                    raise OSError("injected rollback failure")
+            return real_write(path, data, maximum, label)
+
+        from unittest.mock import patch
+        with patch.object(tx, "_atomic_write", side_effect=fail_publish_and_rollback):
+            with self.assertRaisesRegex(tx.TransactionError, "rollback is incomplete"):
+                tx.commit_protected_state(
+                    self.directory,
+                    {"worker-a": "b" * 40},
+                    {"allowed_repositories": ["owner/new-app"]},
+                )
+        retained = json.loads((self.directory / tx.JOURNAL).read_text(encoding="utf-8"))
+        self.assertEqual(retained["state"], "RECOVERY_REQUIRED")
+        with self.assertRaisesRegex(tx.TransactionError, "manual recovery"):
+            tx.read_protected_state(self.directory)
+        self.assertTrue((self.directory / tx.JOURNAL).exists())
+
+    def test_acl_inspection_failure_fails_closed(self):
+        from unittest.mock import patch
+        with patch.object(tx, "_assert_private_acl", side_effect=tx.TransactionError("ACL inspection unavailable")):
+            with self.assertRaisesRegex(tx.TransactionError, "ACL inspection unavailable"):
+                tx.read_protected_state(self.directory)
+        self.assertFalse((self.directory / tx.JOURNAL).exists())
+
+    def test_destination_symlink_is_rejected(self):
+        target = self.directory / "outside-runner-tokens.json"
+        target.write_text('{"worker-a":"' + ("a" * 40) + '"}', encoding="utf-8")
+        if os.name != "nt":
+            target.chmod(0o600)
+        link = self.directory / tx.FILES[0]
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("File symlink creation is unavailable on this host")
+        with self.assertRaisesRegex(tx.TransactionError, "symlink or reparse point"):
+            tx.read_protected_state(self.directory)
+        self.assertTrue(link.is_symlink())
+
+    def test_interprocess_lock_blocks_reader_until_writer_releases(self):
+        self.write_pair()
+        child_code = (
+            "from pathlib import Path\\n"
+            "import sys\\n"
+            "from tools.protected_bootstrap_transaction import protected_state_lock\\n"
+            "with protected_state_lock(Path(sys.argv[1])):\\n"
+            " print('LOCKED', flush=True)\\n"
+            " sys.stdin.readline()\\n"
+        )
+        child = subprocess.Popen(
+            [sys.executable, "-c", child_code, str(self.directory)],
+            cwd=str(Path.cwd()),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        ready = threading.Event()
+        ready_line = []
+
+        def read_child_ready():
+            ready_line.append(child.stdout.readline())
+            ready.set()
+
+        ready_thread = threading.Thread(target=read_child_ready, daemon=True)
+        ready_thread.start()
+        if not ready.wait(15):
+            child.kill()
+            child.wait(timeout=5)
+            self.fail("Lock-holder subprocess did not acquire the transaction lock")
+        self.assertEqual(ready_line, ["LOCKED\\n"])
+        reader_done = threading.Event()
+        reader_errors = []
+
+        def read_state():
+            try:
+                tx.read_protected_state(self.directory)
+            except Exception as exc:
+                reader_errors.append(exc)
+            finally:
+                reader_done.set()
+
+        reader = threading.Thread(target=read_state, daemon=True)
+        reader.start()
+        time.sleep(0.2)
+        self.assertFalse(reader_done.is_set(), "Reader bypassed the held inter-process lock")
+        child.stdin.write("release\\n")
+        child.stdin.flush()
+        child.wait(timeout=15)
+        reader.join(timeout=15)
+        self.assertTrue(reader_done.is_set(), "Reader did not continue after lock release")
+        self.assertEqual(reader_errors, [])
+
+    def test_concurrent_writers_leave_a_complete_consistent_pair(self):
+        self.write_pair()
+        errors = []
+
+        def writer(worker, repository):
+            try:
+                tx.commit_protected_state(
+                    self.directory,
+                    {worker: worker[0] * 40},
+                    {"allowed_repositories": [repository]},
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=writer, args=("worker-a", "owner/a")),
+            threading.Thread(target=writer, args=("worker-b", "owner/b")),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        self.assertTrue(all(not thread.is_alive() for thread in threads), "Concurrent writer deadlocked")
+        self.assertEqual(errors, [])
+        state = tx.read_protected_state(self.directory)
+        worker, token = next(iter(state["runner_tokens"].items()))
+        repository = state["gateway_settings"]["allowed_repositories"][0]
+        self.assertEqual(repository, "owner/" + worker[-1])
+        self.assertEqual(token, worker[0] * 40)
         self.assertFalse((self.directory / tx.JOURNAL).exists())
 
     def test_invalid_state_types_are_rejected_before_journaling(self):
