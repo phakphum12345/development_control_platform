@@ -359,6 +359,9 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         if not ready.wait(15):
             child.kill()
             child.wait(timeout=5)
+            for stream in (child.stdin, child.stdout, child.stderr):
+                if stream is not None:
+                    stream.close()
             self.fail("Lock-holder subprocess did not acquire the transaction lock")
         reader = None
         try:
@@ -394,6 +397,9 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
                 child.wait(timeout=15)
             if reader is not None and reader.is_alive():
                 reader.join(timeout=15)
+            for stream in (child.stdin, child.stdout, child.stderr):
+                if stream is not None and not stream.closed:
+                    stream.close()
 
     def test_concurrent_writers_leave_a_complete_consistent_pair(self):
         self.write_pair()
