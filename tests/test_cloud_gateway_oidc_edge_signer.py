@@ -39,7 +39,7 @@ class FakeOpener:
     def __init__(self, response=None, error=None):
         self.response = response or FakeResponse(headers={
             "X-Auth-Request-User": "immutable-oidc-subject-123",
-            "X-Auth-Request-Groups": OPERATOR + "," + OWNER,
+            "X-Auth-Request-Groups": OWNER,
         })
         self.error = error
         self.request = None
@@ -74,6 +74,9 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         bridge = signer(upstream)
         headers = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
         self.assertEqual(headers["X-DCP-Role"], "owner")
+        self.assertEqual(headers["X-DCP-Identity-Version"], "2")
+        self.assertEqual(headers["X-DCP-Issuer"], ISSUER)
+        self.assertEqual(headers["X-DCP-Audience"], AUDIENCE)
         self.assertEqual(headers["X-DCP-User"], "immutable-oidc-subject-123")
         self.assertEqual(len(headers["X-DCP-Auth-Signature"]), 64)
         self.assertEqual(upstream.request.full_url, "http://127.0.0.1:4180/oauth2/auth")
@@ -81,8 +84,8 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         self.assertEqual(upstream.timeout, 3.0)
 
         canonical = "\n".join((
-            "GET", "/api/auth/session", headers["X-DCP-User"],
-            "owner", headers["X-DCP-Session"],
+            "2", ISSUER, AUDIENCE, "GET", "/api/auth/session",
+            headers["X-DCP-User"], "owner", headers["X-DCP-Session"],
             headers["X-DCP-Auth-Timestamp"], headers["X-DCP-Auth-Nonce"],
         )).encode("utf-8")
         expected = hmac.new(SECRET.encode(), canonical, hashlib.sha256).hexdigest()
@@ -101,7 +104,7 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         class MultiHeaders(dict):
             def get_all(self, name, default=None):
                 if name.lower() == "x-auth-request-groups":
-                    return [OPERATOR, OWNER]
+                    return [OPERATOR, "other-verified-group"]
                 value = self.get(name)
                 return [value] if value is not None else (default or [])
         upstream = FakeOpener(FakeResponse(headers=MultiHeaders({
@@ -110,7 +113,7 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         headers = signer(upstream).authorize(
             "GET", "/api/auth/session", COOKIE, now_epoch=NOW
         )
-        self.assertEqual(headers["X-DCP-Role"], "owner")
+        self.assertEqual(headers["X-DCP-Role"], "operator")
 
     def test_reuses_edge_session_cookie_without_reissuing_it(self):
         bridge = signer()
@@ -145,15 +148,29 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
         self.assertIn("Set-Cookie", second)
 
-    def test_unknown_group_and_missing_proxy_session_are_denied(self):
-        denied = FakeOpener(FakeResponse(headers={
+    def test_unprivileged_verified_groups_become_member_and_missing_groups_fail_closed(self):
+        ordinary = FakeOpener(FakeResponse(headers={
             "X-Auth-Request-User": "subject-1",
-            "X-Auth-Request-Groups": "unapproved-group",
+            "X-Auth-Request-Groups": "unprivileged-group",
         }))
-        self.assertIsNone(signer(denied).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW))
+        member_headers = signer(ordinary).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        self.assertEqual(member_headers["X-DCP-Role"], "member")
+        self.assertEqual(member_headers["X-DCP-Identity-Version"], "2")
+
+        missing_groups = FakeOpener(FakeResponse(headers={
+            "X-Auth-Request-User": "subject-1",
+        }))
+        self.assertIsNone(signer(missing_groups).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW))
         no_cookie = FakeOpener()
         self.assertIsNone(signer(no_cookie).authorize("GET", "/api/auth/session", "", now_epoch=NOW))
         self.assertIsNone(no_cookie.request)
+
+    def test_conflicting_privileged_group_membership_is_denied(self):
+        conflict = FakeOpener(FakeResponse(headers={
+            "X-Auth-Request-User": "subject-1",
+            "X-Auth-Request-Groups": OPERATOR + "," + OWNER,
+        }))
+        self.assertIsNone(signer(conflict).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW))
 
     def test_proxy_401_and_403_are_denied(self):
         for code in (401, 403):
