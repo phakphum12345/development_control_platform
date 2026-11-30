@@ -506,6 +506,8 @@ A current-main GitHub code search for `tenant_id`, `principal_id`, `cross_tenant
 
 - Current main remains `875b7fd575b60cbfb3fea6d21343915ebf2a2633` at the start of this reconciliation.
 - PR #162 is the combined integration candidate for WP-00B/WP-00C, WP-01, WP-02 and WP-06. It is not merged. Its exact-head Validate run passed 1,114 tests on an earlier integration head, but later WP-00B/dashboard additions and packaging workflow pinning require a fresh final-head run.
+- PR #167 now isolates the independently reviewable WP-00B/WP-00C/WP-01/WP-02 subset directly on current main and excludes WP-06. Its final exact-head checks are in progress; only PR #167 can be used to advance those work packages independently.
+- PR #162 remains the combined integration candidate but is on HOLD for WP-06; do not merge it as a substitute for PR #167 while issue #165 remains open.
 - PR #163 carries the WP-PSEC trusted-runtime candidate. Its exact-head regression suite ran 112 tests with 5 skips; the GitHub-hosted PSEC probe returned `BLOCKED` because `processmodel.dll` and required capabilities were unavailable. This is not target-host acceptance.
 - PR #152 remains an older WP-06 overlap and must not be merged wholesale over the journaled pair transaction in PR #162.
 - PR #149, #150, #151 and #155 are based on older main snapshots. Their old workflow results are historical evidence only; use the newer integration candidates and exact-head evidence for current decisions.
