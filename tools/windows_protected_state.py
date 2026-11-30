@@ -37,11 +37,12 @@ OWNER_SECURITY_INFORMATION = 0x00000001
 SE_FILE_OBJECT = 1
 LOCK_BYTES = 1
 BROAD_SIDS = {
-    "WD", "AU", "BU", "AN", "IU", "NU", "S-1-1-0",
+    "WD", "AU", "BU", "AN", "IU", "NU", "LA", "S-1-1-0",
     "S-1-5-11", "S-1-5-32-545", "S-1-5-7", "S-1-5-4",
 }
 _ALLOWED_SIDS = {"SY", "BA"}
-_SID_ALIASES = {"S-1-5-18": "SY", "S-1-5-32-544": "BA"}
+_ALLOWED_ACE_SIDS = _ALLOWED_SIDS | {"OW"}
+_SID_ALIASES = {"S-1-5-18": "SY", "S-1-5-32-544": "BA", "S-1-3-4": "OW"}
 
 
 class WindowsProtectedStateError(WindowsPsecAclError):
@@ -207,7 +208,7 @@ class WindowsProtectedStateSession:
             sid_principal = _SID_ALIASES.get(sid_upper, sid_upper)
             if sid_principal in BROAD_SIDS:
                 raise WindowsProtectedStateError(f"protected object DACL contains a broad principal: {entry.path}")
-            if sid_principal not in _ALLOWED_SIDS and sid_principal != self.user_sid.upper():
+            if sid_principal not in _ALLOWED_ACE_SIDS and sid_principal != self.user_sid.upper():
                 raise WindowsProtectedStateError(f"protected object DACL contains an unapproved principal {sid}: {entry.path}")
             if ace_type != "A" or rights.upper() not in {"FA", "GA", "0X001F01FF"}:
                 raise WindowsProtectedStateError(f"protected object DACL is not a full-control allow ACE: {entry.path}")
