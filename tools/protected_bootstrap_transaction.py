@@ -542,11 +542,16 @@ def _cli() -> int:
         elif args.command == "read-state":
             print(json.dumps(read_protected_state(directory), separators=(",", ":")))
         else:
-            payload = json.load(sys.stdin, object_pairs_hook=_unique_json_object)
+            # Windows PowerShell 5.1 pipes native-command input with a UTF-8 BOM.
+            # Decode with utf-8-sig so both PS 5.1 and BOM-less UTF-8 callers work.
+            payload_text = sys.stdin.buffer.read().decode("utf-8-sig")
+            payload = json.loads(payload_text, object_pairs_hook=_unique_json_object)
+            if not isinstance(payload, dict) or set(payload) != {"runner_tokens", "gateway_settings"}:
+                raise TransactionError("Protected bootstrap commit payload has an invalid schema")
             commit_protected_state(
                 directory,
-                payload.get("runner_tokens"),
-                payload.get("gateway_settings"),
+                payload["runner_tokens"],
+                payload["gateway_settings"],
             )
             print("commit=completed")
     except (TransactionError, OSError, ValueError) as exc:
