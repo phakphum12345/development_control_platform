@@ -17,6 +17,7 @@ from tools.local_runner_agent.windows_handle_relative_file_ops import (
     FILE_WRITE_DATA,
 )
 from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
+from tools.windows_protected_state import prepare_private_state_directory
 
 
 class FakeKernel:
@@ -88,16 +89,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
 
         api = _WindowsHandleAclApi()
         with tempfile.TemporaryDirectory(prefix="dcp-wp06-handle-") as root:
-            domain = os.getenv("USERDOMAIN", "")
-            username = os.getenv("USERNAME") or os.getenv("USER")
-            identity = f"{domain}\\{username}" if domain else username
-            acl = subprocess.run(
-                ["icacls.exe", root, "/inheritance:r", "/remove:g", "*S-1-5-113", "/grant:r",
-                 f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
-                 "*S-1-5-32-544:(OI)(CI)(F)"],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(acl.returncode, 0, "could not prepare private Windows test directory")
+            prepare_private_state_directory(root, ())
             chain = api.open_ancestor_chain(root)
             opened = None
             replacement = None
@@ -164,16 +156,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "adversarial filesystem tests require Windows NTFS")
 class WindowsHandleRaceTests(unittest.TestCase):
     def _private_parent(self, root, api):
-        domain = os.getenv("USERDOMAIN", "")
-        username = os.getenv("USERNAME") or os.getenv("USER")
-        identity = f"{domain}\\{username}" if domain else username
-        result = subprocess.run(
-            ["icacls.exe", root, "/inheritance:r", "/remove:g", "*S-1-5-113",
-             "/grant:r", f"{identity}:(OI)(CI)(F)",
-             "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)"],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, "could not prepare private adversarial test directory")
+        prepare_private_state_directory(root, ())
         chain = api.open_ancestor_chain(root)
         parent = api.open_child(
             chain[-2], os.path.basename(root), is_directory=True,
