@@ -137,3 +137,89 @@ Observed exact-head CI for both drafts at review time: #180 passed Validate Cont
 **Required ordering:** WSP identity/tenant authority and Workspace ownership must be accepted before Application Control registry/member access is implemented. Application Control may continue with independent typed adapter design and platform-global administrative contracts, but must not create a parallel principal/tenant model or treat its schema identifiers as authorization.
 
 No source changes, PR state changes, merges or runtime activation were made during this reconciliation.
+
+
+## 10. Gateway route-to-resource authorization crosswalk
+
+Source inspected: `tools/cloud_gateway/server.py` at main baseline `911ce6147e7c08a6e782bbb85ee8a90e91a99051`. The matrix describes the current local/proxy identity boundary and the additional server-side tenancy check required before multi-account access.
+
+| Gateway method / route family | Current identity / role gate | Resource lookup and current ownership gap | Required tenant authorization |
+|---|---|---|---|
+| `GET /healthz` | Public safe status | No user resource | Keep non-sensitive and unauthenticated |
+| `GET /api/jobs` | Signed proxy identity; owner/operator | `JobStore.list_recent(limit)` is global | Filter by authorized tenant/principal in the store query, not only after retrieval |
+| `GET /api/jobs/{job_id}` | Signed proxy identity; owner/operator | `JobStore.get(job_id)` by global ID | Resolve job under tenant/principal scope; unknown and foreign IDs must be indistinguishable |
+| `GET /api/jobs/{job_id}/logs` | Signed proxy identity; owner/operator | `JobStore.logs(job_id)` | Parent job authorization before logs query |
+| `GET /api/jobs/{job_id}/events` | Signed proxy identity; owner/operator | `JobStore.events(job_id)` | Parent job authorization before events query |
+| `GET /api/jobs/{job_id}/artifacts` | Signed proxy identity; owner/operator | Job existence check then `ArtifactStore.list_for_job(job_id)` | Authorize parent job and tenant before metadata listing |
+| `GET /api/artifacts/{artifact_id}/download` (Proxy) | Local session then Gateway signed identity; Gateway artifact handler checks role/integrity | Artifact metadata resolves artifact/job relationship | Resolve artifact through authorized tenant-owned parent job before blob open/stream |
+| `POST /api/jobs` | Signed identity, same-origin/CSRF; body validation and idempotency | Current generic job creation is not tenant-scoped | Derive principal/tenant server-side; scope idempotency key and fingerprint to tenant/principal |
+| `POST /api/jobs/{job_id}/cancel`, `/resume` | Signed identity, same-origin/CSRF; sensitive owner policy | Job fetched by ID before transition | Authorize parent job and capability before state mutation |
+| `GET/POST/DELETE /api/jobs/{job_id}/previews...` | Owner gate; same-origin/CSRF on mutation; Proxy scoped preview cookie | Job lookup precedes runtime status/content/stop; runtime map is ephemeral | Tenant-scoped parent job authorization before every preview-manager operation; cookie is not tenant authority |
+| `GET /api/runners`, runner lifecycle | Signed owner/operator; mutation Owner and CSRF | Global worker registry | Platform-global; tenant membership must not confer runner administration |
+| `GET /api/infrastructure...`, gates, create/lifecycle/delete | Owner/operator reads; Owner + CSRF for mutation | Global infrastructure and gate stores | Platform-global Owner/platform authority; no tenant-admin shortcut |
+| `GET /api/terminal/templates...`, events; Terminal mutations | Owner/operator reads; Owner + CSRF and grant checks for mutation | Global templates/grants, project/workspace/job bindings | Keep privileged and disabled until OS isolation acceptance; future grant must bind to authorized tenant-owned parent resources |
+| `GET /api/local-projects...` | Owner only | Per-user host-local registry and filesystem roots | Host-local only; never expose another account's roots as shared tenant projects |
+| `GET /api/document-workflow...`, mutations | Owner + CSRF and exact project/path/digest grants | Project ID and grant/proposal stores have no tenant ownership | Add tenant/project ownership only after local project authority and grant lifecycle are redesigned |
+| `GET /api/recon/*` | Owner/operator | Fixed public Research OS repository allowlist | Platform-specific read-only adapter; do not turn into arbitrary tenant repository access |
+| OIDC login/callback/session/logout | OIDC WSGI identity and durable session store | Session currently stores subject/role/CSRF/expiry/revocation; no internal principal or tenant membership | Resolve stable principal from issuer+subject; admission policy and membership are separate; logout/revocation invalidates auth context |
+
+### Route review findings
+
+- Gateway's current role checks are authentication/role gates, not tenant ownership checks.
+- A child resource route must resolve and authorize its parent before reading child metadata or content. This applies to logs, events, artifacts, previews and Terminal grants.
+- Local Auth Proxy allowlisting and CSRF protect the browser-to-Gateway boundary, but cannot establish tenant ownership. Direct Gateway calls must enforce the same tenant policy.
+- Platform-global and host-local routes must remain outside the tenant-member surface.
+- The route crosswalk is a source review, not a complete adversarial acceptance suite. The two-tenant negative matrix remains unimplemented.
+
+## 11. Persistent schema and key audit — exact source observations
+
+| Store | Relevant schema keys / constraints observed | Security consequence |
+|---|---|---|
+| JobStore (`job_control.py`) | `jobs.id` primary key; `idem` globally UNIQUE NOT NULL; queue/retry indexes; `job_events.job_id`; `job_logs.job_id` | No principal/tenant in API or schema; child tables depend on job ID and need scoped parent joins/queries |
+| ArtifactStore (`artifacts.py`) | Artifact ID primary key; `storage_key` UNIQUE; `job_id` index; private metadata SQLite plus blob root | Metadata and blob access must be authorized through parent Job before opening files |
+| OIDCSessionStore (`oidc_session_store.py`) | Transaction state hash primary key; session hash primary key; session subject/role/CSRF/expiry/revocation | No issuer/principal/tenant/membership version; migration must preserve session revocation and TTL semantics |
+| RunnerStore (`store.py`) | Runner ID primary key; idempotency key UNIQUE; audit by runner ID; auth nonce primary key | Platform lifecycle and anti-replay are global; do not repurpose this store as tenant membership without an explicit boundary |
+| RunnerRegistry (`runner_registry.py`) | Worker ID primary key; liveness/capability fields | Global scheduler inventory; add separate approved worker grants rather than trusting worker-reported tenant |
+| TerminalGrantStore (`terminal_grants.py`) | Grant ID primary key; job ID UNIQUE; project/workspace/snapshot/template/subject/session/worker binding | Existing narrow grant binding is useful but has no tenant membership validation |
+| TerminalTemplateStore (`terminal_templates.py`) | Template ID primary key; separate audit table | Platform-controlled template catalog; no tenant namespace |
+| DocumentWorkflowStore (`document_workflow/gateway.py`) | Grant/proposal IDs; project scope; globally unique idempotency key; journal file | Preserve exact path/digest protections; future idempotency and grants need explicit project/tenant scope |
+| Infrastructure stores | Global resource/gate identifiers and audit | Keep privileged/platform-global; never mix with Workspace tenant role |
+
+## 12. Test and workflow execution map
+
+The source test map was checked against the audited main inventory and workflow definitions. This table identifies existing coverage and the missing tenant cases; it does not claim the tests were executed during this source review.
+
+| Test module | Existing security/behavior coverage | Missing acceptance for UB-02 |
+|---|---|---|
+| `test_local_auth_proxy_project_routes.py` | Exact allowlists, unknown paths, encoded separators, duplicate query rejection, CSRF, session, idempotency forwarding, artifact digest headers, preview and privileged route boundaries | Two-account route isolation; stale/revoked tenant membership; child-IDOR |
+| `test_cloud_gateway_oidc_ingress_contract.py` | Signer private, identity headers overwritten, origin/CSRF forwarding | Issuer+subject to stable principal and personal tenant admission |
+| `test_cloud_gateway_oidc_wsgi.py` | HTTPS, browser binding, secure cookie, session identity/CSRF, logout, rotation | Member admission, tenant selection as untrusted hint, membership revocation |
+| `test_cloud_gateway_oidc_session_store.py` | Durable session persistence, expiry and revocation | Session-to-principal and membership-version invalidation |
+| `test_cloud_gateway_artifact_download.py` | Role denial, bytes/hash, tamper rejection | Foreign-tenant artifact denial and parent-job authorization |
+| `test_cloud_gateway_artifacts.py` | Artifact store persistence, immutable blob and job binding | Tenant-scoped artifact metadata query and blob access |
+| `test_authenticated_preview.py` | Job binding, capability secrecy, owner approval, path traversal | Foreign-tenant parent job denied for list/status/content/stop |
+| `test_cloud_gateway_runner_terminal_grant.py` | One-time job/worker/session/template/snapshot grant checks | Tenant grant and membership revocation; cross-tenant worker claim |
+| `test_document_workflow_gateway.py` | Exact directory/digest grants, revocation, traversal and idempotency conflict | Tenant/project scope and foreign project denial |
+| `test_cloud_gateway_infrastructure_api.py`, `test_cloud_gateway_infrastructure_gates.py` | Owner-only privileged operations and default-off gates | Ensure new tenant roles cannot invoke any platform-global operation |
+| `test_cloud_runner_user_api.py` | Signed identity, role checks, job/worker/artifact APIs | Full principal/tenant isolation across create/list/get/cancel/claim/artifact |
+| `test_cloud_runner_openapi.py`, `test_cloud_runner_e2e_acceptance.py` | API contract and provider lifecycle/replay behavior | Tenant-aware API contract and two-principal E2E |
+
+### CI mapping and evidence limits
+
+- `validate-control-plane.yml`: PR/main broad Python unittest discovery plus hosted Windows launcher/integration checks; self-hosted Windows Runner matrix is separately manually gated and must be reported as SKIPPED unless explicitly run.
+- `local-first-emulator.yml`: Linux and Windows hosted local-first/Auth Proxy/Gateway integration; intentionally not live cloud provisioning or production identity acceptance.
+- `cross-platform-recovery.yml`: Linux and Windows hosted recovery paths; not target-owner hardware acceptance and currently no two-tenant negative matrix.
+- Source presence, test discovery and workflow success are separate evidence types. Only exact-head completed CI can establish the latter.
+
+## 13. WSP-01B readiness status after this review
+
+- [x] Local Auth Proxy session and GET/POST/DELETE route families source-traced.
+- [x] Core Gateway Job, child-resource, preview, artifact, runner, infrastructure, Terminal, Local Project, Document Workflow and Recon route families mapped to current role gates and future tenant boundaries.
+- [x] JobStore, ArtifactStore, OIDCSessionStore, RunnerStore, RunnerRegistry, TerminalGrantStore, TerminalTemplateStore and Document Workflow key/constraint observations recorded.
+- [x] Critical existing test modules and CI workflow mapping recorded.
+- [ ] Independent security review of the principal/tenant/resource ownership matrix.
+- [ ] Actual configured-path runtime inventory and backup/restore verification on the target host.
+- [ ] Canonical identity-store location and cross-store migration/reconciliation design approved.
+- [ ] Two-principal/two-tenant adversarial tests implemented and passing.
+
+**Decision:** this closes the source-inspection portion of WSP-01B, not the migration gate. Runtime persistence remains blocked until configured paths, backup/restore, canonical authority and independent ownership review are verified. The next safe code slice is a read-only diagnostic that enumerates configured store paths and schema versions without dumping database contents or secrets; it must not migrate or mutate existing files.
