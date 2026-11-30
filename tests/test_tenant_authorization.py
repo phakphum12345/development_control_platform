@@ -46,6 +46,12 @@ class TenantAuthorizationTests(unittest.TestCase):
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize(action="platform.owner")
 
+    def test_malformed_role_and_action_types_fail_closed(self):
+        with self.assertRaises(TenantAuthorizationDenied):
+            self.authorize(self.context(membership_role=[]))
+        with self.assertRaises(TenantAuthorizationDenied):
+            self.authorize(action=[])
+
     def test_tenant_selector_must_match_resolved_context(self):
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize(resource_tenant_id="tenant-b")
