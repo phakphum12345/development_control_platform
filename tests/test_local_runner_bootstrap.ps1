@@ -66,6 +66,10 @@ try {
 
     & $setup -WorkerId 'ci-runner-01' -TrustedRepository 'owner/mobile-app'
     if (-not $?) { throw 'Local Runner credential setup failed on first run.' }
+    $dataDirectoryAcl = (& icacls.exe (Join-Path $testRoot 'DCP')) -join [Environment]::NewLine
+    if ($LASTEXITCODE -ne 0 -or $dataDirectoryAcl -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
+        throw 'New DCP data directory ACL was not restricted before credential creation.'
+    }
     $credentialFile = Join-Path $testRoot 'DCP\runner-tokens.json'
     if (-not (Test-Path -LiteralPath $credentialFile -PathType Leaf)) {
         throw 'Local Runner credential file was not created.'
