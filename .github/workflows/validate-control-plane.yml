@@ -461,6 +461,8 @@ jobs:
       - name: Exercise protected local Runner credential setup
         shell: pwsh
         run: ./tests/test_local_runner_bootstrap.ps1
+      - name: Exercise protected bootstrap journal recovery on Windows
+        run: python -m unittest tests.test_protected_bootstrap_transaction -v
 
       - name: Exercise dynamic dashboard start, reuse, and stop
         shell: pwsh
