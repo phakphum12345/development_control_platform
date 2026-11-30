@@ -189,3 +189,16 @@ Visual App Studio MUST NOT start as a full product implementation until WSP-01 a
 This document closes the planning decomposition for the first two product domains only. It does not close the product-wide traceability gap. The master traceability matrix must be expanded from its current first-pass row into atomic requirement records for all 42 modules, then linked to actual handler/function, API route, schema/storage, UI action, tests, workflow/job, exact evidence and release gate.
 
 The next implementation deliverable is WSP-01A (identity/tenant-scoped Workspace contracts and migration design), followed by WSP-01B. Project Studio runtime work must wait for the required Workspace foundations. No code, database, credentials, cloud or production state is changed by this plan.
+
+
+## 9. Execution status — 2026-11-30
+
+| Slice | PR | Evidence | Status / boundary |
+|---|---:|---|---|
+| WSP-01A Identity/Tenant contract | #183 | Exact-head CI 3/3; `test_workspace_identity_contracts.py` | PARTIAL — schema contracts only |
+| WSP-01B source inventory | #184 | Exact-head CI 3/3; store, Proxy, Gateway route, schema and test crosswalk | SOURCE AUDIT COMPLETE — target-host and independent review gates remain |
+| WSP-01B Runtime-1 store diagnostic | #185 | Exact-head CI 3/3; 1,129 tests, 8 diagnostic tests pass | CODE COMPLETE — target-host command not yet run |
+| ADR-WSP-01B identity authority | #186 | Exact-head CI 3/3 | PROPOSED — issuer protocol and migration not implemented |
+| WSP-01B Runtime-2 backup rehearsal | #187 | Exact-head CI pending at current branch head | IN PROGRESS — single database only; not multi-store recovery |
+
+**Current next step:** finish #187 exact-head CI, then implement trusted issuer/audience binding and explicit local-Owner trust-mode separation. Do not implement principal/tenant schema migration until the target-host inventory and backup/restore rehearsal are verified. Keep PST-01 behind accepted Workspace ownership and authorization.
