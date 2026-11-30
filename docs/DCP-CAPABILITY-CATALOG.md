@@ -93,3 +93,14 @@
 4. PR #172 remains Draft and mergeable=false against an older base. PR #173 remains Draft and requires current-head/target-host evidence; rebase/merge readiness must be refreshed.
 5. PRs #180 and #181 remain Draft. Their current exact-head Validate, Local-first and Recovery workflows passed, but the plan/schema do not implement Application Control runtime behavior.
 6. GitHub Pages is static Dashboard publication only; it does not deploy Gateway, Local Auth Proxy, Runner or application domain databases.
+
+
+## Current Workspace / IAM / Backup evidence overlay — 2026-11-30
+
+| Capability | Current evidence | Current status | Remaining acceptance |
+|---|---|---|---|
+| Workspace Center | PR #183 contracts (CI 3/3), #184 source inventory (CI 3/3), #185 read-only diagnostic (CI 3/3), #187 SQLite backup rehearsal (CI pending) | PARTIAL / FOUNDATION IN PROGRESS | Target-host inventory, backup/restore, identity migration, tenant-owned Workspace persistence/API/UI |
+| Identity & Access Management | PR #183 contract and PR #186 canonical authority/issuer ADR (both CI 3/3) | PARTIAL / BLOCKED | Trusted assertion v2, principal mapping, all-account least-privilege admission, membership revocation and issue #174 cross-tenant tests |
+| Backup & Recovery Center | Durable Job checkpoints plus PR #187 one-database backup/restore rehearsal utility | PARTIAL / IN PROGRESS | Exact-head CI, target-host run, coordinated multi-store recovery point and full restore drill |
+
+These are current execution overlays. They do not retroactively change the baseline audit or imply that the full Workspace, IAM or Backup & Recovery capabilities are accepted.
