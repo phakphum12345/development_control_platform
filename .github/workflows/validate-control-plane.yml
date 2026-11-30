@@ -463,9 +463,12 @@ jobs:
       - name: Exercise legacy Runner batch launcher and secret isolation on Windows
         run: python -m unittest tests.test_runner_agent.WindowsLegacyRunnerAcceptanceTests -v
 
-      - name: Parse generated Windows runner bootstrap PowerShell
-        shell: pwsh
+      - name: Parse generated Windows runner bootstrap PowerShell with Windows PowerShell 5.1
+        shell: powershell
         run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1; got $($PSVersionTable.PSVersion)."
+          }
           python tests/emit_runner_bootstrap_scripts.py $env:RUNNER_TEMP
           $scriptPaths = @(
             (Join-Path $env:RUNNER_TEMP "dcp-windows-bootstrap.ps1"),
@@ -490,9 +493,15 @@ jobs:
         run: |
           python -m unittest tests.test_local_auth_proxy.GatewayLocalSettingsTests tests.test_local_auth_proxy.LocalRunnerCredentialFileTests tests.test_local_runner_launcher_contract tests.test_local_runner_legacy_launcher_contract tests.test_reset_owner_password -v
 
-      - name: Exercise protected local Runner credential setup
-        shell: pwsh
-        run: ./tests/test_local_runner_bootstrap.ps1
+      - name: Exercise protected local Runner credential setup with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1; got $($PSVersionTable.PSVersion)."
+          }
+          ./tests/test_local_runner_bootstrap.ps1
+      - name: Exercise protected bootstrap journal recovery on Windows
+        run: python -m unittest tests.test_protected_bootstrap_transaction -v
 
       - name: Exercise dynamic dashboard start, reuse, and stop
         shell: pwsh
