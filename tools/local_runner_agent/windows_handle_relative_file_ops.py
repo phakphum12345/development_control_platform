@@ -99,6 +99,8 @@ class WindowsHandleRelativeFileOps:
     @staticmethod
     def _component(name: str) -> None:
         _WindowsHandleAclApi._validate_component(name)
+        if len(name.encode("utf-16-le")) > 510:
+            raise HandleRelativeFileError("protected filename exceeds the NTFS component limit")
 
     def open_file(self, parent: HandleEntry, name: str, *, access: int,
                   expected_file_id: int | None, create_new: bool = False) -> OpenedProtectedFile:
@@ -143,7 +145,7 @@ class WindowsHandleRelativeFileOps:
             raise
 
     def read_all(self, opened: OpenedProtectedFile, maximum: int) -> bytes:
-        if opened.closed or maximum < 0:
+        if opened.closed or not isinstance(maximum, int) or maximum < 0:
             raise HandleRelativeFileError("invalid protected-file read request")
         zero = ctypes.c_longlong(0)
         if not self.api.kernel32.SetFilePointerEx(
@@ -201,6 +203,8 @@ class WindowsHandleRelativeFileOps:
     def rename(self, opened: OpenedProtectedFile, new_name: str, *, replace: bool) -> None:
         if opened.closed:
             raise HandleRelativeFileError("protected file handle is closed")
+        if not isinstance(replace, bool):
+            raise HandleRelativeFileError("rename must specify an explicit replace boolean")
         self._component(new_name)
         encoded = new_name.encode("utf-16-le")
         # FILE_RENAME_INFO: BOOLEAN, aligned HANDLE, DWORD byte length, WCHAR name[].
@@ -234,3 +238,11 @@ class WindowsHandleRelativeFileOps:
             return
         self.api.close_handle(opened.entry.handle)
         opened.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        # A file handle is closed by the owning OpenedProtectedFile, not by the
+        # operations adapter, so this context hook is intentionally not used.
+        return False
