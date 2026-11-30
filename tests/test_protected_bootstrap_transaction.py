@@ -25,7 +25,7 @@ def private_temp_directory():
         identity = f"{domain}\\{username}" if domain else username
         result = subprocess.run(
             [
-                "icacls.exe", str(directory), "/inheritance:r", "/grant:r",
+                "icacls.exe", str(directory), "/inheritance:d", "/grant:r",
                 f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
                 "*S-1-5-32-544:(OI)(CI)(F)",
             ],
