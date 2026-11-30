@@ -17,21 +17,26 @@ if ($null -eq $dataDirItem -or
     -not $dataDirItem.PSIsContainer) {
     throw 'Local DCP data directory is missing or unsafe.'
 }
-$credentialFile = Join-Path $dataDir 'runner-tokens.json'
 $python = Get-Command py.exe -ErrorAction SilentlyContinue
 if (-not $python) { throw 'Python Launcher (py.exe) was not found. Run Setup-DCP-Local.cmd first.' }
-
-$item = Get-Item -LiteralPath $credentialFile -Force -ErrorAction SilentlyContinue
-if ($null -eq $item -or
-    (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
-    $item.PSIsContainer -or $item.Length -gt 65536) {
-    throw 'Local Runner credential file is missing or unsafe. Run Setup-DCP-Local-Runner.ps1 first.'
+$previousPythonPath = $env:PYTHONPATH
+try {
+    $env:PYTHONPATH = $project
+    Push-Location $project
+    try {
+        $stateLines = & $python.Source -3 -m tools.protected_bootstrap_transaction read-state --directory $dataDir
+        if ($LASTEXITCODE -ne 0) { throw 'Protected Runner/Gateway state recovery or read failed.' }
+        $state = ($stateLines -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+    } finally {
+        Pop-Location
+    }
+} finally {
+    $env:PYTHONPATH = $previousPythonPath
 }
-try { $credentialMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json }
-catch { throw 'Local Runner credential file is invalid JSON.' }
-if ($null -eq $credentialMap -or $credentialMap -isnot [pscustomobject]) {
-    throw 'Local Runner credential file must be a JSON object.'
+if ($null -eq $state -or $null -eq $state.runner_tokens -or $state.runner_tokens -isnot [pscustomobject]) {
+    throw 'Local Runner credential state is invalid.'
 }
+$credentialMap = $state.runner_tokens
 $property = $credentialMap.PSObject.Properties[$WorkerId]
 if ($null -eq $property -or $property.Value -isnot [string] -or
     $property.Value.Length -lt 32 -or $property.Value.Length -gt 256) {
