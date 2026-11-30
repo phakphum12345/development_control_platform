@@ -54,11 +54,11 @@ class AuditTestInventoryTests(unittest.TestCase):
     def test_inventory_records_class_level_skip_decorators(self):
         root = self._root()
         (root / "tests" / "test_class_skip.py").write_text(
-            "import unittest\\n"
-            "@unittest.skip('host-only class')\\n"
-            "class HostOnlyTests(unittest.TestCase):\\n"
-            "    def test_host_case(self):\\n"
-            "        pass\\n",
+            "import unittest\n"
+            "@unittest.skip('host-only class')\n"
+            "class HostOnlyTests(unittest.TestCase):\n"
+            "    def test_host_case(self):\n"
+            "        pass\n",
             encoding="utf-8",
         )
 
