@@ -27,7 +27,13 @@ class StrictJSONDecoderTests(unittest.TestCase):
             strict_json_object(b'{"job":{"id":"first","id":"second"}}')
 
     def test_rejects_non_finite_numbers(self):
-        for raw in (b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
+        for raw in (
+            b'{"value":NaN}',
+            b'{"value":Infinity}',
+            b'{"value":-Infinity}',
+            b'{"value":1e999}',
+            b'{"value":-1e999}',
+        ):
             with self.subTest(raw=raw):
                 with self.assertRaises(StrictJSONError):
                     strict_json_object(raw)
