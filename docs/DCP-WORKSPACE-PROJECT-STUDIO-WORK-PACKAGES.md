@@ -199,6 +199,6 @@ The next implementation deliverable is WSP-01A (identity/tenant-scoped Workspace
 | WSP-01B source inventory | #184 | Exact-head CI 3/3; store, Proxy, Gateway route, schema and test crosswalk | SOURCE AUDIT COMPLETE — target-host and independent review gates remain |
 | WSP-01B Runtime-1 store diagnostic | #185 | Exact-head CI 3/3; 1,129 tests, 8 diagnostic tests pass | CODE COMPLETE — target-host command not yet run |
 | ADR-WSP-01B identity authority | #186 | Exact-head CI 3/3 | PROPOSED — issuer protocol and migration not implemented |
-| WSP-01B Runtime-2 backup rehearsal | #187 | Exact-head CI pending at current branch head | IN PROGRESS — single database only; not multi-store recovery |
+| WSP-01B Runtime-2 backup rehearsal | #187 | Exact-head CI 3/3; 1,139 tests, 10 backup tests pass | CODE COMPLETE — target-host run pending; single database only |
 
 **Current next step:** finish #187 exact-head CI, then implement trusted issuer/audience binding and explicit local-Owner trust-mode separation. Do not implement principal/tenant schema migration until the target-host inventory and backup/restore rehearsal are verified. Keep PST-01 behind accepted Workspace ownership and authorization.
