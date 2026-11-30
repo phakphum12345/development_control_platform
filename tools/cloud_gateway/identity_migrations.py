@@ -93,7 +93,7 @@ _EXPECTED_INDEXES = {
     "identity_memberships_principal_status",
 }
 def _normalize_sql(statement: str) -> str:
-    return re.sub(r"\\s+", " ", statement).strip().rstrip(";").casefold()
+    return re.sub(r"\s+", " ", statement).strip().rstrip(";").casefold()
 
 
 def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
