@@ -99,8 +99,8 @@
 
 | Capability | Current evidence | Current status | Remaining acceptance |
 |---|---|---|---|
-| Workspace Center | PR #183 contracts (CI 3/3), #184 source inventory (CI 3/3), #185 read-only diagnostic (CI 3/3), #187 SQLite backup rehearsal (CI pending) | PARTIAL / FOUNDATION IN PROGRESS | Target-host inventory, backup/restore, identity migration, tenant-owned Workspace persistence/API/UI |
+| Workspace Center | PR #183 contracts (CI 3/3), #184 source inventory (CI 3/3), #185 read-only diagnostic (CI 3/3), #187 SQLite backup rehearsal (CI 3/3) | PARTIAL / FOUNDATION IN PROGRESS | Target-host inventory, backup/restore, identity migration, tenant-owned Workspace persistence/API/UI |
 | Identity & Access Management | PR #183 contract and PR #186 canonical authority/issuer ADR (both CI 3/3) | PARTIAL / BLOCKED | Trusted assertion v2, principal mapping, all-account least-privilege admission, membership revocation and issue #174 cross-tenant tests |
-| Backup & Recovery Center | Durable Job checkpoints plus PR #187 one-database backup/restore rehearsal utility | PARTIAL / IN PROGRESS | Exact-head CI, target-host run, coordinated multi-store recovery point and full restore drill |
+| Backup & Recovery Center | Durable Job checkpoints plus PR #187 one-database backup/restore rehearsal utility | PARTIAL / IN PROGRESS | Target-host run, coordinated multi-store recovery point and full restore drill |
 
 These are current execution overlays. They do not retroactively change the baseline audit or imply that the full Workspace, IAM or Backup & Recovery capabilities are accepted.
