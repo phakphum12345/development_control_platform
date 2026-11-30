@@ -81,6 +81,25 @@ class StrictJSONDecoderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             proxy_handler.body()
 
+    def test_gateway_and_proxy_reject_ambiguous_http_body_framing(self):
+        raw = b'{}'
+        gateway_type = make_gateway_handler(None, "test-api-token")
+        proxy_type = make_proxy_handler(None, Path("."))
+        for framing in ("duplicate-content-length", "transfer-encoding"):
+            with self.subTest(framing=framing):
+                for handler_type in (gateway_type, proxy_type):
+                    handler = object.__new__(handler_type)
+                    headers = Message()
+                    headers.add_header("Content-Length", str(len(raw)))
+                    if framing == "duplicate-content-length":
+                        headers.add_header("Content-Length", str(len(raw)))
+                    else:
+                        headers.add_header("Transfer-Encoding", "chunked")
+                    handler.headers = headers
+                    handler.rfile = io.BytesIO(raw)
+                    with self.assertRaises(ValueError):
+                        handler.body()
+
     def test_gateway_and_proxy_accept_the_same_unambiguous_body(self):
         raw = b'{"confirmation":"CANCEL","metadata":{"attempt":1}}'
         gateway_type = make_gateway_handler(None, "test-api-token")
