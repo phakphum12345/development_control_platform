@@ -397,12 +397,12 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
     def test_concurrent_writers_leave_a_complete_consistent_pair(self):
         self.write_pair()
         writer_code = (
-            "import sys\\n"
-            "from pathlib import Path\\n"
-            "from tools.protected_bootstrap_transaction import commit_protected_state\\n"
-            "directory, worker, token, repository = sys.argv[1:]\\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from tools.protected_bootstrap_transaction import commit_protected_state\n"
+            "directory, worker, token, repository = sys.argv[1:]\n"
             "commit_protected_state(Path(directory), {worker: token}, "
-            "{'allowed_repositories': [repository]})\\n"
+            "{'allowed_repositories': [repository]})\n"
         )
         writers = [
             subprocess.Popen(
