@@ -1061,6 +1061,18 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
                 env = auth.gateway_child_environment({"DCP_RUNNER_TOKENS": '{"worker":"' + "x" * 40 + '"}'})
             self.assertIn("DCP_RUNNER_TOKENS", env)
 
+    def test_rejects_empty_protected_runner_map_when_credential_file_exists(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "runner-tokens.json").write_text("{}", encoding="utf-8")
+            with patch.object(auth, "PROTECTED_STATE_DIRECTORY", directory), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": {}, "gateway_settings": None
+                 }):
+                with self.assertRaisesRegex(SystemExit, "1..16 worker credentials"):
+                    auth.load_runner_tokens()
+
     def test_loads_valid_local_runner_credential_map(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "runner-tokens.json"
