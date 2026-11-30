@@ -474,5 +474,27 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         self.assertFalse((self.directory / tx.JOURNAL).exists())
 
 
+class ProtectedWindowsAclPrincipalTests(unittest.TestCase):
+    def test_local_administrator_alias_is_not_treated_as_current_user(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        current_user_sid = "S-1-5-21-111-222-333-1001"
+        session = object.__new__(tx.WindowsProtectedStateSession)
+        session.user_sid = current_user_sid
+        session.api = SimpleNamespace(
+            snapshot_dacl=Mock(),
+            read_sddl=Mock(return_value=(
+                "D:(A;;FA;;;SY)(A;;FA;;;BA)"
+                f"(A;;FA;;;{current_user_sid})(A;;FA;;;LA)"
+            )),
+        )
+        session._owner_sid = lambda entry: current_user_sid
+        entry = SimpleNamespace(path="C:\\protected-state")
+
+        with self.assertRaisesRegex(tx.WindowsProtectedStateError, "unapproved principal LA"):
+            session.verify_private_acl(entry)
+
+
 if __name__ == "__main__":
     unittest.main()
