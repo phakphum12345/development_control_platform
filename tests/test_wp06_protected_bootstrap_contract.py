@@ -37,6 +37,13 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertLess(create, restrict)
         self.assertLess(restrict, write)
 
+    def test_data_directory_acl_is_checked_before_protected_json_is_read(self):
+        directory_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $dataDir")
+        credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
+        settings_read = BOOTSTRAP.index("Get-Content -LiteralPath $settingsFile -Raw")
+        self.assertLess(directory_check, credential_read)
+        self.assertLess(directory_check, settings_read)
+
     def test_existing_acl_is_rejected_before_protected_json_is_read(self):
         credential_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $credentialFile")
         credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
