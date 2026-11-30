@@ -117,3 +117,29 @@ The current test files have these exact blob identities and test functions:
 **Traceability correction:** the older WP-01 acceptance document's rows WP01-API-009/010 describe unsupported-method behavior as a test gap. The current test source now contains explicit test anchors for unsupported methods at both the Gateway and Proxy test suites. Reclassify those rows as **IMPLEMENTED / TEST-ANCHORED**, not PASS, pending execution on the candidate SHA and inspection of the asserted status/header/no-side-effect behavior. Similarly, encoded separators and duplicate query keys now have an explicit Proxy test anchor; other query/path normalization cases remain open unless separately enumerated.
 
 This delta closes only a source/test-anchor freshness discrepancy. It does not close WP-01 or WP-00B/C: test execution, full route-to-test mapping, fixtures/parameterization, workflow/job mapping, and the remaining route/schema/role matrix still require verification.
+
+
+## 2026-11-30 source-backed delta — WP-02 checkpoint replay integrity
+
+**Implementation branch:** `work/wp02-checkpoint-integrity-20261130`  
+**Code revision audited in this documentation update:** `4d7329c4d1c19cf963c1ece0c5fdf33c1a483266`  
+**Status:** IMPLEMENTED IN BRANCH / EXACT-HEAD CI PENDING; WP-02 remains PARTIAL.
+
+Expired-lease recovery previously parsed `checkpoint_json` and trusted its `safe_to_resume` / terminal outcome fields without comparing the stored canonical JSON bytes to the persisted `checkpoint_sha256`. Corrupt JSON could abort the recovery sweep, and a modified but still valid JSON checkpoint could be treated as replayable.
+
+The recovery path now requires:
+1. A string checkpoint JSON value and a string digest.
+2. SHA-256 equality between the exact persisted JSON bytes and `checkpoint_sha256`.
+3. Successful JSON decoding to an object.
+4. The existing safe-to-resume, terminal step, outcome and result-object checks.
+
+Missing digest, digest mismatch, or malformed JSON is treated conservatively as non-replayable. The expired job transitions to `unknown` with `OUTCOME_UNKNOWN`; it is not automatically replayed.
+
+Focused regression tests:
+- `test_expired_lease_does_not_replay_tampered_checkpoint`
+- `test_expired_lease_treats_corrupt_checkpoint_json_as_unknown`
+- `test_expired_lease_requires_checkpoint_digest_for_replay`
+- `test_expired_lease_rejects_malformed_checkpoint_digest`
+- `test_expired_lease_does_not_replay_oversized_checkpoint`
+
+**Evidence boundary:** this closes checkpoint-integrity validation before automatic lease replay only. It does not provide a database backup/restore drill, whole-database corruption repair, power-loss durability proof, or complete OIDC deployment acceptance. WP-02 and RQ-022 remain open until their other acceptance rows are verified.
