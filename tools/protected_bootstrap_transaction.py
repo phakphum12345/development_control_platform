@@ -595,7 +595,7 @@ def _cli() -> int:
                 payload["gateway_settings"],
             )
             print("commit=completed")
-    except (TransactionError, OSError, ValueError) as exc:
+    except (TransactionError, WindowsPsecAclError, OSError, ValueError) as exc:
         print(f"protected-bootstrap-error: {exc}", file=sys.stderr)
         return 2
     return 0
