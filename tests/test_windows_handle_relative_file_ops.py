@@ -15,6 +15,7 @@ from tools.local_runner_agent.windows_handle_relative_file_ops import (
     FILE_READ_DATA,
     FILE_WRITE_DATA,
 )
+from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
 
 
 class FakeKernel:
@@ -157,6 +158,129 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
                     api.close_handle(parent.handle)
                 for item in reversed(chain):
                     api.close_handle(item.handle)
+
+
+@unittest.skipUnless(os.name == "nt", "adversarial filesystem tests require Windows NTFS")
+class WindowsHandleRaceTests(unittest.TestCase):
+    def _private_parent(self, root, api):
+        domain = os.getenv("USERDOMAIN", "")
+        username = os.getenv("USERNAME") or os.getenv("USER")
+        identity = f"{domain}\\\\{username}" if domain else username
+        result = subprocess.run(
+            ["icacls.exe", root, "/inheritance:r", "/remove:g", "*S-1-5-113",
+             "/grant:r", f"{identity}:(OI)(CI)(F)",
+             "*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, "could not prepare private adversarial test directory")
+        chain = api.open_ancestor_chain(root)
+        parent = api.open_child(
+            chain[-2], os.path.basename(root), is_directory=True,
+            expected_file_id=chain[-1].file_id, write_dac=False,
+            extra_access=__import__(
+                "tools.local_runner_agent.windows_psec_acl_handles",
+                fromlist=["FILE_ADD_FILE"],
+            ).FILE_ADD_FILE,
+        )
+        return chain, parent
+
+    def test_replacement_between_enumeration_and_open_fails_closed(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+        from tools.local_runner_agent.windows_handle_relative_file_ops import FILE_WRITE_DATA
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-race-") as root:
+            chain, parent = self._private_parent(root, api)
+            ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry))
+            opened = None
+            try:
+                opened = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(opened, b"original")
+                ops.close(opened)
+                opened = None
+                enumerated = next(
+                    entry for entry in api.enumerate_directory(parent)
+                    if entry.name.casefold() == "target.bin"
+                )
+                replacement = os.path.join(root, "replacement.bin")
+                with open(replacement, "wb") as stream:
+                    stream.write(b"attacker-substitute")
+                os.replace(replacement, os.path.join(root, "target.bin"))
+                with self.assertRaisesRegex(WindowsPsecAclError, "identity changed"):
+                    ops.open_file(
+                        parent, "target.bin", access=FILE_READ_DATA,
+                        expected_file_id=enumerated.file_id,
+                    )
+                with open(os.path.join(root, "target.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"attacker-substitute")
+            finally:
+                if opened is not None:
+                    ops.close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+
+    def test_delete_by_handle_does_not_delete_substitute_at_original_name(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+        from tools.local_runner_agent.windows_handle_relative_file_ops import FILE_WRITE_DATA
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-delete-race-") as root:
+            chain, parent = self._private_parent(root, api)
+            ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry))
+            opened = None
+            try:
+                opened = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(opened, b"original-object")
+                os.replace(os.path.join(root, "target.bin"), os.path.join(root, "moved-original.bin"))
+                with open(os.path.join(root, "target.bin"), "wb") as stream:
+                    stream.write(b"substitute-object")
+                ops.delete(opened)
+                ops.close(opened)
+                opened = None
+                with open(os.path.join(root, "target.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"substitute-object")
+                self.assertFalse(os.path.exists(os.path.join(root, "moved-original.bin")))
+            finally:
+                if opened is not None:
+                    ops.close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+
+    def test_junction_component_is_rejected_without_touching_target(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-junction-") as root:
+            target = os.path.join(root, "target")
+            junction = os.path.join(root, "junction")
+            os.mkdir(target)
+            sentinel = os.path.join(target, "sentinel.txt")
+            with open(sentinel, "w", encoding="utf-8") as stream:
+                stream.write("unchanged")
+            result = subprocess.run(
+                ["cmd.exe", "/c", "mklink", "/J", junction, target],
+                capture_output=True, text=True, check=False,
+            )
+            if result.returncode:
+                self.skipTest("Windows runner does not permit creating a junction fixture")
+            try:
+                with self.assertRaisesRegex(WindowsPsecAclError, "reparse point"):
+                    api.open_ancestor_chain(junction)
+                with open(sentinel, "r", encoding="utf-8") as stream:
+                    self.assertEqual(stream.read(), "unchanged")
+            finally:
+                subprocess.run(
+                    ["cmd.exe", "/c", "rmdir", junction],
+                    capture_output=True, text=True, check=False,
+                )
 
 
 class HandleRelativeWriteContractTests(unittest.TestCase):
