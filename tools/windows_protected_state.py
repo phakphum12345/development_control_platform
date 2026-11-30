@@ -16,8 +16,6 @@ from tools.local_runner_agent.windows_psec_acl_handles import (
     FILE_ADD_FILE,
     FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_ATTRIBUTE_DIRECTORY,
-    FILE_READ_DATA,
-    FILE_WRITE_DATA,
     FILE_SHARE_READ,
     FILE_SHARE_WRITE,
     FILE_SHARE_DELETE,
@@ -27,6 +25,8 @@ from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
 from tools.local_runner_agent.windows_handle_relative_file_ops import (
     WindowsHandleRelativeFileOps,
     OpenedProtectedFile,
+    FILE_READ_DATA,
+    FILE_WRITE_DATA,
 )
 
 
@@ -192,8 +192,12 @@ class WindowsProtectedStateSession:
         return WindowsProtectedPath(self, name)
 
     def __enter__(self):
-        self._acquire_lock()
-        return self
+        try:
+            self._acquire_lock()
+            return self
+        except Exception:
+            self.close()
+            raise
 
     def __exit__(self, exc_type, exc, traceback):
         self.close()
@@ -319,11 +323,13 @@ class WindowsProtectedStateSession:
             raise WindowsProtectedStateError(f"new {label} exceeds its size limit")
         temporary = f".{name}.{secrets.token_hex(16)}.tmp"
         opened = self._create_new(temporary, FILE_READ_DATA | FILE_WRITE_DATA)
+        published_by_handle = False
         try:
             self.ops.write_all(opened, data)
             # Replace is a single handle-relative NTFS rename. The target is never
             # opened or followed by pathname; reparse targets are replaced, not traversed.
             self.ops.rename(opened, name, replace=True)
+            published_by_handle = True
             published = self._open_existing(name, FILE_READ_DATA)
             if published is None:
                 raise WindowsProtectedStateError(f"published {label} could not be reopened")
@@ -333,12 +339,14 @@ class WindowsProtectedStateSession:
             finally:
                 self.ops.close(published)
         except Exception:
-            # A failed rename leaves the temporary file reachable through its
-            # original handle; mark that exact object for deletion.
-            try:
-                self.ops.delete(opened)
-            except Exception:
-                pass
+            # Before publication, remove only the exact temporary object handle.
+            # After publication, retain evidence for journal recovery rather than
+            # deleting an object whose name may have changed concurrently.
+            if not published_by_handle:
+                try:
+                    self.ops.delete(opened)
+                except Exception:
+                    pass
             raise
         finally:
             self.ops.close(opened)
