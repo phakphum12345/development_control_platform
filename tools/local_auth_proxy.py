@@ -50,6 +50,7 @@ RUNNER_TOKENS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[0]
 GATEWAY_LOCAL_SETTINGS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[1]
 MAX_RUNNER_TOKEN_FILE_BYTES = 64 * 1024
 MAX_GATEWAY_LOCAL_SETTINGS_BYTES = 16 * 1024
+_MISSING_FILE = object()
 
 
 def _unique_runner_token_object(pairs):
@@ -102,7 +103,7 @@ def _read_legacy_json_file(target: Path, maximum: int, label: str):
     try:
         before = target.lstat()
     except FileNotFoundError:
-        return None
+        return _MISSING_FILE
     except OSError:
         raise SystemExit(f"{label} cannot be inspected safely") from None
 
@@ -185,7 +186,7 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         return _validate_runner_token_map(value) if value else {}
     value = _read_legacy_json_file(Path(path), MAX_RUNNER_TOKEN_FILE_BYTES, "Local Runner credential file")
-    return {} if value is None else _validate_runner_token_map(value)
+    return {} if value is _MISSING_FILE else _validate_runner_token_map(value)
 
 
 def load_gateway_local_settings(path: Path | None = None) -> dict:
@@ -199,7 +200,7 @@ def load_gateway_local_settings(path: Path | None = None) -> dict:
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         return _validate_gateway_settings(value) if value is not None else {}
     value = _read_legacy_json_file(Path(path), MAX_GATEWAY_LOCAL_SETTINGS_BYTES, "Local Gateway settings file")
-    return _validate_gateway_settings(value) if value is not None else {}
+    return {} if value is _MISSING_FILE else _validate_gateway_settings(value)
 
 
 def gateway_child_environment(base_environment=None) -> dict[str, str]:
