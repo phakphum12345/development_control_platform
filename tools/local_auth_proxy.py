@@ -429,8 +429,11 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
             )
 
         def body(self):
+            content_lengths = self.headers.get_all("Content-Length", [])
+            if len(content_lengths) != 1 or self.headers.get("Transfer-Encoding"):
+                raise ValueError("Invalid request body framing")
             try:
-                size = int(self.headers.get("Content-Length", "0"))
+                size = int(content_lengths[0])
             except ValueError:
                 raise ValueError("Invalid Content-Length")
             if not 1 <= size <= MAX_BODY:
