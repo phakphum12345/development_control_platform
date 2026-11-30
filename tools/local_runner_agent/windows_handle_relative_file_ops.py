@@ -73,17 +73,25 @@ class WindowsHandleRelativeFileOps:
         self.api = api or _WindowsHandleAclApi()
         self.acl_verifier = acl_verifier
         k = self.api.kernel32
-        k.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
-                               ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
-        k.ReadFile.restype = wintypes.BOOL
-        k.WriteFile.argtypes = [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
-                                ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
-        k.WriteFile.restype = wintypes.BOOL
-        k.FlushFileBuffers.argtypes = [wintypes.HANDLE]
-        k.FlushFileBuffers.restype = wintypes.BOOL
-        k.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int,
-                                                   wintypes.LPVOID, wintypes.DWORD]
-        k.SetFileInformationByHandle.restype = wintypes.BOOL
+        signatures = {
+            "ReadFile": ([wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
+                          ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID], wintypes.BOOL),
+            "WriteFile": ([wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
+                           ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID], wintypes.BOOL),
+            "FlushFileBuffers": ([wintypes.HANDLE], wintypes.BOOL),
+            "SetFileInformationByHandle": ([wintypes.HANDLE, ctypes.c_int,
+                                             wintypes.LPVOID, wintypes.DWORD], wintypes.BOOL),
+        }
+        for function_name, (argtypes, restype) in signatures.items():
+            function = getattr(k, function_name, None)
+            if function is None:
+                continue
+            try:
+                function.argtypes = argtypes
+                function.restype = restype
+            except AttributeError:
+                # Python fakes used by contract tests do not expose ctypes signatures.
+                pass
 
     @staticmethod
     def _component(name: str) -> None:
