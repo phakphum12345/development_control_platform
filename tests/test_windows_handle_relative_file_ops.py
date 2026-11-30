@@ -96,10 +96,6 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(acl.returncode, 0, "could not prepare private Windows test directory")
-            acl_inspect = subprocess.run(
-                ["icacls.exe", root], capture_output=True, text=True, check=False
-            )
-            print("DCP_TEST_PRIVATE_ACL", acl_inspect.stdout, acl_inspect.stderr)
             chain = api.open_ancestor_chain(root)
             opened = None
             replacement = None
