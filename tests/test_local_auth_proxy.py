@@ -1029,6 +1029,25 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
             )
             self.assertEqual(env["PATH"], "safe-path")
 
+    def test_owner_credential_override_does_not_relocate_protected_runner_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            owner_credentials = root / "isolated-owner" / "owner-auth.json"
+            protected_directory = root / "protected-dcp-state"
+            protected_directory.mkdir()
+            with patch.object(auth, "CREDENTIALS", owner_credentials), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", protected_directory), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": {}, "gateway_settings": None
+                 }) as read_state:
+                env = auth.gateway_child_environment({})
+            read_state.assert_called_once_with(protected_directory)
+            self.assertEqual(
+                env["DCP_RUNNER_WORKSPACE_ROOT"],
+                str(owner_credentials.parent / "workspaces"),
+            )
+
     def test_gateway_environment_keeps_explicit_environment_when_no_file_exists(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
