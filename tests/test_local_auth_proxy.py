@@ -1076,6 +1076,7 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
             path = Path(temp) / "runner-tokens.json"
             for credentials in (
                 [],
+                {},
                 None,
                 "not-a-map",
                 {"bad/worker": "a" * 48},
