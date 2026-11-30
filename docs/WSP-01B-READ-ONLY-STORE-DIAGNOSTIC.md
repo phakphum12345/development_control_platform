@@ -19,7 +19,7 @@ The command reads configuration from the current process environment. It does no
 - It never selects application rows, credentials, tokens, project contents, audit payloads or artifact metadata rows.
 - Missing files are reported as MISSING and are never created.
 - Symlink database paths are refused.
-- A WAL file without its shared-memory companion is marked WAL_REQUIRES_REVIEW; it is not opened.
+- Any SQLite sidecar (`-wal`, `-shm`, or `-journal`) is marked SIDECAR_REQUIRES_REVIEW; no database with sidecars is opened, avoiding active journal/WAL interaction.
 - Artifact blobs are never enumerated or read. Only the metadata database path is inspected.
 - Local Project Registry JSON is reported as file metadata only; its contents and filesystem roots are not read.
 - No migration, checkpoint, vacuum, journal cleanup, backup, restore, chmod or write operation is performed.
@@ -42,11 +42,11 @@ OIDC's independently configured session database is deliberately not guessed by 
 - READ_ONLY_OK: the existing SQLite file was inspected without reading application rows.
 - PRESENT_METADATA_ONLY: optional non-SQLite file exists and only stat metadata was inspected.
 - MISSING: configured/default file is absent; no file was created.
-- WAL_REQUIRES_REVIEW: active WAL state needs an owner-controlled quiescence/backup procedure before schema inspection.
+- SIDECAR_REQUIRES_REVIEW: a WAL/SHM/rollback-journal sidecar exists; an owner-controlled quiescence and verified backup procedure is required before schema inspection.
 - REFUSED_SYMLINK / NOT_A_FILE / INSPECTION_ERROR: manual review required.
 
 This diagnostic is inventory evidence only. It is not proof of a consistent backup, recoverable database, tenant isolation, or permission correctness. It must be run on the actual target host by an authorized operator and its output retained as restricted operational evidence because paths and timestamps may be sensitive.
 
 ## Validation
 
-`tests/test_dcp_store_inventory.py` covers default and overridden path resolution, read-only metadata inspection, non-disclosure of inserted row values, no-create behavior for missing stores, symlink refusal, WAL review behavior and the non-mutation output contract.
+`tests/test_dcp_store_inventory.py` covers default and overridden path resolution, read-only metadata inspection, non-disclosure of inserted row values, no-create behavior for missing stores, file and parent-directory symlink refusal, SQLite sidecar review behavior and the non-mutation output contract.
