@@ -24,7 +24,8 @@ class DCPStoreInventoryTests(unittest.TestCase):
         self.assertEqual(str(targets["terminal_grant_store"].path), "dcp-gateway.sqlite3.terminal-grants")
         self.assertEqual(str(targets["infrastructure_gate_store"].path), "dcp-gateway.sqlite3.gates")
         self.assertEqual(str(targets["infrastructure_store"].path), "dcp-gateway.sqlite3.infra")
-        self.assertEqual(str(targets["artifact_metadata"].path), Path("dcp-gateway.sqlite3.artifacts/metadata.sqlite3"))
+        self.assertEqual(targets["artifact_metadata"].path.name, "metadata.sqlite3")
+        self.assertEqual(targets["artifact_metadata"].path.parent.name, "dcp-gateway.sqlite3.artifacts")
 
     def test_environment_overrides_and_optional_stores_are_reported(self):
         env = {
