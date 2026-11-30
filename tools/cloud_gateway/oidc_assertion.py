@@ -49,8 +49,8 @@ def map_oidc_groups(groups, owner_groups, operator_groups):
 
 def map_oidc_gateway_role(groups, owner_groups, operator_groups):
     """Map verified OIDC groups to a platform ceiling; ordinary accounts are members."""
-    if not isinstance(groups, list) or any(not isinstance(group, str) for group in groups):
-        raise OIDCAssertionError("Verified OIDC groups must be a string list")
+    if not isinstance(groups, list) or any(not isinstance(group, str) or not group.strip() for group in groups):
+        raise OIDCAssertionError("Verified OIDC groups must be a non-empty string list")
     if (not isinstance(owner_groups, (list, tuple, set))
             or not isinstance(operator_groups, (list, tuple, set))
             or any(not isinstance(group, str) or not group for group in owner_groups)
