@@ -1,0 +1,130 @@
+"""Schema contracts for the first Workspace identity and tenancy slice."""
+import json
+import unittest
+from pathlib import Path
+
+from jsonschema import Draft202012Validator, FormatChecker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMAS = {
+    name: json.loads((ROOT / "schemas" / filename).read_text(encoding="utf-8"))
+    for name, filename in {
+        "identity": "identity-context.schema.json",
+        "tenant": "tenant.schema.json",
+        "workspace": "workspace.schema.json",
+        "membership": "workspace-membership.schema.json",
+    }.items()
+}
+FORMAT_CHECKER = FormatChecker()
+
+
+class WorkspaceIdentityContractTests(unittest.TestCase):
+    def test_all_schemas_are_valid_draft_2020_12(self):
+        for name, schema in SCHEMAS.items():
+            with self.subTest(schema=name):
+                Draft202012Validator.check_schema(schema)
+
+    def test_minimal_verified_identity_has_no_implicit_platform_authority(self):
+        identity = {
+            "schema_version": 1,
+            "principal": {
+                "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+                "issuer": "https://identity.example.test/",
+                "subject": "opaque-provider-subject-123",
+            },
+            "session": {
+                "session_id": "session_identifier_123",
+                "issued_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "oidc",
+            },
+            "platform_authorities": [],
+        }
+        Draft202012Validator(
+            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
+        ).validate(identity)
+
+    def test_identity_contract_rejects_forged_role_and_unknown_claims(self):
+        identity = {
+            "schema_version": 1,
+            "principal": {
+                "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+                "issuer": "https://identity.example.test/",
+                "subject": "opaque-provider-subject-123",
+            },
+            "session": {
+                "session_id": "session_identifier_123",
+                "issued_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2026-12-01T01:00:00Z",
+            },
+            "platform_authorities": ["owner"],
+            "role": "owner",
+        }
+        validator = Draft202012Validator(
+            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
+        )
+        self.assertGreater(len(list(validator.iter_errors(identity))), 0)
+
+    def test_tenant_and_workspace_require_explicit_tenant_scope(self):
+        tenant = {
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "tenant_type": "personal",
+            "status": "active",
+            "display_name": "Personal",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        workspace = {
+            "workspace_id": "cc68d2c0-7281-4e34-b5e9-5c1d71a19fd4",
+            "tenant_id": tenant["tenant_id"],
+            "workspace_type": "personal",
+            "name": "My Workspace",
+            "status": "active",
+            "created_by": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        Draft202012Validator(
+            SCHEMAS["tenant"], format_checker=FORMAT_CHECKER
+        ).validate(tenant)
+        Draft202012Validator(
+            SCHEMAS["workspace"], format_checker=FORMAT_CHECKER
+        ).validate(workspace)
+
+    def test_workspace_membership_rejects_global_platform_roles(self):
+        membership = {
+            "membership_id": "a9e3f5b1-c4e2-4f6d-8a1b-2c3d4e5f6a70",
+            "workspace_id": "cc68d2c0-7281-4e34-b5e9-5c1d71a19fd4",
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "role": "platform.owner",
+            "status": "active",
+            "granted_by": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        validator = Draft202012Validator(
+            SCHEMAS["membership"], format_checker=FORMAT_CHECKER
+        )
+        self.assertGreater(len(list(validator.iter_errors(membership))), 0)
+
+    def test_membership_requires_tenant_and_principal_scope(self):
+        membership = {
+            "membership_id": "a9e3f5b1-c4e2-4f6d-8a1b-2c3d4e5f6a70",
+            "workspace_id": "cc68d2c0-7281-4e34-b5e9-5c1d71a19fd4",
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "role": "contributor",
+            "status": "active",
+            "granted_by": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        Draft202012Validator(
+            SCHEMAS["membership"], format_checker=FORMAT_CHECKER
+        ).validate(membership)
+
+
+if __name__ == "__main__":
+    unittest.main()
