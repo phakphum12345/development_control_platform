@@ -92,12 +92,6 @@ _EXPECTED_INDEXES = {
     "identity_one_personal_tenant_per_principal",
     "identity_memberships_principal_status",
 }
-_EXPECTED_SCHEMA_SQL = {
-    (statement.split()[2], "table" if statement.startswith("CREATE TABLE") else "index"): statement
-    for statement in _MIGRATION_001_STATEMENTS
-}
-
-
 def _normalize_sql(statement: str) -> str:
     return re.sub(r"\\s+", " ", statement).strip().rstrip(";").casefold()
 
