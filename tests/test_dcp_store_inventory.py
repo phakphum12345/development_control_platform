@@ -34,12 +34,16 @@ class DCPStoreInventoryTests(unittest.TestCase):
             "DCP_GATEWAY_ARTIFACTS_ROOT": "/var/tmp/artifacts",
             "DCP_DOCUMENT_WORKFLOW_DATABASE": "/var/tmp/docs.db",
             "DCP_LOCAL_PROJECT_REGISTRY": "/var/tmp/projects.json",
+            "DCP_OIDC_SESSION_DB_PATH": "/var/tmp/oidc.sqlite",
+            "DCP_DOCUMENT_WORKFLOW_JOURNAL": "/var/tmp/docs.writer",
         }
         targets = {item.name: item for item in discover_store_targets(env)}
         self.assertEqual(str(targets["job_store"].path), "/var/tmp/jobs.db")
         self.assertEqual(str(targets["artifact_metadata"].path), "/var/tmp/artifacts/metadata.sqlite3")
         self.assertTrue(targets["document_workflow_store"].optional)
         self.assertEqual(targets["local_project_registry"].kind, "json")
+        self.assertEqual(str(targets["oidc_session_store"].path), "/var/tmp/oidc.sqlite")
+        self.assertEqual(str(targets["document_workflow_journal"].path), "/var/tmp/docs.writer")
 
     def test_existing_database_is_inspected_read_only_without_reading_rows(self):
         with tempfile.TemporaryDirectory() as directory:
