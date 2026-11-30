@@ -113,7 +113,7 @@ def _check_directory(directory: Path) -> Path:
         or getattr(info, "st_file_attributes", 0) & 0x400
         or not stat.S_ISDIR(info.st_mode)
     ):
-        raise TransactionError("Protected state directory must be a real directory")
+        raise TransactionError("Protected state directory must be a regular directory")
     return directory
 
 
