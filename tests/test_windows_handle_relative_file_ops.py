@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
+from tools.local_runner_agent.windows_psec_acl_handles import FILE_ADD_FILE
 from tools.local_runner_agent.windows_handle_relative_file_ops import (
     HandleRelativeFileError,
     OpenedProtectedFile,
@@ -165,7 +166,7 @@ class WindowsHandleRaceTests(unittest.TestCase):
     def _private_parent(self, root, api):
         domain = os.getenv("USERDOMAIN", "")
         username = os.getenv("USERNAME") or os.getenv("USER")
-        identity = f"{domain}\\\\{username}" if domain else username
+        identity = f"{domain}\\{username}" if domain else username
         result = subprocess.run(
             ["icacls.exe", root, "/inheritance:r", "/remove:g", "*S-1-5-113",
              "/grant:r", f"{identity}:(OI)(CI)(F)",
@@ -177,10 +178,7 @@ class WindowsHandleRaceTests(unittest.TestCase):
         parent = api.open_child(
             chain[-2], os.path.basename(root), is_directory=True,
             expected_file_id=chain[-1].file_id, write_dac=False,
-            extra_access=__import__(
-                "tools.local_runner_agent.windows_psec_acl_handles",
-                fromlist=["FILE_ADD_FILE"],
-            ).FILE_ADD_FILE,
+            extra_access=FILE_ADD_FILE,
         )
         return chain, parent
 
