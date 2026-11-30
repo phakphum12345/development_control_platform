@@ -91,3 +91,58 @@ For every source-backed requirement, add:
 10. Explicit status and dependency.
 
 **No source or test row may be marked VERIFIED until the entire required chain is demonstrated.**
+## Atomic Workspace and Project Studio traceability (WSP-01 / PST-01)
+
+This section expands the first-pass module row into 47 atomic functions. Detailed workflow and acceptance criteria are defined in [Workspace Center & Project Studio Work Packages](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md). A status of PARTIAL means related primitives exist, not that the complete user-facing function is accepted.
+
+| Requirement ID | Atomic function | Current source evidence | Test evidence / required test | Status |
+|---|---|---|---|---|
+| WSP-001 | List My Workspaces | tools/cloud_gateway/server.py:/api/local-projects; tools/local_runner_agent/local_project.py | tests/test_cloud_gateway_local_projects.py; tests/test_local_project_registry.py | PARTIAL |
+| WSP-002 | Create Personal Workspace | No persistent Workspace aggregate/API on audited main | Future WSP-01B store + API tests | PLANNED |
+| WSP-003 | Create Organization Workspace | No organization Workspace creation/runtime tenant enforcement; issue #174 | Future tenant isolation and membership tests | PLANNED / BLOCKED |
+| WSP-004 | Open Workspace | Local project detail route only; no persistent Workspace route | tests/test_cloud_gateway_local_projects.py; future workspace access tests | PARTIAL |
+| WSP-005 | Resume Workspace | JobStore resume/recovery is job-level, not Workspace resume | tests/test_cloud_gateway_job_control.py; tests/test_local_runner_workspace.py | PARTIAL |
+| WSP-006 | Rename / Update Workspace | No persistent Workspace update handler/store | Future optimistic concurrency/API tests | PLANNED |
+| WSP-007 | Archive Workspace | No Workspace archive lifecycle | Future archive transaction tests | PLANNED |
+| WSP-008 | Restore Workspace | Job recovery exists; Workspace restore does not | tests/test_cloud_gateway_job_control.py; future snapshot restore tests | PARTIAL |
+| WSP-009 | Manage Members | Architecture only; UB-02 issue #174 remains open | Future membership/revocation negative matrix | PLANNED / BLOCKED |
+| WSP-010 | Manage Workspace Permissions | Scoped auth exists for some APIs; no Workspace grants domain | tests/test_cloud_gateway_local_projects.py; future workspace grant tests | PARTIAL |
+| WSP-011 | View Workspace Projects | Local Project Registry lists projects; no Workspace-project aggregate | tests/test_local_project_registry.py; tests/test_cloud_gateway_local_projects.py | PARTIAL |
+| WSP-012 | View Workspace Files | Snapshot/source inspection only; no full Workspace file manager | tests/test_local_project_snapshot.py; future file API tests | PARTIAL |
+| WSP-013 | View Branches and Versions | GitHub App branch/ref catalog and commit resolution | tests/test_cloud_gateway_github_app.py | PARTIAL |
+| WSP-014 | Manage Environments | Environment readiness and Runner registries; not Workspace environment management | Existing environment readiness/runner tests; future workspace env tests | PARTIAL |
+| WSP-015 | View Workspace Activity | Job events/logs exist; no unified Workspace activity feed | tests/test_cloud_gateway_job_control.py; future activity query tests | PARTIAL |
+| WSP-016 | Create Workspace Snapshot | Local project immutable snapshots exist, not Workspace aggregate snapshots | tests/test_local_project_snapshot.py | PARTIAL |
+| WSP-017 | Backup Workspace | No complete Workspace backup/restore workflow | Future backup integrity and recovery tests | PLANNED |
+| WSP-018 | Recover Workspace | Job recovery and local snapshot primitives only | tests/test_cloud_gateway_job_control.py; tests/test_local_project_snapshot.py | PARTIAL |
+| WSP-019 | Workspace Search | No access-scoped Workspace global search | Future tenant-filtered search tests | PLANNED |
+| WSP-020 | Workspace Notifications | Job events exist; no Workspace notification/subscription domain | Future revocation/replay/deduplication tests | PLANNED |
+| PST-001 | Create Project | Registry registration exists; no unified Project creation lifecycle | tests/test_local_project_registry.py | PARTIAL |
+| PST-002 | Browse Templates | No reviewed project template gallery/manifest registry | Future template trust/compatibility tests | PLANNED |
+| PST-003 | Scaffold from Template | No safe project scaffolding lifecycle | Future deterministic scaffold/path safety tests | PLANNED |
+| PST-004 | Import from GitHub | GitHub App catalog/ref/commit/tree inspection exists; no complete project import lifecycle | tests/test_cloud_gateway_github_app.py; tests/test_cloud_gateway_github_app_runtime.py | PARTIAL |
+| PST-005 | Import from Local Folder | Explicit root enrollment and immutable snapshot support | tests/test_local_project_registry.py; tests/test_local_project_snapshot.py | PARTIAL |
+| PST-006 | Import Existing Application | No general archive/application import workflow | Future archive traversal and import approval tests | PLANNED |
+| PST-007 | Refresh Project Source | Local project fingerprint refresh exists; not unified provider refresh | tests/test_local_project_registry.py; tests/test_local_project_snapshot.py | PARTIAL |
+| PST-008 | Project Registry | Local project registry and API exist; not tenant/workspace unified | tests/test_local_project_registry.py; tests/test_cloud_gateway_local_projects.py | PARTIAL |
+| PST-009 | Project Explorer | Bounded project metadata/source inventory only; no full file explorer | tests/test_project_intelligence.py; tests/test_local_project_snapshot.py | PARTIAL |
+| PST-010 | Project Overview | Project Intelligence provides framework/project discovery | tests/test_project_intelligence.py | PARTIAL |
+| PST-011 | Project Settings | No complete versioned project settings domain | Future settings schema/API/concurrency tests | PLANNED |
+| PST-012 | Framework Selection | Framework detection exists; explicit selection and persisted adapter incomplete | tests/test_project_intelligence.py | PARTIAL |
+| PST-013 | Runtime Selection | Runner/toolchain detection exists; runtime profile selection incomplete | Existing runner capability tests; future runtime registry tests | PARTIAL |
+| PST-014 | Target Platform Selection | Target-aware Runner/job routing exists; full target registry incomplete | tests/test_cloud_gateway_job_control.py; runner registry tests | PARTIAL |
+| PST-015 | Environment Configuration | Environment readiness/config primitives exist; project-scoped environment manager incomplete | Existing environment readiness tests; future secret-reference tests | PARTIAL |
+| PST-016 | Dependency Inspection | Project Intelligence reads manifests and detects requirements without executing | tests/test_project_intelligence.py | PARTIAL |
+| PST-017 | Dependency Installation Request | Automatic dependency install intentionally disabled; no approved installer workflow | Future sandbox/network/approval tests | PLANNED / BLOCKED |
+| PST-018 | Branch Catalog | GitHub App lists refs/branches and resolves commit | tests/test_cloud_gateway_github_app.py | PARTIAL |
+| PST-019 | Branch Switch | No safe project branch switch/worktree lifecycle | Future source-preservation/conflict tests | PLANNED |
+| PST-020 | Project Version History | Immutable local snapshots exist; unified version/history view incomplete | tests/test_local_project_snapshot.py | PARTIAL |
+| PST-021 | Project Access Control | Project API has role boundaries; project-scoped grants/tenant isolation incomplete | tests/test_cloud_gateway_local_projects.py; issue #174 | PARTIAL / BLOCKED |
+| PST-022 | Project Archive / Restore | No complete Project archive/restore lifecycle | Future archive/restore integrity tests | PLANNED |
+| PST-023 | Project Build Handoff | Typed Job/Runner build pipeline exists for bounded project adapters | tests/test_cloud_gateway_local_projects.py; tests/test_cloud_gateway_job_control.py | PARTIAL |
+| PST-024 | Project Test Handoff | CI and browser test infrastructure exists; no unified user-configurable project test profile | Validate/recovery/browser test suites | PARTIAL |
+| PST-025 | Project Preview Handoff | Authenticated static preview exists; not general dev server/SSR/HMR | Preview proxy/browser tests | PARTIAL |
+| PST-026 | Project Export | Artifact storage exists; complete source project export is not verified | Artifact tests; future export manifest tests | PARTIAL |
+| PST-027 | Project Compare | No complete UI/source snapshot compare workflow | Future diff/path safety tests | PLANNED |
+
+**Coverage boundary:** These 47 rows cover only Workspace Center and Project Studio. The remaining product modules still require atomic function → workflow → acceptance rows. No requirement becomes VERIFIED until its complete UI/API/storage/authorization/audit/failure and exact-head evidence is attached.
