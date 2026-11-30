@@ -93,7 +93,8 @@ _EXPECTED_INDEXES = {
     "identity_memberships_principal_status",
 }
 def _normalize_sql(statement: str) -> str:
-    return re.sub(r"\s+", " ", statement).strip().rstrip(";").casefold()
+    normalized = re.sub(r"\s+", " ", statement).strip().rstrip(";").casefold()
+    return re.sub(r"\s*([(),])\s*", r"\1", normalized)
 
 
 def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
@@ -129,7 +130,8 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
 
     for statement in _MIGRATION_001_STATEMENTS:
         kind = "table" if statement.startswith("CREATE TABLE") else "index"
-        name = statement.split()[2]
+        tokens = statement.split()
+        name = tokens[3] if tokens[1].upper() == "UNIQUE" else tokens[2]
         row = connection.execute(
             "SELECT sql FROM sqlite_master WHERE type=? AND name=?", (kind, name)
         ).fetchone()
