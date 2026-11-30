@@ -166,36 +166,58 @@ def _run_reparse_negative(root: Path, parent: Path) -> dict:
     target = parent / ("wp06-outside-canary-" + uuid.uuid4().hex + ".txt")
     protected = root / FILES[0]
     backup = root / (FILES[0] + ".acceptance-backup")
+    hardlink = root / (FILES[0] + ".acceptance-hardlink")
+    result = {}
     try:
         target.write_text("outside-canary-unchanged", encoding="utf-8")
+        os.link(protected, hardlink)
+        try:
+            try:
+                read_protected_state(root)
+            except (TransactionError, WindowsProtectedStateError, OSError):
+                result["hardlink_negative"] = "PASS"
+            else:
+                result["hardlink_negative"] = "FAIL"
+        finally:
+            hardlink.unlink(missing_ok=True)
+
         os.replace(protected, backup)
         try:
             try:
                 os.symlink(target, protected)
             except (OSError, NotImplementedError) as exc:
-                return {
+                result["reparse_negative"] = {
                     "state": "BLOCKED",
                     "reason": "host cannot create an unprivileged file symlink fixture",
                     "error": f"{type(exc).__name__}: {exc}",
                 }
-            try:
-                read_protected_state(root)
-            except (TransactionError, WindowsProtectedStateError, OSError):
-                unchanged = target.read_text(encoding="utf-8") == "outside-canary-unchanged"
-                return {
-                    "state": "PASS" if unchanged else "FAIL",
-                    "protected_reparse_rejected": "PASS",
-                    "outside_canary_unchanged": "PASS" if unchanged else "FAIL",
-                }
-            return {
-                "state": "FAIL",
-                "reason": "protected reparse file was accepted",
-            }
+            else:
+                try:
+                    read_protected_state(root)
+                except (TransactionError, WindowsProtectedStateError, OSError):
+                    unchanged = target.read_text(encoding="utf-8") == "outside-canary-unchanged"
+                    result["reparse_negative"] = {
+                        "state": "PASS" if unchanged else "FAIL",
+                        "protected_reparse_rejected": "PASS",
+                        "outside_canary_unchanged": "PASS" if unchanged else "FAIL",
+                    }
+                else:
+                    result["reparse_negative"] = {
+                        "state": "FAIL",
+                        "reason": "protected reparse file was accepted",
+                    }
         finally:
             if protected.is_symlink() or protected.exists():
                 protected.unlink()
             if backup.exists():
                 os.replace(backup, protected)
+        result["state"] = (
+            "PASS" if result.get("hardlink_negative") == "PASS"
+            and result.get("reparse_negative", {}).get("state") == "PASS"
+            else "BLOCKED" if result.get("reparse_negative", {}).get("state") == "BLOCKED"
+            else "FAIL"
+        )
+        return result
     finally:
         target.unlink(missing_ok=True)
 
