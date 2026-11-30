@@ -528,7 +528,7 @@ jobs:
       - name: Install Windows PSEC test dependencies
         run: python -m pip install --disable-pip-version-check -r requirements-windows-psec.txt
       - name: Exercise native handle-relative protected-file operations
-        run: python -m unittest tests.test_windows_handle_relative_file_ops -v
+        run: python -m unittest tests.test_windows_handle_relative_file_ops tests.test_protected_bootstrap_transaction -v
 
   windows-runner-smoke-test:
     name: Windows runner acceptance (${{ matrix.runner_name }})
