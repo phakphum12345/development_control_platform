@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -187,11 +188,25 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
     directory = _check_directory(directory)
     lock_path = directory / LOCK
     _assert_regular_or_missing(lock_path, "Transaction lock")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:
-        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        fd = os.open(lock_path, flags, 0o600)
     except OSError as exc:
-        raise TransactionError("Cannot open protected transaction lock") from exc
+        raise TransactionError("Cannot open protected transaction lock safely") from exc
     try:
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
+            raise TransactionError("Protected transaction lock must be a regular file")
+        try:
+            current = lock_path.lstat()
+        except OSError:
+            raise TransactionError("Protected transaction lock changed during open") from None
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or getattr(current, "st_file_attributes", 0) & 0x400
+            or not os.path.samestat(opened, current)
+        ):
+            raise TransactionError("Protected transaction lock changed during open")
         _restrict_acl(lock_path)
         if os.name == "nt":
             import msvcrt
@@ -222,21 +237,48 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
 
 def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
     _assert_regular_or_missing(path, label)
-    if not path.exists():
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
         return None
-    _assert_private_acl(path, label)
-    if path.stat().st_size > maximum:
+    except OSError as exc:
+        raise TransactionError(f"Cannot inspect {label} safely") from exc
+    if stat.S_ISLNK(before.st_mode) or getattr(before, "st_file_attributes", 0) & 0x400:
+        raise TransactionError(f"{label} must not be a symlink or reparse point")
+    if not stat.S_ISREG(before.st_mode):
+        raise TransactionError(f"{label} must be a regular file")
+    if before.st_size > maximum:
         raise TransactionError(f"{label} exceeds its size limit")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    _assert_private_acl(path, label)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:
         fd = os.open(path, flags)
-        with os.fdopen(fd, "rb") as stream:
-            data = stream.read(maximum + 1)
     except OSError as exc:
         raise TransactionError(f"Cannot safely read {label}") from exc
-    if len(data) > maximum:
-        raise TransactionError(f"{label} exceeds its size limit")
-    _assert_regular_or_missing(path, label)
+    try:
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
+            raise TransactionError(f"{label} must be a regular file")
+        if opened.st_size > maximum:
+            raise TransactionError(f"{label} exceeds its size limit")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read(maximum + 1)
+        after = os.fstat(fd)
+        if len(data) > maximum or after.st_size > maximum:
+            raise TransactionError(f"{label} exceeds its size limit")
+        try:
+            current = path.lstat()
+        except OSError:
+            raise TransactionError(f"{label} changed while it was being read") from None
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or getattr(current, "st_file_attributes", 0) & 0x400
+            or not os.path.samestat(opened, current)
+        ):
+            raise TransactionError(f"{label} changed while it was being read")
+    finally:
+        os.close(fd)
+    _assert_private_acl(path, label)
     return data
 
 
