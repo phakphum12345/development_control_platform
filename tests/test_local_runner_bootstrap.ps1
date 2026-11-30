@@ -2,6 +2,28 @@ $ErrorActionPreference = 'Stop'
 $project = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $setup = Join-Path $project 'Setup-DCP-Local-Runner.ps1'
 $runnerScript = Join-Path $project 'Start-DCP-Gateway-Runner.ps1'
+$python = Get-Command py.exe -ErrorAction SilentlyContinue
+if (-not $python) { throw 'Python Launcher (py.exe) is required for protected bootstrap acceptance.' }
+
+function Get-ProtectedState {
+    param([string]$Directory)
+    $previousPythonPath = $env:PYTHONPATH
+    try {
+        $env:PYTHONPATH = $project
+        Push-Location $project
+        try {
+            $stateLines = & $python.Source -3 -m tools.protected_bootstrap_transaction read-state --directory $Directory
+            if ($LASTEXITCODE -ne 0) {
+                throw 'Protected Runner/Gateway state read or recovery failed.'
+            }
+            return (($stateLines -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop)
+        } finally {
+            Pop-Location
+        }
+    } finally {
+        $env:PYTHONPATH = $previousPythonPath
+    }
+}
 $tokens = $null
 $parseErrors = $null
 [System.Management.Automation.Language.Parser]::ParseFile(
@@ -77,7 +99,8 @@ try {
     if (-not (Test-Path -LiteralPath $credentialFile -PathType Leaf)) {
         throw 'Local Runner credential file was not created.'
     }
-    $firstMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json
+    $firstState = Get-ProtectedState -Directory (Join-Path $testRoot 'DCP')
+    $firstMap = $firstState.runner_tokens
     $firstToken = $firstMap.'ci-runner-01'
     if ($firstToken -isnot [string] -or $firstToken.Length -lt 32) {
         throw 'Generated Runner token is missing or too short.'
@@ -85,14 +108,16 @@ try {
 
     & $setup -WorkerId 'ci-runner-01'
     if (-not $?) { throw 'Local Runner credential setup failed on idempotent run.' }
-    $secondMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json
+    $secondState = Get-ProtectedState -Directory (Join-Path $testRoot 'DCP')
+    $secondMap = $secondState.runner_tokens
     if ($secondMap.'ci-runner-01' -cne $firstToken) {
         throw 'Setup rotated an existing Runner token unexpectedly.'
     }
 
     & $setup -WorkerId 'ci-runner-02' -TrustedRepository 'org/another-app'
     if (-not $?) { throw 'Local Runner second-worker setup failed.' }
-    $thirdMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json
+    $thirdState = Get-ProtectedState -Directory (Join-Path $testRoot 'DCP')
+    $thirdMap = $thirdState.runner_tokens
     if (@($thirdMap.PSObject.Properties).Count -ne 2) {
         throw 'Expected exactly two configured Runner workers.'
     }
@@ -101,7 +126,7 @@ try {
     }
 
     $settingsFile = Join-Path $testRoot 'DCP\gateway-local-settings.json'
-    $gatewaySettings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
+    $gatewaySettings = $thirdState.gateway_settings
     $allowedRepositories = @($gatewaySettings.allowed_repositories)
     if ($allowedRepositories.Count -ne 2 -or
         $allowedRepositories -notcontains 'owner/mobile-app' -or
@@ -125,7 +150,7 @@ try {
     # Invalid and duplicate trust entries must be rejected before replacing
     # either the credential map or the existing Gateway allowlist.
     $settingsBeforeInvalid = (Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash
-    $tokensBeforeInvalid = Get-Content -LiteralPath $credentialFile -Raw
+    $tokensBeforeInvalid = (Get-FileHash -LiteralPath $credentialFile -Algorithm SHA256).Hash
     $invalidRejected = $false
     try {
         & $setup -WorkerId 'ci-runner-03' -TrustedRepository 'owner/../escape'
@@ -136,7 +161,7 @@ try {
         throw 'Setup accepted a repository path containing traversal segments.'
     }
     if ((Get-FileHash -LiteralPath $settingsFile -Algorithm SHA256).Hash -ne $settingsBeforeInvalid -or
-        (Get-Content -LiteralPath $credentialFile -Raw) -cne $tokensBeforeInvalid) {
+        (Get-FileHash -LiteralPath $credentialFile -Algorithm SHA256).Hash -ne $tokensBeforeInvalid) {
         throw 'Rejected repository input changed existing protected settings or credentials.'
     }
 
