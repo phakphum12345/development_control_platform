@@ -262,7 +262,6 @@ class WindowsProtectedStateSession:
 
     def _current_user_is_local_administrator(self) -> bool:
         """Return true only when the token SID belongs to this machine's local RID-500 account."""
-            return False
 
         # NameSamCompatible returns DOMAIN\\account. For a local SAM account,
         # DOMAIN is this computer name; a domain RID-500 account must not match.
