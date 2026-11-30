@@ -42,7 +42,7 @@ When no Gateway settings file exists and no allowlist is supplied, the transacti
 
 ## Filesystem and ACL controls
 
-The coordinator rejects a non-directory or reparse-point DCP data directory, reparse-point destinations, non-regular files, files above their size limits, and broad/unverifiable protected-file ACLs. Temporary files and the journal are created exclusively and restricted before protected contents are written. On POSIX hosts the protected files use owner-only permissions. On Windows, ACLs are restricted to the current process identity, SYSTEM, and Administrators.
+The coordinator rejects a non-directory or reparse-point DCP data directory, reparse-point destinations, non-regular files, files above their size limits, and known broad/unverifiable ACL grants (`Everyone`, `Authenticated Users`, and `BUILTIN\\Users`). Temporary files, the journal, and the lock file are created exclusively and assigned owner-only permissions on POSIX or explicit current-process-identity/SYSTEM/Administrators grants on Windows before protected bytes are written. Existing ACL checks reject the known broad groups; a complete positive allowlist audit of every ACE and service identity remains part of independent Windows review.
 
 O_NOFOLLOW is used where the platform provides it, and path metadata is checked before and after file operations. This reduces substitution risk but does not prove handle-relative protection against every concurrent path replacement on Windows. The parent directory ACL remains a security boundary. A dedicated Windows native-handle/reparse-race acceptance test and review are still required before claiming complete TOCTOU resistance.
 
