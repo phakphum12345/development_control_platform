@@ -59,6 +59,9 @@ class DCPStoreInventoryTests(unittest.TestCase):
             self.assertEqual(result["table_names"], ["sample"])
             self.assertNotIn("must-not-be-returned", json.dumps(result))
             self.assertEqual(before, after)
+            self.assertFalse(path.with_name(path.name + "-wal").exists())
+            self.assertFalse(path.with_name(path.name + "-shm").exists())
+            self.assertFalse(path.with_name(path.name + "-journal").exists())
 
     def test_missing_database_is_not_created(self):
         with tempfile.TemporaryDirectory() as directory:
