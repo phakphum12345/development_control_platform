@@ -131,32 +131,12 @@ def _assert_private_acl(path: Path, label: str) -> None:
         return
     if os.name == "nt":
         raise TransactionError("Windows ACL inspection requires a retained file handle")
-    if os.name != "nt":
-        try:
-            mode = path.stat().st_mode & 0o777
-        except OSError as exc:
-            raise TransactionError(f"Cannot inspect {label} permissions") from exc
-        if mode & 0o077:
-            raise TransactionError(f"{label} has permissions broader than owner-only")
-        return
-
     try:
-        result = subprocess.run(
-            ["icacls.exe", str(path)],
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        mode = path.stat().st_mode & 0o777
     except OSError as exc:
-        raise TransactionError(f"Cannot inspect {label} ACL") from exc
-    output = result.stdout + result.stderr
-    if result.returncode != 0 or any(
-        marker.casefold() in output.casefold()
-        for marker in ("Everyone", "Authenticated Users", r"BUILTIN\Users")
-    ):
-        raise TransactionError(f"{label} has a broad or unverifiable ACL")
+        raise TransactionError(f"Cannot inspect {label} permissions") from exc
+    if mode & 0o077:
+        raise TransactionError(f"{label} has permissions broader than owner-only")
 
 
 def _restrict_acl(path: Path) -> None:
