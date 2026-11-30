@@ -169,6 +169,50 @@ def _restrict_acl(path: Path) -> None:
     _assert_private_acl(path, "protected file")
 
 
+@contextlib.contextmanager
+def protected_state_lock(directory: Path) -> Iterator[Path]:
+    """Serialize all POSIX readers/writers; Windows uses the retained-handle backend."""
+    if os.name == "nt":
+        try:
+            with WindowsProtectedStateSession(directory, LOCK) as session:
+                yield session
+        except WindowsPsecAclError as exc:
+            raise TransactionError(str(exc)) from exc
+        return
+
+    directory = _check_directory(directory)
+    lock_path = directory / LOCK
+    _assert_regular_or_missing(lock_path, "protected transaction lock")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(lock_path, flags, 0o600)
+    except OSError as exc:
+        raise TransactionError("Cannot open protected transaction lock safely") from exc
+    try:
+        opened = os.fstat(fd)
+        if not stat.S_ISREG(opened.st_mode):
+            raise TransactionError("Protected transaction lock must be a regular file")
+        try:
+            current = lock_path.lstat()
+        except OSError:
+            raise TransactionError("Protected transaction lock changed during open") from None
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or getattr(current, "st_file_attributes", 0) & 0x400
+            or not os.path.samestat(opened, current)
+        ):
+            raise TransactionError("Protected transaction lock changed during open")
+        _assert_private_acl(lock_path, "protected transaction lock")
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield directory
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
     if isinstance(path, WindowsProtectedPath):
         try:
