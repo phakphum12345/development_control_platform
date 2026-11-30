@@ -992,6 +992,8 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             credentials_file = Path(temp) / "owner-auth.json"
             with patch.object(auth, "CREDENTIALS", credentials_file), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", credentials_file.parent), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
                  patch.object(auth, "read_protected_state", return_value={
                      "runner_tokens": {}, "gateway_settings": None
                  }):
@@ -1002,6 +1004,8 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             explicit = str(Path(temp) / "runner-workspaces")
             with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", Path(temp)), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
                  patch.object(auth, "read_protected_state", return_value={
                      "runner_tokens": {}, "gateway_settings": None
                  }):
@@ -1142,6 +1146,8 @@ class GatewayLocalSettingsTests(unittest.TestCase):
             }), encoding="utf-8")
             credentials = Path(temp) / "owner-auth.json"
             with patch.object(auth, "CREDENTIALS", credentials), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", credentials.parent), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
                  patch.object(
                      auth,
                      "read_protected_state",
