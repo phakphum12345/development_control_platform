@@ -991,23 +991,30 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
     def test_gateway_environment_defaults_shared_workspace_root_to_local_data_dir(self):
         with tempfile.TemporaryDirectory() as temp:
             credentials_file = Path(temp) / "owner-auth.json"
-            with patch.object(auth, "CREDENTIALS", credentials_file):
+            with patch.object(auth, "CREDENTIALS", credentials_file), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": {}, "gateway_settings": None
+                 }):
                 env = auth.gateway_child_environment({"PATH": "safe-path"})
             self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], str(Path(temp) / "workspaces"))
 
     def test_gateway_environment_preserves_explicit_shared_workspace_root(self):
         with tempfile.TemporaryDirectory() as temp:
             explicit = str(Path(temp) / "runner-workspaces")
-            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"):
+            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": {}, "gateway_settings": None
+                 }):
                 env = auth.gateway_child_environment({"DCP_RUNNER_WORKSPACE_ROOT": explicit})
             self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], explicit)
 
     def test_gateway_environment_uses_protected_file_runner_map(self):
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "runner-tokens.json"
             credentials = {"windows-local-01": "r" * 48}
-            path.write_text(json.dumps(credentials), encoding="utf-8")
-            with patch.object(auth, "RUNNER_TOKENS_FILE", path):
+            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": credentials, "gateway_settings": None
+                 }):
                 env = auth.gateway_child_environment({
                     "PATH": "safe-path",
                     "DCP_RUNNER_TOKENS": "inherited-value-must-be-overridden",
