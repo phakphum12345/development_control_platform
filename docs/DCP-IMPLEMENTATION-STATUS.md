@@ -41,7 +41,7 @@
 | Release Center | PARTIAL | Package workflow and artifact/provenance foundations; release approval/signing/SBOM lifecycle incomplete |
 | Deployment Center | PARTIAL / BLOCKED | Static Pages publication and provider gates; complete approved internal/external app deployment absent |
 | Multi-account Collaboration | PLANNED / BLOCKED | Architecture design only; UB-02 issue #174 remains open |
-| Identity & Access Management | PARTIAL / BLOCKED | Owner auth, OIDC/proxy and scoped grants; all-account tenant ownership/isolation not accepted |
+| Identity & Access Management | PARTIAL / BLOCKED | Owner auth, OIDC/proxy, scoped grants and Draft PR #188 issuer-bound assertion v2; stable principal/tenant membership and cross-tenant isolation remain unaccepted |
 | Security Center | PARTIAL | Parser hardening, WP-06 protected operations and PSEC candidate; scanner and host-isolation coverage incomplete |
 | Policy & Governance | PARTIAL | Gateway policy, budget/infrastructure gates and local-first defaults; unified product policy remains |
 | Audit & Evidence | PARTIAL | Job events, checkpoints, hashes, evidence validator and audit view; unified cross-domain audit remains |
