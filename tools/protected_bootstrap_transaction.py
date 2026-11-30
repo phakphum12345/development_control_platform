@@ -23,9 +23,9 @@ from typing import Iterator
 
 from tools.windows_protected_state import (
     WindowsProtectedPath,
-    WindowsProtectedStateError,
     WindowsProtectedStateSession,
 )
+from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
 
 FILES = ("runner-tokens.json", "gateway-local-settings.json")
 JOURNAL = ".dcp-protected-bootstrap.transaction.json"
@@ -106,7 +106,7 @@ def _assert_regular_or_missing(path: Path, label: str) -> None:
     if isinstance(path, WindowsProtectedPath):
         try:
             path.session.assert_regular_or_missing(path.name, label)
-        except WindowsProtectedStateError as exc:
+        except WindowsPsecAclError as exc:
             raise TransactionError(f"Cannot safely inspect {label}") from exc
         return
     if _is_reparse(path):
