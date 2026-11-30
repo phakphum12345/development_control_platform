@@ -83,6 +83,7 @@ def authorize_tenant_action(
         or not isinstance(context.tenant_id, str) or not context.tenant_id
         or context.tenant_status != "active"
         or context.membership_status != "active"
+        or not isinstance(context.membership_role, str)
         or context.membership_role not in TENANT_ROLES
     ):
         raise TenantAuthorizationDenied("not found")
