@@ -40,6 +40,9 @@ FILE_SHARE_WRITE = 0x00000002
 FILE_SHARE_DELETE = 0x00000004
 FILE_READ_ATTRIBUTES = 0x00000080
 FILE_LIST_DIRECTORY = 0x00000001
+FILE_ADD_FILE = 0x00000002
+PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+FILE_ALL_ACCESS = 0x001F01FF
 READ_CONTROL = 0x00020000
 WRITE_DAC = 0x00040000
 SYNCHRONIZE = 0x00100000
@@ -151,6 +154,7 @@ class DirectoryEntry:
     name: str
     attributes: int
     file_id: int
+    short_name: str = ""
 
 
 @dataclass
@@ -174,7 +178,9 @@ class _WindowsHandleAclApi:
             )
         if ctypes.sizeof(wintypes.WCHAR) != 2:
             raise WindowsPsecAclError("Windows WCHAR ABI is unavailable")
-        if (_FILE_ID_BOTH_DIR_INFO.FileId.offset != 96
+        if (_FILE_ID_BOTH_DIR_INFO.ShortNameLength.offset != 68
+                or _FILE_ID_BOTH_DIR_INFO.ShortName.offset != 70
+                or _FILE_ID_BOTH_DIR_INFO.FileId.offset != 96
                 or _FILE_ID_BOTH_DIR_INFO.FileName.offset != 104):
             raise WindowsPsecAclError(
                 "FILE_ID_BOTH_DIR_INFO structure layout is not the expected Windows ABI"
@@ -234,6 +240,15 @@ class _WindowsHandleAclApi:
             ctypes.POINTER(wintypes.LPVOID),
         ]
         a.SetEntriesInAclW.restype = wintypes.DWORD
+        a.GetLengthSid.argtypes = [wintypes.LPVOID]
+        a.GetLengthSid.restype = wintypes.DWORD
+        a.InitializeAcl.argtypes = [wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD]
+        a.InitializeAcl.restype = wintypes.BOOL
+        a.AddAccessAllowedAceEx.argtypes = [
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.DWORD, wintypes.LPVOID,
+        ]
+        a.AddAccessAllowedAceEx.restype = wintypes.BOOL
         a.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
             wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
             ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(wintypes.DWORD),
@@ -321,7 +336,7 @@ class _WindowsHandleAclApi:
     def open_drive_root(self, drive_root: str) -> HandleEntry:
         handle = self.kernel32.CreateFileW(
             drive_root,
-            FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE,
+            FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | FILE_TRAVERSE | READ_CONTROL | SYNCHRONIZE,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             OPEN_EXISTING,
@@ -389,7 +404,12 @@ class _WindowsHandleAclApi:
                 next_offset = int(ctypes.c_uint32.from_address(base + offset).value)
                 attributes = int(ctypes.c_uint32.from_address(base + offset + 56).value)
                 name_length = int(ctypes.c_uint32.from_address(base + offset + 60).value)
+                short_name_length = int(ctypes.c_ubyte.from_address(base + offset + 68).value)
                 file_id = int(ctypes.c_int64.from_address(base + offset + 96).value)
+                if short_name_length > 24 or short_name_length % 2:
+                    raise WindowsPsecAclError(
+                        "directory enumeration returned an invalid short filename length"
+                    )
                 if name_length <= 0 or name_length % 2:
                     raise WindowsPsecAclError(
                         "directory enumeration returned an invalid filename length"
@@ -399,11 +419,16 @@ class _WindowsHandleAclApi:
                         "directory enumeration filename exceeds its returned buffer"
                     )
                 name = ctypes.wstring_at(base + offset + name_offset, name_length // 2)
+                short_name = (
+                    ctypes.wstring_at(base + offset + 70, short_name_length // 2)
+                    if short_name_length else ""
+                )
                 if name not in {".", ".."}:
                     entries.append(DirectoryEntry(
                         name=name,
                         attributes=attributes,
                         file_id=file_id & 0xFFFFFFFFFFFFFFFF,
+                        short_name=short_name,
                     ))
                 if next_offset == 0:
                     break
@@ -413,14 +438,18 @@ class _WindowsHandleAclApi:
                     )
                 offset += next_offset
 
-        seen: set[str] = set()
-        for entry in entries:
-            folded = entry.name.casefold()
-            if folded in seen:
-                raise WindowsPsecAclError(
-                    f"directory has a case-insensitive name collision: {directory.path}"
-                )
-            seen.add(folded)
+        seen: dict[str, int] = {}
+        for index, entry in enumerate(entries):
+            aliases = {entry.name.casefold()}
+            if entry.short_name:
+                aliases.add(entry.short_name.casefold())
+            for folded in aliases:
+                previous = seen.get(folded)
+                if previous is not None and previous != index:
+                    raise WindowsPsecAclError(
+                        f"directory has a case-insensitive long/short-name collision: {directory.path}"
+                    )
+                seen[folded] = index
         return entries
 
     @staticmethod
@@ -434,7 +463,7 @@ class _WindowsHandleAclApi:
 
     def open_child(
         self, parent: HandleEntry, name: str, *, is_directory: bool,
-        expected_file_id: int, write_dac: bool = True,
+        expected_file_id: int, write_dac: bool = True, extra_access: int = 0,
     ) -> HandleEntry:
         self._validate_component(name)
         if parent.attributes & FILE_ATTRIBUTE_REPARSE_POINT:
@@ -456,7 +485,7 @@ class _WindowsHandleAclApi:
         )
         desired_access = FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE
         if is_directory:
-            desired_access |= FILE_LIST_DIRECTORY
+            desired_access |= FILE_LIST_DIRECTORY | FILE_ADD_FILE | FILE_TRAVERSE | FILE_READ_ATTRIBUTES
         if write_dac:
             desired_access |= WRITE_DAC
         create_options = (
@@ -565,7 +594,12 @@ class _WindowsHandleAclApi:
             chain.append(current)
             for component in (part for part in tail.split("\\") if part):
                 entries = self.enumerate_directory(current)
-                matches = [entry for entry in entries if entry.name.casefold() == component.casefold()]
+                matches = [
+                    entry for entry in entries
+                    if component.casefold() in {
+                        entry.name.casefold(), entry.short_name.casefold()
+                    }
+                ]
                 if len(matches) != 1:
                     raise WindowsPsecAclError(
                         f"private parent component is missing or ambiguous: {component}"
@@ -698,6 +732,57 @@ class _WindowsHandleAclApi:
                 if pointer:
                     self.kernel32.LocalFree(pointer)
 
+    def replace_private_dacl(self, item: HandleEntry, user_sid: str) -> None:
+        """Replace a protected object's DACL through its retained handle only."""
+        if not isinstance(user_sid, str) or not user_sid.startswith("S-1-"):
+            raise WindowsPsecAclError("current user SID is invalid")
+        sids = [user_sid, "S-1-5-18", "S-1-5-32-544"]
+        inheritance = (
+            OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
+            if item.is_directory else 0
+        )
+        allocated_sids = []
+        try:
+            sid_lengths = []
+            for sid_text in sids:
+                sid = wintypes.LPVOID()
+                if not self.advapi32.ConvertStringSidToSidW(
+                    sid_text, ctypes.byref(sid)
+                ):
+                    self._raise_win32("ConvertStringSidToSidW(private DACL)")
+                allocated_sids.append(sid)
+                length = int(self.advapi32.GetLengthSid(sid))
+                if length < 8 or length > 1024:
+                    raise WindowsPsecAclError("private DACL SID length is invalid")
+                sid_lengths.append(length)
+
+            # ACL header (8 bytes) + one ACCESS_ALLOWED_ACE (8 + SID length)
+            # per principal. Every SID is copied into the ACL by AddAccessAllowedAceEx.
+            acl_size = ctypes.sizeof(_ACL_HEADER) + sum(8 + length for length in sid_lengths)
+            acl_buffer = ctypes.create_string_buffer(acl_size)
+            if not self.advapi32.InitializeAcl(
+                acl_buffer, acl_size, 2  # ACL_REVISION
+            ):
+                self._raise_win32("InitializeAcl(private DACL)")
+            for sid in allocated_sids:
+                if not self.advapi32.AddAccessAllowedAceEx(
+                    acl_buffer, 2, inheritance, FILE_ALL_ACCESS, sid
+                ):
+                    self._raise_win32("AddAccessAllowedAceEx(private DACL)")
+
+            result = self.advapi32.SetSecurityInfo(
+                item.handle, SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                None, None, ctypes.cast(acl_buffer, wintypes.LPVOID), None,
+            )
+            if result != 0:
+                raise WindowsPsecAclError(f"SetSecurityInfo(private DACL) failed ({result})")
+        finally:
+            for sid in allocated_sids:
+                if sid:
+                    self.kernel32.LocalFree(sid)
+
+
     def close_handle(self, handle: wintypes.HANDLE) -> None:
         status = int(self.ntdll.NtClose(handle))
         if status < 0:
@@ -750,7 +835,7 @@ class WindowsPsecHandleAclManager:
     def _find_entry(api, directory: HandleEntry, name: str) -> DirectoryEntry:
         matches = [
             entry for entry in api.enumerate_directory(directory)
-            if entry.name.casefold() == name.casefold()
+            if name.casefold() in {entry.name.casefold(), entry.short_name.casefold()}
         ]
         if len(matches) != 1:
             raise WindowsPsecAclError(

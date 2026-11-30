@@ -63,15 +63,14 @@ try {
         throw 'Gateway local repository allowlist was not persisted correctly.'
     }
 
-    $settingsAcl = (& icacls.exe $settingsFile) -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0 -or $settingsAcl.Contains('Everyone') -or $settingsAcl.Contains('Authenticated Users') -or $settingsAcl.Contains('BUILTIN\Users')) {
-        throw 'Gateway settings ACL grants access to a broad user group or could not be verified.'
+    $pythonCommand = if ($env:DCP_PYTHON) {
+        $env:DCP_PYTHON
+    } else {
+        (Get-Command python.exe -ErrorAction Stop).Source
     }
-
-    $acl = (& icacls.exe $credentialFile) -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0) { throw 'Could not inspect Runner credential ACL.' }
-    if ($acl.Contains('Everyone') -or $acl.Contains('Authenticated Users') -or $acl.Contains('BUILTIN\Users')) {
-        throw 'Runner credential ACL grants access to a broad user group.'
+    & $pythonCommand -m tools.protected_bootstrap_transaction read-state --directory (Join-Path $testRoot 'DCP') | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Handle-based owner/DACL verification failed for the protected Runner and Gateway files.'
     }
 
     Write-Host 'Local Runner credential bootstrap tests passed.'
