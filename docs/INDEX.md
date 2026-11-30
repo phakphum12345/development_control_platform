@@ -1,4 +1,9 @@
 # DCP Documentation Index
+- [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
+- [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
+- [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
+- [IMPLEMENTATION STATUS](DCP-IMPLEMENTATION-STATUS.md) — current-main inventory and acceptance evidence.
+- [REPOSITORY INVENTORY](DCP-REPOSITORY-INVENTORY.md) — current-main inventory and acceptance evidence.
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
 - [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
