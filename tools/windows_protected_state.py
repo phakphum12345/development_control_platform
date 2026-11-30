@@ -313,7 +313,13 @@ class WindowsProtectedStateSession:
             fields = ace.split(";")
             if len(fields) != 6:
                 raise WindowsProtectedStateError(f"protected object DACL contains an unsupported ACE: {entry.path}")
-            ace_type, _flags, rights, _object_guid, _inherit_guid, sid = fields
+            ace_type, flags, rights, _object_guid, _inherit_guid, sid = fields
+            # INHERIT_ONLY ACEs apply only to descendants, never this object.
+            # They must not satisfy the current object's required-principal check.
+            if "IO" in flags.upper():
+                raise WindowsProtectedStateError(
+                    f"protected object DACL contains an inherit-only ACE: {entry.path}"
+                )
             sid_upper = sid.upper()
             # SDDL may abbreviate the current user's actual local RID-500 SID as LA.
             # Accept that alias only after independently confirming the token SID and
