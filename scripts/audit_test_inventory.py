@@ -53,13 +53,6 @@ def _decorator_name(node: ast.AST) -> str:
     return _call_name(target)
 
 
-def _contains_call(node: ast.AST, names: set[str]) -> bool:
-    return any(
-        isinstance(child, ast.Call) and _call_name(child.func) in names
-        for child in ast.walk(node)
-    )
-
-
 class _ModuleInventory(ast.NodeVisitor):
     def __init__(self) -> None:
         self.class_stack: list[str] = []
@@ -72,6 +65,15 @@ class _ModuleInventory(ast.NodeVisitor):
         self.parametrize_decorators: list[dict[str, Any]] = []
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        qualified = ".".join([*self.class_stack, node.name])
+        for decorator in node.decorator_list:
+            name = _decorator_name(decorator)
+            if name.rsplit(".", 1)[-1] in SKIP_DECORATORS:
+                self.skip_decorators.append({
+                    "function": qualified,
+                    "decorator": name,
+                    "line": getattr(decorator, "lineno", node.lineno),
+                })
         self.class_stack.append(node.name)
         for child in node.body:
             self.visit(child)
@@ -135,7 +137,7 @@ def inventory_repository(root: Path) -> dict[str, Any]:
         raise ValueError(f"tests directory does not exist: {tests_root}")
 
     modules: list[dict[str, Any]] = []
-    for path in sorted(tests_root.glob("test_*.py")):
+    for path in sorted(tests_root.rglob("test_*.py")):
         if not path.is_file():
             continue
         relative = path.relative_to(root).as_posix()
