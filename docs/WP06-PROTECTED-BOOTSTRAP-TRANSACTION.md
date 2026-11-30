@@ -14,9 +14,9 @@ The journal is .dcp-protected-bootstrap.transaction.json. Its protected snapshot
 
 | State | Meaning | Recovery action |
 |---|---|---|
-| PREPARED | Both original snapshots and intended snapshots are durable; no publish is authorized yet | Restore both originals |
+| PREPARED | Journal containing original and desired snapshots has been file-flushed; no publish is authorized yet | Restore both originals |
 | COMMITTING | Publication may have started and either file may have been replaced | Restore both originals |
-| COMMITTED | Both replacements were verified before the commit marker was written | Verify both desired digests, then remove the journal |
+| COMMITTED | Both replacements were verified before the COMMITTED journal update was file-flushed | Verify both desired digests, then remove the journal |
 | RECOVERY_REQUIRED | Automatic recovery did not complete or a committed digest did not match | Fail closed and retain the journal/backups |
 
 The commit sequence is:
