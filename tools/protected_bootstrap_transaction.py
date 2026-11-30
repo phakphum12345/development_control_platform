@@ -24,6 +24,7 @@ from typing import Iterator
 from tools.windows_protected_state import (
     WindowsProtectedPath,
     WindowsProtectedStateSession,
+    prepare_private_state_directory,
 )
 from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
 
@@ -568,12 +569,15 @@ def commit_protected_state(directory: Path, runner_tokens: dict, gateway_setting
 
 def _cli() -> int:
     parser = argparse.ArgumentParser(description="Recover/read/commit protected DCP bootstrap state")
-    parser.add_argument("command", choices=("recover", "read-state", "commit-state"))
+    parser.add_argument("command", choices=("prepare-directory", "recover", "read-state", "commit-state"))
     parser.add_argument("--directory", required=True)
     args = parser.parse_args()
     directory = Path(args.directory)
     try:
-        if args.command == "recover":
+        if args.command == "prepare-directory":
+            prepare_private_state_directory(directory, (*FILES, JOURNAL, LOCK))
+            print("directory=secured")
+        elif args.command == "recover":
             changed = recover_pending_transaction(directory)
             print("recovery=completed" if changed else "recovery=clean")
         elif args.command == "read-state":
