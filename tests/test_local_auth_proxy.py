@@ -1016,6 +1016,8 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             credentials = {"windows-local-01": "r" * 48}
             with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", Path(temp)), \
+                 patch.object(auth, "_protected_state_present", return_value=True), \
                  patch.object(auth, "read_protected_state", return_value={
                      "runner_tokens": credentials, "gateway_settings": None
                  }):
@@ -1051,6 +1053,8 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
     def test_gateway_environment_keeps_explicit_environment_when_no_file_exists(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "PROTECTED_STATE_DIRECTORY", Path(temp)), \
+                 patch.object(auth, "_protected_state_present", return_value=False), \
                  patch.object(auth, "read_protected_state", return_value={
                      "runner_tokens": {}, "gateway_settings": None
                  }):
