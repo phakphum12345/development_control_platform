@@ -58,6 +58,19 @@ The coordinator rejects a non-directory or reparse-point DCP data directory, rep
 
 O_NOFOLLOW is used where the platform provides it, and path metadata is checked before and after file operations. This reduces substitution risk but does not prove handle-relative protection against every concurrent path replacement on Windows. The parent directory ACL remains a security boundary. A dedicated Windows native-handle/reparse-race acceptance test and review are still required before claiming complete TOCTOU resistance.
 
+## Operational recovery procedure for RECOVERY_REQUIRED
+
+Automatic recovery deliberately stops when the journal is marked RECOVERY_REQUIRED. The current implementation does not provide an in-place manual-repair command; do not invent one or bypass the coordinator.
+
+1. Stop the local Auth Proxy, Gateway, and Runner processes. Do not start another consumer against the affected data directory.
+2. Preserve the journal, both destination files (including an absent-file record), the lock file, and the directory/file ACL output. Store the evidence in a separate restricted incident directory; do not copy secrets to a broadly accessible location.
+3. Record SHA-256 hashes, file sizes, timestamps, owner/ACL information, and the exact transaction state. Keep the original evidence read-only.
+4. Review the journal schema, original/desired snapshot digests, destination contents, reparse-point status, and ACLs offline. Do not trust a snapshot until its digest and destination-specific size limit have been independently verified.
+5. Do not delete the journal, rewrite either destination, or restart the stack merely to clear the error. A separately reviewed recovery change/tool and explicit operator authorization are required to resolve the incident.
+6. After that approved recovery is performed, run the coordinator's read-state operation and verify both values, permissions/ACLs, and the absence of an unresolved journal before restarting local services. Keep execution and provisioning disabled during this validation.
+
+If the original/desired snapshots cannot be verified, preserve the evidence and leave the service unavailable. Availability must not take priority over credential integrity.
+
 ## Verification
 
 The automated transaction tests cover normal commits, absent settings, PREPARED recovery, partial COMMITTING recovery after the first replacement, COMMITTED digest verification, digest mismatch fail-closed behavior, corrupt journal rejection, backup digest validation, directory symlink rejection, and invalid state types.
