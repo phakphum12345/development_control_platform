@@ -151,6 +151,24 @@ class DCPStoreBackupTests(unittest.TestCase):
             with self.assertRaises(BackupSafetyError):
                 create_verified_backup(source, link / "backup.sqlite3")
 
+
+    def test_refuses_symlink_wal_sidecar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            external = root / "external-wal"
+            external.write_bytes(b"external")
+            link = source.with_name(source.name + "-wal")
+            try:
+                link.symlink_to(external)
+                source.with_name(source.name + "-shm").write_bytes(b"shared-memory-placeholder")
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable on this host")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, root / "backup.sqlite3")
+            self.assertFalse((root / "backup.sqlite3").exists())
+
     def test_backup_file_is_private_on_posix(self):
         if os.name != "posix":
             self.skipTest("POSIX mode assertion is not applicable")
