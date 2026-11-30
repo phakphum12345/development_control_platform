@@ -43,6 +43,7 @@ DELETE = 0x00010000
 FILE_CREATE = 2
 FILE_RENAME_INFO_CLASS = 3
 FILE_DISPOSITION_INFO_CLASS = 4
+FILE_END_OF_FILE_INFO_CLASS = 6
 CHUNK_SIZE = 64 * 1024
 
 
@@ -89,12 +90,14 @@ class WindowsHandleRelativeFileOps:
         _WindowsHandleAclApi._validate_component(name)
 
     def open_file(self, parent: HandleEntry, name: str, *, access: int,
-                  create_new: bool = False) -> OpenedProtectedFile:
+                  expected_file_id: int, create_new: bool = False) -> OpenedProtectedFile:
         self._component(name)
         if not parent.is_directory or parent.attributes & FILE_ATTRIBUTE_REPARSE_POINT:
             raise HandleRelativeFileError("parent must be a retained non-reparse directory handle")
         if access & ~(FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA):
             raise HandleRelativeFileError("unsupported protected-file access mask")
+        if not isinstance(expected_file_id, int) or expected_file_id <= 0:
+            raise HandleRelativeFileError("an enumerated file identity is required before relative open")
         buffer = ctypes.create_unicode_buffer(name)
         encoded_length = len(name.encode("utf-16-le"))
         unicode_name = _UNICODE_STRING(encoded_length, encoded_length,
@@ -102,9 +105,7 @@ class WindowsHandleRelativeFileOps:
         attrs = _OBJECT_ATTRIBUTES(ctypes.sizeof(_OBJECT_ATTRIBUTES), parent.handle,
                                    ctypes.pointer(unicode_name),
                                    OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, None, None)
-        desired = access | READ_CONTROL | SYNCHRONIZE
-        if access & (FILE_WRITE_DATA | FILE_APPEND_DATA):
-            desired |= DELETE
+        desired = access | READ_CONTROL | SYNCHRONIZE | DELETE
         output = wintypes.HANDLE()
         iosb = _IO_STATUS_BLOCK()
         options = FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE
@@ -119,7 +120,7 @@ class WindowsHandleRelativeFileOps:
         try:
             entry = self.api._handle_entry(
                 output, parent.path + "\\" + name, expected_directory=False,
-                expected_file_id=None, volume_serial=parent.volume_serial,
+                expected_file_id=expected_file_id, volume_serial=parent.volume_serial,
             )
             if entry.link_count != 1:
                 raise HandleRelativeFileError("protected file must have exactly one hard link")
@@ -165,6 +166,12 @@ class WindowsHandleRelativeFileOps:
             if count.value <= 0:
                 raise HandleRelativeFileError("protected handle write made no progress")
             offset += int(count.value)
+        end_of_file = ctypes.c_longlong(len(data))
+        if not self.api.kernel32.SetFileInformationByHandle(
+            opened.entry.handle, FILE_END_OF_FILE_INFO_CLASS,
+            ctypes.byref(end_of_file), ctypes.sizeof(end_of_file)
+        ):
+            self.api._raise_win32("SetFileInformationByHandle(FileEndOfFileInfo)")
         if not self.api.kernel32.FlushFileBuffers(opened.entry.handle):
             self.api._raise_win32("FlushFileBuffers(protected handle)")
 
