@@ -1,4 +1,5 @@
 """Tests for the local-first DCP job queue; no repository code is executed."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -365,8 +366,9 @@ class JobStoreTests(unittest.TestCase):
         self.store.checkpoint(job["id"], "corrupt-worker", 1, checkpoint)
         with self.store.db() as db:
             db.execute(
-                "UPDATE jobs SET checkpoint_json=?,lease_until=? WHERE id=?",
-                ("{", "2000-01-01T00:00:00+00:00", job["id"]),
+                "UPDATE jobs SET checkpoint_json=?,checkpoint_sha256=?,lease_until=? WHERE id=?",
+                ("{", hashlib.sha256(b"{").hexdigest(),
+                 "2000-01-01T00:00:00+00:00", job["id"]),
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
