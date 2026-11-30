@@ -106,7 +106,7 @@ def prepare_private_state_directory(directory, protected_names) -> None:
 
         protected = {name.casefold() for name in protected_names}
         temporary_patterns = [
-            re.compile(r"^\\." + re.escape(name) + r"\\.[0-9a-f]{32}\\.tmp$", re.IGNORECASE)
+            re.compile(r"^\." + re.escape(name) + r"\.[0-9a-f]{32}\.tmp$", re.IGNORECASE)
             for name in protected_names
         ]
         for item in api.enumerate_directory(parent):
