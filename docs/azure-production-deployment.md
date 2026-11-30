@@ -72,6 +72,7 @@ Gateway configuration must be injected from the deployment secret integration, n
 - `DCP_GATEWAY_API_TOKEN` from Key Vault.
 - `DCP_TRUSTED_PROXY_HMAC_SECRET` from Key Vault.
 - `DCP_PUBLIC_ORIGIN` set to the exact public HTTPS origin, with no path or trailing slash.
+- `DCP_TRUSTED_PROXY_MODE=oidc` and the exact `DCP_OIDC_ISSUER` / `DCP_OIDC_AUDIENCE` values also configured on the trusted edge signer.
 - `DCP_GATEWAY_DATABASE` set to the persistent mounted database path.
 - `DCP_AZURE_KEY_VAULT_URL`, `DCP_GITHUB_APP_ID`, `DCP_GITHUB_APP_INSTALLATION_ID`, and `DCP_GITHUB_APP_PRIVATE_KEY_SECRET_NAME` after the GitHub App is configured.
 - `DCP_AZURE_PROVIDER_ENABLED=false` by default; set true only after all provider inputs and live read-only checks are ready.
