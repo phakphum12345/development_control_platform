@@ -434,6 +434,10 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             ),
         ]
         results = [writer.communicate(timeout=30) for writer in writers]
+        for writer in writers:
+            for stream in (writer.stdin, writer.stdout, writer.stderr):
+                if stream is not None and not stream.closed:
+                    stream.close()
         self.assertEqual([writer.returncode for writer in writers], [0, 0], results)
         state = tx.read_protected_state(self.directory)
         worker, token = next(iter(state["runner_tokens"].items()))
