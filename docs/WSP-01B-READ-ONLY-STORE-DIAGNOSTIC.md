@@ -33,9 +33,10 @@ The diagnostic follows the store path composition in `tools/cloud_gateway/server
 - Terminal template/grant stores: their respective `DCP_GATEWAY_TERMINAL_DATABASE` and `DCP_GATEWAY_TERMINAL_GRANTS_DATABASE` overrides
 - Infrastructure gate/resource stores: `DCP_GATEWAY_GATES_DATABASE` and `DCP_GATEWAY_INFRA_DATABASE`
 - Artifact metadata: `DCP_GATEWAY_ARTIFACTS_ROOT/metadata.sqlite3`
-- Optional Document Workflow DB and Local Project Registry when their environment variables are present
+- Optional Document Workflow DB and writer journal when configured; Local Project Registry metadata when configured
+- OIDC session DB from the source-confirmed `DCP_OIDC_SESSION_DB_PATH` deployment setting
 
-OIDC's independently configured session database is deliberately not guessed by this diagnostic. It must be added only after its actual deployment configuration contract is confirmed.
+The OIDC session database is read from the independently deployed `DCP_OIDC_SESSION_DB_PATH` setting. It is not assumed to share the Gateway database.
 
 ## Output interpretation
 
