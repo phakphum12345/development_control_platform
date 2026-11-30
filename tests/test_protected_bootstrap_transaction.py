@@ -331,12 +331,12 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
     def test_interprocess_lock_blocks_reader_until_writer_releases(self):
         self.write_pair()
         child_code = (
-            "from pathlib import Path\\n"
-            "import sys\\n"
-            "from tools.protected_bootstrap_transaction import protected_state_lock\\n"
-            "with protected_state_lock(Path(sys.argv[1])):\\n"
-            " print('LOCKED', flush=True)\\n"
-            " sys.stdin.readline()\\n"
+            "from pathlib import Path\n"
+            "import sys\n"
+            "from tools.protected_bootstrap_transaction import protected_state_lock\n"
+            "with protected_state_lock(Path(sys.argv[1])):\n"
+            " print('LOCKED', flush=True)\n"
+            " sys.stdin.readline()\n"
         )
         child = subprocess.Popen(
             [sys.executable, "-c", child_code, str(self.directory)],
@@ -359,7 +359,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             child.kill()
             child.wait(timeout=5)
             self.fail("Lock-holder subprocess did not acquire the transaction lock")
-        self.assertEqual(ready_line, ["LOCKED\\n"])
+        self.assertEqual(ready_line, ["LOCKED\n"])
         reader_done = threading.Event()
         reader_errors = []
 
@@ -375,7 +375,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         reader.start()
         time.sleep(0.2)
         self.assertFalse(reader_done.is_set(), "Reader bypassed the held inter-process lock")
-        child.stdin.write("release\\n")
+        child.stdin.write("release\n")
         child.stdin.flush()
         child.wait(timeout=15)
         reader.join(timeout=15)
