@@ -374,6 +374,20 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(recovered[0]["state"], "unknown")
         self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
 
+    def test_expired_lease_does_not_replay_oversized_checkpoint(self):
+        job, _ = self.create("job-oversized-checkpoint-01")
+        self.store.claim("oversized-worker")
+        oversized = '{"padding":"' + ("x" * 32768) + '"}'
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET checkpoint_json=?,checkpoint_sha256=?,lease_until=? WHERE id=?",
+                (oversized, hashlib.sha256(oversized.encode("utf-8")).hexdigest(),
+                 "2000-01-01T00:00:00+00:00", job["id"]),
+            )
+        recovered = self.store.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "unknown")
+        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+
     def test_expired_lease_rejects_malformed_checkpoint_digest(self):
         job, _ = self.create("job-malformed-checkpoint-digest-01")
         self.store.claim("malformed-digest-worker")
