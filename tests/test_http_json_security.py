@@ -44,10 +44,10 @@ class StrictJSONDecoderTests(unittest.TestCase):
                 with self.assertRaises(StrictJSONError):
                     strict_json_object(raw)
 
-    def _handler_with_body(self, handler_type, raw: bytes):
+    def _handler_with_body(self, handler_type, raw: bytes, content_length=None):
         handler = object.__new__(handler_type)
         headers = Message()
-        headers["Content-Length"] = str(len(raw))
+        headers["Content-Length"] = str(len(raw) if content_length is None else content_length)
         handler.headers = headers
         handler.rfile = io.BytesIO(raw)
         return handler
@@ -68,6 +68,18 @@ class StrictJSONDecoderTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             handler.body()
+
+    def test_gateway_and_proxy_reject_truncated_bodies(self):
+        raw = b'{}'
+        gateway_type = make_gateway_handler(None, "test-api-token")
+        proxy_type = make_proxy_handler(None, Path("."))
+        gateway_handler = self._handler_with_body(gateway_type, raw, content_length=8)
+        proxy_handler = self._handler_with_body(proxy_type, raw, content_length=8)
+        with self.assertRaises(PolicyDenied) as caught:
+            gateway_handler.body()
+        self.assertEqual(caught.exception.status_code, 400)
+        with self.assertRaises(ValueError):
+            proxy_handler.body()
 
     def test_gateway_and_proxy_accept_the_same_unambiguous_body(self):
         raw = b'{"confirmation":"CANCEL","metadata":{"attempt":1}}'
