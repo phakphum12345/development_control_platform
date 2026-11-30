@@ -168,6 +168,10 @@ The local Windows stack can provision a dedicated Runner credential without plac
 
 The Gateway listens on loopback port 18790; the Dashboard remains on 8789. The Gateway reads the protected token map at startup; Runner tokens are never injected into build subprocesses. Build subprocesses receive only the safe OS/toolchain environment allowlist. Cloud Provisioning remains disabled.
 
+### Protected credential and allowlist transaction
+
+`Setup-DCP-Local-Runner.ps1` is the supported writer for both `runner-tokens.json` and `gateway-local-settings.json`. It commits them together through the protected transaction coordinator in `tools/protected_bootstrap_transaction.py`. The coordinator stores SHA-256-bound original and desired snapshots in a restricted journal, persists PREPARED/COMMITTING/COMMITTED/RECOVERY_REQUIRED states, and serializes every supported reader/writer with one inter-process lock. The PowerShell launchers and Local Auth Proxy recover a pending transaction and read the pair under that same lock before use. Do not edit either JSON file directly; use the setup command so the journal and recovery protocol remain consistent. If recovery reports an error, do not delete the journal or rewrite either file manually; preserve the evidence and investigate before restarting the stack.
+
 If the credential file is created or changed while the Gateway is running, restart the local stack before enrollment so the Gateway reloads the worker token map.
 
 
