@@ -178,6 +178,34 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         finally:
             link.unlink(missing_ok=True)
 
+    def test_injected_failure_after_first_replace_rolls_back_both_files(self):
+        self.write_pair()
+        original_tokens = (self.directory / tx.FILES[0]).read_bytes()
+        original_settings = (self.directory / tx.FILES[1]).read_bytes()
+        real_write = tx._atomic_write
+        injected = {"fired": False}
+
+        def fail_once_after_runner_publish(path, data, maximum, label):
+            result = real_write(path, data, maximum, label)
+            if label == tx.FILES[0] and not injected["fired"]:
+                injected["fired"] = True
+                raise OSError("injected crash immediately after first destination publish")
+            return result
+
+        from unittest.mock import patch
+        with patch.object(tx, "_atomic_write", side_effect=fail_once_after_runner_publish):
+            with self.assertRaisesRegex(tx.TransactionError, "original state was restored"):
+                tx.commit_protected_state(
+                    self.directory,
+                    {"worker-a": "b" * 40},
+                    {"allowed_repositories": ["owner/new-app"]},
+                )
+
+        self.assertTrue(injected["fired"])
+        self.assertEqual((self.directory / tx.FILES[0]).read_bytes(), original_tokens)
+        self.assertEqual((self.directory / tx.FILES[1]).read_bytes(), original_settings)
+        self.assertFalse((self.directory / tx.JOURNAL).exists())
+
     def test_invalid_state_types_are_rejected_before_journaling(self):
         with self.assertRaises(tx.TransactionError):
             tx.commit_protected_state(self.directory, ["not", "a", "map"], None)
