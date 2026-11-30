@@ -313,8 +313,11 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
             return bool(public_origin) and origin == public_origin
 
         def body(self, max_bytes=32768):
+            content_lengths = self.headers.get_all("Content-Length", [])
+            if len(content_lengths) != 1 or self.headers.get("Transfer-Encoding"):
+                raise PolicyDenied("Invalid request body framing", 400)
             try:
-                size = int(self.headers.get("Content-Length", "0"))
+                size = int(content_lengths[0])
             except ValueError:
                 raise PolicyDenied("Invalid Content-Length", 400)
             if not 1 <= size <= max_bytes:
