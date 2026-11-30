@@ -44,6 +44,22 @@ _ALLOWED_SIDS = {"SY", "BA"}
 _ALLOWED_ACE_SIDS = _ALLOWED_SIDS | {"OW"}
 _SID_ALIASES = {"S-1-5-18": "SY", "S-1-5-32-544": "BA", "S-1-3-4": "OW"}
 
+def _is_local_administrator_identity(user_sid: str, account_domain: str, computer_name: str) -> bool:
+    """Match SDDL LA only to this computer's local SAM Administrator (RID 500)."""
+    parts = user_sid.upper().split("-") if isinstance(user_sid, str) else []
+    return (
+        len(parts) == 8
+        and parts[:3] == ["S", "1", "5"]
+        and parts[3] == "21"
+        and parts[-1] == "500"
+        and isinstance(account_domain, str)
+        and isinstance(computer_name, str)
+        and bool(account_domain)
+        and bool(computer_name)
+        and account_domain.casefold() == computer_name.casefold()
+    )
+
+
 
 class WindowsProtectedStateError(WindowsPsecAclError):
     """Fail-closed error for handle-backed protected bootstrap state."""
@@ -246,8 +262,6 @@ class WindowsProtectedStateSession:
 
     def _current_user_is_local_administrator(self) -> bool:
         """Return true only when the token SID belongs to this machine's local RID-500 account."""
-        parts = self.user_sid.upper().split("-")
-        if len(parts) != 8 or parts[:3] != ["S", "1", "5"] or parts[3] != "21" or parts[-1] != "500":
             return False
 
         # NameSamCompatible returns DOMAIN\\account. For a local SAM account,
@@ -269,8 +283,10 @@ class WindowsProtectedStateSession:
             computer_length = wintypes.DWORD(len(computer_buffer))
             if not self.api.kernel32.GetComputerNameW(computer_buffer, ctypes.byref(computer_length)):
                 return False
-            domain, separator, _account_name = account.value.partition("\\\\")
-            return bool(separator) and domain.casefold() == computer_buffer.value.casefold()
+            domain, separator, _account_name = account.value.partition("\\")
+            return bool(separator) and _is_local_administrator_identity(
+                self.user_sid, domain, computer_buffer.value
+            )
         except (AttributeError, OSError, ValueError):
             return False
 
