@@ -72,6 +72,18 @@ def discover_store_targets(environ: Mapping[str, str] | None = None) -> list[Sto
             "document_workflow_store", "sqlite", Path(document_db).expanduser(),
             "DCP_DOCUMENT_WORKFLOW_DATABASE", optional=True,
         ))
+    oidc_session_db = env.get("DCP_OIDC_SESSION_DB_PATH", "").strip()
+    if oidc_session_db:
+        targets.append(StoreTarget(
+            "oidc_session_store", "sqlite", Path(oidc_session_db),
+            "DCP_OIDC_SESSION_DB_PATH", optional=True,
+        ))
+    if document_db:
+        document_journal = env.get("DCP_DOCUMENT_WORKFLOW_JOURNAL", "").strip() or (document_db + ".writer")
+        targets.append(StoreTarget(
+            "document_workflow_journal", "file", Path(document_journal).expanduser(),
+            "DCP_DOCUMENT_WORKFLOW_JOURNAL or DCP_DOCUMENT_WORKFLOW_DATABASE", optional=True,
+        ))
     local_registry = env.get("DCP_LOCAL_PROJECT_REGISTRY", "").strip()
     if local_registry:
         targets.append(StoreTarget(
@@ -160,7 +172,7 @@ def inspect_target(target: StoreTarget) -> dict:
     }
     if target.kind == "sqlite":
         return {**base, **inspect_sqlite(target.path)}
-    if target.kind == "json":
+    if target.kind in ("json", "file"):
         if _has_link_component(target.path):
             return {**base, "status": "REFUSED_SYMLINK", "path": str(target.path)}
         if not target.path.exists():
