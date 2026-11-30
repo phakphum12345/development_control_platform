@@ -435,6 +435,25 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         self.assertEqual(token, worker[-1] * 40)
         self.assertFalse((self.directory / tx.JOURNAL).exists())
 
+    def test_commit_cli_accepts_utf8_bom_payload_from_windows_powershell(self):
+        payload = json.dumps({
+            "runner_tokens": {"worker-a": "a" * 40},
+            "gateway_settings": {"allowed_repositories": ["owner/app"]},
+        }).encode("utf-8")
+        result = subprocess.run(
+            [
+                sys.executable, "-m", "tools.protected_bootstrap_transaction",
+                "commit-state", "--directory", str(self.directory),
+            ],
+            input=b"\\xef\\xbb\\xbf" + payload,
+            capture_output=True,
+            cwd=str(Path.cwd()),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
+        state = tx.read_protected_state(self.directory)
+        self.assertEqual(state["runner_tokens"], {"worker-a": "a" * 40})
+        self.assertEqual(state["gateway_settings"], {"allowed_repositories": ["owner/app"]})
+
     def test_invalid_state_types_are_rejected_before_journaling(self):
         with self.assertRaises(tx.TransactionError):
             tx.commit_protected_state(self.directory, ["not", "a", "map"], None)
