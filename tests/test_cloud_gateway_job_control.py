@@ -298,6 +298,7 @@ class JobStoreTests(unittest.TestCase):
         saved = self.store.checkpoint(job["id"], "checkpoint-worker", 1, checkpoint)
         self.assertEqual(saved["checkpoint_seq"], 1)
         self.assertEqual(saved["checkpoint"], checkpoint)
+        self.assertEqual(saved["checkpoint_integrity"], "verified")
         replay = self.store.checkpoint(job["id"], "checkpoint-worker", 1, checkpoint)
         self.assertEqual(replay["checkpoint_sha256"], saved["checkpoint_sha256"])
         with self.assertRaises(JobConflict):
@@ -353,7 +354,10 @@ class JobStoreTests(unittest.TestCase):
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
-        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+        state = self.store.get(job["id"])
+        self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
+        self.assertIsNone(state["checkpoint"])
+        self.assertEqual(state["checkpoint_integrity"], "digest_mismatch")
 
     def test_expired_lease_treats_corrupt_checkpoint_json_as_unknown(self):
         job, _ = self.create("job-corrupt-checkpoint-01")
@@ -372,7 +376,10 @@ class JobStoreTests(unittest.TestCase):
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
-        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+        state = self.store.get(job["id"])
+        self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
+        self.assertIsNone(state["checkpoint"])
+        self.assertEqual(state["checkpoint_integrity"], "unverified")
 
     def test_expired_lease_does_not_replay_oversized_checkpoint(self):
         job, _ = self.create("job-oversized-checkpoint-01")
@@ -386,7 +393,10 @@ class JobStoreTests(unittest.TestCase):
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
-        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+        state = self.store.get(job["id"])
+        self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
+        self.assertIsNone(state["checkpoint"])
+        self.assertEqual(state["checkpoint_integrity"], "unverified")
 
     def test_expired_lease_rejects_malformed_checkpoint_digest(self):
         job, _ = self.create("job-malformed-checkpoint-digest-01")
@@ -404,7 +414,10 @@ class JobStoreTests(unittest.TestCase):
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
-        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+        state = self.store.get(job["id"])
+        self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
+        self.assertIsNone(state["checkpoint"])
+        self.assertEqual(state["checkpoint_integrity"], "malformed")
 
     def test_expired_lease_requires_checkpoint_digest_for_replay(self):
         job, _ = self.create("job-missing-checkpoint-digest-01")
@@ -422,7 +435,10 @@ class JobStoreTests(unittest.TestCase):
             )
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "unknown")
-        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+        state = self.store.get(job["id"])
+        self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
+        self.assertIsNone(state["checkpoint"])
+        self.assertEqual(state["checkpoint_integrity"], "oversized")
 
     def test_nonterminal_checkpoint_is_not_automatically_replayed(self):
         job, _ = self.create("job-nonterminal-checkpoint-01")
