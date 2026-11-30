@@ -76,6 +76,66 @@ class WindowsProtectedPath:
         self.session.delete_file(self.name, missing_ok=missing_ok)
 
 
+def prepare_private_state_directory(directory, protected_names) -> None:
+    """Apply a least-privilege DACL through retained handles before bootstrap writes."""
+    if os.name != "nt":
+        raise WindowsProtectedStateError("private Windows directory preparation requires Windows NTFS")
+    api = _WindowsHandleAclApi()
+    chain = []
+    parent = None
+    try:
+        chain = api.open_ancestor_chain(os.path.abspath(os.fspath(directory)))
+        if len(chain) < 2:
+            raise WindowsProtectedStateError("protected state directory must not be a volume root")
+        final = chain[-1]
+        parent_name = os.path.basename(os.path.normpath(os.fspath(directory)))
+        parent = api.open_child(
+            chain[-2], parent_name,
+            is_directory=True,
+            expected_file_id=final.file_id,
+            write_dac=True,
+            extra_access=FILE_ADD_FILE,
+        )
+        verifier = object.__new__(WindowsProtectedStateSession)
+        verifier.api = api
+        verifier.user_sid = verifier._current_user_sid()
+
+        # Restrict the directory first; new descendants inherit only these principals.
+        api.replace_private_dacl(parent, verifier.user_sid)
+        verifier.verify_private_acl(parent)
+
+        protected = {name.casefold() for name in protected_names}
+        temporary_patterns = [
+            re.compile(r"^\\." + re.escape(name) + r"\\.[0-9a-f]{32}\\.tmp$", re.IGNORECASE)
+            for name in protected_names
+        ]
+        for item in api.enumerate_directory(parent):
+            candidate = item.name.casefold()
+            is_protected = candidate in protected or any(
+                pattern.fullmatch(item.name) for pattern in temporary_patterns
+            )
+            if not is_protected:
+                continue
+            if item.attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY):
+                raise WindowsProtectedStateError(
+                    f"protected bootstrap entry is not a regular file: {item.name}"
+                )
+            handle = api.open_child(
+                parent, item.name, is_directory=False,
+                expected_file_id=item.file_id, write_dac=True,
+            )
+            try:
+                api.replace_private_dacl(handle, verifier.user_sid)
+                verifier.verify_private_acl(handle)
+            finally:
+                api.close_handle(handle.handle)
+    finally:
+        if parent is not None:
+            api.close_handle(parent.handle)
+        for item in reversed(chain):
+            api.close_handle(item.handle)
+
+
 class WindowsProtectedStateSession:
     """Locked transaction session rooted at a retained, verified NTFS directory."""
 
