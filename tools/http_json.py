@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 
@@ -22,6 +23,13 @@ def _reject_non_finite(value: str) -> None:
     raise StrictJSONError("Non-finite JSON number is not permitted")
 
 
+def _finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise StrictJSONError("JSON number is outside the finite range")
+    return number
+
+
 def strict_json_object(raw: bytes) -> dict[str, Any]:
     """Decode one UTF-8 JSON object; reject duplicate keys and NaN/Infinity.
 
@@ -36,6 +44,7 @@ def strict_json_object(raw: bytes) -> dict[str, Any]:
         value = json.loads(
             decoded,
             object_pairs_hook=_unique_object,
+            parse_float=_finite_float,
             parse_constant=_reject_non_finite,
         )
     except (UnicodeDecodeError, json.JSONDecodeError, StrictJSONError, ValueError) as exc:
