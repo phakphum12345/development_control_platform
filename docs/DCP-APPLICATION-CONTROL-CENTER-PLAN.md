@@ -298,3 +298,59 @@ No merge bypass, no production deployment, no cloud provisioning, no privileged 
 8. Deliver the redesigned app-centric UI against real API states, never placeholder success data.
 
 **Current authorization:** plan and feature-branch implementation work are authorized. Merge, deployment, production identity configuration, secret changes, privileged agent installation, global discovery, process/service control and remote execution activation remain separately gated.
+
+
+## 15. User interaction contract — button-driven, not copy/paste
+
+The primary product interaction is an action-oriented control surface. Do not design the main Application Control Center as a documentation page, command prompt, collection of text boxes, or a screen that asks the user to copy commands into another application.
+
+### Application controls
+
+- Application Library is a set of application cards/rows with identity, device/project, observed status, granted capabilities and last operation.
+- Application Detail presents direct actions as buttons: Open, Start, Stop, Restart, Build, Test, Preview, Update and Rollback only when that exact adapter and capability are implemented and accepted.
+- Buttons call authenticated DCP API operations. They never run local browser JavaScript as a substitute for a server operation, and never instruct the user to paste a command into PowerShell.
+- The UI must not show an action as available merely because it is visually designed. The backend must return the capability and current policy decision; the server rechecks authorization at request time.
+- Each action has a clear disabled state and reason (unsupported adapter, no grant, device offline, acceptance pending, app identity ambiguous, or policy denied).
+- Confirmation is required for disruptive actions and binds to the exact app, installation/device, operation and requested action. A generic "Are you sure?" is insufficient.
+- Operation progress, result, failure and uncertainty are shown in the same application view, with a link to audit evidence. A network timeout is UNKNOWN/reconciling, never a fabricated success.
+- The default workflow is: select app → inspect status → press an authorized action button → confirm if required → observe operation progress → see reconciled result. No command-copy step.
+
+### Terminal is the explicit exception
+
+Terminal Studio is the only area where script/command templates are presented. It is still a curated, button-driven library, not a raw shell editor:
+
+- Present scripts as searchable category cards/list rows with a human-readable name, description, supported OS, prerequisites, risk/mutation class, network policy, timeout/output bounds, and current execution status.
+- Each script has buttons such as **Details**, **Preview**, and (only after acceptance) **Run**. Run is a real app-authorized Job action with confirmation, status, output, cancellation and audit; Preview never claims to execute.
+- No arbitrary Shell/PowerShell/CMD/Bash input, no raw executable/argv/cwd/environment fields, and no instruction to copy-paste generated commands into a terminal.
+- Each script description must state: purpose, what it reads/changes, prerequisites, supported platforms, expected result/evidence, whether network is used, whether approval is needed, and recovery/rollback behavior where relevant.
+- Imported script packs remain inert until separately reviewed, registered in the trusted catalog, and authorized. Approval/review alone is not execution permission. Script files are not executed on import.
+- Search/filter and category navigation must be available; avoid a single long dropdown as the primary library experience.
+- A Run button is visible/enabled only when the template, platform isolation, project/workspace scope, Runner capability, user grant and exact-head/host acceptance all pass.
+
+### Current catalog inventory — source-audited on main
+
+The current built-in catalog in `tools/cloud_gateway/terminal_catalog.py` contains exactly seven entries:
+1. **Git status** — inspect changed/untracked files in the assigned project; read-only.
+2. **Git diff** — inspect tracked working-tree changes; read-only.
+3. **Recent Git history** — inspect a bounded number of recent commits (limit 1–50); read-only.
+4. **Inspect a commit** — inspect one exact full commit SHA; read-only.
+5. **Compare working tree to commit** — compare against one exact full commit SHA; read-only.
+6. **Python version** — inspect the Python interpreter version; read-only.
+7. **Node.js version** — inspect the Node.js runtime version; read-only.
+
+All seven are network-denied, workspace-bound, output/time-bounded, and currently `execution_enabled=false`. Therefore the current honest UI state is **Preview only; no script can currently run**. The API/authorization/Job path exists but fails closed, and the OS isolation acceptance is not complete for supported hosts. Do not imply these seven have run successfully from the Dashboard.
+
+The repository documentation describes additional future command categories (PowerShell diagnostics, DCP health, framework detection, Node/Python/Flutter build and test, browser tests, dependency installation, security scans). These are not all present in the current built-in catalog. Add each only as a separate template with a reviewed executable adapter, typed parameter schema, risk class, platform coverage, tests and acceptance evidence. Do not label a category as available until its templates are actually registered and tested.
+
+### Initial curated catalog expansion sequence
+
+Add templates in small independently tested groups, all remaining disabled until acceptance:
+- **DCP diagnostics:** service/API health, agent/runner status, safe bounded log summary, version and configuration-presence checks (never secret values).
+- **Toolchain diagnostics:** Python, Node.js, Git, Flutter/Dart, Java/Gradle, .NET, PowerShell versions and readiness checks only when the corresponding trusted executable adapter exists.
+- **Repository inspection:** status, diff, branches, bounded log, commit inspection, changed-file summary and safe validation checks.
+- **Project validation:** language/framework detection and existing repository test/lint/type-check commands with fixed targets and bounded resources.
+- **Build/preview:** fixed build targets and preview health checks, separate from test and release actions.
+- **Security/evidence:** dependency audit, secret-presence scan that does not disclose values, artifact digest/provenance verification and acceptance-evidence collection.
+- **Mutation/network tasks:** dependency installation, format/write operations, package publishing, deploy and destructive cleanup are separate risk tiers and remain disabled pending dedicated policy, approval, isolation and rollback acceptance.
+
+This interaction contract supersedes any mockup or UI proposal that relies on command copying, generic text-entry controls or non-functional action buttons.
