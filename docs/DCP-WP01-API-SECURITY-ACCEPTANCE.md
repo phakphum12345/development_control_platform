@@ -186,10 +186,10 @@ Observed in `do_OPTIONS` (starting line 911):
 | Duplicate JSON object keys | `tools/http_json.py` uses `object_pairs_hook` recursively | `tests/test_http_json_security.py` top-level and nested duplicate-key tests | Pending exact-head CI |
 | Non-finite JSON numbers | Strict decoder rejects NaN and +/-Infinity | `test_rejects_non_finite_numbers` | Pending exact-head CI |
 | UTF-8, malformed and top-level type | Strict decoder rejects invalid UTF-8, malformed JSON and non-object values | `test_rejects_invalid_utf8_invalid_json_and_non_object_values` | Pending exact-head CI |
-| Gateway request body | Gateway body reader enforces exact byte count and strict object decoder | Gateway handler body tests; 400 status assertion | Pending exact-head CI |
-| Local Auth Proxy request body | Proxy body reader enforces exact byte count and strict object decoder | Proxy handler body tests | Pending exact-head CI |
+| Gateway request body | Gateway body reader enforces one Content-Length, rejects Transfer-Encoding, verifies exact byte count and uses the strict object decoder | Gateway handler body tests; 400 status assertion | Pending exact-head CI |
+| Local Auth Proxy request body | Proxy body reader enforces one Content-Length, rejects Transfer-Encoding, verifies exact byte count and uses the strict object decoder | Proxy handler body tests | Pending exact-head CI |
 | Login payload schema | `/api/auth/login` accepts exactly `username` and `password`; extra fields fail with 400 | `tests/test_local_auth_proxy.py` login extra-field regression | Pending exact-head CI |
 
-The helper is a parser hardening layer only. It does not replace route-specific exact-key validation, authorization, role checks, CSRF/origin enforcement, idempotency rules, or the complete method/path/query matrix.
+The Gateway and Proxy body readers also reject duplicate Content-Length headers, any Transfer-Encoding header, and truncated bodies before decoding. The helper is a parser hardening layer only. It does not replace route-specific exact-key validation, authorization, role checks, CSRF/origin enforcement, idempotency rules, or the complete method/path/query matrix.
 
 **Residual WP-01 work remains open:** exhaustive Gateway and Proxy route inventory; exact body schemas and unknown-field rejection for every mutation route; query duplicate/order/blank/encoding matrix; malformed identifier coverage; unsupported method status/header/no-side-effect matrix; idempotency replay/concurrency matrix; consistent error contract; and supported Windows Dashboard → Proxy → Gateway acceptance. This PR must not be described as closing WP-01.
