@@ -122,6 +122,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
             "DCP_GATEWAY_PORT": str(cls.gateway_port),
             "DCP_GATEWAY_API_TOKEN": cls.token,
             "DCP_TRUSTED_PROXY_HMAC_SECRET": cls.secret,
+            "DCP_TRUSTED_PROXY_MODE": "local-owner",
             "DCP_PUBLIC_ORIGIN": (
                 f"http://127.0.0.1:{cls.local_port}"
             ),
