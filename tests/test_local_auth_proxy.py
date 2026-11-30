@@ -1127,8 +1127,16 @@ class GatewayLocalSettingsTests(unittest.TestCase):
             path.write_text(json.dumps({
                 "allowed_repositories": ["owner/project"]
             }), encoding="utf-8")
-            with patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", path), \
-                 patch.object(auth, "load_runner_tokens", return_value={}):
+            credentials = Path(temp) / "owner-auth.json"
+            with patch.object(auth, "CREDENTIALS", credentials), \
+                 patch.object(
+                     auth,
+                     "read_protected_state",
+                     return_value={
+                         "runner_tokens": {},
+                         "gateway_settings": {"allowed_repositories": ["owner/project"]},
+                     },
+                 ):
                 env = auth.gateway_child_environment({})
             self.assertEqual(env["DCP_GATEWAY_ALLOWED_REPOSITORIES"], "owner/project")
             self.assertTrue(env["DCP_RUNNER_WORKSPACE_ROOT"].endswith("workspaces"))
