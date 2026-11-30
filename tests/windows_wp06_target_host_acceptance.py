@@ -174,8 +174,12 @@ def _run_reparse_negative(root: Path, parent: Path) -> dict:
         try:
             try:
                 read_protected_state(root)
-            except (TransactionError, WindowsProtectedStateError, OSError):
-                result["hardlink_negative"] = "PASS"
+            except (TransactionError, WindowsProtectedStateError, OSError) as exc:
+                result["hardlink_negative"] = (
+                    "PASS" if "hard link" in str(exc).lower() else "FAIL"
+                )
+                if result["hardlink_negative"] != "PASS":
+                    result["hardlink_error"] = f"{type(exc).__name__}: {exc}"
             else:
                 result["hardlink_negative"] = "FAIL"
         finally:
@@ -194,12 +198,17 @@ def _run_reparse_negative(root: Path, parent: Path) -> dict:
             else:
                 try:
                     read_protected_state(root)
-                except (TransactionError, WindowsProtectedStateError, OSError):
+                except (TransactionError, WindowsProtectedStateError, OSError) as exc:
+                    rejected = any(
+                        marker in str(exc).lower()
+                        for marker in ("reparse point", "symlink", "reparse")
+                    )
                     unchanged = target.read_text(encoding="utf-8") == "outside-canary-unchanged"
                     result["reparse_negative"] = {
-                        "state": "PASS" if unchanged else "FAIL",
-                        "protected_reparse_rejected": "PASS",
+                        "state": "PASS" if rejected and unchanged else "FAIL",
+                        "protected_reparse_rejected": "PASS" if rejected else "FAIL",
                         "outside_canary_unchanged": "PASS" if unchanged else "FAIL",
+                        "error": f"{type(exc).__name__}: {exc}",
                     }
                 else:
                     result["reparse_negative"] = {
