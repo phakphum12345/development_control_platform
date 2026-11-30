@@ -175,6 +175,16 @@ def _protected_state_present(directory: Path) -> bool:
     return False
 
 
+def _protected_file_exists(name: str) -> bool:
+    try:
+        (PROTECTED_STATE_DIRECTORY / name).lstat()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+
+
 def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
     """Load the protected local Runner token map with crash recovery."""
     if path is None:
@@ -184,6 +194,8 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
             value = read_protected_state(PROTECTED_STATE_DIRECTORY)["runner_tokens"]
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if not value and _protected_file_exists(PROTECTED_STATE_FILES[0]):
+            raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
         return _validate_runner_token_map(value) if value else {}
     value = _read_legacy_json_file(Path(path), MAX_RUNNER_TOKEN_FILE_BYTES, "Local Runner credential file")
     return {} if value is _MISSING_FILE else _validate_runner_token_map(value)
@@ -198,6 +210,8 @@ def load_gateway_local_settings(path: Path | None = None) -> dict:
             value = read_protected_state(PROTECTED_STATE_DIRECTORY)["gateway_settings"]
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if value is None and _protected_file_exists(PROTECTED_STATE_FILES[1]):
+            raise SystemExit("Local Gateway settings file has an invalid schema")
         return _validate_gateway_settings(value) if value is not None else {}
     value = _read_legacy_json_file(Path(path), MAX_GATEWAY_LOCAL_SETTINGS_BYTES, "Local Gateway settings file")
     return {} if value is _MISSING_FILE else _validate_gateway_settings(value)
@@ -213,6 +227,10 @@ def gateway_child_environment(base_environment=None) -> dict[str, str]:
             state = read_protected_state(PROTECTED_STATE_DIRECTORY)
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if not state["runner_tokens"] and _protected_file_exists(PROTECTED_STATE_FILES[0]):
+            raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
+        if state["gateway_settings"] is None and _protected_file_exists(PROTECTED_STATE_FILES[1]):
+            raise SystemExit("Local Gateway settings file has an invalid schema")
         runner_tokens = _validate_runner_token_map(state["runner_tokens"]) if state["runner_tokens"] else {}
         local_settings = (
             _validate_gateway_settings(state["gateway_settings"])
