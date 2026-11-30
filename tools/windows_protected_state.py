@@ -265,7 +265,7 @@ class WindowsProtectedStateSession:
                 raise WindowsProtectedStateError(f"protected object DACL contains an unsupported ACE: {entry.path}")
             ace_type, _flags, rights, _object_guid, _inherit_guid, sid = fields
             sid_upper = sid.upper()
-            sid_principal = self.user_sid.upper() if sid_upper == "LA" else _SID_ALIASES.get(sid_upper, sid_upper)
+            # LA is the machine-local built-in Administrator SID alias, not an alias\n            # for whichever account happens to run this process. Do not equate it\n            # with the current user SID; retain it as an unapproved principal.\n            sid_principal = _SID_ALIASES.get(sid_upper, sid_upper)
             if sid_principal in BROAD_SIDS:
                 raise WindowsProtectedStateError(f"protected object DACL contains broad principal {sid}; user_sid={self.user_sid}; DACL={sddl!r}; object={entry.path}")
             if sid_principal not in _ALLOWED_ACE_SIDS and sid_principal != self.user_sid.upper():
