@@ -46,6 +46,32 @@ def map_oidc_groups(groups, owner_groups, operator_groups):
     raise OIDCAssertionError("OIDC identity has no authorized DCP group")
 
 
+
+def map_oidc_gateway_role(groups, owner_groups, operator_groups):
+    """Map verified OIDC groups to a platform ceiling; ordinary accounts are members."""
+    if not isinstance(groups, list) or any(not isinstance(group, str) for group in groups):
+        raise OIDCAssertionError("Verified OIDC groups must be a string list")
+    if (not isinstance(owner_groups, (list, tuple, set))
+            or not isinstance(operator_groups, (list, tuple, set))
+            or any(not isinstance(group, str) or not group for group in owner_groups)
+            or any(not isinstance(group, str) or not group for group in operator_groups)):
+        raise OIDCAssertionError("Owner and operator group mappings must be string collections")
+    owner = set(owner_groups)
+    operator = set(operator_groups)
+    if not owner or not operator or owner & operator:
+        raise OIDCAssertionError("Owner and operator group mappings must be nonempty and distinct")
+    observed = set(groups)
+    owner_match = bool(observed & owner)
+    operator_match = bool(observed & operator)
+    if owner_match and operator_match:
+        raise OIDCAssertionError("OIDC identity matched conflicting privileged groups")
+    if owner_match:
+        return "owner"
+    if operator_match:
+        return "operator"
+    return "member"
+
+
 def sign_verified_oidc_assertion(
     method: str,
     path: str,
@@ -61,10 +87,14 @@ def sign_verified_oidc_assertion(
     """Sign a single request using already-verified OIDC claims and a server secret."""
     if not isinstance(claims, dict):
         raise OIDCAssertionError("Verified OIDC claims are required")
-    if not isinstance(issuer, str) or not issuer or claims.get("iss") != issuer:
+    issuer_parts = urlparse(issuer) if isinstance(issuer, str) else None
+    if (issuer_parts is None or issuer_parts.scheme != "https" or not issuer_parts.hostname
+            or issuer_parts.username is not None or issuer_parts.password is not None
+            or issuer_parts.query or issuer_parts.fragment or claims.get("iss") != issuer):
         raise OIDCAssertionError("OIDC issuer mismatch")
     audiences = _audiences(claims.get("aud"))
-    if not isinstance(audience, str) or not audience or audience not in audiences:
+    if (not isinstance(audience, str) or not audience or any(char.isspace() for char in audience)
+            or audience not in audiences):
         raise OIDCAssertionError("OIDC audience mismatch")
     authorized_party = claims.get("azp")
     if ((len(audiences) > 1 and authorized_party != audience)
@@ -86,7 +116,7 @@ def sign_verified_oidc_assertion(
     subject = claims.get("sub")
     if not isinstance(subject, str) or not re.fullmatch(r"[A-Za-z0-9._:@/-]{1,256}", subject):
         raise OIDCAssertionError("OIDC subject is invalid")
-    role = map_oidc_groups(claims.get("groups"), owner_groups, operator_groups)
+    role = map_oidc_gateway_role(claims.get("groups"), owner_groups, operator_groups)
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", session_id):
         raise OIDCAssertionError("OIDC session identifier is invalid")
     key = secret.encode("utf-8") if isinstance(secret, str) else secret
@@ -99,11 +129,16 @@ def sign_verified_oidc_assertion(
         raise OIDCAssertionError("Invalid request path")
     timestamp = str(current)
     nonce = secrets.token_urlsafe(24)
+    identity_version = "2"
     canonical = "\n".join((
-        method.upper(), request_path, subject, role, session_id, timestamp, nonce
+        identity_version, issuer, audience, method.upper(), request_path,
+        subject, role, session_id, timestamp, nonce,
     )).encode("utf-8")
     signature = hmac.new(key, canonical, hashlib.sha256).hexdigest()
     return {
+        "X-DCP-Identity-Version": identity_version,
+        "X-DCP-Issuer": issuer,
+        "X-DCP-Audience": audience,
         "X-DCP-User": subject,
         "X-DCP-Role": role,
         "X-DCP-Session": session_id,
