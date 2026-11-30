@@ -478,6 +478,7 @@ class ProtectedWindowsAclPrincipalTests(unittest.TestCase):
     def test_local_administrator_alias_is_not_treated_as_current_user(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
+        from tools.windows_protected_state import WindowsProtectedStateError
 
         current_user_sid = "S-1-5-21-111-222-333-1001"
         session = object.__new__(tx.WindowsProtectedStateSession)
@@ -492,8 +493,44 @@ class ProtectedWindowsAclPrincipalTests(unittest.TestCase):
         session._owner_sid = lambda entry: current_user_sid
         entry = SimpleNamespace(path="C:\\protected-state")
 
-        with self.assertRaisesRegex(tx.WindowsProtectedStateError, "unapproved principal LA"):
+        with self.assertRaisesRegex(WindowsProtectedStateError, "unapproved principal LA"):
             session.verify_private_acl(entry)
+
+
+    def test_local_administrator_alias_is_accepted_only_for_verified_local_rid_500(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from tools.windows_protected_state import WindowsProtectedStateError
+
+        current_user_sid = "S-1-5-21-111-222-333-500"
+        session = object.__new__(tx.WindowsProtectedStateSession)
+        session.user_sid = current_user_sid
+        session.api = SimpleNamespace(
+            snapshot_dacl=Mock(),
+            read_sddl=Mock(return_value="D:(A;;FA;;;LA)(A;;FA;;;SY)(A;;FA;;;BA)"),
+        )
+        session._owner_sid = lambda entry: current_user_sid
+        session._current_user_is_local_administrator = lambda: True
+        entry = SimpleNamespace(path="C:\\protected-state")
+
+        session.verify_private_acl(entry)
+
+    def test_local_administrator_sid_identity_requires_local_machine_domain(self):
+        from tools.windows_protected_state import _is_local_administrator_identity
+
+        local_admin_sid = "S-1-5-21-111-222-333-500"
+        domain_admin_sid = "S-1-5-21-999-888-777-500"
+        self.assertTrue(
+            _is_local_administrator_identity(local_admin_sid, "DCP-HOST", "dcp-host")
+        )
+        self.assertFalse(
+            _is_local_administrator_identity(domain_admin_sid, "EXAMPLE", "DCP-HOST")
+        )
+        self.assertFalse(
+            _is_local_administrator_identity(
+                "S-1-5-21-111-222-333-1001", "DCP-HOST", "DCP-HOST"
+            )
+        )
 
 
 if __name__ == "__main__":
