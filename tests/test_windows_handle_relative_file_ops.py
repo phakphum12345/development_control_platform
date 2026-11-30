@@ -98,6 +98,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
             self.assertEqual(acl.returncode, 0, "could not prepare private Windows test directory")
             chain = api.open_ancestor_chain(root)
             opened = None
+            replacement = None
             ops = None
             parent = None
             try:
@@ -131,14 +132,27 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
                 ops.rename(opened, "renamed-test.bin", replace=False)
                 names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
                 self.assertIn("renamed-test.bin", names)
-                ops.delete(opened)
                 ops.close(opened)
                 opened = None
+
+                replacement = ops.open_file(
+                    parent, "replacement.tmp",
+                    access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(replacement, b"replacement-value")
+                ops.rename(replacement, "renamed-test.bin", replace=True)
+                self.assertEqual(ops.read_all(replacement, 1024), b"replacement-value")
+                ops.delete(replacement)
+                ops.close(replacement)
+                replacement = None
                 names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
                 self.assertNotIn("renamed-test.bin", names)
             finally:
                 if opened is not None and ops is not None:
                     ops.close(opened)
+                if replacement is not None and ops is not None:
+                    ops.close(replacement)
                 if parent is not None:
                     api.close_handle(parent.handle)
                 for item in reversed(chain):
