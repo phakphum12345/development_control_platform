@@ -44,6 +44,7 @@ FILE_CREATE = 2
 FILE_RENAME_INFO_CLASS = 3
 FILE_DISPOSITION_INFO_CLASS = 4
 FILE_END_OF_FILE_INFO_CLASS = 6
+FILE_BEGIN = 0
 CHUNK_SIZE = 64 * 1024
 
 
@@ -81,6 +82,8 @@ class WindowsHandleRelativeFileOps:
             "FlushFileBuffers": ([wintypes.HANDLE], wintypes.BOOL),
             "SetFileInformationByHandle": ([wintypes.HANDLE, ctypes.c_int,
                                              wintypes.LPVOID, wintypes.DWORD], wintypes.BOOL),
+            "SetFilePointerEx": ([wintypes.HANDLE, ctypes.c_longlong,
+                                  ctypes.POINTER(ctypes.c_longlong), wintypes.DWORD], wintypes.BOOL),
         }
         for function_name, (argtypes, restype) in signatures.items():
             function = getattr(k, function_name, None)
@@ -142,6 +145,11 @@ class WindowsHandleRelativeFileOps:
     def read_all(self, opened: OpenedProtectedFile, maximum: int) -> bytes:
         if opened.closed or maximum < 0:
             raise HandleRelativeFileError("invalid protected-file read request")
+        zero = ctypes.c_longlong(0)
+        if not self.api.kernel32.SetFilePointerEx(
+            opened.entry.handle, zero, None, FILE_BEGIN
+        ):
+            self.api._raise_win32("SetFilePointerEx(read start)")
         chunks = []
         total = 0
         while True:
@@ -165,6 +173,11 @@ class WindowsHandleRelativeFileOps:
             raise HandleRelativeFileError("protected data must be bytes")
         # No credential byte is written before this handle-based authorization.
         self.acl_verifier(opened.entry)
+        zero = ctypes.c_longlong(0)
+        if not self.api.kernel32.SetFilePointerEx(
+            opened.entry.handle, zero, None, FILE_BEGIN
+        ):
+            self.api._raise_win32("SetFilePointerEx(write start)")
         offset = 0
         while offset < len(data):
             piece = data[offset:offset + CHUNK_SIZE]
