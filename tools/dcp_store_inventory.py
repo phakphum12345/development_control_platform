@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 import stat
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -81,6 +81,21 @@ def discover_store_targets(environ: Mapping[str, str] | None = None) -> list[Sto
     return targets
 
 
+def _has_link_component(path: Path) -> bool:
+    candidate = Path(path.anchor)
+    for part in path.parts[1:]:
+        candidate = candidate / part
+        try:
+            if candidate.is_symlink():
+                return True
+            is_junction = getattr(candidate, "is_junction", None)
+            if callable(is_junction) and is_junction():
+                return True
+        except OSError:
+            return True
+    return False
+
+
 def _path_metadata(path: Path) -> dict:
     info = path.stat()
     result = {
@@ -97,7 +112,7 @@ def _path_metadata(path: Path) -> dict:
 
 def inspect_sqlite(path: Path) -> dict:
     result = {"kind": "sqlite", "status": "UNKNOWN"}
-    if path.is_symlink():
+    if _has_link_component(path):
         return {**result, "status": "REFUSED_SYMLINK", "path": str(path)}
     if not path.exists():
         return {**result, "status": "MISSING", "path": str(path), "exists": False}
@@ -110,8 +125,8 @@ def inspect_sqlite(path: Path) -> dict:
             for suffix in ("-wal", "-shm", "-journal")
         }
         metadata["sidecars"] = sidecars
-        if sidecars["-wal"] and not sidecars["-shm"]:
-            return {**result, **metadata, "status": "WAL_REQUIRES_REVIEW"}
+        if any(sidecars.values()):
+            return {**result, **metadata, "status": "SIDECAR_REQUIRES_REVIEW"}
         uri = path.resolve(strict=True).as_uri() + "?mode=ro"
         connection = sqlite3.connect(uri, uri=True, timeout=1)
         try:
@@ -146,7 +161,7 @@ def inspect_target(target: StoreTarget) -> dict:
     if target.kind == "sqlite":
         return {**base, **inspect_sqlite(target.path)}
     if target.kind == "json":
-        if target.path.is_symlink():
+        if _has_link_component(target.path):
             return {**base, "status": "REFUSED_SYMLINK", "path": str(target.path)}
         if not target.path.exists():
             return {**base, "status": "MISSING", "path": str(target.path), "exists": False}
@@ -174,7 +189,7 @@ def build_inventory(environ: Mapping[str, str] | None = None) -> dict:
             "read_only_ok": sum(item.get("status") == "READ_ONLY_OK" for item in stores),
             "present_metadata_only": sum(item.get("status") == "PRESENT_METADATA_ONLY" for item in stores),
             "missing": sum(item.get("status") == "MISSING" for item in stores),
-            "review_required": sum(item.get("status") == "WAL_REQUIRES_REVIEW" for item in stores),
+            "review_required": sum(item.get("status") == "SIDECAR_REQUIRES_REVIEW" for item in stores),
             "errors": sum(item.get("status") in ("INSPECTION_ERROR", "REFUSED_SYMLINK", "NOT_A_FILE") for item in stores),
         },
     }
