@@ -86,7 +86,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="dcp-wp06-handle-") as root:
             domain = os.getenv("USERDOMAIN", "")
             username = os.getenv("USERNAME") or os.getenv("USER")
-            identity = f"{domain}\\\\{username}" if domain else username
+            identity = f"{domain}\\{username}" if domain else username
             acl = subprocess.run(
                 ["icacls.exe", root, "/inheritance:r", "/grant:r",
                  f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
@@ -125,6 +125,8 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
                 names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
                 self.assertIn("renamed-test.bin", names)
                 ops.delete(opened)
+                ops.close(opened)
+                opened = None
                 names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
                 self.assertNotIn("renamed-test.bin", names)
             finally:
