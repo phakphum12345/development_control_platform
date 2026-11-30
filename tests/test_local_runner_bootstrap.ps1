@@ -53,7 +53,7 @@ if ($localLauncherSource -notmatch 'read-state --directory \$dataDir') {
     throw 'Local Runner launcher must read one recovered protected-state snapshot.'
 }
 
-$testRoot = Join-Path $env:RUNNER_TEMP 'dcp-local-runner-credential-test'
+$testRoot = Join-Path $env:RUNNER_TEMP 'dcp local runner credential test - 研究'
 $previousLocalAppData = $env:LOCALAPPDATA
 
 if (Test-Path -LiteralPath $testRoot) {
@@ -63,6 +63,33 @@ New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $env:LOCALAPPDATA = $testRoot
 
 try {
+    $env:LOCALAPPDATA = $null
+    $missingLocalAppDataRejected = $false
+    try {
+        & $setup -WorkerId 'ci-no-localappdata'
+    } catch {
+        $missingLocalAppDataRejected = $true
+    } finally {
+        $env:LOCALAPPDATA = $testRoot
+    }
+    if (-not $missingLocalAppDataRejected -or (Test-Path -LiteralPath (Join-Path $testRoot 'DCP'))) {
+        throw 'Setup did not fail closed before side effects when LOCALAPPDATA was missing.'
+    }
+
+    $previousPath = $env:PATH
+    $env:PATH = $testRoot
+    $missingPythonRejected = $false
+    try {
+        & $setup -WorkerId 'ci-no-python-launcher'
+    } catch {
+        $missingPythonRejected = $true
+    } finally {
+        $env:PATH = $previousPath
+    }
+    if (-not $missingPythonRejected -or (Test-Path -LiteralPath (Join-Path $testRoot 'DCP'))) {
+        throw 'Setup did not fail closed before side effects when py.exe was missing.'
+    }
+
     # A broadly readable data directory must be rejected before credentials/settings
     # are created or read. This mutation is confined to an ephemeral CI directory.
     $unsafeRoot = Join-Path $testRoot 'unsafe-acl'
