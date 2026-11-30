@@ -90,14 +90,16 @@ class WindowsHandleRelativeFileOps:
         _WindowsHandleAclApi._validate_component(name)
 
     def open_file(self, parent: HandleEntry, name: str, *, access: int,
-                  expected_file_id: int, create_new: bool = False) -> OpenedProtectedFile:
+                  expected_file_id: int | None, create_new: bool = False) -> OpenedProtectedFile:
         self._component(name)
         if not parent.is_directory or parent.attributes & FILE_ATTRIBUTE_REPARSE_POINT:
             raise HandleRelativeFileError("parent must be a retained non-reparse directory handle")
         if access & ~(FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA):
             raise HandleRelativeFileError("unsupported protected-file access mask")
-        if not isinstance(expected_file_id, int) or expected_file_id <= 0:
-            raise HandleRelativeFileError("an enumerated file identity is required before relative open")
+        if create_new and expected_file_id is not None:
+            raise HandleRelativeFileError("create-only open must not claim a pre-existing file identity")
+        if not create_new and (not isinstance(expected_file_id, int) or expected_file_id <= 0):
+            raise HandleRelativeFileError("an enumerated file identity is required before opening an existing file")
         buffer = ctypes.create_unicode_buffer(name)
         encoded_length = len(name.encode("utf-16-le"))
         unicode_name = _UNICODE_STRING(encoded_length, encoded_length,
