@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.audit_test_inventory import inventory_repository
+
+
+class AuditTestInventoryTests(unittest.TestCase):
+    def _root(self) -> Path:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        (root / "tests").mkdir()
+        return root
+
+    def test_inventory_counts_test_definitions_and_lifecycle_hooks_without_importing(self):
+        root = self._root()
+        (root / "tests" / "test_sample.py").write_text(
+            "import subprocess\n"
+            "import unittest\n"
+            "class SampleTests(unittest.TestCase):\n"
+            "    def setUp(self):\n"
+            "        self.value = 1\n"
+            "    @unittest.skipIf(False, 'host-specific')\n"
+            "    def test_one(self):\n"
+            "        self.skipTest('runtime condition')\n"
+            "    def helper(self):\n"
+            "        subprocess.run(['echo', 'not executed'])\n"
+            "def setUpModule():\n"
+            "    pass\n"
+            "def test_module_level():\n"
+            "    pass\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+
+        self.assertEqual(report["module_count"], 1)
+        self.assertEqual(report["parse_error_count"], 0)
+        self.assertEqual(report["test_definition_count"], 2)
+        self.assertEqual(report["lifecycle_hook_count"], 2)
+        self.assertEqual(report["skip_decorator_count"], 1)
+        self.assertEqual(report["runtime_skip_call_count"], 1)
+        self.assertEqual(report["subprocess_call_count"], 1)
+        self.assertEqual(
+            [item["name"] for item in report["modules"][0]["tests"]],
+            ["SampleTests.test_one", "test_module_level"],
+        )
+        self.assertIn("source_declarations_only", report["inventory_kind"])
+
+    def test_inventory_records_class_level_skip_decorators(self):
+        root = self._root()
+        (root / "tests" / "test_class_skip.py").write_text(
+            "import unittest\n"
+            "@unittest.skip('host-only class')\n"
+            "class HostOnlyTests(unittest.TestCase):\n"
+            "    def test_host_case(self):\n"
+            "        pass\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+
+        self.assertEqual(report["test_definition_count"], 1)
+        self.assertEqual(report["skip_decorator_count"], 1)
+        self.assertEqual(
+            report["modules"][0]["skip_decorators"][0]["function"],
+            "HostOnlyTests",
+        )
+
+    def test_inventory_reports_pytest_fixture_and_parametrize_decorators(self):
+        root = self._root()
+        (root / "tests" / "test_pytest.py").write_text(
+            "import pytest\n"
+            "@pytest.fixture\n"
+            "def sample():\n"
+            "    return 1\n"
+            "@pytest.mark.parametrize('value', [1, 2])\n"
+            "def test_value(value):\n"
+            "    assert value\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+
+        self.assertEqual(report["pytest_fixture_count"], 1)
+        self.assertEqual(report["parametrize_decorator_count"], 1)
+        self.assertEqual(report["test_definition_count"], 1)
+
+    def test_inventory_records_parse_errors_instead_of_silently_skipping_modules(self):
+        root = self._root()
+        (root / "tests" / "test_broken.py").write_text(
+            "def test_broken(:\n    pass\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+
+        self.assertEqual(report["module_count"], 1)
+        self.assertEqual(report["parse_error_count"], 1)
+        self.assertIn("SyntaxError", report["modules"][0]["parse_error"])
+
+    def test_inventory_does_not_claim_collection_or_execution(self):
+        root = self._root()
+        (root / "tests" / "test_empty.py").write_text(
+            "def helper():\n    return None\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+        encoded = json.dumps(report)
+
+        self.assertEqual(report["test_definition_count"], 0)
+        self.assertIn("do not establish test-runner collection", encoded)
+        self.assertEqual(report["inventory_kind"], "source_declarations_only")
+
+
+if __name__ == "__main__":
+    unittest.main()
