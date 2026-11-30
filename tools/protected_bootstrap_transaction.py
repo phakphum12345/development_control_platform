@@ -307,6 +307,9 @@ def _decode_snapshot(snapshot: dict, label: str) -> bytes | None:
         data = base64.b64decode(snapshot["data_b64"], validate=True)
     except (ValueError, TypeError):
         raise TransactionError(f"Transaction journal has invalid {label} backup data") from None
+    maximum = MAX_RUNNER_BYTES if FILES[0] in label else MAX_SETTINGS_BYTES
+    if len(data) > maximum:
+        raise TransactionError(f"Transaction journal {label} backup exceeds its size limit")
     if _digest(data) != snapshot["sha256"]:
         raise TransactionError(f"Transaction journal {label} backup digest mismatch")
     return data
@@ -418,6 +421,10 @@ def _recover_locked(directory: Path) -> bool:
     if journal is None:
         return False
     state = journal["state"]
+    if state == "RECOVERY_REQUIRED":
+        raise TransactionError(
+            "Protected bootstrap requires manual recovery; preserve the journal and backups"
+        )
     if state == "COMMITTED":
         try:
             _verify_desired(directory, journal)
