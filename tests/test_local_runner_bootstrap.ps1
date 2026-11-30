@@ -284,3 +284,7 @@ try {
         Remove-Item -LiteralPath $testRoot -Recurse -Force
     }
 }
+
+# Expected negative CLI cases leave LASTEXITCODE non-zero even though their
+# failures were asserted. Clear it only after all assertions and cleanup pass.
+$global:LASTEXITCODE = 0
