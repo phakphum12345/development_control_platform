@@ -1,0 +1,157 @@
+"""Trusted OIDC identity resolution and idempotent personal-tenant provisioning.
+
+This module accepts only a verified issuer/subject pair supplied by a trusted
+server-side caller. It never accepts client-selected principal, tenant, role,
+or platform-authority values and is not wired into Gateway request handling.
+"""
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from tools.cloud_gateway.identity_migrations import MIGRATION_TABLE
+
+
+class IdentityResolutionError(RuntimeError):
+    """The verified identity cannot safely resolve to an active personal tenant."""
+
+
+@dataclass(frozen=True)
+class IdentityResolution:
+    principal_id: str
+    tenant_id: str
+    membership_id: str
+    tenant_role: str
+    principal_created: bool
+    personal_tenant_created: bool
+    membership_created: bool
+
+
+def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
+    if not isinstance(issuer, str) or not 1 <= len(issuer) <= 2048:
+        raise ValueError("Issuer must be a non-empty HTTPS issuer URI")
+    parsed = urlsplit(issuer)
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Issuer must be an absolute HTTPS URI without credentials, query, or fragment")
+    if not isinstance(subject, str) or not 1 <= len(subject) <= 1024:
+        raise ValueError("Subject must be a non-empty opaque string of at most 1024 characters")
+    if isinstance(now, bool) or not isinstance(now, int) or now < 0:
+        raise ValueError("Timestamp must be a non-negative integer")
+
+
+def resolve_verified_identity(
+    connection: sqlite3.Connection, *, issuer: str, subject: str, now: int
+) -> IdentityResolution:
+    """Resolve a verified OIDC identity and ensure its personal tenant exists.
+
+    The connection must already contain the v1 identity schema. The function
+    owns one BEGIN IMMEDIATE transaction and refuses to join an outer
+    transaction. Existing invited/revoked memberships are never auto-activated.
+    """
+    if not isinstance(connection, sqlite3.Connection):
+        raise TypeError("A caller-owned sqlite3.Connection is required")
+    _validate_verified_identity(issuer, subject, now)
+    if connection.in_transaction:
+        raise IdentityResolutionError("Identity resolution requires a connection outside a transaction")
+
+    connection.execute("PRAGMA foreign_keys=ON")
+    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+        raise IdentityResolutionError("SQLite foreign-key enforcement is unavailable")
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        migration = connection.execute(
+            f"SELECT checksum FROM {MIGRATION_TABLE} WHERE version=1"
+        ).fetchone()
+        if migration is None or not isinstance(migration[0], str) or len(migration[0]) != 64:
+            raise IdentityResolutionError("Identity schema v1 migration is not applied")
+
+        principal = connection.execute(
+            "SELECT principal_id, status FROM identity_principals WHERE issuer=? AND subject=?",
+            (issuer, subject),
+        ).fetchone()
+        principal_created = principal is None
+        if principal is None:
+            principal_id = str(uuid.uuid4())
+            connection.execute(
+                """INSERT INTO identity_principals
+                   (principal_id, issuer, subject, status, created_at, updated_at)
+                   VALUES(?,?,?,'active',?,?)""",
+                (principal_id, issuer, subject, now, now),
+            )
+        else:
+            principal_id = str(principal[0])
+            if principal[1] != "active":
+                raise IdentityResolutionError("Principal is disabled or quarantined")
+
+        tenant = connection.execute(
+            """SELECT tenant_id, status FROM identity_tenants
+               WHERE tenant_type='personal' AND personal_owner_principal_id=?""",
+            (principal_id,),
+        ).fetchone()
+        personal_tenant_created = tenant is None
+        if tenant is None:
+            tenant_id = str(uuid.uuid4())
+            connection.execute(
+                """INSERT INTO identity_tenants
+                   (tenant_id, tenant_type, display_name, status,
+                    personal_owner_principal_id, created_at)
+                   VALUES(?,'personal','Personal workspace','active',?,?)""",
+                (tenant_id, principal_id, now),
+            )
+            tenant_status = "active"
+        else:
+            tenant_id, tenant_status = str(tenant[0]), str(tenant[1])
+            if tenant_status != "active":
+                raise IdentityResolutionError("Personal tenant is suspended or archived")
+
+        membership = connection.execute(
+            """SELECT membership_id, role, status FROM identity_memberships
+               WHERE tenant_id=? AND principal_id=?""",
+            (tenant_id, principal_id),
+        ).fetchone()
+        membership_created = membership is None
+        if membership is None:
+            membership_id = str(uuid.uuid4())
+            # tenant_admin is scoped only to this principal's own personal tenant;
+            # it does not grant platform.owner or platform.operator authority.
+            connection.execute(
+                """INSERT INTO identity_memberships
+                   (membership_id, tenant_id, principal_id, role, status,
+                    granted_by_principal_id, created_at, revoked_at)
+                   VALUES(?,?,?,'tenant_admin','active',?,?,NULL)""",
+                (membership_id, tenant_id, principal_id, principal_id, now),
+            )
+            tenant_role = "tenant_admin"
+        else:
+            membership_id, tenant_role, membership_status = (
+                str(membership[0]), str(membership[1]), str(membership[2])
+            )
+            if membership_status != "active":
+                raise IdentityResolutionError(
+                    "Existing personal membership is invited or revoked; manual review is required"
+                )
+
+        connection.commit()
+        return IdentityResolution(
+            principal_id=principal_id,
+            tenant_id=tenant_id,
+            membership_id=membership_id,
+            tenant_role=tenant_role,
+            principal_created=principal_created,
+            personal_tenant_created=personal_tenant_created,
+            membership_created=membership_created,
+        )
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
