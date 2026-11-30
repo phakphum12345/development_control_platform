@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from tools.cloud_gateway.identity_migrations import MIGRATION_TABLE
+from tools.cloud_gateway.identity_migrations import validate_identity_schema
 
 
 class IdentityResolutionError(RuntimeError):
@@ -69,11 +69,10 @@ def resolve_verified_identity(
 
     connection.execute("BEGIN IMMEDIATE")
     try:
-        migration = connection.execute(
-            f"SELECT checksum FROM {MIGRATION_TABLE} WHERE version=1"
-        ).fetchone()
-        if migration is None or not isinstance(migration[0], str) or len(migration[0]) != 64:
-            raise IdentityResolutionError("Identity schema v1 migration is not applied")
+        try:
+            validate_identity_schema(connection)
+        except (sqlite3.DatabaseError, RuntimeError, TypeError) as exc:
+            raise IdentityResolutionError("Identity schema v1 is not valid or not applied") from exc
 
         principal = connection.execute(
             "SELECT principal_id, status FROM identity_principals WHERE issuer=? AND subject=?",
