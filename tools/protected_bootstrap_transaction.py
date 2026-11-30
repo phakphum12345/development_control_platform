@@ -207,7 +207,7 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
         try:
             with WindowsProtectedStateSession(directory, LOCK) as session:
                 yield session
-        except WindowsProtectedStateError as exc:
+        except WindowsPsecAclError as exc:
             raise TransactionError("Cannot safely access protected Windows bootstrap state") from exc
         return
 
@@ -267,7 +267,7 @@ def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
     if isinstance(path, WindowsProtectedPath):
         try:
             return path.session.read_file(path.name, maximum, label)
-        except WindowsProtectedStateError as exc:
+        except WindowsPsecAclError as exc:
             raise TransactionError(f"Cannot safely read {label}") from exc
     _assert_regular_or_missing(path, label)
     try:
@@ -352,7 +352,7 @@ def _atomic_write(path: Path, data: bytes | None, maximum: int, label: str) -> N
     if isinstance(path, WindowsProtectedPath):
         try:
             path.session.atomic_write(path.name, data, maximum, label)
-        except WindowsProtectedStateError as exc:
+        except WindowsPsecAclError as exc:
             raise TransactionError(f"Cannot atomically publish {label}") from exc
         return
     _assert_regular_or_missing(path, label)
