@@ -47,6 +47,8 @@
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
+- [Application Control Center — Implementation Plan](DCP-APPLICATION-CONTROL-CENTER-PLAN.md) — staged local/remote app-control roadmap and acceptance boundaries.
+- [Application Control Domain Schema](../schemas/application-control.schema.json) — version-1 contracts for applications, devices, installations, grants, operations and events; contract only, no runtime authority.
 - [Own Infrastructure Roadmap](dcp-own-infrastructure-roadmap.md)
 - [Security and Safety Policy](DCP-SECURITY-AND-SAFETY-POLICY.md)
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
