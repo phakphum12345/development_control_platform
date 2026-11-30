@@ -280,7 +280,12 @@ class WindowsProtectedStateSession:
 
             computer_buffer = ctypes.create_unicode_buffer(256)
             computer_length = wintypes.DWORD(len(computer_buffer))
-            if not self.api.kernel32.GetComputerNameW(computer_buffer, ctypes.byref(computer_length)):
+            get_computer_name = self.api.kernel32.GetComputerNameW
+            get_computer_name.argtypes = [
+                wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+            ]
+            get_computer_name.restype = wintypes.BOOL
+            if not get_computer_name(computer_buffer, ctypes.byref(computer_length)):
                 return False
             domain, separator, _account_name = account.value.partition("\\")
             return bool(separator) and _is_local_administrator_identity(
