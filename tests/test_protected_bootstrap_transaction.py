@@ -157,6 +157,28 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             tx.read_protected_state(self.directory)
         self.assertEqual([(self.directory / name).read_bytes() for name in tx.FILES], before)
 
+    def test_duplicate_json_keys_in_protected_state_are_rejected(self):
+        duplicate_tokens = (
+            '{"worker-a":"' + ("a" * 40) + '","worker-a":"' + ("b" * 40) + '"}'
+        )
+        token_path = self.directory / tx.FILES[0]
+        token_path.write_text(duplicate_tokens, encoding="utf-8")
+        if os.name != "nt":
+            token_path.chmod(0o600)
+        with self.assertRaisesRegex(tx.TransactionError, "invalid"):
+            tx.read_protected_state(self.directory)
+
+    def test_duplicate_journal_keys_are_rejected(self):
+        journal_path = self.directory / tx.JOURNAL
+        journal_path.write_text(
+            '{"version":1,"state":"PREPARED","state":"COMMITTED","transaction_id":"duplicate","files":{}}',
+            encoding="utf-8",
+        )
+        if os.name != "nt":
+            journal_path.chmod(0o600)
+        with self.assertRaisesRegex(tx.TransactionError, "corrupt"):
+            tx.read_protected_state(self.directory)
+
     def test_backup_digest_mismatch_fails_closed(self):
         self.write_pair()
         _, _, journal = self.prepare_interrupted_journal()
