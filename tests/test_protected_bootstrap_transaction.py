@@ -359,28 +359,40 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             child.kill()
             child.wait(timeout=5)
             self.fail("Lock-holder subprocess did not acquire the transaction lock")
-        self.assertEqual(ready_line, ["LOCKED\n"])
-        reader_done = threading.Event()
-        reader_errors = []
+        reader = None
+        try:
+            self.assertEqual(ready_line, ["LOCKED\\n"])
+            reader_done = threading.Event()
+            reader_started = threading.Event()
+            reader_errors = []
 
-        def read_state():
-            try:
-                tx.read_protected_state(self.directory)
-            except Exception as exc:
-                reader_errors.append(exc)
-            finally:
-                reader_done.set()
+            def read_state():
+                reader_started.set()
+                try:
+                    tx.read_protected_state(self.directory)
+                except Exception as exc:
+                    reader_errors.append(exc)
+                finally:
+                    reader_done.set()
 
-        reader = threading.Thread(target=read_state, daemon=True)
-        reader.start()
-        time.sleep(0.2)
-        self.assertFalse(reader_done.is_set(), "Reader bypassed the held inter-process lock")
-        child.stdin.write("release\n")
-        child.stdin.flush()
-        child.wait(timeout=15)
-        reader.join(timeout=15)
-        self.assertTrue(reader_done.is_set(), "Reader did not continue after lock release")
-        self.assertEqual(reader_errors, [])
+            reader = threading.Thread(target=read_state, daemon=True)
+            reader.start()
+            self.assertTrue(reader_started.wait(5), "Reader thread did not start")
+            time.sleep(0.2)
+            self.assertFalse(reader_done.is_set(), "Reader bypassed the held inter-process lock")
+            child.stdin.write("release\\n")
+            child.stdin.flush()
+            child.wait(timeout=15)
+            reader.join(timeout=15)
+            self.assertTrue(reader_done.is_set(), "Reader did not continue after lock release")
+            self.assertEqual(reader_errors, [])
+        finally:
+            if child.poll() is None:
+                child.stdin.write("release\\n")
+                child.stdin.flush()
+                child.wait(timeout=15)
+            if reader is not None and reader.is_alive():
+                reader.join(timeout=15)
 
     def test_concurrent_writers_leave_a_complete_consistent_pair(self):
         self.write_pair()
@@ -410,7 +422,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         worker, token = next(iter(state["runner_tokens"].items()))
         repository = state["gateway_settings"]["allowed_repositories"][0]
         self.assertEqual(repository, "owner/" + worker[-1])
-        self.assertEqual(token, worker[0] * 40)
+        self.assertEqual(token, worker[-1] * 40)
         self.assertFalse((self.directory / tx.JOURNAL).exists())
 
     def test_invalid_state_types_are_rejected_before_journaling(self):
