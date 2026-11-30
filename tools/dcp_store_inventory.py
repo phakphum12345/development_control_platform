@@ -26,37 +26,37 @@ class StoreTarget:
 
 def discover_store_targets(environ: Mapping[str, str] | None = None) -> list[StoreTarget]:
     env = os.environ if environ is None else environ
-    gateway_db = Path(env.get("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")).expanduser()
+    gateway_db = Path(env.get("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3"))
     targets = [
         StoreTarget("gateway_runner_store", "sqlite", gateway_db, "DCP_GATEWAY_DATABASE"),
         StoreTarget(
             "job_store", "sqlite",
-            Path(env.get("DCP_GATEWAY_JOBS_DATABASE") or (str(gateway_db) + ".jobs")).expanduser(),
+            Path(env.get("DCP_GATEWAY_JOBS_DATABASE") or (str(gateway_db) + ".jobs")),
             "DCP_GATEWAY_JOBS_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
             "runner_registry", "sqlite",
-            Path(env.get("DCP_GATEWAY_RUNNERS_DATABASE") or (str(gateway_db) + ".runners")).expanduser(),
+            Path(env.get("DCP_GATEWAY_RUNNERS_DATABASE") or (str(gateway_db) + ".runners")),
             "DCP_GATEWAY_RUNNERS_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
             "terminal_template_store", "sqlite",
-            Path(env.get("DCP_GATEWAY_TERMINAL_DATABASE") or (str(gateway_db) + ".terminal")).expanduser(),
+            Path(env.get("DCP_GATEWAY_TERMINAL_DATABASE") or (str(gateway_db) + ".terminal")),
             "DCP_GATEWAY_TERMINAL_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
             "terminal_grant_store", "sqlite",
-            Path(env.get("DCP_GATEWAY_TERMINAL_GRANTS_DATABASE") or (str(gateway_db) + ".terminal-grants")).expanduser(),
+            Path(env.get("DCP_GATEWAY_TERMINAL_GRANTS_DATABASE") or (str(gateway_db) + ".terminal-grants")),
             "DCP_GATEWAY_TERMINAL_GRANTS_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
             "infrastructure_gate_store", "sqlite",
-            Path(env.get("DCP_GATEWAY_GATES_DATABASE") or (str(gateway_db) + ".gates")).expanduser(),
+            Path(env.get("DCP_GATEWAY_GATES_DATABASE") or (str(gateway_db) + ".gates")),
             "DCP_GATEWAY_GATES_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
             "infrastructure_store", "sqlite",
-            Path(env.get("DCP_GATEWAY_INFRA_DATABASE") or (str(gateway_db) + ".infra")).expanduser(),
+            Path(env.get("DCP_GATEWAY_INFRA_DATABASE") or (str(gateway_db) + ".infra")),
             "DCP_GATEWAY_INFRA_DATABASE or DCP_GATEWAY_DATABASE",
         ),
         StoreTarget(
