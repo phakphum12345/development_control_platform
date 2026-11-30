@@ -238,11 +238,3 @@ class WindowsHandleRelativeFileOps:
             return
         self.api.close_handle(opened.entry.handle)
         opened.closed = True
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, traceback):
-        # A file handle is closed by the owning OpenedProtectedFile, not by the
-        # operations adapter, so this context hook is intentionally not used.
-        return False
