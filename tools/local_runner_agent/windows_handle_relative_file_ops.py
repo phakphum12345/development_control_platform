@@ -213,7 +213,7 @@ class WindowsHandleRelativeFileOps:
         handle_offset = (offset + ctypes.sizeof(wintypes.HANDLE) - 1) & ~(ctypes.sizeof(wintypes.HANDLE) - 1)
         length_offset = handle_offset + ctypes.sizeof(wintypes.HANDLE)
         name_offset = length_offset + ctypes.sizeof(wintypes.DWORD)
-        raw = ctypes.create_string_buffer(name_offset + len(encoded))
+        raw = ctypes.create_string_buffer(name_offset + len(encoded) + ctypes.sizeof(wintypes.WCHAR))
         ctypes.c_ubyte.from_buffer(raw, 0).value = 1 if replace else 0
         ctypes.c_void_p.from_buffer(raw, handle_offset).value = ctypes.cast(opened.parent.handle, ctypes.c_void_p).value
         ctypes.c_uint32.from_buffer(raw, length_offset).value = len(encoded)
