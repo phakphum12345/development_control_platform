@@ -80,7 +80,9 @@ class FakeApi:
 @unittest.skipUnless(os.name == "nt", "native handle smoke test requires Windows NTFS")
 class WindowsNativeHandleSmokeTests(unittest.TestCase):
     def test_native_handle_read_write_rename_delete_roundtrip(self):
-        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+        from tools.local_runner_agent.windows_psec_acl_handles import (
+            FILE_ADD_FILE, _WindowsHandleAclApi,
+        )
 
         api = _WindowsHandleAclApi()
         with tempfile.TemporaryDirectory(prefix="dcp-wp06-handle-") as root:
@@ -97,8 +99,13 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
             chain = api.open_ancestor_chain(root)
             opened = None
             ops = None
+            parent = None
             try:
-                parent = chain[-1]
+                parent = api.open_child(
+                    chain[-2], os.path.basename(root), is_directory=True,
+                    expected_file_id=chain[-1].file_id, write_dac=False,
+                    extra_access=FILE_ADD_FILE,
+                )
 
                 def verify_dacl(entry):
                     # Smoke-test the real GetSecurityInfo handle path. The full
@@ -132,6 +139,8 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
             finally:
                 if opened is not None and ops is not None:
                     ops.close(opened)
+                if parent is not None:
+                    api.close_handle(parent.handle)
                 for item in reversed(chain):
                     api.close_handle(item.handle)
 
