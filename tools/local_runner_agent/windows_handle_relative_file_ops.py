@@ -78,6 +78,8 @@ class WindowsHandleRelativeFileOps:
         k.WriteFile.argtypes = [wintypes.HANDLE, wintypes.LPCVOID, wintypes.DWORD,
                                 ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
         k.WriteFile.restype = wintypes.BOOL
+        k.FlushFileBuffers.argtypes = [wintypes.HANDLE]
+        k.FlushFileBuffers.restype = wintypes.BOOL
         k.SetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_int,
                                                    wintypes.LPVOID, wintypes.DWORD]
         k.SetFileInformationByHandle.restype = wintypes.BOOL
@@ -178,7 +180,7 @@ class WindowsHandleRelativeFileOps:
         name_offset = length_offset + ctypes.sizeof(wintypes.DWORD)
         raw = ctypes.create_string_buffer(name_offset + len(encoded))
         ctypes.c_ubyte.from_buffer(raw, 0).value = 1 if replace else 0
-        ctypes.c_void_p.from_buffer(raw, handle_offset).value = opened.parent.handle
+        ctypes.c_void_p.from_buffer(raw, handle_offset).value = ctypes.cast(opened.parent.handle, ctypes.c_void_p).value
         ctypes.c_uint32.from_buffer(raw, length_offset).value = len(encoded)
         ctypes.memmove(ctypes.addressof(raw) + name_offset, encoded, len(encoded))
         if not self.api.kernel32.SetFileInformationByHandle(
