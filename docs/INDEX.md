@@ -1,5 +1,8 @@
 # DCP Documentation Index
 
+- [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
+- [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
+
 **Repository:** `phakphum12345/development_control_platform`  
 **Protocol:** DCP-CEEP v1.0 — Adopted  
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
