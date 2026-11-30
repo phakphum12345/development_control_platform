@@ -37,6 +37,15 @@ class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
         self.assertLess(create, restrict)
         self.assertLess(restrict, write)
 
+    def test_new_data_directory_acl_is_restricted_before_verification(self):
+        create = BOOTSTRAP.index("New-Item -ItemType Directory -Path $dataDir -Force")
+        restrict = BOOTSTRAP.index("& icacls.exe $dataDir /inheritance:r /grant:r")
+        verify = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $dataDir")
+        self.assertIn("$isNewDataDir = ($null -eq $existingDataDir)", BOOTSTRAP)
+        self.assertLess(create, restrict)
+        self.assertLess(restrict, verify)
+        self.assertIn("Existing directories are never silently repaired.", BOOTSTRAP)
+
     def test_data_directory_acl_is_checked_before_protected_json_is_read(self):
         directory_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $dataDir")
         credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
