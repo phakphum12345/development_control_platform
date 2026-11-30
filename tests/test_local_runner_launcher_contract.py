@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (ROOT / "Start-DCP-Gateway-Runner.ps1").read_text(encoding="utf-8-sig")
+TRANSACTION = (ROOT / "tools" / "protected_bootstrap_transaction.py").read_text(encoding="utf-8")
 
 
 class UnifiedLocalRunnerLauncherContractTests(unittest.TestCase):
@@ -27,10 +28,11 @@ class UnifiedLocalRunnerLauncherContractTests(unittest.TestCase):
 
 
     def test_launcher_enforces_the_operator_gateway_repository_allowlist(self):
-        self.assertIn("gateway-local-settings.json", SCRIPT)
+        self.assertIn("read-state --directory $dataDir", SCRIPT)
         self.assertIn("allowed_repositories", SCRIPT)
         self.assertIn("-cnotcontains", SCRIPT)
-        self.assertIn("ReparsePoint", SCRIPT)
+        self.assertIn("def _is_reparse", TRANSACTION)
+        self.assertIn("def recover_pending_transaction", TRANSACTION)
         self.assertIn("Trusted repositories must be unique", SCRIPT)
 
     def test_launcher_does_not_enable_playwright_implicitly(self):
