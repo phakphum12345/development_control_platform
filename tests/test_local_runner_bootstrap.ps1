@@ -16,16 +16,19 @@ if ($runnerSource -notmatch '-m tools\.local_runner_agent' -or
     throw 'Windows launcher must invoke the unified Local Runner Agent.'
 }
 $setupSource = Get-Content -LiteralPath $setup -Raw
-if (-not $setupSource.Contains('BUILTIN\\Users')) {
-    throw 'Protected bootstrap ACL rejection must match BUILTIN\\Users.'
+$transactionSource = Get-Content -LiteralPath (Join-Path $project 'tools\\protected_bootstrap_transaction.py') -Raw
+$localLauncherSource = Get-Content -LiteralPath (Join-Path $project 'Start-DCP-Local-Runner.ps1') -Raw
+if ($setupSource -notmatch 'commit-state --directory \$dataDir' -or
+    $setupSource -match 'Write-ProtectedJsonFile|Move-Item -LiteralPath .* -Force') {
+    throw 'Protected bootstrap writer must publish the credential/settings pair through the transaction helper.'
 }
-if ($setupSource -notmatch '\[IO\.File\]::Replace\(' -or
-    $setupSource -notmatch '\[IO\.File\]::Move\(' -or
-    $setupSource -notmatch '\$backupPath = \$Path \+ .*\.bak' -or
-    $setupSource -notmatch '\[IO\.File\]::Replace\(\$backupPath, \$Path, \$failedPath\)' -or
-    $setupSource -match '\[IO\.File\]::Replace\(\$temporary, \$Path, \$null\)' -or
-    $setupSource -match 'Move-Item -LiteralPath \$temporary -Destination \$Path -Force') {
-    throw 'Protected JSON publication must use same-directory replace/create operations with a rollback backup, not a null backup or Move-Item -Force.'
+foreach ($stateName in @('PREPARED', 'COMMITTING', 'COMMITTED', 'RECOVERY_REQUIRED')) {
+    if (-not $transactionSource.Contains($stateName)) {
+        throw "Transaction helper is missing durable state '$stateName'."
+    }
+}
+if ($localLauncherSource -notmatch 'read-state --directory \$dataDir') {
+    throw 'Local Runner launcher must read one recovered protected-state snapshot.'
 }
 
 $testRoot = Join-Path $env:RUNNER_TEMP 'dcp-local-runner-credential-test'
