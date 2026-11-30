@@ -376,7 +376,7 @@ class WindowsProtectedStateSession:
         self.locked = True
         existing = self.ops.read_all(self.lock_file, 1)
         if not existing:
-            self.ops.write_all(self.lock_file, b"\\0")
+            self.ops.write_all(self.lock_file, b"\0")
         elif len(existing) != 1:
             raise WindowsProtectedStateError("protected transaction lock has an invalid size")
 
