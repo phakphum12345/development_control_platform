@@ -1,4 +1,6 @@
 # DCP Documentation Index
+
+- [WP-06 Protected Runner/Gateway Bootstrap Transaction](WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md) — journaled pair updates, recovery and explicit Windows path-race acceptance boundary.
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
 - [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
