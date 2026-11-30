@@ -1,63 +1,63 @@
-# WP-06 Protected Runner Bootstrap: Publication and Recovery Contract
+# WP-06 Protected Runner/Gateway Bootstrap Transaction
 
-**Status:** implementation hardening in progress; not an acceptance certificate.
+## Scope and security boundary
 
-## Scope
+This implementation protects the local Runner credential map (runner-tokens.json) and the Gateway repository allowlist (gateway-local-settings.json) under %LOCALAPPDATA%\DCP. It does not enroll a live Runner, enable command execution, grant Terminal access, or establish PSEC/AppContainer isolation.
 
-This contract covers the local Windows bootstrap files:
+## Transaction design
 
-- `%LOCALAPPDATA%\DCP\runner-tokens.json`
-- `%LOCALAPPDATA%\DCP\gateway-local-settings.json`
+tools/protected_bootstrap_transaction.py is the single transaction coordinator used by the PowerShell bootstrap writer, the PowerShell Runner launchers, and the Python Auth Proxy.
 
-The bootstrap prepares a Runner credential and an explicit Gateway repository allowlist. It does not enroll a live Runner, enable command execution, grant Terminal access, or establish PSEC/AppContainer isolation.
+The coordinator uses one inter-process lock file in the protected data directory. The lock covers recovery and both-file reads. A reader must never read either protected JSON file directly.
 
-## Required publication properties
+The journal is .dcp-protected-bootstrap.transaction.json. Its protected snapshots contain the prior and desired bytes for both destinations, SHA-256 digests, and an explicit state:
 
-1. Reject missing or invalid `LOCALAPPDATA`, a reparse-point/non-directory DCP data path, reparse-point destination files, invalid JSON/schema, duplicate credentials, invalid repository names, traversal segments, and configured size/count overflows.
-2. Create each temporary file with exclusive create semantics in the destination directory.
-3. Restrict the temporary file ACL before writing credential or settings bytes.
-4. Flush written bytes before publication.
-5. Publish on the same volume. Use `[IO.File]::Replace` with a real, unique backup path when a destination exists; use create-only `[IO.File]::Move` when it does not.
-6. Verify the published file and its ACL. If verification fails after replacement, restore the prior file from the backup. Do not silently delete the only recoverable copy.
-7. Never use delete-then-move or `Move-Item -Force` to publish protected JSON.
+| State | Meaning | Recovery action |
+|---|---|---|
+| PREPARED | Both original snapshots and intended snapshots are durable; no publish is authorized yet | Restore both originals |
+| COMMITTING | Publication may have started and either file may have been replaced | Restore both originals |
+| COMMITTED | Both replacements were verified before the commit marker was written | Verify both desired digests, then remove the journal |
+| RECOVERY_REQUIRED | Automatic recovery did not complete or a committed digest did not match | Fail closed and retain the journal/backups |
 
-## Current implementation boundary
+The commit sequence is:
 
-The bootstrap now stages and ACL-restricts each file, flushes its content, uses same-directory replace/create publication, and retains a backup while verifying the replacement. The single-file replacement path attempts rollback if post-publication verification fails.
+1. Acquire the shared inter-process lock and recover any prior transaction.
+2. Read and validate both current files while holding the lock.
+3. Create the journal containing original and desired snapshots; flush the journal before proceeding.
+4. Persist COMMITTING before replacing either destination.
+5. Publish each file with same-directory temporary-file creation, restrictive permissions/ACL before secret bytes are written, flush, and atomic replace.
+6. Verify both destination digests.
+7. Persist COMMITTED, then remove the journal.
 
-This is **not** a crash-atomic transaction across both JSON files. The two destinations are separate filesystem objects; a power loss or process termination between publishing the credential map and the settings file can expose a mixed generation. The Gateway currently reads these two files separately, so this implementation must not be described as an atomic two-file commit.
+If a process exits after publishing only one file, the next reader acquires the same lock, detects COMMITTING, and restores both original snapshots before exposing either file. Recovery is idempotent. If recovery itself fails, RECOVERY_REQUIRED and the protected journal are retained for manual investigation. A malformed journal, unexpected reparse point, over-sized file, digest mismatch, or broad/unverifiable ACL fails closed.
 
-Before WP-06 can be accepted, implement and test one of these compatible recovery designs:
+When no Gateway settings file exists and no allowlist is supplied, the transaction preserves the absent settings file rather than manufacturing an empty allowlist. The credential file and settings file are still part of the same journaled state.
 
-- a durable transaction journal with protected backups, explicit PREPARED/COMMITTING/COMMITTED states, startup recovery, and idempotent rollback; or
-- a versioned single manifest/bundle consumed atomically by both Gateway and Runner bootstrap, with a migration plan for legacy files.
+## Reader/writer integration requirements
 
-Do not choose the second design without updating the Gateway reader and compatibility tests in the same change set.
+- Setup-DCP-Local-Runner.ps1 reads the current state through read-state and publishes the credential/settings pair through commit-state.
+- Start-DCP-Local-Runner.ps1 and Start-DCP-Gateway-Runner.ps1 obtain one recovered pair snapshot; they do not independently read either JSON file.
+- tools.local_auth_proxy reads both files under one lock before preparing the Gateway child environment. Its public single-file loaders use the same recovery coordinator when called with their default protected paths.
+- New readers and writers must use read_protected_state, commit_protected_state, or protected_state_lock; direct reads/writes of the two JSON destinations are prohibited.
 
-## Parent directory and path-race review
+## Filesystem and ACL controls
 
-The data directory is checked for reparse-point/non-directory resolution and its effective ACL is inspected before protected files are read. When the directory is newly created by bootstrap, inherited ACLs are removed and a narrow current-user/SYSTEM/Administrators ACL is applied before protected files are written. An existing directory with broad grants is rejected rather than silently repaired. Broad grants (`Everyone`, `Authenticated Users`, or `BUILTIN\\Users`) and unverifiable ACL results fail closed. This still does not prove handle-relative path safety against a concurrent replacement after the check, nor does it prove the owner and full inherited ACL of `%LOCALAPPDATA%\\DCP` are correct for every supported account/service identity.
+The coordinator rejects a non-directory or reparse-point DCP data directory, reparse-point destinations, non-regular files, files above their size limits, and broad/unverifiable protected-file ACLs. Temporary files and the journal are created exclusively and restricted before protected contents are written. On POSIX hosts the protected files use owner-only permissions. On Windows, ACLs are restricted to the current process identity, SYSTEM, and Administrators.
 
-Acceptance still requires:
+O_NOFOLLOW is used where the platform provides it, and path metadata is checked before and after file operations. This reduces substitution risk but does not prove handle-relative protection against every concurrent path replacement on Windows. The parent directory ACL remains a security boundary. A dedicated Windows native-handle/reparse-race acceptance test and review are still required before claiming complete TOCTOU resistance.
 
-- inspect the effective ACL and owner of `%LOCALAPPDATA%` and `%LOCALAPPDATA%\DCP` on supported Windows hosts;
-- prove the service identity can read only the required protected files;
-- reject broad grants and unexpected reparse points without following them;
-- add a race/failure-injection test for destination replacement and backup restoration;
-- document supported account and service identity combinations.
+## Verification
 
-Do not rewrite production ACLs or change service identities as part of a CI-only test.
+The automated transaction tests cover normal commits, absent settings, PREPARED recovery, partial COMMITTING recovery after the first replacement, COMMITTED digest verification, digest mismatch fail-closed behavior, corrupt journal rejection, backup digest validation, directory symlink rejection, and invalid state types.
 
-## Required verification before merge
+Required acceptance before merge:
 
-- Windows PowerShell 5.1 parser and execution tests (not only PowerShell 7).
-- First-run, idempotent-run, existing-file replacement, create-only publication, invalid-input no-mutation, and cleanup tests.
-- Inject failure after replacement but before ACL verification; assert the original bytes are restored.
-- Inject failure while publishing the second file; assert the first file is restored or the durable journal recovers it after process restart.
-- Validate backup ACLs, cleanup state, and absence of credential material in logs/artifacts.
-- Exact-head required CI and target-host Windows acceptance.
-- Independent review of parent-directory ACL and path-race assumptions.
+- Full Python unittest discovery and the focused transaction suite on Linux and Windows.
+- Windows PowerShell 5.1 parser and bootstrap acceptance, using only isolated RUNNER_TEMP and LOCALAPPDATA.
+- Exact-head required CI on the final PR SHA.
+- Self-hosted Windows acceptance dispatched explicitly with run_self_hosted_windows_acceptance=true when both registered local Windows runners are online.
+- Independent review of Windows handle-relative path-race assumptions, service identity ACLs, journal confidentiality, and recovery behavior.
 
 ## Explicit non-claims
 
-A passing bootstrap test does not prove Trusted Python/PSEC, AppContainer/LPAC, process-tree containment, Terminal OS isolation, cloud Runner security, multi-account tenant isolation, or production readiness. Those require their own acceptance evidence.
+A passing test suite does not certify PSEC, Trusted Python, AppContainer/LPAC, process-tree containment, Terminal OS isolation, cloud Runner security, multi-account tenant isolation, or production readiness. No live credential rotation, service identity change, cloud provisioning, deployment, or production activation is authorized by this work.
