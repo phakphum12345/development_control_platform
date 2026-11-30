@@ -764,7 +764,7 @@ class _WindowsHandleAclApi:
                 acl_buffer, acl_size, 2  # ACL_REVISION
             ):
                 self._raise_win32("InitializeAcl(private DACL)")
-            for sid, sid_text in zip(allocated_sids, sids):
+            for sid in allocated_sids:
                 if not self.advapi32.AddAccessAllowedAceEx(
                     acl_buffer, 2, inheritance, FILE_ALL_ACCESS, sid
                 ):
