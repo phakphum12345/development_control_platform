@@ -15,6 +15,8 @@ from typing import Any
 
 
 LIFECYCLE_METHODS = {
+    "setUpModule",
+    "tearDownModule",
     "setUp",
     "tearDown",
     "setUpClass",
