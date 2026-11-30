@@ -122,7 +122,10 @@ def _assert_regular_or_missing(path: Path, label: str) -> None:
         try:
             path.session.assert_regular_or_missing(path.name, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(str(exc)) from exc
+            message = str(exc)
+            if "protected file is a reparse point" in message:
+                message = f"{label} must not be a symlink or reparse point"
+            raise TransactionError(message) from exc
         return
     if os.name == "nt":
         raise TransactionError("Windows protected-file inspection requires a retained file handle")
@@ -217,7 +220,10 @@ def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
         try:
             return path.session.read_file(path.name, maximum, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(str(exc)) from exc
+            message = str(exc)
+            if "protected file is a reparse point" in message:
+                message = f"{label} must not be a symlink or reparse point"
+            raise TransactionError(message) from exc
     if os.name == "nt":
         raise TransactionError("Windows protected-file reads require a retained file handle")
     _assert_regular_or_missing(path, label)
