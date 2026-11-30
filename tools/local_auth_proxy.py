@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
+from tools.http_json import strict_json_object, StrictJSONError
 
 HOST = "127.0.0.1"
 PORT = int(os.getenv("DCP_LOCAL_PORT", "8789"))
@@ -435,9 +436,12 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
             if not 1 <= size <= MAX_BODY:
                 raise ValueError("Request body size must be 1..32768 bytes")
             raw = self.rfile.read(size)
-            value = json.loads(raw.decode("utf-8"))
-            if not isinstance(value, dict):
-                raise ValueError("JSON object required")
+            if len(raw) != size:
+                raise ValueError("Request body is truncated")
+            try:
+                value = strict_json_object(raw)
+            except StrictJSONError as exc:
+                raise ValueError("Request body must be an unambiguous UTF-8 JSON object") from exc
             return value, raw
 
         def same_origin(self):
