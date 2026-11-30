@@ -304,3 +304,11 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - No runtime source, schema, credentials, roles, provider configuration, cloud resources or deployments changed in this checkpoint.
 - No PR was merged, closed, force-pushed or deleted.
 - Next action: finish WP-00B/00C/00D traceability and reconcile PR #150 unique documents; then proceed to WP-06/#152 when the baseline checkpoint is complete.
+
+
+## 2026-11-30 — WP-06 protected bootstrap split after safe integration merge
+
+- Safe WP-00B/C, WP-01 and WP-02 work merged to `main` at `148c8311c57532f4338a9371fc6105f70c4e063f` via PR #167. Exact-head required checks and package/recovery workflows passed before merge; post-merge main workflows are being verified separately.
+- WP-06 protected Runner/Gateway transaction is carried on `integration/wp06-protected-bootstrap-20261130-main148c` so it can be reviewed against the new main baseline without duplicating the safe work already merged.
+- WP-06 remains HOLD pending handle-relative Windows path/reparse-race implementation and target-host adversarial acceptance (issue #165). No merge or activation is claimed.
+- WP-PSEC target-host acceptance remains BLOCKED on the hosted runner due unavailable `processmodel.dll`; tracked separately in issue #166.
