@@ -105,6 +105,28 @@ class TenantAuthorizationTests(unittest.TestCase):
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize(action="artifacts.delete")
 
+    def test_member_and_contributor_can_cancel_only_their_own_jobs(self):
+        self.authorize(
+            action="jobs.cancel",
+            resource_owner_principal_id="principal-a",
+        )
+        with self.assertRaises(TenantAuthorizationDenied):
+            self.authorize(
+                action="jobs.cancel",
+                resource_owner_principal_id="principal-b",
+            )
+        contributor = self.context(membership_role="contributor")
+        with self.assertRaises(TenantAuthorizationDenied):
+            self.authorize(
+                contributor, action="jobs.cancel",
+                resource_owner_principal_id="principal-b",
+            )
+        maintainer = self.context(membership_role="maintainer")
+        self.authorize(
+            maintainer, action="jobs.cancel",
+            resource_owner_principal_id="principal-b",
+        )
+
     def test_tenant_admin_cannot_cross_tenant_or_read_another_private_resource(self):
         admin = self.context(membership_role="tenant_admin")
         with self.assertRaises(TenantAuthorizationDenied):
