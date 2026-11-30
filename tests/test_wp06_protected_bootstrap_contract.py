@@ -80,6 +80,20 @@ class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
         self.assertIn("RECOVERY_REQUIRED", contract)
         self.assertIn("handle-relative", contract)
 
+    def test_docs_separate_pair_consistency_process_recovery_and_filesystem_durability(self):
+        contract = (ROOT / "docs" / "WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md").read_text(encoding="utf-8")
+        for statement in (
+            "Logical pair consistency",
+            "Process-crash recovery",
+            "Filesystem crash durability",
+            "does **not** claim to be fully crash-atomic",
+            "directory fsync is not currently guaranteed",
+            "direct reads or writes",
+            "power-loss durability",
+        ):
+            with self.subTest(statement=statement):
+                self.assertIn(statement, contract)
+
 
 if __name__ == "__main__":
     unittest.main()
