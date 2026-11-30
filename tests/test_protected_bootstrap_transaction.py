@@ -20,22 +20,13 @@ def private_temp_directory():
     if os.name != "nt":
         directory.chmod(0o700)
     else:
-        domain = os.getenv("USERDOMAIN", "")
-        username = os.getenv("USERNAME") or os.getenv("USER")
-        identity = f"{domain}\\{username}" if domain else username
-        result = subprocess.run(
-            [
-                "icacls.exe", str(directory), "/inheritance:r", "/remove:g", "*S-1-5-113", "/grant:r",
-                f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
-                "*S-1-5-32-544:(OI)(CI)(F)",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode:
+        try:
+            tx.prepare_private_state_directory(
+                directory, (*tx.FILES, tx.JOURNAL, tx.LOCK)
+            )
+        except Exception:
             temp.cleanup()
-            raise RuntimeError("Could not prepare isolated protected transaction test directory")
+            raise
     return temp, directory
 
 
@@ -48,14 +39,16 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
 
     def write_pair(self, tokens=b'{"worker-a":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}',
                    settings=b'{"allowed_repositories":["owner/app"]}'):
-        tx._atomic_write(self.directory / tx.FILES[0], tokens, tx.MAX_RUNNER_BYTES, tx.FILES[0])
-        tx._atomic_write(self.directory / tx.FILES[1], settings, tx.MAX_SETTINGS_BYTES, tx.FILES[1])
+        with tx.protected_state_lock(self.directory) as locked:
+            tx._atomic_write(locked / tx.FILES[0], tokens, tx.MAX_RUNNER_BYTES, tx.FILES[0])
+            tx._atomic_write(locked / tx.FILES[1], settings, tx.MAX_SETTINGS_BYTES, tx.FILES[1])
 
     def prepare_interrupted_journal(self, state="COMMITTING", replace_first=False):
-        originals = {
-            tx.FILES[0]: tx._safe_read(self.directory / tx.FILES[0], tx.MAX_RUNNER_BYTES, tx.FILES[0]),
-            tx.FILES[1]: tx._safe_read(self.directory / tx.FILES[1], tx.MAX_SETTINGS_BYTES, tx.FILES[1]),
-        }
+        with tx.protected_state_lock(self.directory) as locked:
+            originals = {
+                tx.FILES[0]: tx._safe_read(locked / tx.FILES[0], tx.MAX_RUNNER_BYTES, tx.FILES[0]),
+                tx.FILES[1]: tx._safe_read(locked / tx.FILES[1], tx.MAX_SETTINGS_BYTES, tx.FILES[1]),
+            }
         desired = {
             tx.FILES[0]: b'{"worker-a":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}',
             tx.FILES[1]: b'{"allowed_repositories":["owner/new-app"]}',
@@ -124,11 +117,11 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
     def test_committed_state_is_verified_then_finalized(self):
         self.write_pair()
         _, desired, journal = self.prepare_interrupted_journal(state="COMMITTING")
-        for name in tx.FILES:
-            maximum = tx.MAX_RUNNER_BYTES if name == tx.FILES[0] else tx.MAX_SETTINGS_BYTES
-            tx._atomic_write(self.directory / name, desired[name], maximum, name)
-        journal["state"] = "COMMITTED"
         with tx.protected_state_lock(self.directory) as locked:
+            for name in tx.FILES:
+                maximum = tx.MAX_RUNNER_BYTES if name == tx.FILES[0] else tx.MAX_SETTINGS_BYTES
+                tx._atomic_write(locked / name, desired[name], maximum, name)
+            journal["state"] = "COMMITTED"
             tx._save_journal(locked, journal)
         state = tx.read_protected_state(self.directory)
         self.assertEqual(state["runner_tokens"], json.loads(desired[tx.FILES[0]]))
@@ -138,11 +131,11 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
     def test_committed_digest_mismatch_fails_closed_and_retains_recovery_journal(self):
         self.write_pair()
         _, desired, journal = self.prepare_interrupted_journal(state="COMMITTING")
-        for name in tx.FILES:
-            maximum = tx.MAX_RUNNER_BYTES if name == tx.FILES[0] else tx.MAX_SETTINGS_BYTES
-            tx._atomic_write(self.directory / name, desired[name], maximum, name)
-        journal["state"] = "COMMITTED"
         with tx.protected_state_lock(self.directory) as locked:
+            for name in tx.FILES:
+                maximum = tx.MAX_RUNNER_BYTES if name == tx.FILES[0] else tx.MAX_SETTINGS_BYTES
+                tx._atomic_write(locked / name, desired[name], maximum, name)
+            journal["state"] = "COMMITTED"
             tx._save_journal(locked, journal)
             tx._atomic_write(locked / tx.FILES[0], b'{"tampered":true}', tx.MAX_RUNNER_BYTES, tx.FILES[0])
         with self.assertRaisesRegex(tx.TransactionError, "digest"):
