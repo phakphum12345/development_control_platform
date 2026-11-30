@@ -1,5 +1,6 @@
 
 ## Master Product Specification and Complete Capability Catalog
+- [Workspace Center & Project Studio Work Packages](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — atomic functions, workflows, acceptance criteria, source/test traceability and delivery slices for the first two product domains.
 - [DCP Master Product Specification](DCP-MASTER-PRODUCT-SPECIFICATION.md) — canonical 42-part product scope and required user journeys.
 - [DCP Complete Capability Catalog](DCP-CAPABILITY-CATALOG.md) — module-by-module implementation state and current source boundaries.
 - [DCP Product Requirements Traceability](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — product requirement IDs mapped to source, tests, issues, PRs and acceptance.
