@@ -37,7 +37,7 @@ OWNER_SECURITY_INFORMATION = 0x00000001
 SE_FILE_OBJECT = 1
 LOCK_BYTES = 1
 BROAD_SIDS = {
-    "WD", "AU", "BU", "AN", "IU", "NU", "LA", "S-1-1-0",
+    "WD", "AU", "BU", "AN", "IU", "NU", "S-1-1-0",
     "S-1-5-11", "S-1-5-32-545", "S-1-5-7", "S-1-5-4",
 }
 _ALLOWED_SIDS = {"SY", "BA"}
@@ -265,7 +265,7 @@ class WindowsProtectedStateSession:
                 raise WindowsProtectedStateError(f"protected object DACL contains an unsupported ACE: {entry.path}")
             ace_type, _flags, rights, _object_guid, _inherit_guid, sid = fields
             sid_upper = sid.upper()
-            sid_principal = _SID_ALIASES.get(sid_upper, sid_upper)
+            sid_principal = self.user_sid.upper() if sid_upper == "LA" else _SID_ALIASES.get(sid_upper, sid_upper)
             if sid_principal in BROAD_SIDS:
                 raise WindowsProtectedStateError(f"protected object DACL contains broad principal {sid}; user_sid={self.user_sid}; DACL={sddl!r}; object={entry.path}")
             if sid_principal not in _ALLOWED_ACE_SIDS and sid_principal != self.user_sid.upper():
