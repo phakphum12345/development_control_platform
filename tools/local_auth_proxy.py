@@ -697,6 +697,8 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
                     payload, _ = self.body()
                 except Exception:
                     return self.send_json(400, {"error": "invalid JSON body"})
+                if set(payload) != {"username", "password"}:
+                    return self.send_json(400, {"error": "username and password fields required"})
                 username, password = payload.get("username"), payload.get("password")
                 if not isinstance(username, str) or not isinstance(password, str):
                     return self.send_json(400, {"error": "username and password required"})
