@@ -41,6 +41,7 @@ BROAD_SIDS = {
     "S-1-5-11", "S-1-5-32-545", "S-1-5-7", "S-1-5-4",
 }
 _ALLOWED_SIDS = {"SY", "BA"}
+_SID_ALIASES = {"S-1-5-18": "SY", "S-1-5-32-544": "BA"}
 
 
 class WindowsProtectedStateError(WindowsPsecAclError):
@@ -185,9 +186,11 @@ class WindowsProtectedStateSession:
     def verify_private_acl(self, entry) -> None:
         """Require a present DACL restricted to the current user, SYSTEM and Administrators."""
         self.api.snapshot_dacl(entry)
-        if self._owner_sid(entry).upper() != self.user_sid.upper():
+        owner_sid = self._owner_sid(entry).upper()
+        owner_principal = _SID_ALIASES.get(owner_sid, owner_sid)
+        if owner_principal not in (_ALLOWED_SIDS | {self.user_sid.upper()}):
             raise WindowsProtectedStateError(
-                f"protected object owner is not the current user: {entry.path}"
+                f"protected object owner is not an approved principal: {entry.path}"
             )
         sddl = self.api.read_sddl(entry)
 
@@ -201,13 +204,14 @@ class WindowsProtectedStateSession:
                 raise WindowsProtectedStateError(f"protected object DACL contains an unsupported ACE: {entry.path}")
             ace_type, _flags, rights, _object_guid, _inherit_guid, sid = fields
             sid_upper = sid.upper()
-            if sid_upper in BROAD_SIDS:
+            sid_principal = _SID_ALIASES.get(sid_upper, sid_upper)
+            if sid_principal in BROAD_SIDS:
                 raise WindowsProtectedStateError(f"protected object DACL contains a broad principal: {entry.path}")
-            if sid_upper not in _ALLOWED_SIDS and sid_upper != self.user_sid.upper():
+            if sid_principal not in _ALLOWED_SIDS and sid_principal != self.user_sid.upper():
                 raise WindowsProtectedStateError(f"protected object DACL contains an unapproved principal: {entry.path}")
             if ace_type != "A" or rights.upper() not in {"FA", "GA", "0X001F01FF"}:
                 raise WindowsProtectedStateError(f"protected object DACL is not a full-control allow ACE: {entry.path}")
-            seen.add(sid_upper)
+            seen.add(sid_principal)
         required = _ALLOWED_SIDS | {self.user_sid.upper()}
         if not required.issubset(seen):
             raise WindowsProtectedStateError(f"protected object DACL is missing a required principal: {entry.path}")
