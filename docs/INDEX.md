@@ -1,5 +1,7 @@
 # DCP Documentation Index
 
+- [WP-00C Test and Workflow Inventory](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — source-level test declarations and workflow inventory; not runtime collection evidence.
+
 **Repository:** `phakphum12345/development_control_platform`  
 **Protocol:** DCP-CEEP v1.0 — Adopted  
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
