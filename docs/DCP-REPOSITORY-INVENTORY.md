@@ -1,70 +1,100 @@
-# DCP Repository Inventory
+# DCP Repository Inventory — Current Main
 
-**Snapshot:** `main@0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`  
-**Date:** 2026-11-30  
-**Method:** Git tree API recursive snapshot; `truncated=false`.
+**Exact baseline:** `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`  
+**Captured:** 2026-11-30 Asia/Bangkok  
+**Method:** GitHub Git Trees API, recursive; `truncated=false`.  
+**Full audit:** [DCP Repository-wide Audit 2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md).
 
-## Source tree counts
+## 1. Recursive tree counts
 
 | Area | Count |
 |---|---:|
-| Tree entries (files + directories) | 388 |
-| Files | 359 |
-| `docs/` files | 85 |
-| `tests/` files | 118 |
-| `tools/` files | 102 |
+| Tree entries | 400 |
+| Blob/files | 371 |
+| Directory/tree entries | 29 |
+| `docs/` files | 91 |
+| `tools/` files | 105 |
+| `tests/` files | 121 |
 | `.github/workflows/` files | 9 |
 | `dashboard/` files | 5 |
+| `schemas/` files | 3 |
+| `scripts/` files | 2 |
+| `checkpoints/` files | 2 |
 | Root-level files | 23 |
-| `tests/test_*` paths | 115 |
 
-The test path count is a filename inventory, not a runtime collection count. The WP-00C AST inventory artifact for the merged WP-00B/C + WP-01 + WP-02 candidate reported 112 Python modules, 1,057 source test definitions, 106 lifecycle hooks, 27 skip decorators and 26 runtime skip call sites. Those source declarations must not be conflated with executed tests.
+The 121 test paths comprise 117 Python, 3 PowerShell and 1 JavaScript file. File counts are not collected or executed test counts.
 
-## Workflow inventory
+## 2. Dashboard inventory
 
-- `.github/workflows/validate-control-plane.yml`
-- `.github/workflows/local-first-emulator.yml`
-- `.github/workflows/cross-platform-recovery.yml`
-- `.github/workflows/package-release.yml`
-- `.github/workflows/windows-psec-host-acceptance.yml`
-- `.github/workflows/cloud-gateway-live-smoke.yml`
-- `.github/workflows/macos-cloud-runner.yml`
-- `.github/workflows/static.yml`
-- `.github/workflows/deploy-pages.yml`
+Source: `dashboard/index.html`. 23 navigation views:
+`home`, `account`, `project-import`, `terminal-studio`, `code-navigator`, `cloud-runners`, `infrastructure`, `dev-tools`, `ui-routes`, `ui-simulator`, `route-colors`, `github-api`, `repo-selector`, `repo`, `pr`, `user`, `workspace`, `evidence`, `gates`, `checkpoint`, `document-generator`, `audit`, `contact`.
 
-The first four are part of the core PR acceptance path; PSEC host acceptance is an additional capability probe and is not interchangeable with target-host acceptance.
+A source scan counted 152 static `<button>` elements. This is markup count only, not proof of 152 complete backend actions. UI Route Manager and UI Simulator are not the production Visual App Studio.
 
-## Current pull request register
+## 3. Source subsystem inventory
 
-- **Merged:** PR #167 — WP-00B/C, WP-01 and WP-02.
-- **Merged:** PR #170 — Unified Backend architecture record and UB-00 audit reconciliation.
-- **Open / Draft:** PR #172 — WP-06 protected Runner/Gateway bootstrap, blocked by issue #165.
-- **Open / Draft:** PR #173 — PSEC trusted Windows runtime, target-host acceptance tracked by issue #166.
-- **Open / Draft:** PR #175 — this current-main repository inventory and traceability refresh.
-- Historical source PRs were closed after their work was consolidated or replaced; do not merge those stale branches.
+- `tools/cloud_gateway/`: 50 files.
+- `tools/local_runner_agent/`: 26 files.
+- `tools/cloud_runner/`: 3 files.
+- `tools/runner_agent/`: 3 files.
+- `tools/runner_backend/`: 4 files.
+- `tools/document_workflow/`: 3 files.
+- `tools/mcp_engine/`: 3 files.
+- `tools/local_image_lab/`: 2 files.
+- Additional top-level modules: architecture planner, DCP/project intelligence, environment readiness, HTTP JSON hardening, Local Auth Proxy, Local Runner manager, protected bootstrap transaction, reset-owner-password and universal Runner factory.
 
-## Current issue register
+## 4. Workflow inventory
 
-- #165 — prove handle-relative Windows protection against reparse/path races.
-- #166 — obtain supported Windows target-host PSEC acceptance evidence.
-- #171 — refresh repository inventory, implementation status and traceability (this document set).
-- #174 — implement all-account tenancy and cross-tenant isolation.
+1. `.github/workflows/validate-control-plane.yml`
+2. `.github/workflows/local-first-emulator.yml`
+3. `.github/workflows/cross-platform-recovery.yml`
+4. `.github/workflows/package-release.yml`
+5. `.github/workflows/windows-psec-host-acceptance.yml`
+6. `.github/workflows/cloud-gateway-live-smoke.yml`
+7. `.github/workflows/macos-cloud-runner.yml`
+8. `.github/workflows/static.yml`
+9. `.github/workflows/deploy-pages.yml`
 
-## Main protection
+## 5. Current issue register
 
-The active repository ruleset is `protect-main-required-ci`, targeting `main`, with bypass disabled. It requires these exact status contexts:
+- #165 — WP-06 path/reparse race. Issue remains open, but merged PR #179 provides bounded exact-head Windows NTFS acceptance PASS; issue record requires reconciliation.
+- #166 — PSEC target-host acceptance. OPEN / BLOCKED.
+- #171 — WP-00 inventory/traceability. CLOSED by merged PR #175; its baseline predates PR #179 and this audit refresh.
+- #174 — UB-02 all-account tenancy and cross-tenant isolation. OPEN; runtime acceptance not complete.
 
-1. `validate`
-2. `Linux Minimal Emulator (Gateway + health + safe defaults)`
-3. `Windows dynamic-port launcher integration`
-4. `Windows 11 local Auth Proxy + Gateway end-to-end`
+## 6. Current pull-request register
 
-Cross-platform Recovery Acceptance is also a project acceptance gate even though it is not one of the four listed required contexts. Never infer that protection is disabled solely from the legacy branch-protection endpoint's `enabled` field; inspect the active ruleset.
+- #172 — WP-06 bootstrap rebase, OPEN / DRAFT; based on older main and mergeable=false; reconcile against merged #179.
+- #173 — PSEC trusted runtime, OPEN / DRAFT; exact-head hosted CI passed but target-host acceptance #166 remains.
+- #180 — Application Control Center plan, OPEN / DRAFT; documentation only.
+- #181 — Application Control typed schema/tests, OPEN / DRAFT; no runtime handlers/agent/UI.
 
-## Published surface
+Merged recent work:
+- #175 merged as `c5e5a8faa3e1a449c83e0be0197d3206a1a7d959`.
+- #179 merged as audited main `911ce6147e7c08a6e782bbb85ee8a90e91a99051`.
 
-GitHub Pages deployment succeeded for the static `dashboard/` directory at:
+## 7. Main protection and exact-head evidence
 
-`https://phakphum12345.github.io/development_control_platform/`
+Active ruleset: `protect-main-required-ci`, ID `27894637`, targets `refs/heads/main`, strict required checks, no bypass actors, deletion/non-fast-forward protection.
 
-This is a static Dashboard publication only. It does not deploy the Gateway, Runner, cloud control plane or domain databases.
+Required contexts:
+- `validate`
+- `Linux Minimal Emulator (Gateway + health + safe defaults)`
+- `Windows dynamic-port launcher integration`
+- `Windows 11 local Auth Proxy + Gateway end-to-end`
+
+Audited main runs:
+- Validate: [46440709425](https://github.com/phakphum12345/development_control_platform/actions/runs/46440709425).
+- Local-first Emulator: [46440709322](https://github.com/phakphum12345/development_control_platform/actions/runs/46440709322).
+- Cross-platform Recovery: [46440709469](https://github.com/phakphum12345/development_control_platform/actions/runs/46440709469).
+- PSEC hosted availability probe: [46440709358](https://github.com/phakphum12345/development_control_platform/actions/runs/46440709358), workflow success is not target-host acceptance.
+
+The four required contexts passed on the exact audited main SHA. The optional Windows Runner acceptance job was SKIPPED and is not PASS. The PSEC probe is informational and the underlying capability remains BLOCKED.
+
+## 8. Published surface
+
+GitHub Pages publishes static `dashboard/` assets only. It does not deploy Gateway, Local Auth Proxy, Runner services, cloud control plane or application domain databases.
+
+## 9. Freshness rule
+
+Do not reuse 2026-11-25 counts (388 entries / 359 files) or older historical counts as current. Rebuild the recursive tree and refresh PR/issue/run status from the exact current main SHA before every new audit or merge decision.
