@@ -732,41 +732,62 @@ class _WindowsHandleAclApi:
             OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
             if item.is_directory else 0
         )
-        entries = (EXPLICIT_ACCESS_W * len(sids))()
         allocated_sids = []
-        new_acl = wintypes.LPVOID()
+        allocated_acls = []
+        current_acl = None
         try:
-            for index, sid_text in enumerate(sids):
+            for sid_text in sids:
                 sid = wintypes.LPVOID()
                 if not self.advapi32.ConvertStringSidToSidW(
                     sid_text, ctypes.byref(sid)
                 ):
                     self._raise_win32("ConvertStringSidToSidW(private DACL)")
                 allocated_sids.append(sid)
-                entries[index].grfAccessPermissions = FILE_ALL_ACCESS
-                entries[index].grfAccessMode = GRANT_ACCESS
-                entries[index].grfInheritance = inheritance
-                entries[index].Trustee = TRUSTEE_W(
+
+                # Round-trip the SID before passing it to the ACL builder.
+                rendered = wintypes.LPWSTR()
+                if not self.advapi32.ConvertSidToStringSidW(sid, ctypes.byref(rendered)):
+                    self._raise_win32("ConvertSidToStringSidW(private DACL)")
+                try:
+                    if (rendered.value or "").upper() != sid_text.upper():
+                        raise WindowsPsecAclError("private DACL SID round-trip mismatch")
+                finally:
+                    if rendered:
+                        self.kernel32.LocalFree(rendered)
+
+                entry = EXPLICIT_ACCESS_W()
+                entry.grfAccessPermissions = FILE_ALL_ACCESS
+                entry.grfAccessMode = GRANT_ACCESS
+                entry.grfInheritance = inheritance
+                entry.Trustee = TRUSTEE_W(
                     None, 0, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, sid
                 )
-            result = self.advapi32.SetEntriesInAclW(
-                len(sids), entries, None, ctypes.byref(new_acl)
-            )
-            if result != 0:
-                raise WindowsPsecAclError(f"SetEntriesInAclW(private DACL) failed ({result})")
+                new_acl = wintypes.LPVOID()
+                result = self.advapi32.SetEntriesInAclW(
+                    1, ctypes.byref(entry), current_acl, ctypes.byref(new_acl)
+                )
+                if result != 0:
+                    raise WindowsPsecAclError(
+                        f"SetEntriesInAclW(private DACL) failed ({result})"
+                    )
+                allocated_acls.append(new_acl)
+                current_acl = new_acl
+
             result = self.advapi32.SetSecurityInfo(
                 item.handle, SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                None, None, new_acl, None,
+                None, None, current_acl, None,
             )
             if result != 0:
                 raise WindowsPsecAclError(f"SetSecurityInfo(private DACL) failed ({result})")
         finally:
-            if new_acl:
-                self.kernel32.LocalFree(new_acl)
+            for acl in reversed(allocated_acls):
+                if acl:
+                    self.kernel32.LocalFree(acl)
             for sid in allocated_sids:
                 if sid:
                     self.kernel32.LocalFree(sid)
+
 
     def close_handle(self, handle: wintypes.HANDLE) -> None:
         status = int(self.ntdll.NtClose(handle))
