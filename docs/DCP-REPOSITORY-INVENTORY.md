@@ -40,6 +40,7 @@ The first four are part of the core PR acceptance path; PSEC host acceptance is 
 - **Merged:** PR #170 — Unified Backend architecture record and UB-00 audit reconciliation.
 - **Open / Draft:** PR #172 — WP-06 protected Runner/Gateway bootstrap, blocked by issue #165.
 - **Open / Draft:** PR #173 — PSEC trusted Windows runtime, target-host acceptance tracked by issue #166.
+- **Open / Draft:** PR #175 — this current-main repository inventory and traceability refresh.
 - Historical source PRs were closed after their work was consolidated or replaced; do not merge those stale branches.
 
 ## Current issue register
