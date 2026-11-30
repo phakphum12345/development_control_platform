@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
+from tools.http_json import strict_json_object, StrictJSONError
 
 from tools.protected_bootstrap_transaction import (
     FILES as PROTECTED_STATE_FILES,
@@ -541,16 +542,22 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
             )
 
         def body(self):
+            content_lengths = self.headers.get_all("Content-Length", [])
+            if len(content_lengths) != 1 or self.headers.get("Transfer-Encoding"):
+                raise ValueError("Invalid request body framing")
             try:
-                size = int(self.headers.get("Content-Length", "0"))
+                size = int(content_lengths[0])
             except ValueError:
                 raise ValueError("Invalid Content-Length")
             if not 1 <= size <= MAX_BODY:
                 raise ValueError("Request body size must be 1..32768 bytes")
             raw = self.rfile.read(size)
-            value = json.loads(raw.decode("utf-8"))
-            if not isinstance(value, dict):
-                raise ValueError("JSON object required")
+            if len(raw) != size:
+                raise ValueError("Request body is truncated")
+            try:
+                value = strict_json_object(raw)
+            except StrictJSONError as exc:
+                raise ValueError("Request body must be an unambiguous UTF-8 JSON object") from exc
             return value, raw
 
         def same_origin(self):
@@ -806,6 +813,8 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
                     payload, _ = self.body()
                 except Exception:
                     return self.send_json(400, {"error": "invalid JSON body"})
+                if set(payload) != {"username", "password"}:
+                    return self.send_json(400, {"error": "username and password fields required"})
                 username, password = payload.get("username"), payload.get("password")
                 if not isinstance(username, str) or not isinstance(password, str):
                     return self.send_json(400, {"error": "username and password required"})
