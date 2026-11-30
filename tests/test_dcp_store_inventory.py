@@ -79,13 +79,28 @@ class DCPStoreInventoryTests(unittest.TestCase):
             result = inspect_sqlite(link)
             self.assertEqual(result["status"], "REFUSED_SYMLINK")
 
-    def test_wal_without_shared_memory_is_marked_for_review(self):
+    def test_any_sqlite_sidecar_is_marked_for_review_without_opening(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "wal.sqlite3"
             sqlite3.connect(path).close()
             path.with_name(path.name + "-wal").write_bytes(b"")
             result = inspect_sqlite(path)
-            self.assertEqual(result["status"], "WAL_REQUIRES_REVIEW")
+            self.assertEqual(result["status"], "SIDECAR_REQUIRES_REVIEW")
+
+    def test_parent_symlink_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real = root / "real"
+            real.mkdir()
+            db = real / "db.sqlite3"
+            sqlite3.connect(db).close()
+            link_dir = root / "linked"
+            try:
+                link_dir.symlink_to(real, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlink creation is unavailable on this host")
+            result = inspect_sqlite(link_dir / "db.sqlite3")
+            self.assertEqual(result["status"], "REFUSED_SYMLINK")
 
     def test_inventory_declares_non_mutating_behavior(self):
         with tempfile.TemporaryDirectory() as directory:
