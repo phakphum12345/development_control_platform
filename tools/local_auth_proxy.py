@@ -23,6 +23,9 @@ from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
 from tools.protected_bootstrap_transaction import (
+    FILES as PROTECTED_STATE_FILES,
+    JOURNAL as PROTECTED_STATE_JOURNAL,
+    LOCK as PROTECTED_STATE_LOCK,
     TransactionError,
     read_protected_state,
 )
@@ -39,11 +42,12 @@ MAX_PREVIEW_RESPONSE_BYTES = 12 * 1024 * 1024
 MAX_ARTIFACT_DOWNLOAD_BYTES = 1024 * 1024 * 1024
 MAX_DASHBOARD_READ_RESPONSE_BYTES = 1024 * 1024
 ALLOWED_GET = ("/api/cloud-runners/status", "/api/cloud-runners", "/api/local-projects", "/api/local-projects/roots", "/api/github/repositories", "/api/infrastructure/gates", "/api/runners", "/api/terminal/templates", "/api/infrastructure")
-CREDENTIALS = Path(os.getenv("DCP_LOCAL_AUTH_CREDENTIAL_FILE", str(Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "DCP" / "owner-auth.json")))
+LOCAL_DATA_DIRECTORY = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "DCP"
+CREDENTIALS = Path(os.getenv("DCP_LOCAL_AUTH_CREDENTIAL_FILE", str(LOCAL_DATA_DIRECTORY / "owner-auth.json")))
+PROTECTED_STATE_DIRECTORY = LOCAL_DATA_DIRECTORY
 
-
-RUNNER_TOKENS_FILE = CREDENTIALS.parent / "runner-tokens.json"
-GATEWAY_LOCAL_SETTINGS_FILE = CREDENTIALS.parent / "gateway-local-settings.json"
+RUNNER_TOKENS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[0]
+GATEWAY_LOCAL_SETTINGS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[1]
 MAX_RUNNER_TOKEN_FILE_BYTES = 64 * 1024
 MAX_GATEWAY_LOCAL_SETTINGS_BYTES = 16 * 1024
 
@@ -148,13 +152,35 @@ def _read_legacy_json_file(target: Path, maximum: int, label: str):
         raise SystemExit(f"{label} is unreadable or invalid JSON") from None
 
 
+def _protected_state_present(directory: Path) -> bool:
+    """Return true for any existing protected artifact; inspection errors fail closed."""
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    attributes = getattr(info, "st_file_attributes", 0)
+    if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or attributes & 0x400:
+        return True
+    for name in (*PROTECTED_STATE_FILES, PROTECTED_STATE_JOURNAL, PROTECTED_STATE_LOCK):
+        try:
+            (directory / name).lstat()
+            return True
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+    return False
+
+
 def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
     """Load the protected local Runner token map with crash recovery."""
     if path is None:
-        if not CREDENTIALS.parent.exists():
+        if not _protected_state_present(PROTECTED_STATE_DIRECTORY):
             return {}
         try:
-            value = read_protected_state(CREDENTIALS.parent)["runner_tokens"]
+            value = read_protected_state(PROTECTED_STATE_DIRECTORY)["runner_tokens"]
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         return _validate_runner_token_map(value) if value else {}
@@ -165,10 +191,10 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
 def load_gateway_local_settings(path: Path | None = None) -> dict:
     """Load bounded operator-approved settings with crash recovery."""
     if path is None:
-        if not CREDENTIALS.parent.exists():
+        if not _protected_state_present(PROTECTED_STATE_DIRECTORY):
             return {}
         try:
-            value = read_protected_state(CREDENTIALS.parent)["gateway_settings"]
+            value = read_protected_state(PROTECTED_STATE_DIRECTORY)["gateway_settings"]
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         return _validate_gateway_settings(value) if value is not None else {}
@@ -181,9 +207,9 @@ def gateway_child_environment(base_environment=None) -> dict[str, str]:
     env = dict(os.environ if base_environment is None else base_environment)
     if not str(env.get("DCP_RUNNER_WORKSPACE_ROOT", "")).strip():
         env["DCP_RUNNER_WORKSPACE_ROOT"] = str(CREDENTIALS.parent / "workspaces")
-    if CREDENTIALS.parent.exists():
+    if _protected_state_present(PROTECTED_STATE_DIRECTORY):
         try:
-            state = read_protected_state(CREDENTIALS.parent)
+            state = read_protected_state(PROTECTED_STATE_DIRECTORY)
         except (TransactionError, OSError):
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         runner_tokens = _validate_runner_token_map(state["runner_tokens"]) if state["runner_tokens"] else {}
