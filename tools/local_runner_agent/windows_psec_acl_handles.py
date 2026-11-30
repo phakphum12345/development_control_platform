@@ -41,6 +41,8 @@ FILE_SHARE_DELETE = 0x00000004
 FILE_READ_ATTRIBUTES = 0x00000080
 FILE_LIST_DIRECTORY = 0x00000001
 FILE_ADD_FILE = 0x00000002
+PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+FILE_ALL_ACCESS = 0x001F01FF
 READ_CONTROL = 0x00020000
 WRITE_DAC = 0x00040000
 SYNCHRONIZE = 0x00100000
@@ -720,6 +722,51 @@ class _WindowsHandleAclApi:
             for pointer in (new_acl, descriptor, sid):
                 if pointer:
                     self.kernel32.LocalFree(pointer)
+
+    def replace_private_dacl(self, item: HandleEntry, user_sid: str) -> None:
+        """Replace a protected object's DACL through its retained handle only."""
+        if not isinstance(user_sid, str) or not user_sid.startswith("S-1-"):
+            raise WindowsPsecAclError("current user SID is invalid")
+        sids = [user_sid, "S-1-5-18", "S-1-5-32-544"]
+        inheritance = (
+            OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
+            if item.is_directory else 0
+        )
+        entries = (EXPLICIT_ACCESS_W * len(sids))()
+        allocated_sids = []
+        new_acl = wintypes.LPVOID()
+        try:
+            for index, sid_text in enumerate(sids):
+                sid = wintypes.LPVOID()
+                if not self.advapi32.ConvertStringSidToSidW(
+                    sid_text, ctypes.byref(sid)
+                ):
+                    self._raise_win32("ConvertStringSidToSidW(private DACL)")
+                allocated_sids.append(sid)
+                entries[index].grfAccessPermissions = FILE_ALL_ACCESS
+                entries[index].grfAccessMode = GRANT_ACCESS
+                entries[index].grfInheritance = inheritance
+                entries[index].Trustee = TRUSTEE_W(
+                    None, 0, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, sid
+                )
+            result = self.advapi32.SetEntriesInAclW(
+                len(sids), entries, None, ctypes.byref(new_acl)
+            )
+            if result != 0:
+                raise WindowsPsecAclError(f"SetEntriesInAclW(private DACL) failed ({result})")
+            result = self.advapi32.SetSecurityInfo(
+                item.handle, SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                None, None, new_acl, None,
+            )
+            if result != 0:
+                raise WindowsPsecAclError(f"SetSecurityInfo(private DACL) failed ({result})")
+        finally:
+            if new_acl:
+                self.kernel32.LocalFree(new_acl)
+            for sid in allocated_sids:
+                if sid:
+                    self.kernel32.LocalFree(sid)
 
     def close_handle(self, handle: wintypes.HANDLE) -> None:
         status = int(self.ntdll.NtClose(handle))
