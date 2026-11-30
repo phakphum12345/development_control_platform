@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from .policy import GatewaySettings, PolicyDenied
+from ..http_json import strict_json_object, StrictJSONError
 from .service import GatewayService
 from .provider_router import ProviderRouter
 from .azure_provider_runtime import build_azure_provider_runtime
@@ -318,13 +319,13 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                 raise PolicyDenied("Invalid Content-Length", 400)
             if not 1 <= size <= max_bytes:
                 raise PolicyDenied(f"Body size must be 1..{max_bytes} bytes", 413)
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise PolicyDenied("Request body is truncated", 400)
             try:
-                value = json.loads(self.rfile.read(size).decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                raise PolicyDenied("Body must be UTF-8 JSON", 400)
-            if not isinstance(value, dict):
-                raise PolicyDenied("Body must be a JSON object", 400)
-            return value
+                return strict_json_object(raw)
+            except StrictJSONError as exc:
+                raise PolicyDenied("Body must be an unambiguous UTF-8 JSON object", 400) from exc
 
         def do_GET(self):
             path = urlparse(self.path).path
