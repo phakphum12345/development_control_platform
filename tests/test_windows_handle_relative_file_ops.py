@@ -90,7 +90,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
             username = os.getenv("USERNAME") or os.getenv("USER")
             identity = f"{domain}\\{username}" if domain else username
             acl = subprocess.run(
-                ["icacls.exe", root, "/inheritance:r", "/grant:r",
+                ["icacls.exe", root, "/inheritance:r", "/remove:g", "*S-1-5-113", "/grant:r",
                  f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
                  "*S-1-5-32-544:(OI)(CI)(F)"],
                 capture_output=True, text=True, check=False,
