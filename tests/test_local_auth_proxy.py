@@ -1049,9 +1049,12 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
             path = Path(temp) / "runner-tokens.json"
             for credentials in (
                 [],
+                None,
+                "not-a-map",
                 {"bad/worker": "a" * 48},
                 {"worker": "short"},
                 {"worker-a": "a" * 48, "worker-b": "a" * 48},
+                {f"worker-{index}": f"{index:048d}" for index in range(17)},
             ):
                 with self.subTest(credentials=list(credentials) if isinstance(credentials, dict) else credentials):
                     path.write_text(json.dumps(credentials), encoding="utf-8")
