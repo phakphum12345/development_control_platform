@@ -152,6 +152,7 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
             token="internal-api-token-for-test-only",
             proxy_secret=SECRET,
             public_origin=ORIGIN,
+            identity_mode="oidc", expected_issuer=ISSUER, expected_audience=AUDIENCE,
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
