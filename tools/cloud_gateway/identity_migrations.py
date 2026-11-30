@@ -7,8 +7,8 @@ target-host backup and migration approval gates have been satisfied.
 from __future__ import annotations
 
 import hashlib
+import re
 import sqlite3
-from typing import Iterable
 
 
 class IdentityMigrationError(RuntimeError):
@@ -18,10 +18,17 @@ class IdentityMigrationError(RuntimeError):
 MIGRATION_TABLE = "dcp_identity_schema_migrations"
 LATEST_IDENTITY_SCHEMA_VERSION = 1
 
+_LEDGER_STATEMENT = f"""CREATE TABLE {MIGRATION_TABLE} (
+    version INTEGER PRIMARY KEY NOT NULL,
+    checksum TEXT NOT NULL,
+    applied_at INTEGER NOT NULL
+)"""
+
 _MIGRATION_001_STATEMENTS = (
     """CREATE TABLE identity_principals (
         principal_id TEXT PRIMARY KEY NOT NULL,
-        issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 1 AND 2048),
+        issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 1 AND 2048)
+            CHECK(lower(substr(issuer, 1, 8)) = 'https://'),
         subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 1024),
         status TEXT NOT NULL CHECK(status IN ('active','disabled','quarantined')),
         created_at INTEGER NOT NULL,
@@ -85,6 +92,14 @@ _EXPECTED_INDEXES = {
     "identity_one_personal_tenant_per_principal",
     "identity_memberships_principal_status",
 }
+_EXPECTED_SCHEMA_SQL = {
+    (statement.split()[2], "table" if statement.startswith("CREATE TABLE") else "index"): statement
+    for statement in _MIGRATION_001_STATEMENTS
+}
+
+
+def _normalize_sql(statement: str) -> str:
+    return re.sub(r"\\s+", " ", statement).strip().rstrip(";").casefold()
 
 
 def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
@@ -95,12 +110,11 @@ def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
 
 
 def _validate_ledger(connection: sqlite3.Connection) -> list[tuple[int, str]]:
-    columns = {
-        str(row[1]) for row in connection.execute(
-            f"PRAGMA table_info({MIGRATION_TABLE})"
-        ).fetchall()
-    }
-    if columns != {"version", "checksum", "applied_at"}:
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+        (MIGRATION_TABLE,),
+    ).fetchone()
+    if row is None or _normalize_sql(str(row[0])) != _normalize_sql(_LEDGER_STATEMENT):
         raise IdentityMigrationError("Identity migration ledger schema is unknown")
     rows = connection.execute(
         f"SELECT version, checksum FROM {MIGRATION_TABLE} ORDER BY version"
@@ -118,32 +132,18 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
     }
     if missing_tables or missing_indexes:
         raise IdentityMigrationError("Applied identity schema is incomplete")
-    expected_columns = {
-        "identity_principals": {
-            "principal_id", "issuer", "subject", "status", "created_at", "updated_at"
-        },
-        "identity_tenants": {
-            "tenant_id", "tenant_type", "display_name", "status",
-            "personal_owner_principal_id", "created_at"
-        },
-        "identity_memberships": {
-            "membership_id", "tenant_id", "principal_id", "role", "status",
-            "granted_by_principal_id", "created_at", "revoked_at"
-        },
-        "identity_legacy_quarantine": {
-            "source_store", "resource_type", "legacy_id", "classification", "reviewed_at"
-        },
-    }
-    for table, required in expected_columns.items():
-        actual = {
-            str(row[1]) for row in connection.execute(
-                f"PRAGMA table_info({table})"
-            ).fetchall()
-        }
-        if actual != required:
+
+    for statement in _MIGRATION_001_STATEMENTS:
+        kind = "table" if statement.startswith("CREATE TABLE") else "index"
+        name = statement.split()[2]
+        row = connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type=? AND name=?", (kind, name)
+        ).fetchone()
+        if row is None or _normalize_sql(str(row[0])) != _normalize_sql(statement):
             raise IdentityMigrationError(
-                "Applied identity schema columns differ from the migration contract"
+                "Applied identity schema constraints differ from the migration contract"
             )
+
     violations = connection.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise IdentityMigrationError("Identity schema contains foreign-key violations")
@@ -178,13 +178,7 @@ def apply_identity_migrations(
                 raise IdentityMigrationError(
                     "Unversioned identity tables already exist; refusing adoption"
                 )
-            connection.execute(
-                f"""CREATE TABLE {MIGRATION_TABLE} (
-                    version INTEGER PRIMARY KEY NOT NULL,
-                    checksum TEXT NOT NULL,
-                    applied_at INTEGER NOT NULL
-                )"""
-            )
+            connection.execute(_LEDGER_STATEMENT)
 
         ledger = _validate_ledger(connection)
         versions = [version for version, _ in ledger]
