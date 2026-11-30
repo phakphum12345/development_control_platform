@@ -101,6 +101,22 @@ def _is_reparse(path: Path) -> bool:
     return path.is_symlink() or bool(attrs & flag)
 
 
+def _check_directory(directory: Path) -> Path:
+    """Validate an existing POSIX state directory without following links."""
+    directory = Path(directory)
+    try:
+        info = directory.lstat()
+    except OSError as exc:
+        raise TransactionError("Protected state directory is unavailable") from exc
+    if (
+        stat.S_ISLNK(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & 0x400
+        or not stat.S_ISDIR(info.st_mode)
+    ):
+        raise TransactionError("Protected state directory must be a real directory")
+    return directory
+
+
 def _assert_regular_or_missing(path: Path, label: str) -> None:
     if isinstance(path, WindowsProtectedPath):
         try:
