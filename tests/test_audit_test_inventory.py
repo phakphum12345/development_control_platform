@@ -49,6 +49,26 @@ class AuditTestInventoryTests(unittest.TestCase):
         )
         self.assertIn("source_declarations_only", report["inventory_kind"])
 
+    def test_inventory_records_class_level_skip_decorators(self):
+        root = self._root()
+        (root / "tests" / "test_class_skip.py").write_text(
+            "import unittest\\n"
+            "@unittest.skip('host-only class')\\n"
+            "class HostOnlyTests(unittest.TestCase):\\n"
+            "    def test_host_case(self):\\n"
+            "        pass\\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+
+        self.assertEqual(report["test_definition_count"], 1)
+        self.assertEqual(report["skip_decorator_count"], 1)
+        self.assertEqual(
+            report["modules"][0]["skip_decorators"][0]["function"],
+            "HostOnlyTests",
+        )
+
     def test_inventory_reports_pytest_fixture_and_parametrize_decorators(self):
         root = self._root()
         (root / "tests" / "test_pytest.py").write_text(
