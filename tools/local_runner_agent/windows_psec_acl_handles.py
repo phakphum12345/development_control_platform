@@ -474,7 +474,7 @@ class _WindowsHandleAclApi:
         )
         desired_access = FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE
         if is_directory:
-            desired_access |= FILE_LIST_DIRECTORY | FILE_ADD_FILE
+            desired_access |= FILE_LIST_DIRECTORY | FILE_ADD_FILE | FILE_TRAVERSE | FILE_READ_ATTRIBUTES
         if write_dac:
             desired_access |= WRITE_DAC
         create_options = (
