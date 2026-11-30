@@ -361,7 +361,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             self.fail("Lock-holder subprocess did not acquire the transaction lock")
         reader = None
         try:
-            self.assertEqual(ready_line, ["LOCKED\\n"])
+            self.assertEqual(ready_line, ["LOCKED\n"])
             reader_done = threading.Event()
             reader_started = threading.Event()
             reader_errors = []
@@ -380,7 +380,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             self.assertTrue(reader_started.wait(5), "Reader thread did not start")
             time.sleep(0.2)
             self.assertFalse(reader_done.is_set(), "Reader bypassed the held inter-process lock")
-            child.stdin.write("release\\n")
+            child.stdin.write("release\n")
             child.stdin.flush()
             child.wait(timeout=15)
             reader.join(timeout=15)
@@ -388,7 +388,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             self.assertEqual(reader_errors, [])
         finally:
             if child.poll() is None:
-                child.stdin.write("release\\n")
+                child.stdin.write("release\n")
                 child.stdin.flush()
                 child.wait(timeout=15)
             if reader is not None and reader.is_alive():
