@@ -445,7 +445,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
                 sys.executable, "-m", "tools.protected_bootstrap_transaction",
                 "commit-state", "--directory", str(self.directory),
             ],
-            input=b"\\xef\\xbb\\xbf" + payload,
+            input=b"\xef\xbb\xbf" + payload,
             capture_output=True,
             cwd=str(Path.cwd()),
         )
