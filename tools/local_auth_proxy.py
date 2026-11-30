@@ -21,6 +21,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
+from tools.protected_bootstrap_transaction import (
+    TransactionError,
+    read_protected_state,
+)
+
 HOST = "127.0.0.1"
 PORT = int(os.getenv("DCP_LOCAL_PORT", "8789"))
 GATEWAY_PORT = int(os.getenv("DCP_GATEWAY_PORT", "18790"))
@@ -51,24 +56,7 @@ def _unique_runner_token_object(pairs):
     return result
 
 
-def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
-    """Load the protected local Runner token map without logging or exposing secrets."""
-    target = Path(path) if path is not None else RUNNER_TOKENS_FILE
-    if target.is_symlink():
-        raise SystemExit("Local Runner credential file must not be a symlink")
-    if not target.exists():
-        return {}
-    if not target.is_file():
-        raise SystemExit("Local Runner credential file must be a regular non-symlink file")
-    if target.stat().st_size > MAX_RUNNER_TOKEN_FILE_BYTES:
-        raise SystemExit("Local Runner credential file exceeds its size limit")
-    try:
-        value = json.loads(
-            target.read_text(encoding="utf-8"),
-            object_pairs_hook=_unique_runner_token_object,
-        )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise SystemExit("Local Runner credential file is unreadable or invalid JSON") from None
+def _validate_runner_token_map(value) -> dict[str, str]:
     if not isinstance(value, dict) or not 1 <= len(value) <= 16:
         raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
     for worker, token in value.items():
@@ -85,22 +73,7 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
     return value
 
 
-def load_gateway_local_settings(path: Path | None = None) -> dict:
-    """Load bounded, non-secret operator-approved Gateway repository settings."""
-    target = Path(path) if path is not None else GATEWAY_LOCAL_SETTINGS_FILE
-    if target.is_symlink():
-        raise SystemExit("Local Gateway settings file must not be a symlink")
-    if not target.exists():
-        return {}
-    if not target.is_file() or target.stat().st_size > MAX_GATEWAY_LOCAL_SETTINGS_BYTES:
-        raise SystemExit("Local Gateway settings file is not a bounded regular file")
-    try:
-        value = json.loads(
-            target.read_text(encoding="utf-8"),
-            object_pairs_hook=_unique_runner_token_object,
-        )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise SystemExit("Local Gateway settings file is unreadable or invalid JSON") from None
+def _validate_gateway_settings(value) -> dict:
     if not isinstance(value, dict) or set(value) != {"allowed_repositories"}:
         raise SystemExit("Local Gateway settings file has an invalid schema")
     repositories = value.get("allowed_repositories")
@@ -119,15 +92,70 @@ def load_gateway_local_settings(path: Path | None = None) -> dict:
     return {"allowed_repositories": repositories}
 
 
+def _read_legacy_json_file(target: Path, maximum: int, label: str):
+    if target.is_symlink():
+        raise SystemExit(f"{label} must not be a symlink")
+    if not target.exists():
+        return None
+    if not target.is_file() or target.stat().st_size > maximum:
+        raise SystemExit(f"{label} is not a bounded regular file")
+    try:
+        return json.loads(
+            target.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_runner_token_object,
+        )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        raise SystemExit(f"{label} is unreadable or invalid JSON") from None
+
+
+def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
+    """Load the protected local Runner token map with crash recovery."""
+    if path is None:
+        if not CREDENTIALS.parent.exists():
+            return {}
+        try:
+            value = read_protected_state(CREDENTIALS.parent)["runner_tokens"]
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        return _validate_runner_token_map(value) if value else {}
+    value = _read_legacy_json_file(Path(path), MAX_RUNNER_TOKEN_FILE_BYTES, "Local Runner credential file")
+    return _validate_runner_token_map(value) if value else {}
+
+
+def load_gateway_local_settings(path: Path | None = None) -> dict:
+    """Load bounded operator-approved settings with crash recovery."""
+    if path is None:
+        if not CREDENTIALS.parent.exists():
+            return {}
+        try:
+            value = read_protected_state(CREDENTIALS.parent)["gateway_settings"]
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        return _validate_gateway_settings(value) if value is not None else {}
+    value = _read_legacy_json_file(Path(path), MAX_GATEWAY_LOCAL_SETTINGS_BYTES, "Local Gateway settings file")
+    return _validate_gateway_settings(value) if value is not None else {}
+
+
 def gateway_child_environment(base_environment=None) -> dict[str, str]:
-    """Prepare Gateway environment from protected Runner tokens and operator-approved settings."""
+    """Prepare a consistent Gateway environment from one locked/recovered state snapshot."""
     env = dict(os.environ if base_environment is None else base_environment)
     if not str(env.get("DCP_RUNNER_WORKSPACE_ROOT", "")).strip():
         env["DCP_RUNNER_WORKSPACE_ROOT"] = str(CREDENTIALS.parent / "workspaces")
-    runner_tokens = load_runner_tokens()
+    if CREDENTIALS.parent.exists():
+        try:
+            state = read_protected_state(CREDENTIALS.parent)
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        runner_tokens = _validate_runner_token_map(state["runner_tokens"]) if state["runner_tokens"] else {}
+        local_settings = (
+            _validate_gateway_settings(state["gateway_settings"])
+            if state["gateway_settings"] is not None else {}
+        )
+    else:
+        runner_tokens = {}
+        local_settings = {}
     if runner_tokens:
         env["DCP_RUNNER_TOKENS"] = json.dumps(runner_tokens, separators=(",", ":"))
-    local_settings = load_gateway_local_settings()
     if "allowed_repositories" in local_settings:
         env["DCP_GATEWAY_ALLOWED_REPOSITORIES"] = ",".join(local_settings["allowed_repositories"])
     return env
