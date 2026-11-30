@@ -173,7 +173,10 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
             with WindowsProtectedStateSession(directory, LOCK) as session:
                 yield session
         except WindowsPsecAclError as exc:
-            raise TransactionError(str(exc)) from exc
+            message = str(exc)
+            if "private parent contains a reparse point" in message:
+                raise TransactionError("Protected state directory must be a regular directory") from exc
+            raise TransactionError(message) from exc
         return
 
     directory = _check_directory(directory)
