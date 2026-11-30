@@ -18,6 +18,9 @@ def valid_environment():
     return {
         "DCP_GATEWAY_API_TOKEN": "x" * 40,
         "DCP_TRUSTED_PROXY_HMAC_SECRET": "h" * 40,
+        "DCP_TRUSTED_PROXY_MODE": "oidc",
+        "DCP_OIDC_ISSUER": "https://idp.example.test/",
+        "DCP_OIDC_AUDIENCE": "dcp-web",
         "DCP_PUBLIC_ORIGIN": "https://dcp.example.test",
         "DCP_GATEWAY_ALLOWED_REPOSITORIES": "owner/repo",
         "DCP_GATEWAY_OWNER_APPROVED": "true",
