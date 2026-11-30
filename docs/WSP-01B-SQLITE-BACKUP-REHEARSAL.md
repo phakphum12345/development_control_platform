@@ -7,7 +7,7 @@ Provide a safe, explicit, single-database backup operation using SQLite's online
 ## Command
 
 ```powershell
-python -m tools.dcp_store_backup --source "C:\\DCP\\gateway.sqlite3" --destination "E:\\DCP-Backups\\gateway-YYYYMMDD-HHMMSS.sqlite3"
+python -m tools.dcp_store_backup --source "C:\DCP\gateway.sqlite3" --destination "E:\DCP-Backups\gateway-YYYYMMDD-HHMMSS.sqlite3"
 ```
 
 Use actual paths returned by the read-only inventory. The destination parent must already exist and be protected. The source and destination must be absolute paths. The destination and manifest must not already exist.
