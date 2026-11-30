@@ -1,16 +1,13 @@
 import json
-import os
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from tools.dcp_store_inventory import (
-    StoreTarget,
     build_inventory,
     discover_store_targets,
     inspect_sqlite,
-    inspect_target,
 )
 
 
