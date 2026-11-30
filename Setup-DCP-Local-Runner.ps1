@@ -12,6 +12,11 @@ if (-not $env:LOCALAPPDATA) {
     throw 'LOCALAPPDATA is not available for this Windows account.'
 }
 
+$python = Get-Command py.exe -ErrorAction SilentlyContinue
+if (-not $python) {
+    throw 'Python Launcher (py.exe) is required for recoverable protected bootstrap. Install the DCP Python runtime, then retry.'
+}
+
 $repositoryPattern = '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$'
 $workerPattern = '^[a-z0-9_.:-]{1,100}$'
 $dataDir = Join-Path $env:LOCALAPPDATA 'DCP'
@@ -41,11 +46,6 @@ if ((($verifiedDataDir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
 $directoryAcl = (& icacls.exe $dataDir) -join [Environment]::NewLine
 if ($LASTEXITCODE -ne 0 -or $directoryAcl -match 'Everyone|Authenticated Users|BUILTIN\\Users') {
     throw 'Local DCP data directory has a broad or unverifiable ACL.'
-}
-
-$python = Get-Command py.exe -ErrorAction SilentlyContinue
-if (-not $python) {
-    throw 'Python Launcher (py.exe) is required for recoverable protected bootstrap. Install the DCP Python runtime, then retry.'
 }
 
 $credentialFile = Join-Path $dataDir 'runner-tokens.json'
