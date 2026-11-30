@@ -23,6 +23,9 @@ class OIDCIngressContractTests(unittest.TestCase):
     def test_every_dcp_identity_header_is_overwritten_from_signer(self):
         config = NGINX.read_text(encoding="utf-8")
         for name, variable in (
+            ("X-DCP-Identity-Version", "$dcp_identity_version"),
+            ("X-DCP-Issuer", "$dcp_issuer"),
+            ("X-DCP-Audience", "$dcp_audience"),
             ("X-DCP-User", "$dcp_user"),
             ("X-DCP-Role", "$dcp_role"),
             ("X-DCP-Session", "$dcp_session"),
@@ -32,6 +35,7 @@ class OIDCIngressContractTests(unittest.TestCase):
         ):
             with self.subTest(header=name):
                 self.assertIn(f"proxy_set_header {name} {variable};", config)
+        self.assertGreaterEqual(config.count("proxy_pass_request_headers off;"), 2)
         self.assertIn('proxy_set_header Cookie "";', config)
         self.assertIn('proxy_set_header Authorization "";', config)
         self.assertIn('proxy_set_header X-Forwarded-User "";', config)
