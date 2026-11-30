@@ -36,7 +36,7 @@ Do not choose the second design without updating the Gateway reader and compatib
 
 ## Parent directory and path-race review
 
-The data directory is checked for reparse-point/non-directory resolution before file work. This does not prove handle-relative path safety against a concurrent replacement after the check, nor does it prove the inherited ACL of `%LOCALAPPDATA%\DCP` is correct for every supported account/service identity.
+The data directory is checked for reparse-point/non-directory resolution and its effective ACL is inspected before protected files are read. Broad grants (`Everyone`, `Authenticated Users`, or `BUILTIN\\Users`) and unverifiable ACL results fail closed. This still does not prove handle-relative path safety against a concurrent replacement after the check, nor does it prove the owner and full inherited ACL of `%LOCALAPPDATA%\\DCP` are correct for every supported account/service identity.
 
 Acceptance still requires:
 
