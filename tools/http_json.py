@@ -30,6 +30,33 @@ def _finite_float(value: str) -> float:
     return number
 
 
+MAX_JSON_NESTING_DEPTH = 64
+
+
+def _enforce_nesting_limit(decoded: str) -> None:
+    """Reject structural nesting beyond the limit without recursive parsing."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in decoded:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_JSON_NESTING_DEPTH:
+                raise StrictJSONError("JSON nesting exceeds the maximum depth")
+        elif char in "]}":
+            depth -= 1
+
+
 def strict_json_object(raw: bytes) -> dict[str, Any]:
     """Decode one UTF-8 JSON object; reject duplicate keys and NaN/Infinity.
 
@@ -41,6 +68,7 @@ def strict_json_object(raw: bytes) -> dict[str, Any]:
         raise StrictJSONError("Request body must be bytes")
     try:
         decoded = raw.decode("utf-8")
+        _enforce_nesting_limit(decoded)
         value = json.loads(
             decoded,
             object_pairs_hook=_unique_object,
