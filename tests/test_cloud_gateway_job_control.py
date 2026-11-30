@@ -396,7 +396,7 @@ class JobStoreTests(unittest.TestCase):
         state = self.store.get(job["id"])
         self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
         self.assertIsNone(state["checkpoint"])
-        self.assertEqual(state["checkpoint_integrity"], "missing_digest")
+        self.assertEqual(state["checkpoint_integrity"], "oversized")
 
     def test_expired_lease_rejects_malformed_checkpoint_digest(self):
         job, _ = self.create("job-malformed-checkpoint-digest-01")
@@ -438,7 +438,7 @@ class JobStoreTests(unittest.TestCase):
         state = self.store.get(job["id"])
         self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
         self.assertIsNone(state["checkpoint"])
-        self.assertEqual(state["checkpoint_integrity"], "oversized")
+        self.assertEqual(state["checkpoint_integrity"], "missing_digest")
 
     def test_nonterminal_checkpoint_is_not_automatically_replayed(self):
         job, _ = self.create("job-nonterminal-checkpoint-01")
