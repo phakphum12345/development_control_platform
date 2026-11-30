@@ -202,8 +202,16 @@ def _run_reparse_negative(root: Path, parent: Path) -> dict:
             try:
                 read_protected_state(root)
             except (TransactionError, WindowsProtectedStateError, OSError) as exc:
+                error_text = str(exc).lower()
+                # The native guard reports multiply-linked files (or an unknown
+                # link count), rather than using the literal phrase "hard link".
+                # Either diagnostic is an explicit fail-closed rejection.
                 result["hardlink_negative"] = (
-                    "PASS" if "hard link" in str(exc).lower() else "FAIL"
+                    "PASS"
+                    if "hard link" in error_text
+                    or "multiply linked" in error_text
+                    or "link count is unknown" in error_text
+                    else "FAIL"
                 )
                 if result["hardlink_negative"] != "PASS":
                     result["hardlink_error"] = f"{type(exc).__name__}: {exc}"
