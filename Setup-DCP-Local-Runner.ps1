@@ -184,6 +184,8 @@ if ((($verifiedDataDir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
     -not $verifiedDataDir.PSIsContainer) {
     throw 'Local DCP data directory resolved to a reparse point or non-directory.'
 }
+# Fail closed if the directory containing credentials/settings is broadly readable.
+Assert-RestrictedFileAcl -Path $dataDir -Label 'Local DCP data directory'
 
 $credentialFile = Join-Path $dataDir 'runner-tokens.json'
 $settingsFile = Join-Path $dataDir 'gateway-local-settings.json'
