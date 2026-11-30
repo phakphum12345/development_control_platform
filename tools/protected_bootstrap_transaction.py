@@ -21,6 +21,12 @@ import sys
 from pathlib import Path
 from typing import Iterator
 
+from tools.windows_protected_state import (
+    WindowsProtectedPath,
+    WindowsProtectedStateError,
+    WindowsProtectedStateSession,
+)
+
 FILES = ("runner-tokens.json", "gateway-local-settings.json")
 JOURNAL = ".dcp-protected-bootstrap.transaction.json"
 LOCK = ".dcp-protected-bootstrap.lock"
@@ -97,6 +103,12 @@ def _is_reparse(path: Path) -> bool:
 
 
 def _assert_regular_or_missing(path: Path, label: str) -> None:
+    if isinstance(path, WindowsProtectedPath):
+        try:
+            path.session.assert_regular_or_missing(path.name, label)
+        except WindowsProtectedStateError as exc:
+            raise TransactionError(f"Cannot safely inspect {label}") from exc
+        return
     if _is_reparse(path):
         raise TransactionError(f"{label} must not be a symlink or reparse point")
     try:
@@ -110,6 +122,12 @@ def _assert_regular_or_missing(path: Path, label: str) -> None:
 
 
 def _assert_private_acl(path: Path, label: str) -> None:
+    if isinstance(path, WindowsProtectedPath):
+        try:
+            path.session.assert_private_acl(path.name, label)
+        except WindowsProtectedStateError as exc:
+            raise TransactionError(f"Cannot verify {label} ACL") from exc
+        return
     if os.name != "nt":
         try:
             mode = path.stat().st_mode & 0o777
@@ -185,6 +203,14 @@ def _check_directory(directory: Path) -> Path:
 @contextlib.contextmanager
 def protected_state_lock(directory: Path) -> Iterator[Path]:
     """Serialize the writer and all readers across processes."""
+    if os.name == "nt":
+        try:
+            with WindowsProtectedStateSession(directory, LOCK) as session:
+                yield session
+        except WindowsProtectedStateError as exc:
+            raise TransactionError("Cannot safely access protected Windows bootstrap state") from exc
+        return
+
     directory = _check_directory(directory)
     lock_path = directory / LOCK
     _assert_regular_or_missing(lock_path, "Transaction lock")
@@ -238,6 +264,11 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
 
 
 def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
+    if isinstance(path, WindowsProtectedPath):
+        try:
+            return path.session.read_file(path.name, maximum, label)
+        except WindowsProtectedStateError as exc:
+            raise TransactionError(f"Cannot safely read {label}") from exc
     _assert_regular_or_missing(path, label)
     try:
         before = path.lstat()
@@ -318,6 +349,12 @@ def _decode_snapshot(snapshot: dict, label: str) -> bytes | None:
 
 
 def _atomic_write(path: Path, data: bytes | None, maximum: int, label: str) -> None:
+    if isinstance(path, WindowsProtectedPath):
+        try:
+            path.session.atomic_write(path.name, data, maximum, label)
+        except WindowsProtectedStateError as exc:
+            raise TransactionError(f"Cannot atomically publish {label}") from exc
+        return
     _assert_regular_or_missing(path, label)
     if data is None:
         try:
