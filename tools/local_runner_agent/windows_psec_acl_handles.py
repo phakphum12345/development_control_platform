@@ -151,6 +151,7 @@ class DirectoryEntry:
     name: str
     attributes: int
     file_id: int
+    short_name: str = ""
 
 
 @dataclass
@@ -174,7 +175,9 @@ class _WindowsHandleAclApi:
             )
         if ctypes.sizeof(wintypes.WCHAR) != 2:
             raise WindowsPsecAclError("Windows WCHAR ABI is unavailable")
-        if (_FILE_ID_BOTH_DIR_INFO.FileId.offset != 96
+        if (_FILE_ID_BOTH_DIR_INFO.ShortNameLength.offset != 68
+                or _FILE_ID_BOTH_DIR_INFO.ShortName.offset != 70
+                or _FILE_ID_BOTH_DIR_INFO.FileId.offset != 96
                 or _FILE_ID_BOTH_DIR_INFO.FileName.offset != 104):
             raise WindowsPsecAclError(
                 "FILE_ID_BOTH_DIR_INFO structure layout is not the expected Windows ABI"
@@ -389,7 +392,12 @@ class _WindowsHandleAclApi:
                 next_offset = int(ctypes.c_uint32.from_address(base + offset).value)
                 attributes = int(ctypes.c_uint32.from_address(base + offset + 56).value)
                 name_length = int(ctypes.c_uint32.from_address(base + offset + 60).value)
+                short_name_length = int(ctypes.c_ubyte.from_address(base + offset + 68).value)
                 file_id = int(ctypes.c_int64.from_address(base + offset + 96).value)
+                if short_name_length > 24 or short_name_length % 2:
+                    raise WindowsPsecAclError(
+                        "directory enumeration returned an invalid short filename length"
+                    )
                 if name_length <= 0 or name_length % 2:
                     raise WindowsPsecAclError(
                         "directory enumeration returned an invalid filename length"
@@ -399,11 +407,16 @@ class _WindowsHandleAclApi:
                         "directory enumeration filename exceeds its returned buffer"
                     )
                 name = ctypes.wstring_at(base + offset + name_offset, name_length // 2)
+                short_name = (
+                    ctypes.wstring_at(base + offset + 70, short_name_length // 2)
+                    if short_name_length else ""
+                )
                 if name not in {".", ".."}:
                     entries.append(DirectoryEntry(
                         name=name,
                         attributes=attributes,
                         file_id=file_id & 0xFFFFFFFFFFFFFFFF,
+                        short_name=short_name,
                     ))
                 if next_offset == 0:
                     break
@@ -413,14 +426,18 @@ class _WindowsHandleAclApi:
                     )
                 offset += next_offset
 
-        seen: set[str] = set()
-        for entry in entries:
-            folded = entry.name.casefold()
-            if folded in seen:
-                raise WindowsPsecAclError(
-                    f"directory has a case-insensitive name collision: {directory.path}"
-                )
-            seen.add(folded)
+        seen: dict[str, int] = {}
+        for index, entry in enumerate(entries):
+            aliases = {entry.name.casefold()}
+            if entry.short_name:
+                aliases.add(entry.short_name.casefold())
+            for folded in aliases:
+                previous = seen.get(folded)
+                if previous is not None and previous != index:
+                    raise WindowsPsecAclError(
+                        f"directory has a case-insensitive long/short-name collision: {directory.path}"
+                    )
+                seen[folded] = index
         return entries
 
     @staticmethod
@@ -565,7 +582,12 @@ class _WindowsHandleAclApi:
             chain.append(current)
             for component in (part for part in tail.split("\\") if part):
                 entries = self.enumerate_directory(current)
-                matches = [entry for entry in entries if entry.name.casefold() == component.casefold()]
+                matches = [
+                    entry for entry in entries
+                    if component.casefold() in {
+                        entry.name.casefold(), entry.short_name.casefold()
+                    }
+                ]
                 if len(matches) != 1:
                     raise WindowsPsecAclError(
                         f"private parent component is missing or ambiguous: {component}"
@@ -750,7 +772,7 @@ class WindowsPsecHandleAclManager:
     def _find_entry(api, directory: HandleEntry, name: str) -> DirectoryEntry:
         matches = [
             entry for entry in api.enumerate_directory(directory)
-            if entry.name.casefold() == name.casefold()
+            if name.casefold() in {entry.name.casefold(), entry.short_name.casefold()}
         ]
         if len(matches) != 1:
             raise WindowsPsecAclError(
