@@ -1,75 +1,75 @@
-"""Static security contract for the protected Windows Runner bootstrap."""
-
+"""Static integration contract for the crash-recoverable WP-06 bootstrap."""
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+TRANSACTION = (ROOT / "tools" / "protected_bootstrap_transaction.py").read_text(encoding="utf-8")
 BOOTSTRAP = (ROOT / "Setup-DCP-Local-Runner.ps1").read_text(encoding="utf-8-sig")
-CONTRACT = (ROOT / "docs" / "WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md").read_text(
-    encoding="utf-8"
-)
+LOCAL_LAUNCHER = (ROOT / "Start-DCP-Local-Runner.ps1").read_text(encoding="utf-8-sig")
+GATEWAY_LAUNCHER = (ROOT / "Start-DCP-Gateway-Runner.ps1").read_text(encoding="utf-8-sig")
+AUTH_PROXY = (ROOT / "tools" / "local_auth_proxy.py").read_text(encoding="utf-8")
 
 
-class ProtectedRunnerBootstrapPublicationTests(unittest.TestCase):
-    def test_existing_file_replace_uses_a_real_backup_path(self):
-        self.assertIn("$backupPath = $Path + '.' + [Guid]::NewGuid().ToString('N') + '.bak'", BOOTSTRAP)
-        self.assertIn("[IO.File]::Replace($temporary, $Path, $backupPath)", BOOTSTRAP)
-        self.assertNotIn("[IO.File]::Replace($temporary, $Path, $null)", BOOTSTRAP)
+class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
+    def test_journal_has_explicit_durable_states_and_digest_bound_snapshots(self):
+        for state in ("PREPARED", "COMMITTING", "COMMITTED", "RECOVERY_REQUIRED"):
+            self.assertIn(state, TRANSACTION)
+        self.assertIn("hashlib.sha256", TRANSACTION)
+        self.assertIn('"original": _snapshot(original)', TRANSACTION)
+        self.assertIn('"desired": _snapshot(desired[name])', TRANSACTION)
 
-    def test_create_only_path_does_not_overwrite_a_racing_destination(self):
-        self.assertIn("[IO.File]::Move($temporary, $Path)", BOOTSTRAP)
+    def test_journal_is_written_before_targets_and_commit_marker_after_both(self):
+        prepare = TRANSACTION.index('_save_journal(locked, journal)')
+        committing = TRANSACTION.index('journal["state"] = "COMMITTING"')
+        publish = TRANSACTION.index('_atomic_write(locked / name, desired[name]', committing)
+        verify = TRANSACTION.index('_verify_desired(locked, journal)', publish)
+        committed = TRANSACTION.index('journal["state"] = "COMMITTED"', verify)
+        self.assertLess(prepare, committing)
+        self.assertLess(committing, publish)
+        self.assertLess(publish, verify)
+        self.assertLess(verify, committed)
+
+    def test_same_process_lock_covers_recovery_and_pair_reads(self):
+        read_state = TRANSACTION[TRANSACTION.index("def read_protected_state"):TRANSACTION.index("def commit_protected_state")]
+        self.assertIn("with protected_state_lock(directory)", read_state)
+        self.assertIn("_recover_locked(locked)", read_state)
+        self.assertIn("FILES[0]", read_state)
+        self.assertIn("FILES[1]", read_state)
+
+    def test_windows_writer_uses_transaction_commit_cli_not_individual_file_publish(self):
+        self.assertIn("commit-state --directory $dataDir", BOOTSTRAP)
+        self.assertNotIn("Write-ProtectedJsonFile", BOOTSTRAP)
         self.assertNotIn("Move-Item -LiteralPath $temporary -Destination $Path -Force", BOOTSTRAP)
 
-    def test_existing_file_acl_is_checked_before_it_becomes_a_backup(self):
-        acl_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $Path -Label")
-        replace = BOOTSTRAP.index("[IO.File]::Replace($temporary, $Path, $backupPath)")
-        self.assertLess(acl_check, replace)
-        self.assertIn("$Label has a broad or unverifiable ACL.", BOOTSTRAP)
+    def test_both_powershell_readers_use_the_locked_recovery_snapshot(self):
+        for source in (LOCAL_LAUNCHER, GATEWAY_LAUNCHER):
+            self.assertIn("read-state --directory $dataDir", source)
+            self.assertNotIn("Get-Content -LiteralPath $credentialFile -Raw", source)
+            self.assertNotIn("Get-Content -LiteralPath $settingsFile -Raw", source)
 
-    def test_failed_post_publish_verification_attempts_restore(self):
-        self.assertIn("[IO.File]::Replace($backupPath, $Path, $failedPath)", BOOTSTRAP)
-        self.assertIn("Original backup retained at '$backupPath'", BOOTSTRAP)
+    def test_auth_proxy_gateway_environment_reads_both_values_once(self):
+        start = AUTH_PROXY.index("def gateway_child_environment")
+        end = AUTH_PROXY.index("def password_record", start)
+        gateway_env = AUTH_PROXY[start:end]
+        self.assertEqual(gateway_env.count("read_protected_state("), 1)
+        self.assertIn("_validate_runner_token_map", gateway_env)
+        self.assertIn("_validate_gateway_settings", gateway_env)
 
-    def test_temporary_acl_is_restricted_before_sensitive_bytes_are_written(self):
-        create = BOOTSTRAP.index("[IO.FileMode]::CreateNew")
-        restrict = BOOTSTRAP.index("& icacls.exe @aclArguments")
-        write = BOOTSTRAP.index("$stream.Write($bytes, 0, $bytes.Length)")
-        self.assertLess(create, restrict)
-        self.assertLess(restrict, write)
+    def test_transaction_preserves_recovery_evidence_on_rollback_failure(self):
+        self.assertIn('journal["state"] = "RECOVERY_REQUIRED"', TRANSACTION)
+        self.assertIn("preserve the journal and backups", TRANSACTION)
 
-    def test_new_data_directory_acl_is_restricted_before_verification(self):
-        create = BOOTSTRAP.index("New-Item -ItemType Directory -Path $dataDir -Force")
-        restrict = BOOTSTRAP.index("& icacls.exe $dataDir /inheritance:r /grant:r")
-        verify = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $dataDir")
-        self.assertIn("$isNewDataDir = ($null -eq $existingDataDir)", BOOTSTRAP)
-        self.assertLess(create, restrict)
-        self.assertLess(restrict, verify)
-        self.assertIn("Existing directories are never silently repaired.", BOOTSTRAP)
+    def test_reader_rejects_reparse_points_and_broad_file_acls(self):
+        self.assertIn("def _is_reparse", TRANSACTION)
+        self.assertIn("def _assert_private_acl", TRANSACTION)
+        self.assertIn("_assert_private_acl(path, label)", TRANSACTION)
+        self.assertIn("O_NOFOLLOW", TRANSACTION)
 
-    def test_data_directory_acl_is_checked_before_protected_json_is_read(self):
-        directory_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $dataDir")
-        credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
-        settings_read = BOOTSTRAP.index("Get-Content -LiteralPath $settingsFile -Raw")
-        self.assertLess(directory_check, credential_read)
-        self.assertLess(directory_check, settings_read)
-
-    def test_existing_acl_is_rejected_before_protected_json_is_read(self):
-        credential_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $credentialFile")
-        credential_read = BOOTSTRAP.index("Get-Content -LiteralPath $credentialFile -Raw")
-        settings_check = BOOTSTRAP.index("Assert-RestrictedFileAcl -Path $settingsFile")
-        settings_read = BOOTSTRAP.index("Get-Content -LiteralPath $settingsFile -Raw")
-        self.assertLess(credential_check, credential_read)
-        self.assertLess(settings_check, settings_read)
-
-    def test_broad_builtin_users_acl_pattern_matches_single_path_separator(self):
-        self.assertIn("'Everyone|Authenticated Users|BUILTIN\\\\Users'", BOOTSTRAP)
-        self.assertNotIn("BUILTIN\\\\\\\\Users", BOOTSTRAP)
-
-    def test_contract_does_not_claim_two_file_crash_atomicity(self):
-        self.assertIn("crash-atomic transaction across both JSON files", CONTRACT)
-        self.assertIn("must not be described as an atomic two-file commit", CONTRACT)
-        self.assertIn("durable transaction journal", CONTRACT)
-        self.assertIn("Parent directory and path-race review", CONTRACT)
+    def test_docs_distinguish_logical_atomicity_from_unproven_handle_relative_races(self):
+        contract = (ROOT / "docs" / "WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md").read_text(encoding="utf-8")
+        self.assertIn("crash-atomic", contract)
+        self.assertIn("RECOVERY_REQUIRED", contract)
+        self.assertIn("handle-relative", contract)
 
 
 if __name__ == "__main__":
