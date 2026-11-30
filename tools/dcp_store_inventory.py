@@ -94,6 +94,7 @@ def discover_store_targets(environ: Mapping[str, str] | None = None) -> list[Sto
 
 
 def _has_link_component(path: Path) -> bool:
+    path = path.absolute()
     candidate = Path(path.anchor)
     for part in path.parts[1:]:
         candidate = candidate / part
@@ -139,7 +140,7 @@ def inspect_sqlite(path: Path) -> dict:
         metadata["sidecars"] = sidecars
         if any(sidecars.values()):
             return {**result, **metadata, "status": "SIDECAR_REQUIRES_REVIEW"}
-        uri = path.resolve(strict=True).as_uri() + "?mode=ro"
+        uri = path.resolve(strict=True).as_uri() + "?mode=ro&immutable=1"
         connection = sqlite3.connect(uri, uri=True, timeout=1)
         try:
             connection.execute("PRAGMA query_only = ON")
