@@ -1027,7 +1027,10 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
 
     def test_gateway_environment_keeps_explicit_environment_when_no_file_exists(self):
         with tempfile.TemporaryDirectory() as temp:
-            with patch.object(auth, "RUNNER_TOKENS_FILE", Path(temp) / "missing.json"):
+            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"), \
+                 patch.object(auth, "read_protected_state", return_value={
+                     "runner_tokens": {}, "gateway_settings": None
+                 }):
                 env = auth.gateway_child_environment({"DCP_RUNNER_TOKENS": '{"worker":"' + "x" * 40 + '"}'})
             self.assertIn("DCP_RUNNER_TOKENS", env)
 
