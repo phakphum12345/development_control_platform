@@ -11,25 +11,32 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $env:LOCALAPPDATA) { throw 'LOCALAPPDATA is not available.' }
 $project = [System.IO.Path]::GetFullPath($PSScriptRoot)
-$credentialFile = Join-Path $env:LOCALAPPDATA 'DCP\runner-tokens.json'
+$dataDir = Join-Path $env:LOCALAPPDATA 'DCP'
 $python = Get-Command py.exe -ErrorAction SilentlyContinue
 if (-not $python) { throw 'Python Launcher (py.exe) was not found. Run Setup-DCP-Local.cmd first.' }
-if (-not (Test-Path -LiteralPath $credentialFile -PathType Leaf)) {
-    throw 'Local Runner credentials are missing. Run Setup-DCP-Local-Runner.ps1 first.'
+$previousPythonPath = $env:PYTHONPATH
+try {
+    $env:PYTHONPATH = $project
+    Push-Location $project
+    try {
+        $stateLines = & $python.Source -3 -m tools.protected_bootstrap_transaction read-state --directory $dataDir
+        if ($LASTEXITCODE -ne 0) { throw 'Protected Runner/Gateway state recovery or read failed.' }
+        $state = ($stateLines -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop
+    } finally {
+        Pop-Location
+    }
+} finally {
+    $env:PYTHONPATH = $previousPythonPath
 }
-$item = Get-Item -LiteralPath $credentialFile -Force
-if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -gt 65536) {
-    throw 'Local Runner credential file is unsafe or exceeds 64 KiB.'
+if ($null -eq $state -or $null -eq $state.runner_tokens -or $state.runner_tokens -isnot [pscustomobject]) {
+    throw 'Local Runner credential state is invalid.'
 }
-try { $credentialMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json }
-catch { throw 'Local Runner credential file is invalid JSON.' }
-if ($null -eq $credentialMap -or $credentialMap -isnot [pscustomobject]) {
-    throw 'Local Runner credential file must be a JSON object.'
-}
+$credentialMap = $state.runner_tokens
 $property = $credentialMap.PSObject.Properties[$WorkerId]
 if ($null -eq $property -or $property.Value -isnot [string] -or $property.Value.Length -lt 32 -or $property.Value.Length -gt 256) {
     throw "Worker '$WorkerId' is not configured. Run Setup-DCP-Local-Runner.ps1."
 }
+
 if ($Once -and -not $EnableExecution) {
     throw '-Once requires -EnableExecution.'
 }
@@ -48,21 +55,14 @@ if ($EnableExecution) {
         throw 'Trusted repositories must be unique.'
     }
     if ($TrustedRepository.Count -gt 0) {
-        $settingsFile = Join-Path $env:LOCALAPPDATA 'DCP\gateway-local-settings.json'
-        $settingsItem = Get-Item -LiteralPath $settingsFile -Force -ErrorAction SilentlyContinue
-        if ($null -eq $settingsItem -or
-            (($settingsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
-            $settingsItem.PSIsContainer -or $settingsItem.Length -gt 16384) {
-            throw 'Gateway repository allowlist is missing or unsafe. Create gateway-local-settings.json under %LOCALAPPDATA%\DCP.'
-        }
-        try { $gatewaySettings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json }
-        catch { throw 'Gateway repository allowlist file is invalid JSON.' }
-        if ($null -eq $gatewaySettings -or $gatewaySettings -isnot [pscustomobject] -or
+        $gatewaySettings = $state.gateway_settings
+        if ($null -eq $gatewaySettings -or
+            $gatewaySettings -isnot [pscustomobject] -or
             @($gatewaySettings.PSObject.Properties).Count -ne 1 -or
             $null -eq $gatewaySettings.PSObject.Properties['allowed_repositories'] -or
             $gatewaySettings.allowed_repositories -isnot [System.Array] -or
             $gatewaySettings.allowed_repositories.Count -gt 20) {
-            throw 'Gateway repository allowlist file has an invalid schema.'
+            throw 'Gateway repository allowlist is missing or invalid. Run Setup-DCP-Local-Runner.ps1 first.'
         }
         foreach ($repository in $TrustedRepository) {
             if ($gatewaySettings.allowed_repositories -cnotcontains $repository) {
