@@ -402,7 +402,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
             try:
                 tx.commit_protected_state(
                     self.directory,
-                    {worker: worker[0] * 40},
+                    {worker: worker[-1] * 40},
                     {"allowed_repositories": [repository]},
                 )
             except Exception as exc:
