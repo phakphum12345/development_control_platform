@@ -171,6 +171,7 @@ def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
     _assert_regular_or_missing(path, label)
     if not path.exists():
         return None
+    _assert_private_acl(path, label)
     if path.stat().st_size > maximum:
         raise TransactionError(f"{label} exceeds its size limit")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
