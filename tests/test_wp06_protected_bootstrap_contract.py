@@ -19,15 +19,24 @@ class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
         self.assertIn('"desired": _snapshot(desired[name])', TRANSACTION)
 
     def test_journal_is_written_before_targets_and_commit_marker_after_both(self):
-        prepare = TRANSACTION.index('_save_journal(locked, journal)')
-        committing = TRANSACTION.index('journal["state"] = "COMMITTING"')
-        publish = TRANSACTION.index('_atomic_write(locked / name, desired[name]', committing)
-        verify = TRANSACTION.index('_verify_desired(locked, journal)', publish)
-        committed = TRANSACTION.index('journal["state"] = "COMMITTED"', verify)
+        commit = TRANSACTION[TRANSACTION.index("def commit_protected_state"):]
+        prepared = commit.index('journal = {')
+        prepare = commit.index('_save_journal(locked, journal)', prepared)
+        committing = commit.index('journal["state"] = "COMMITTING"', prepare)
+        committing_durable = commit.index('_save_journal(locked, journal)', committing)
+        publish = commit.index('_atomic_write(locked / name, desired[name]', committing_durable)
+        verify = commit.index('_verify_desired(locked, journal)', publish)
+        committed = commit.index('journal["state"] = "COMMITTED"', verify)
+        committed_durable = commit.index('_save_journal(locked, journal)', committed)
+        cleanup = commit.index('_journal_path(locked).unlink', committed_durable)
+        self.assertLess(prepared, prepare)
         self.assertLess(prepare, committing)
-        self.assertLess(committing, publish)
+        self.assertLess(committing, committing_durable)
+        self.assertLess(committing_durable, publish)
         self.assertLess(publish, verify)
         self.assertLess(verify, committed)
+        self.assertLess(committed, committed_durable)
+        self.assertLess(committed_durable, cleanup)
 
     def test_same_process_lock_covers_recovery_and_pair_reads(self):
         read_state = TRANSACTION[TRANSACTION.index("def read_protected_state"):TRANSACTION.index("def commit_protected_state")]
