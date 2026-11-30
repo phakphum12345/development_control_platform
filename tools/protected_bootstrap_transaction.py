@@ -207,7 +207,9 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
             or not os.path.samestat(opened, current)
         ):
             raise TransactionError("Protected transaction lock changed during open")
-        _restrict_acl(lock_path)
+        # The parent directory is already restricted; verify inherited lock-file
+        # ACLs instead of mutating them while another process may hold the lock.
+        _assert_private_acl(lock_path, "protected transaction lock")
         if os.name == "nt":
             import msvcrt
             os.lseek(fd, 0, os.SEEK_END)
