@@ -314,7 +314,9 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
 
     def test_acl_inspection_failure_fails_closed(self):
         from unittest.mock import patch
-        with patch.object(tx, "_assert_private_acl", side_effect=tx.TransactionError("ACL inspection unavailable")):
+        with patch.object(tx, "_assert_private_acl", side_effect=tx.TransactionError("ACL inspection unavailable")), \
+             patch.object(tx.WindowsProtectedStateSession, "verify_private_acl",
+                          side_effect=tx.TransactionError("ACL inspection unavailable")):
             with self.assertRaisesRegex(tx.TransactionError, "ACL inspection unavailable"):
                 tx.read_protected_state(self.directory)
         self.assertFalse((self.directory / tx.JOURNAL).exists())
