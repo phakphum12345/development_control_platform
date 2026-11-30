@@ -932,7 +932,7 @@ def main():
     env = gateway_child_environment()
     env.update({
         "DCP_GATEWAY_HOST": HOST, "DCP_GATEWAY_PORT": str(GATEWAY_PORT),
-        "DCP_GATEWAY_API_TOKEN": gateway_token, "DCP_TRUSTED_PROXY_HMAC_SECRET": proxy_secret,
+        "DCP_GATEWAY_API_TOKEN": gateway_token, "DCP_TRUSTED_PROXY_HMAC_SECRET": proxy_secret,\n        "DCP_TRUSTED_PROXY_MODE": "local-owner",
         "DCP_PUBLIC_ORIGIN": f"http://{HOST}:{PORT}",
         "DCP_GATEWAY_PROVISIONING_ENABLED": "false", "DCP_GATEWAY_OWNER_APPROVED": "false",
         "DCP_GATEWAY_DATABASE": str(CREDENTIALS.parent / "gateway.sqlite3"),
