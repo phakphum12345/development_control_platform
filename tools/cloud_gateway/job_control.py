@@ -288,15 +288,23 @@ class JobStore:
                     checkpoint = None
                     checkpoint_json = row["checkpoint_json"]
                     checkpoint_sha256 = row["checkpoint_sha256"]
-                    if isinstance(checkpoint_json, str) and isinstance(checkpoint_sha256, str):
-                        actual_sha256 = hashlib.sha256(checkpoint_json.encode("utf-8")).hexdigest()
-                        if actual_sha256 == checkpoint_sha256:
-                            try:
+                    if (
+                        isinstance(checkpoint_json, str)
+                        and len(checkpoint_json) <= 32768
+                        and isinstance(checkpoint_sha256, str)
+                        and re.fullmatch(r"[0-9a-f]{64}", checkpoint_sha256)
+                    ):
+                        try:
+                            checkpoint_bytes = checkpoint_json.encode("utf-8")
+                            if (
+                                len(checkpoint_bytes) <= 32768
+                                and hashlib.sha256(checkpoint_bytes).hexdigest() == checkpoint_sha256
+                            ):
                                 decoded_checkpoint = json.loads(checkpoint_json)
-                            except (TypeError, ValueError):
-                                decoded_checkpoint = None
-                            if isinstance(decoded_checkpoint, dict):
-                                checkpoint = decoded_checkpoint
+                                if isinstance(decoded_checkpoint, dict):
+                                    checkpoint = decoded_checkpoint
+                        except (UnicodeError, ValueError, RecursionError):
+                            checkpoint = None
                     replay_data = checkpoint.get("data") if isinstance(checkpoint, dict) else None
                     replayable = (
                         checkpoint
