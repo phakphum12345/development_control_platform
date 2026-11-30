@@ -82,13 +82,43 @@ class JobStore:
             conn.close()
 
     @staticmethod
+    def _decode_checkpoint(checkpoint_json, checkpoint_sha256):
+        if checkpoint_json is None:
+            return None, "absent"
+        if not isinstance(checkpoint_json, str):
+            return None, "invalid_encoding"
+        if len(checkpoint_json) > 32768:
+            return None, "oversized"
+        if not isinstance(checkpoint_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", checkpoint_sha256):
+            return None, "unverified"
+        try:
+            checkpoint_bytes = checkpoint_json.encode("utf-8")
+        except UnicodeError:
+            return None, "invalid_encoding"
+        if len(checkpoint_bytes) > 32768:
+            return None, "oversized"
+        if hashlib.sha256(checkpoint_bytes).hexdigest() != checkpoint_sha256:
+            return None, "digest_mismatch"
+        try:
+            checkpoint = json.loads(checkpoint_json)
+        except (ValueError, RecursionError):
+            return None, "malformed"
+        if not isinstance(checkpoint, dict):
+            return None, "non_object"
+        return checkpoint, "verified"
+
+    @staticmethod
     def _decode(row):
         if row is None:
             return None
         item = dict(row)
         for key in ("payload", "result"):
             item[key] = json.loads(item[key]) if item[key] else None
-        item["checkpoint"] = json.loads(item.pop("checkpoint_json")) if item.get("checkpoint_json") else None
+        checkpoint, integrity = JobStore._decode_checkpoint(
+            item.pop("checkpoint_json", None), item.get("checkpoint_sha256")
+        )
+        item["checkpoint"] = checkpoint
+        item["checkpoint_integrity"] = integrity
         return item
 
     @staticmethod
@@ -285,26 +315,9 @@ class JobStore:
                 elif row["attempt_count"] >= row["max_attempts"]:
                     state, event, error_code = "failed", "lease_expired_failed", "LEASE_EXPIRED"
                 else:
-                    checkpoint = None
-                    checkpoint_json = row["checkpoint_json"]
-                    checkpoint_sha256 = row["checkpoint_sha256"]
-                    if (
-                        isinstance(checkpoint_json, str)
-                        and len(checkpoint_json) <= 32768
-                        and isinstance(checkpoint_sha256, str)
-                        and re.fullmatch(r"[0-9a-f]{64}", checkpoint_sha256)
-                    ):
-                        try:
-                            checkpoint_bytes = checkpoint_json.encode("utf-8")
-                            if (
-                                len(checkpoint_bytes) <= 32768
-                                and hashlib.sha256(checkpoint_bytes).hexdigest() == checkpoint_sha256
-                            ):
-                                decoded_checkpoint = json.loads(checkpoint_json)
-                                if isinstance(decoded_checkpoint, dict):
-                                    checkpoint = decoded_checkpoint
-                        except (UnicodeError, ValueError, RecursionError):
-                            checkpoint = None
+                    checkpoint, _ = self._decode_checkpoint(
+                        row["checkpoint_json"], row["checkpoint_sha256"]
+                    )
                     replay_data = checkpoint.get("data") if isinstance(checkpoint, dict) else None
                     replayable = (
                         checkpoint
