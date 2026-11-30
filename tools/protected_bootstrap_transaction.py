@@ -107,7 +107,7 @@ def _assert_regular_or_missing(path: Path, label: str) -> None:
         try:
             path.session.assert_regular_or_missing(path.name, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(f"Cannot safely inspect {label}") from exc
+            raise TransactionError(str(exc)) from exc
         return
     if _is_reparse(path):
         raise TransactionError(f"{label} must not be a symlink or reparse point")
@@ -126,7 +126,7 @@ def _assert_private_acl(path: Path, label: str) -> None:
         try:
             path.session.assert_private_acl(path.name, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(f"Cannot verify {label} ACL") from exc
+            raise TransactionError(str(exc)) from exc
         return
     if os.name != "nt":
         try:
@@ -208,7 +208,7 @@ def protected_state_lock(directory: Path) -> Iterator[Path]:
             with WindowsProtectedStateSession(directory, LOCK) as session:
                 yield session
         except WindowsPsecAclError as exc:
-            raise TransactionError("Cannot safely access protected Windows bootstrap state") from exc
+            raise TransactionError(str(exc)) from exc
         return
 
     directory = _check_directory(directory)
@@ -268,7 +268,7 @@ def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
         try:
             return path.session.read_file(path.name, maximum, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(f"Cannot safely read {label}") from exc
+            raise TransactionError(str(exc)) from exc
     _assert_regular_or_missing(path, label)
     try:
         before = path.lstat()
@@ -353,7 +353,7 @@ def _atomic_write(path: Path, data: bytes | None, maximum: int, label: str) -> N
         try:
             path.session.atomic_write(path.name, data, maximum, label)
         except WindowsPsecAclError as exc:
-            raise TransactionError(f"Cannot atomically publish {label}") from exc
+            raise TransactionError(str(exc)) from exc
         return
     _assert_regular_or_missing(path, label)
     if data is None:
