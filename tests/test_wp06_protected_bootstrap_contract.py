@@ -100,6 +100,13 @@ class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
             with self.subTest(statement=statement):
                 self.assertIn(statement, contract)
 
+    def test_docs_define_fail_closed_manual_recovery_without_direct_editing(self):
+        contract = (ROOT / "docs" / "WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md").read_text(encoding="utf-8")
+        self.assertIn("Operational recovery procedure for RECOVERY_REQUIRED", contract)
+        self.assertIn("does not provide an in-place manual-repair command", contract)
+        self.assertIn("Do not delete the journal", contract)
+        self.assertIn("separately reviewed recovery change/tool", contract)
+
 
 if __name__ == "__main__":
     unittest.main()
