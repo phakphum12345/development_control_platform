@@ -179,6 +179,33 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         with self.assertRaisesRegex(tx.TransactionError, "corrupt"):
             tx.read_protected_state(self.directory)
 
+    def test_invalid_base64_snapshot_fails_closed(self):
+        self.write_pair()
+        _, _, journal = self.prepare_interrupted_journal()
+        journal["files"][tx.FILES[0]]["original"]["data_b64"] = "%%%not-base64%%%"
+        with tx.protected_state_lock(self.directory) as locked:
+            tx._save_journal(locked, journal)
+        with self.assertRaisesRegex(tx.TransactionError, "invalid.*backup data"):
+            tx.read_protected_state(self.directory)
+
+    def test_oversized_journal_fails_closed_before_parsing(self):
+        journal_path = self.directory / tx.JOURNAL
+        journal_path.write_bytes(b" " * (tx.MAX_JOURNAL_BYTES + 1))
+        if os.name != "nt":
+            journal_path.chmod(0o600)
+        with self.assertRaisesRegex(tx.TransactionError, "size limit"):
+            tx.read_protected_state(self.directory)
+
+    def test_recovery_required_journal_is_preserved_for_manual_recovery(self):
+        self.write_pair()
+        _, _, journal = self.prepare_interrupted_journal(state="RECOVERY_REQUIRED")
+        before = [(self.directory / name).read_bytes() for name in tx.FILES]
+        with self.assertRaisesRegex(tx.TransactionError, "manual recovery"):
+            tx.read_protected_state(self.directory)
+        retained = json.loads((self.directory / tx.JOURNAL).read_text(encoding="utf-8"))
+        self.assertEqual(retained["state"], "RECOVERY_REQUIRED")
+        self.assertEqual([(self.directory / name).read_bytes() for name in tx.FILES], before)
+
     def test_backup_digest_mismatch_fails_closed(self):
         self.write_pair()
         _, _, journal = self.prepare_interrupted_journal()
