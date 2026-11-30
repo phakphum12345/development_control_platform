@@ -9,14 +9,12 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
-import getpass
 import hashlib
 import json
 import os
 import re
 import secrets
 import stat
-import subprocess
 import sys
 from pathlib import Path
 from typing import Iterator
@@ -110,6 +108,8 @@ def _assert_regular_or_missing(path: Path, label: str) -> None:
         except WindowsPsecAclError as exc:
             raise TransactionError(str(exc)) from exc
         return
+    if os.name == "nt":
+        raise TransactionError("Windows protected-file inspection requires a retained file handle")
     if _is_reparse(path):
         raise TransactionError(f"{label} must not be a symlink or reparse point")
     try:
@@ -129,6 +129,8 @@ def _assert_private_acl(path: Path, label: str) -> None:
         except WindowsPsecAclError as exc:
             raise TransactionError(str(exc)) from exc
         return
+    if os.name == "nt":
+        raise TransactionError("Windows ACL inspection requires a retained file handle")
     if os.name != "nt":
         try:
             mode = path.stat().st_mode & 0o777
@@ -158,112 +160,13 @@ def _assert_private_acl(path: Path, label: str) -> None:
 
 
 def _restrict_acl(path: Path) -> None:
-    if os.name != "nt":
-        try:
-            path.chmod(0o600)
-        except OSError as exc:
-            raise TransactionError("Cannot restrict protected file permissions") from exc
-        _assert_private_acl(path, "protected file")
-        return
-
-    domain = os.getenv("USERDOMAIN", "")
-    username = os.getenv("USERNAME") or getpass.getuser()
-    identity = f"{domain}\\{username}" if domain else username
+    if os.name == "nt":
+        raise TransactionError("Windows ACL changes require a retained file handle")
     try:
-        result = subprocess.run(
-            [
-                "icacls.exe", str(path), "/inheritance:r", "/grant:r",
-                f"{identity}:(F)", "*S-1-5-18:(F)", "*S-1-5-32-544:(F)",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        path.chmod(0o600)
     except OSError as exc:
-        raise TransactionError("Cannot establish a restricted protected-file ACL") from exc
-    if result.returncode != 0:
-        raise TransactionError("Cannot establish a restricted protected-file ACL")
+        raise TransactionError("Cannot restrict protected file permissions") from exc
     _assert_private_acl(path, "protected file")
-
-
-def _check_directory(directory: Path) -> Path:
-    if os.name == "nt":
-        raise TransactionError("Windows protected state requires a retained directory handle")
-    try:
-        directory = Path(os.path.abspath(directory))
-        info = directory.lstat()
-    except OSError as exc:
-        raise TransactionError("Local DCP data directory is unavailable") from exc
-    attrs = getattr(info, "st_file_attributes", 0)
-    if directory.is_symlink() or bool(attrs & 0x400) or not directory.is_dir():
-        raise TransactionError("Local DCP data directory is not a regular directory")
-    _assert_private_acl(directory, "Local DCP data directory")
-    return directory
-
-
-@contextlib.contextmanager
-def protected_state_lock(directory: Path) -> Iterator[Path]:
-    """Serialize the writer and all readers across processes."""
-    if os.name == "nt":
-        try:
-            with WindowsProtectedStateSession(directory, LOCK) as session:
-                yield session
-        except WindowsPsecAclError as exc:
-            raise TransactionError(str(exc)) from exc
-        return
-
-    directory = _check_directory(directory)
-    lock_path = directory / LOCK
-    _assert_regular_or_missing(lock_path, "Transaction lock")
-    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-    try:
-        fd = os.open(lock_path, flags, 0o600)
-    except OSError as exc:
-        raise TransactionError("Cannot open protected transaction lock safely") from exc
-    try:
-        opened = os.fstat(fd)
-        if not stat.S_ISREG(opened.st_mode):
-            raise TransactionError("Protected transaction lock must be a regular file")
-        try:
-            current = lock_path.lstat()
-        except OSError:
-            raise TransactionError("Protected transaction lock changed during open") from None
-        if (
-            stat.S_ISLNK(current.st_mode)
-            or getattr(current, "st_file_attributes", 0) & 0x400
-            or not os.path.samestat(opened, current)
-        ):
-            raise TransactionError("Protected transaction lock changed during open")
-        # The parent directory is already restricted; verify inherited lock-file
-        # ACLs instead of mutating them while another process may hold the lock.
-        _assert_private_acl(lock_path, "protected transaction lock")
-        if os.name == "nt":
-            import msvcrt
-            os.lseek(fd, 0, os.SEEK_END)
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b"\0")
-                os.fsync(fd)
-            os.lseek(fd, 0, os.SEEK_SET)
-            try:
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
-            except OSError as exc:
-                raise TransactionError("Cannot acquire protected transaction lock") from exc
-            try:
-                yield directory
-            finally:
-                os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            try:
-                yield directory
-            finally:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-    finally:
-        os.close(fd)
 
 
 def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
@@ -360,6 +263,8 @@ def _atomic_write(path: Path, data: bytes | None, maximum: int, label: str) -> N
         except WindowsPsecAclError as exc:
             raise TransactionError(str(exc)) from exc
         return
+    if os.name == "nt":
+        raise TransactionError("Windows protected-file writes require a retained file handle")
     _assert_regular_or_missing(path, label)
     if data is None:
         try:
