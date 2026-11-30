@@ -121,3 +121,19 @@ The route crosswalk above is source inventory, not a full route-by-route authori
 
 The Proxy must never be treated as the only authorization boundary: Gateway authorization must independently reject unauthorized requests even if a route is forwarded. Likewise, a Gateway endpoint is not browser-reachable unless the Proxy allowlist explicitly exposes it.
 
+
+
+## 9. Application Control dependency reconciliation (PR #180 / #181)
+
+The two open Application Control drafts were reviewed against the Master Product Specification and this tenancy boundary.
+
+| PR | Current scope observed | Alignment | Dependency / acceptance rule |
+|---|---|---|---|
+| #180 — Application Control Center plan | APPCTRL-00 through APPCTRL-12, DCP-managed apps and explicitly adopted Windows apps, button-driven UI, local/remote operations, typed adapters, audit and recovery | Aligned with the product lifecycle and governance goals; explicitly states tenant isolation and trusted device/remote control are prerequisites | Keep implementation staged. APPCTRL-02 registry CRUD and all member-visible app data depend on accepted principal/tenant authorization. Remote control remains disabled until identity ingress, tenant isolation and device trust acceptance |
+| #181 — Application Control domain schema | Draft 2020-12 contracts for application, device, installation, application grant, operation and event records; includes tenant/principal identifiers and typed operations | Aligned as a data-contract slice; rejects arbitrary shell/argv operation payloads in tests | A `tenant_id` field is not proof of membership or authorization. Server must resolve active principal, tenant membership, app grant and device grant from authoritative storage. No API/UI/runtime execution is implemented by this schema PR |
+
+Observed exact-head CI for both drafts at review time: #180 passed Validate Control Plane, Local-first Minimal Emulator and Cross-platform Recovery (3/3); #181 passed the same three workflows (3/3). These runs validate their exact historical heads only; they do not validate a future combined branch or authorize merge.
+
+**Required ordering:** WSP identity/tenant authority and Workspace ownership must be accepted before Application Control registry/member access is implemented. Application Control may continue with independent typed adapter design and platform-global administrative contracts, but must not create a parallel principal/tenant model or treat its schema identifiers as authorization.
+
+No source changes, PR state changes, merges or runtime activation were made during this reconciliation.
