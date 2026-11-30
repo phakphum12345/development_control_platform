@@ -273,7 +273,7 @@ class JobStore:
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
-                "SELECT id,state,worker,attempt_count,max_attempts,checkpoint_json,checkpoint_seq "
+                "SELECT id,state,worker,attempt_count,max_attempts,checkpoint_json,checkpoint_seq,checkpoint_sha256 "
                 "FROM jobs WHERE state IN ('running','cancel_requested') "
                 "AND lease_until IS NOT NULL AND lease_until<=? ORDER BY lease_until,id",
                 (current,),
@@ -285,7 +285,18 @@ class JobStore:
                 elif row["attempt_count"] >= row["max_attempts"]:
                     state, event, error_code = "failed", "lease_expired_failed", "LEASE_EXPIRED"
                 else:
-                    checkpoint = json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None
+                    checkpoint = None
+                    checkpoint_json = row["checkpoint_json"]
+                    checkpoint_sha256 = row["checkpoint_sha256"]
+                    if isinstance(checkpoint_json, str) and isinstance(checkpoint_sha256, str):
+                        actual_sha256 = hashlib.sha256(checkpoint_json.encode("utf-8")).hexdigest()
+                        if actual_sha256 == checkpoint_sha256:
+                            try:
+                                decoded_checkpoint = json.loads(checkpoint_json)
+                            except (TypeError, ValueError):
+                                decoded_checkpoint = None
+                            if isinstance(decoded_checkpoint, dict):
+                                checkpoint = decoded_checkpoint
                     replay_data = checkpoint.get("data") if isinstance(checkpoint, dict) else None
                     replayable = (
                         checkpoint
