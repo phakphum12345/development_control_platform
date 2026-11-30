@@ -29,6 +29,8 @@ class AuditTestInventoryTests(unittest.TestCase):
             "        self.skipTest('runtime condition')\n"
             "    def helper(self):\n"
             "        subprocess.run(['echo', 'not executed'])\n"
+            "def setUpModule():\n"
+            "    pass\n"
             "def test_module_level():\n"
             "    pass\n",
             encoding="utf-8",
@@ -39,7 +41,7 @@ class AuditTestInventoryTests(unittest.TestCase):
         self.assertEqual(report["module_count"], 1)
         self.assertEqual(report["parse_error_count"], 0)
         self.assertEqual(report["test_definition_count"], 2)
-        self.assertEqual(report["lifecycle_hook_count"], 1)
+        self.assertEqual(report["lifecycle_hook_count"], 2)
         self.assertEqual(report["skip_decorator_count"], 1)
         self.assertEqual(report["runtime_skip_call_count"], 1)
         self.assertEqual(report["subprocess_call_count"], 1)
