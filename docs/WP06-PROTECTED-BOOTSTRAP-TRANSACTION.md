@@ -31,6 +31,18 @@ The commit sequence is:
 
 If a process exits after publishing only one file, the next reader acquires the same lock, detects COMMITTING, and restores both original snapshots before exposing either file. Recovery is idempotent. If recovery itself fails, RECOVERY_REQUIRED and the protected journal are retained for manual investigation. A malformed journal, unexpected reparse point, over-sized file, digest mismatch, or broad/unverifiable ACL fails closed.
 
+## Consistency, recovery, and crash durability
+
+These guarantees are distinct and must not be conflated:
+
+- **Logical pair consistency:** readers and writers that use this coordinator hold the same inter-process lock. Such a reader observes a recovered pair, never a deliberately exposed half-published pair. This guarantee does not cover code that bypasses the coordinator; direct reads or writes of either protected JSON destination are prohibited.
+- **Process-crash recovery:** PREPARED and COMMITTING journals let a later cooperating process restore the original pair after termination at a transaction boundary. This is application-level recovery, not proof that two filesystem entries change simultaneously.
+- **Filesystem crash durability:** each temporary file is flushed with fsync before replacement, and journal writes use the same file-flush path. The implementation does not currently establish a portable, proven durability guarantee for every directory-entry update, journal deletion, or storage-controller cache across POSIX filesystems and Windows. Directory fsync is not uniformly available; Windows directory-handle flushing and replacement semantics require target-version-specific validation.
+
+Accordingly, this implementation does **not** claim to be fully crash-atomic. A process crash can be recovered when the journal and its directory entries remain readable. A sudden power loss or filesystem/storage failure can lose or reorder directory-entry updates despite file-content flushes. The state machine and tests establish recoverability under tested process interruptions, not universal crash atomicity or power-loss durability.
+
+On POSIX, O_NOFOLLOW is used where available and file contents are flushed before os.replace; directory fsync is not currently guaranteed. On Windows, msvcrt locking, icacls, and Python file replacement are used, but they do not provide a demonstrated handle-relative defense against parent-directory substitution or a proven directory-entry durability barrier. The Windows path-race limitation remains an explicit HOLD item pending native-handle review and target-host acceptance.
+
 When no Gateway settings file exists and no allowlist is supplied, the transaction preserves the absent settings file rather than manufacturing an empty allowlist. The credential file and settings file are still part of the same journaled state.
 
 ## Reader/writer integration requirements
