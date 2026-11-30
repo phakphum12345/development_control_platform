@@ -1,0 +1,387 @@
+"""Windows NTFS handle-backed storage for protected DCP bootstrap state.
+
+Every production file operation is relative to one retained directory handle.
+There is deliberately no pathname fallback in this module.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import secrets
+from ctypes import wintypes
+from dataclasses import dataclass
+
+from tools.local_runner_agent.windows_psec_acl_handles import (
+    FILE_ADD_FILE,
+    FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_ATTRIBUTE_DIRECTORY,
+    FILE_READ_DATA,
+    FILE_WRITE_DATA,
+    FILE_SHARE_READ,
+    FILE_SHARE_WRITE,
+    FILE_SHARE_DELETE,
+    _WindowsHandleAclApi,
+)
+from tools.local_runner_agent.windows_psec_acl import WindowsPsecAclError
+from tools.local_runner_agent.windows_handle_relative_file_ops import (
+    WindowsHandleRelativeFileOps,
+    OpenedProtectedFile,
+)
+
+
+TOKEN_QUERY = 0x0008
+TOKEN_USER_CLASS = 1
+LOCKFILE_EXCLUSIVE_LOCK = 0x00000002
+LOCK_BYTES = 1
+BROAD_SIDS = {
+    "WD", "AU", "BU", "AN", "IU", "NU", "S-1-1-0",
+    "S-1-5-11", "S-1-5-32-545", "S-1-5-7", "S-1-5-4",
+}
+_ALLOWED_SIDS = {"SY", "BA"}
+
+
+class WindowsProtectedStateError(WindowsPsecAclError):
+    """Fail-closed error for handle-backed protected bootstrap state."""
+
+
+class _SID_AND_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [("Sid", wintypes.LPVOID), ("Attributes", wintypes.DWORD)]
+
+
+class _TOKEN_USER(ctypes.Structure):
+    _fields_ = [("User", _SID_AND_ATTRIBUTES)]
+
+
+class _OVERLAPPED(ctypes.Structure):
+    _fields_ = [
+        ("Internal", ctypes.c_void_p),
+        ("InternalHigh", ctypes.c_void_p),
+        ("Offset", wintypes.DWORD),
+        ("OffsetHigh", wintypes.DWORD),
+        ("hEvent", wintypes.HANDLE),
+    ]
+
+
+@dataclass(frozen=True)
+class WindowsProtectedPath:
+    session: "WindowsProtectedStateSession"
+    name: str
+
+    def unlink(self, missing_ok: bool = False) -> None:
+        self.session.delete_file(self.name, missing_ok=missing_ok)
+
+
+class WindowsProtectedStateSession:
+    """Locked transaction session rooted at a retained, verified NTFS directory."""
+
+    def __init__(self, directory, lock_name: str):
+        if os.name != "nt":
+            raise WindowsProtectedStateError("Windows protected state requires Windows NTFS")
+        self.directory_path = os.path.abspath(os.fspath(directory))
+        self.lock_name = lock_name
+        self.api = _WindowsHandleAclApi()
+        self.chain = []
+        self.parent = None
+        self.lock_file: OpenedProtectedFile | None = None
+        self.overlapped = _OVERLAPPED()
+        self.locked = False
+        self.closed = False
+        self.user_sid = self._current_user_sid()
+        self.ops = WindowsHandleRelativeFileOps(
+            api=self.api, acl_verifier=self.verify_private_acl
+        )
+        try:
+            self.chain = self.api.open_ancestor_chain(self.directory_path)
+            if len(self.chain) < 2:
+                raise WindowsProtectedStateError("protected state directory must not be a volume root")
+            final = self.chain[-1]
+            parent_name = os.path.basename(os.path.normpath(self.directory_path))
+            self.parent = self.api.open_child(
+                self.chain[-2], parent_name,
+                is_directory=True,
+                expected_file_id=final.file_id,
+                write_dac=False,
+                extra_access=FILE_ADD_FILE,
+            )
+            self.verify_private_acl(self.parent)
+        except Exception:
+            self._close_handles()
+            raise
+
+    def _current_user_sid(self) -> str:
+        advapi = self.api.advapi32
+        kernel = self.api.kernel32
+        advapi.OpenProcessToken.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
+        ]
+        advapi.OpenProcessToken.restype = wintypes.BOOL
+        advapi.GetTokenInformation.argtypes = [
+            wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi.GetTokenInformation.restype = wintypes.BOOL
+        advapi.ConvertSidToStringSidW.argtypes = [
+            wintypes.LPVOID, ctypes.POINTER(wintypes.LPWSTR)
+        ]
+        advapi.ConvertSidToStringSidW.restype = wintypes.BOOL
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel.CloseHandle.restype = wintypes.BOOL
+
+        token = wintypes.HANDLE()
+        if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)):
+            self.api._raise_win32("OpenProcessToken")
+        try:
+            required = wintypes.DWORD()
+            advapi.GetTokenInformation(token, TOKEN_USER_CLASS, None, 0, ctypes.byref(required))
+            if required.value <= 0 or required.value > 64 * 1024:
+                raise WindowsProtectedStateError("current process token user SID size is invalid")
+            buffer = ctypes.create_string_buffer(required.value)
+            if not advapi.GetTokenInformation(
+                token, TOKEN_USER_CLASS, buffer, required.value, ctypes.byref(required)
+            ):
+                self.api._raise_win32("GetTokenInformation(TokenUser)")
+            user = ctypes.cast(buffer, ctypes.POINTER(_TOKEN_USER)).contents
+            rendered = wintypes.LPWSTR()
+            if not advapi.ConvertSidToStringSidW(user.User.Sid, ctypes.byref(rendered)):
+                self.api._raise_win32("ConvertSidToStringSidW(current user)")
+            try:
+                return rendered.value
+            finally:
+                if rendered:
+                    self.api.kernel32.LocalFree(rendered)
+        finally:
+            kernel.CloseHandle(token)
+
+    def verify_private_acl(self, entry) -> None:
+        """Require a present DACL restricted to the current user, SYSTEM and Administrators."""
+        self.api.snapshot_dacl(entry)
+        sddl = self.api.read_sddl(entry)
+        owner_match = re.search(r"(?:^|)O:([^GDS]+)", sddl, flags=re.IGNORECASE)
+        if owner_match is None or owner_match.group(1).upper() != self.user_sid.upper():
+            raise WindowsProtectedStateError(
+                f"protected object owner is not the current user: {entry.path}"
+            )
+
+        seen = set()
+        aces = re.findall(r"\(([^()]*)\)", sddl)
+        if not aces:
+            raise WindowsProtectedStateError(f"protected object DACL has no explicit ACEs: {entry.path}")
+        for ace in aces:
+            fields = ace.split(";")
+            if len(fields) != 6:
+                raise WindowsProtectedStateError(f"protected object DACL contains an unsupported ACE: {entry.path}")
+            ace_type, _flags, rights, _object_guid, _inherit_guid, sid = fields
+            sid_upper = sid.upper()
+            if sid_upper in BROAD_SIDS:
+                raise WindowsProtectedStateError(f"protected object DACL contains a broad principal: {entry.path}")
+            if sid_upper not in _ALLOWED_SIDS and sid_upper != self.user_sid.upper():
+                raise WindowsProtectedStateError(f"protected object DACL contains an unapproved principal: {entry.path}")
+            if ace_type != "A" or rights.upper() not in {"FA", "GA", "0X001F01FF"}:
+                raise WindowsProtectedStateError(f"protected object DACL is not a full-control allow ACE: {entry.path}")
+            seen.add(sid_upper)
+        required = _ALLOWED_SIDS | {self.user_sid.upper()}
+        if not required.issubset(seen):
+            raise WindowsProtectedStateError(f"protected object DACL is missing a required principal: {entry.path}")
+
+    def __truediv__(self, name: str) -> WindowsProtectedPath:
+        if not isinstance(name, str) or not name:
+            raise WindowsProtectedStateError("protected filename is invalid")
+        self.api._validate_component(name)
+        return WindowsProtectedPath(self, name)
+
+    def __enter__(self):
+        self._acquire_lock()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.close()
+        return False
+
+    def _find(self, name: str):
+        matches = [
+            item for item in self.api.enumerate_directory(self.parent)
+            if name.casefold() in {item.name.casefold(), item.short_name.casefold()}
+        ]
+        if len(matches) > 1:
+            raise WindowsProtectedStateError(f"protected directory entry is ambiguous: {name}")
+        return matches[0] if matches else None
+
+    def _open_existing(self, name: str, access: int) -> OpenedProtectedFile | None:
+        item = self._find(name)
+        if item is None:
+            return None
+        if item.attributes & FILE_ATTRIBUTE_REPARSE_POINT:
+            raise WindowsProtectedStateError(f"protected file is a reparse point: {name}")
+        if item.attributes & FILE_ATTRIBUTE_DIRECTORY:
+            raise WindowsProtectedStateError(f"protected file is a directory: {name}")
+        opened = self.ops.open_file(
+            self.parent, name, access=access,
+            expected_file_id=item.file_id, create_new=False,
+        )
+        try:
+            self.verify_private_acl(opened.entry)
+            return opened
+        except Exception:
+            self.ops.close(opened)
+            raise
+
+    def _create_new(self, name: str, access: int) -> OpenedProtectedFile:
+        opened = self.ops.open_file(
+            self.parent, name, access=access,
+            expected_file_id=None, create_new=True,
+        )
+        try:
+            self.verify_private_acl(opened.entry)
+            return opened
+        except Exception:
+            try:
+                self.ops.delete(opened)
+            finally:
+                self.ops.close(opened)
+            raise
+
+    def _acquire_lock(self) -> None:
+        self.api.kernel32.LockFileEx.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+            wintypes.DWORD, ctypes.POINTER(_OVERLAPPED),
+        ]
+        self.api.kernel32.LockFileEx.restype = wintypes.BOOL
+        self.api.kernel32.UnlockFileEx.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+            ctypes.POINTER(_OVERLAPPED),
+        ]
+        self.api.kernel32.UnlockFileEx.restype = wintypes.BOOL
+
+        self.lock_file = self._open_existing(
+            self.lock_name, FILE_READ_DATA | FILE_WRITE_DATA
+        )
+        if self.lock_file is None:
+            try:
+                self.lock_file = self._create_new(
+                    self.lock_name, FILE_READ_DATA | FILE_WRITE_DATA
+                )
+            except WindowsPsecAclError:
+                # Another process may have created the lock after our enumeration.
+                self.lock_file = self._open_existing(
+                    self.lock_name, FILE_READ_DATA | FILE_WRITE_DATA
+                )
+                if self.lock_file is None:
+                    raise
+        existing = self.ops.read_all(self.lock_file, 1)
+        if not existing:
+            self.ops.write_all(self.lock_file, b"\0")
+        elif len(existing) != 1:
+            raise WindowsProtectedStateError("protected transaction lock has an invalid size")
+        if not self.api.kernel32.LockFileEx(
+            self.lock_file.entry.handle, LOCKFILE_EXCLUSIVE_LOCK, 0,
+            LOCK_BYTES, 0, ctypes.byref(self.overlapped),
+        ):
+            self.api._raise_win32("LockFileEx(protected transaction lock)")
+        self.locked = True
+
+    def assert_regular_or_missing(self, name: str, label: str) -> None:
+        opened = self._open_existing(name, FILE_READ_DATA)
+        if opened is not None:
+            self.ops.close(opened)
+
+    def assert_private_acl(self, name: str, label: str) -> None:
+        opened = self._open_existing(name, FILE_READ_DATA)
+        if opened is not None:
+            self.ops.close(opened)
+
+    def read_file(self, name: str, maximum: int, label: str) -> bytes | None:
+        opened = self._open_existing(name, FILE_READ_DATA)
+        if opened is None:
+            return None
+        try:
+            return self.ops.read_all(opened, maximum)
+        finally:
+            self.ops.close(opened)
+
+    def delete_file(self, name: str, *, missing_ok: bool = False) -> None:
+        opened = self._open_existing(name, FILE_READ_DATA)
+        if opened is None:
+            if missing_ok:
+                return
+            raise WindowsProtectedStateError(f"protected file is missing: {name}")
+        try:
+            self.ops.delete(opened)
+        finally:
+            self.ops.close(opened)
+
+    def atomic_write(self, name: str, data: bytes | None, maximum: int, label: str) -> None:
+        if data is None:
+            self.delete_file(name, missing_ok=True)
+            return
+        if not isinstance(data, bytes) or len(data) > maximum:
+            raise WindowsProtectedStateError(f"new {label} exceeds its size limit")
+        temporary = f".{name}.{secrets.token_hex(16)}.tmp"
+        opened = self._create_new(temporary, FILE_READ_DATA | FILE_WRITE_DATA)
+        try:
+            self.ops.write_all(opened, data)
+            # Replace is a single handle-relative NTFS rename. The target is never
+            # opened or followed by pathname; reparse targets are replaced, not traversed.
+            self.ops.rename(opened, name, replace=True)
+            published = self._open_existing(name, FILE_READ_DATA)
+            if published is None:
+                raise WindowsProtectedStateError(f"published {label} could not be reopened")
+            try:
+                if published.entry.file_id != opened.entry.file_id:
+                    raise WindowsProtectedStateError(f"published {label} identity changed")
+            finally:
+                self.ops.close(published)
+        except Exception:
+            # A failed rename leaves the temporary file reachable through its
+            # original handle; mark that exact object for deletion.
+            try:
+                self.ops.delete(opened)
+            except Exception:
+                pass
+            raise
+        finally:
+            self.ops.close(opened)
+
+    def _close_handles(self) -> None:
+        errors = []
+        if self.lock_file is not None:
+            try:
+                self.ops.close(self.lock_file)
+            except Exception as exc:
+                errors.append(str(exc))
+            self.lock_file = None
+        for item in reversed(self.chain):
+            try:
+                self.api.close_handle(item.handle)
+            except Exception as exc:
+                errors.append(str(exc))
+        self.chain = []
+        if self.parent is not None:
+            try:
+                self.api.close_handle(self.parent.handle)
+            except Exception as exc:
+                errors.append(str(exc))
+            self.parent = None
+        if errors:
+            raise WindowsProtectedStateError("protected state handle cleanup failed: " + "; ".join(errors))
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        errors = []
+        if self.locked and self.lock_file is not None:
+            if not self.api.kernel32.UnlockFileEx(
+                self.lock_file.entry.handle, 0, LOCK_BYTES, 0,
+                ctypes.byref(self.overlapped),
+            ):
+                errors.append("UnlockFileEx(protected transaction lock) failed")
+            else:
+                self.locked = False
+        try:
+            self._close_handles()
+        except Exception as exc:
+            errors.append(str(exc))
+        self.closed = True
+        if errors:
+            raise WindowsProtectedStateError("; ".join(errors))
