@@ -89,8 +89,10 @@ class JobStore:
             return None, "invalid_encoding"
         if len(checkpoint_json) > 32768:
             return None, "oversized"
+        if checkpoint_sha256 is None:
+            return None, "missing_digest"
         if not isinstance(checkpoint_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", checkpoint_sha256):
-            return None, "unverified"
+            return None, "malformed_digest"
         try:
             checkpoint_bytes = checkpoint_json.encode("utf-8")
         except UnicodeError:
@@ -102,7 +104,7 @@ class JobStore:
         try:
             checkpoint = json.loads(checkpoint_json)
         except (ValueError, RecursionError):
-            return None, "malformed"
+            return None, "malformed_json"
         if not isinstance(checkpoint, dict):
             return None, "non_object"
         return checkpoint, "verified"
