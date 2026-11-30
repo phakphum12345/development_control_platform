@@ -78,6 +78,36 @@ jobs:
       - name: Validate dashboard and Python contracts
         run: python -m unittest discover -s tests -v
 
+      - name: Generate read-only source test inventory
+        run: |
+          python scripts/audit_test_inventory.py --root . --output "$RUNNER_TEMP/dcp-test-inventory.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "dcp-test-inventory.json").read_text(encoding="utf-8"))
+          if report["parse_error_count"] != 0:
+              raise SystemExit(f"Test inventory has {report['parse_error_count']} parse errors")
+          print(
+              "SOURCE_INVENTORY "
+              f"modules={report['module_count']} "
+              f"test_definitions={report['test_definition_count']} "
+              f"lifecycle_hooks={report['lifecycle_hook_count']} "
+              f"skip_decorators={report['skip_decorator_count']} "
+              f"runtime_skips={report['runtime_skip_call_count']} "
+              f"pytest_fixtures={report['pytest_fixture_count']} "
+              f"subprocess_calls={report['subprocess_call_count']}"
+          )
+          PY
+
+      - name: Upload source test inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: dcp-test-inventory-${{ github.sha }}
+          path: ${{ runner.temp }}/dcp-test-inventory.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Install Playwright for browser smoke tests
         run: npm install --no-save --no-package-lock playwright
 
