@@ -146,3 +146,22 @@ This section expands the first-pass module row into 47 atomic functions. Detaile
 | PST-027 | Project Compare | No complete UI/source snapshot compare workflow | Future diff/path safety tests | PLANNED |
 
 **Coverage boundary:** These 47 rows cover only Workspace Center and Project Studio. The remaining product modules still require atomic function → workflow → acceptance rows. No requirement becomes VERIFIED until its complete UI/API/storage/authorization/audit/failure and exact-head evidence is attached.
+
+
+## WSP-01B execution traceability overlay — 2026-11-30
+
+This append-only overlay supersedes the earlier “next deliverable is WSP-01A” planning note. It records current PR evidence without changing historical source-audit baselines.
+
+| Requirement ID | Atomic capability | Source / contract / PR evidence | Test / workflow evidence | Status |
+|---|---|---|---|---|
+| WSP-021 | Define trusted identity context | `schemas/identity-context.schema.json`; PR #183 | `tests/test_workspace_identity_contracts.py`; exact-head CI 3/3 | PARTIAL — contract only |
+| WSP-022 | Define Tenant lifecycle contract | `schemas/tenant.schema.json`; PR #183 | `tests/test_workspace_identity_contracts.py`; exact-head CI 3/3 | PARTIAL — no runtime provisioning |
+| WSP-023 | Define tenant-bound Workspace contract | `schemas/workspace.schema.json`; PR #183 | `tests/test_workspace_identity_contracts.py`; exact-head CI 3/3 | PARTIAL — no persistence/API/UI |
+| WSP-024 | Define Workspace Membership contract | `schemas/workspace-membership.schema.json`; PR #183 | `tests/test_workspace_identity_contracts.py`; exact-head CI 3/3 | PARTIAL — no membership enforcement |
+| WSP-025 | Inventory configured persistence paths safely | `tools/dcp_store_inventory.py`; PR #185 | 8 focused tests; full 1,129-test Python suite; exact-head CI 3/3 | CODE COMPLETE — target-host inventory pending |
+| WSP-026 | Back up and rehearse restore of one SQLite store | `tools/dcp_store_backup.py`; PR #187 | `tests/test_dcp_store_backup.py`; exact-head CI pending | IN PROGRESS — one store only |
+| WSP-027 | Establish canonical principal/tenant authority boundary | `docs/ADR-WSP-01B-CANONICAL-IDENTITY-AUTHORITY.md`; PR #186 | Exact-head CI 3/3; source cross-check | PROPOSED — not a migration approval |
+| WSP-028 | Bind verified OIDC issuer/audience into Gateway identity assertion | Current `oidc_assertion.py` omits issuer/audience from returned HMAC headers; ADR #186 | Future issuer-collision, downgrade, replay and trust-mode tests | PLANNED — runtime protocol v2 not implemented |
+| WSP-029 | Persist principal/external identity/tenant/membership in Gateway control-plane DB | Candidate `DCP_GATEWAY_DATABASE`; ADR #186 | Future migration/rollback and two-tenant adversarial tests | BLOCKED — target-host backup/restore and independent review required |
+
+**Dependency order:** WSP-021..024 contracts → WSP-025 target-host inventory → WSP-026 verified backup/restore rehearsal → WSP-028 trusted issuer-bound assertion v2 → WSP-029 additive identity migration → Workspace persistence/API/UI. Project Studio runtime remains downstream of accepted Workspace ownership.
