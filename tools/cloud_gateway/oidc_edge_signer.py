@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .oidc_assertion import OIDCAssertionError, sign_verified_oidc_assertion
+from .oidc_assertion import OIDCAssertionError, map_oidc_gateway_role, sign_verified_oidc_assertion
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -187,7 +187,7 @@ class OIDCProxyIdentitySigner:
                 headers = response.headers
                 subjects = self._header_values(headers, "X-Auth-Request-User")
                 group_headers = self._header_values(headers, "X-Auth-Request-Groups")
-                if len(subjects) != 1:
+                if len(subjects) != 1 or not group_headers or len(group_headers) > 100:
                     return None
                 subject = subjects[0]
                 raw_groups = ",".join(group_headers)
@@ -205,11 +205,10 @@ class OIDCProxyIdentitySigner:
         if not isinstance(raw_groups, str) or len(raw_groups) > 8192:
             return None
         groups = [item.strip() for item in raw_groups.split(",") if item.strip()]
-        if not groups or len(groups) > 100:
+        if len(groups) > 100:
             return None
-        from .oidc_assertion import map_oidc_groups
         try:
-            map_oidc_groups(groups, self.owner_groups, self.operator_groups)
+            map_oidc_gateway_role(groups, self.owner_groups, self.operator_groups)
         except OIDCAssertionError:
             return None
         return subject, groups
