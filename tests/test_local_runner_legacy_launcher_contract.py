@@ -35,7 +35,8 @@ class LegacyLocalRunnerLauncherContractTests(unittest.TestCase):
     def test_setup_and_start_reject_reparse_data_directories(self):
         self.assertIn("$existingDataDir.Attributes", SETUP)
         self.assertIn("[IO.FileAttributes]::ReparsePoint", SETUP)
-        self.assertIn("$verifiedDataDir.Attributes", SETUP)
+        self.assertIn("prepare-directory --directory $dataDir", SETUP)
+        self.assertIn("prepare-directory --directory $dataDir", SETUP)
         self.assertIn("$dataDirItem.Attributes", SCRIPT)
         self.assertIn("Local DCP data directory is missing or unsafe.", SCRIPT)
 

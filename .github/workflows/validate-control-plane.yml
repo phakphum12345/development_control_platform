@@ -511,6 +511,34 @@ jobs:
             echo "::error::Potential credential pattern found."
             exit 1
           fi
+  wp06-handle-relative-windows-smoke:
+    name: WP-06 native Windows handle-relative file operations
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-windows-psec.txt
+      - name: Install Windows PSEC test dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-windows-psec.txt
+      - name: Exercise native handle-relative protected-file operations
+        run: python -m unittest tests.test_windows_handle_relative_file_ops tests.test_protected_bootstrap_transaction -v
+      - name: Validate target-host acceptance harness syntax (not target-host acceptance)
+        run: python -m py_compile tests/windows_wp06_target_host_acceptance.py
+      - name: Run Windows PowerShell 5.1 bootstrap acceptance
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)"
+          }
+          & .\tests\test_local_runner_bootstrap.ps1
+
   windows-runner-smoke-test:
     name: Windows runner acceptance (${{ matrix.runner_name }})
     if: github.event_name == 'workflow_dispatch' && inputs.run_self_hosted_windows_acceptance == true
