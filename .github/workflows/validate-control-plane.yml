@@ -529,6 +529,13 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements-windows-psec.txt
       - name: Exercise native handle-relative protected-file operations
         run: python -m unittest tests.test_windows_handle_relative_file_ops tests.test_protected_bootstrap_transaction -v
+      - name: Run Windows PowerShell 5.1 bootstrap acceptance
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)"
+          }
+          & .\tests\test_local_runner_bootstrap.ps1
 
   windows-runner-smoke-test:
     name: Windows runner acceptance (${{ matrix.runner_name }})
