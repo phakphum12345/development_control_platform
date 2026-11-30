@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import threading
@@ -93,18 +94,57 @@ def _validate_gateway_settings(value) -> dict:
 
 
 def _read_legacy_json_file(target: Path, maximum: int, label: str):
-    if target.is_symlink():
-        raise SystemExit(f"{label} must not be a symlink")
-    if not target.exists():
+    """Read a bounded regular file without following a final-component link."""
+    try:
+        before = target.lstat()
+    except FileNotFoundError:
         return None
-    if not target.is_file() or target.stat().st_size > maximum:
-        raise SystemExit(f"{label} is not a bounded regular file")
+    except OSError:
+        raise SystemExit(f"{label} cannot be inspected safely") from None
+
+    attributes = getattr(before, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if stat.S_ISLNK(before.st_mode) or attributes & reparse_flag:
+        raise SystemExit(f"{label} must not be a symlink or reparse point")
+    if not stat.S_ISREG(before.st_mode):
+        raise SystemExit(f"{label} must be a regular file")
+    if before.st_size > maximum:
+        raise SystemExit(f"{label} exceeds the size limit")
+
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        descriptor = os.open(target, flags)
+    except OSError:
+        raise SystemExit(f"{label} cannot be opened safely") from None
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode):
+            raise SystemExit(f"{label} must be a regular file")
+        if opened.st_size > maximum:
+            raise SystemExit(f"{label} exceeds the size limit")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(maximum + 1)
+        if len(raw) > maximum or os.fstat(descriptor).st_size > maximum:
+            raise SystemExit(f"{label} exceeds the size limit")
+        try:
+            current = target.lstat()
+        except OSError:
+            raise SystemExit(f"{label} changed while it was being read") from None
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or getattr(current, "st_file_attributes", 0) & reparse_flag
+            or not os.path.samestat(opened, current)
+        ):
+            raise SystemExit(f"{label} changed while it was being read")
+    finally:
+        os.close(descriptor)
+
     try:
         return json.loads(
-            target.read_text(encoding="utf-8"),
+            raw.decode("utf-8"),
             object_pairs_hook=_unique_runner_token_object,
         )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         raise SystemExit(f"{label} is unreadable or invalid JSON") from None
 
 
@@ -119,7 +159,7 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
             raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
         return _validate_runner_token_map(value) if value else {}
     value = _read_legacy_json_file(Path(path), MAX_RUNNER_TOKEN_FILE_BYTES, "Local Runner credential file")
-    return _validate_runner_token_map(value) if value else {}
+    return {} if value is None else _validate_runner_token_map(value)
 
 
 def load_gateway_local_settings(path: Path | None = None) -> dict:
