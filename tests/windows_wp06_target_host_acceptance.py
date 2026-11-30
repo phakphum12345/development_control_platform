@@ -17,6 +17,13 @@ import time
 import uuid
 from pathlib import Path
 
+# The owner's embedded Python uses a ._pth isolation file. In that mode
+# PYTHONPATH and the working directory are not reliable import roots. Resolve
+# the checkout from this harness itself before importing repository packages.
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
+
 from tools.protected_bootstrap_transaction import (
     FILES,
     JOURNAL,
