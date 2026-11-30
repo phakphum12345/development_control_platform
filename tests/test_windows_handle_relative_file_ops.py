@@ -16,11 +16,16 @@ class FakeKernel:
     def __init__(self):
         self.writes = []
         self.flushed = False
+        self.eof_sizes = []
 
     def WriteFile(self, handle, buffer, size, written, overlapped):
         payload = ctypes.string_at(buffer, size)
         self.writes.append(payload)
         ctypes.cast(written, ctypes.POINTER(ctypes.c_uint32)).contents.value = size
+        return 1
+
+    def SetFileInformationByHandle(self, handle, info_class, info, size):
+        self.eof_sizes.append(ctypes.cast(info, ctypes.POINTER(ctypes.c_int64)).contents.value)
         return 1
 
     def FlushFileBuffers(self, handle):
@@ -72,6 +77,7 @@ class HandleRelativeWriteContractTests(unittest.TestCase):
         ops.write_all(self.opened, b"protected-data")
         self.assertEqual(order, [("acl", 101), "write", "flush"])
         self.assertEqual(b"".join(self.api.kernel32.writes), b"protected-data")
+        self.assertEqual(self.api.kernel32.eof_sizes, [len(b"protected-data")])
 
 
 if __name__ == "__main__":
