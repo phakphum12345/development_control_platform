@@ -141,6 +141,9 @@ def _run_functional_acceptance(root: Path) -> dict:
     # Verify the live directory and file identities through retained native handles.
     api = WindowsProtectedStateSession(root, "dcp-wp06-acceptance.lock")
     try:
+        # Enter the session so its lock file is created/opened and the
+        # byte-range lock is held while the retained-handle inventory runs.
+        api.__enter__()
         parent = api.parent
         entries = api.api.enumerate_directory(parent)
         identities = []
