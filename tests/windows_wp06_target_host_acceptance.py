@@ -91,16 +91,27 @@ def _reject_unsafe_parent(parent: Path) -> None:
 
 
 def _run_unit_acceptance() -> dict:
-    command = [
-        sys.executable, "-m", "unittest",
-        "tests.test_windows_handle_relative_file_ops",
-        "tests.test_protected_bootstrap_transaction",
-        "-v",
-    ]
+    # The repository's tests/ directory intentionally has no __init__.py.
+    # Import the two test modules as top-level modules from tests/ instead of
+    # using tests.<module>, which can resolve to an unrelated installed package.
+    test_runner = (
+        "import pathlib, sys, unittest\\n"
+        "root = pathlib.Path.cwd()\\n"
+        "sys.path.insert(0, str(root))\\n"
+        "sys.path.insert(0, str(root / 'tests'))\\n"
+        "loader = unittest.defaultTestLoader\\n"
+        "suite = unittest.TestSuite()\\n"
+        "for module in ('test_windows_handle_relative_file_ops', 'test_protected_bootstrap_transaction'):\\n"
+        "    suite.addTests(loader.loadTestsFromName(module))\\n"
+        "result = unittest.TextTestRunner(verbosity=2).run(suite)\\n"
+        "raise SystemExit(0 if result.wasSuccessful() else 1)\\n"
+    )
+    command = [sys.executable, "-c", test_runner]
     completed = subprocess.run(
         command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, text=True, encoding="utf-8",
         errors="replace", timeout=900, check=False, shell=False,
+        cwd=str(Path(__file__).resolve().parents[1]),
     )
     return {
         "state": "PASS" if completed.returncode == 0 else "FAIL",
@@ -108,7 +119,6 @@ def _run_unit_acceptance() -> dict:
         "command": command,
         "output_tail": completed.stdout[-30000:],
     }
-
 
 def _run_functional_acceptance(root: Path) -> dict:
     prepare_private_state_directory(root, (*FILES, JOURNAL))
