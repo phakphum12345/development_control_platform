@@ -5,12 +5,10 @@ temporary isolated database; the original source is never restored over.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
 import sqlite3
-import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -152,7 +150,7 @@ def create_verified_backup(
         raise BackupSafetyError("source and destination must be different files")
     if source.resolve(strict=True) == manifest.resolve(strict=False):
         raise BackupSafetyError("manifest cannot overwrite the source")
-    if destination == manifest:
+    if destination.resolve(strict=False) == manifest.resolve(strict=False):
         raise BackupSafetyError("backup and manifest paths must be different")
     if not destination.parent.exists() or not destination.parent.is_dir():
         raise BackupSafetyError("destination parent directory must already exist")
@@ -186,7 +184,7 @@ def create_verified_backup(
             raise BackupSafetyError("isolated restore integrity_check failed")
         if restored_snapshot["foreign_key_violations"] != 0:
             raise BackupSafetyError("isolated restore has foreign-key violations")
-        for key in ("user_version", "table_names"):
+        for key in ("user_version", "schema_version", "table_names"):
             if restored_snapshot[key] != backup_snapshot[key]:
                 raise BackupSafetyError(f"isolated restore mismatch: {key}")
 
