@@ -38,11 +38,23 @@ class StrictJSONDecoderTests(unittest.TestCase):
                 with self.assertRaises(StrictJSONError):
                     strict_json_object(raw)
 
-    def test_rejects_excessively_nested_json(self):
-        raw = (b'{"nested":' * 2000) + b'0' + (b'}' * 2000)
+    def test_accepts_json_at_the_nesting_depth_limit(self):
+        depth = 64
+        raw = (b'{"nested":' * depth) + b'0' + (b'}' * depth)
+        self.assertIsInstance(strict_json_object(raw), dict)
+
+    def test_rejects_excessively_nested_json_before_recursive_decode(self):
+        depth = 65
+        raw = (b'{"nested":' * depth) + b'0' + (b'}' * depth)
         self.assertLessEqual(len(raw), 32768)
-        with self.assertRaises(StrictJSONError):
+        with self.assertRaisesRegex(StrictJSONError, "nesting"):
             strict_json_object(raw)
+
+    def test_nesting_scanner_ignores_brackets_inside_json_strings(self):
+        self.assertEqual(
+            strict_json_object(b'{"text":"[[[[{{{{]]]]}}}}"}'),
+            {"text": "[[[[{{{{]]]]}}}}"},
+        )
 
     def test_rejects_invalid_utf8_invalid_json_and_non_object_values(self):
         for raw in (b'{"value":"\xff"}', b'{"value":', b'[1,2]', b'null', b'"text"'):
