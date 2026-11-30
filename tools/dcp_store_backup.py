@@ -87,6 +87,9 @@ def _source_sidecars(source: Path) -> dict[str, bool]:
 
 
 def _validate_source_state(source: Path) -> dict[str, bool]:
+    for suffix in ("-wal", "-shm", "-journal"):
+        if _has_link_component(source.with_name(source.name + suffix)):
+            raise BackupSafetyError("SQLite sidecar contains a symlink or junction")
     sidecars = _source_sidecars(source)
     if sidecars["-journal"]:
         raise BackupSafetyError("SQLite rollback journal exists; stop writers and review source state")
