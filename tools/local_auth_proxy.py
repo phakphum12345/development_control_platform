@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import threading
@@ -21,6 +22,14 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 from tools.http_json import strict_json_object, StrictJSONError
+
+from tools.protected_bootstrap_transaction import (
+    FILES as PROTECTED_STATE_FILES,
+    JOURNAL as PROTECTED_STATE_JOURNAL,
+    LOCK as PROTECTED_STATE_LOCK,
+    TransactionError,
+    read_protected_state,
+)
 
 HOST = "127.0.0.1"
 PORT = int(os.getenv("DCP_LOCAL_PORT", "8789"))
@@ -34,13 +43,15 @@ MAX_PREVIEW_RESPONSE_BYTES = 12 * 1024 * 1024
 MAX_ARTIFACT_DOWNLOAD_BYTES = 1024 * 1024 * 1024
 MAX_DASHBOARD_READ_RESPONSE_BYTES = 1024 * 1024
 ALLOWED_GET = ("/api/cloud-runners/status", "/api/cloud-runners", "/api/local-projects", "/api/local-projects/roots", "/api/github/repositories", "/api/infrastructure/gates", "/api/runners", "/api/terminal/templates", "/api/infrastructure")
-CREDENTIALS = Path(os.getenv("DCP_LOCAL_AUTH_CREDENTIAL_FILE", str(Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "DCP" / "owner-auth.json")))
+LOCAL_DATA_DIRECTORY = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "DCP"
+CREDENTIALS = Path(os.getenv("DCP_LOCAL_AUTH_CREDENTIAL_FILE", str(LOCAL_DATA_DIRECTORY / "owner-auth.json")))
+PROTECTED_STATE_DIRECTORY = LOCAL_DATA_DIRECTORY
 
-
-RUNNER_TOKENS_FILE = CREDENTIALS.parent / "runner-tokens.json"
-GATEWAY_LOCAL_SETTINGS_FILE = CREDENTIALS.parent / "gateway-local-settings.json"
+RUNNER_TOKENS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[0]
+GATEWAY_LOCAL_SETTINGS_FILE = PROTECTED_STATE_DIRECTORY / PROTECTED_STATE_FILES[1]
 MAX_RUNNER_TOKEN_FILE_BYTES = 64 * 1024
 MAX_GATEWAY_LOCAL_SETTINGS_BYTES = 16 * 1024
+_MISSING_FILE = object()
 
 
 def _unique_runner_token_object(pairs):
@@ -52,24 +63,7 @@ def _unique_runner_token_object(pairs):
     return result
 
 
-def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
-    """Load the protected local Runner token map without logging or exposing secrets."""
-    target = Path(path) if path is not None else RUNNER_TOKENS_FILE
-    if target.is_symlink():
-        raise SystemExit("Local Runner credential file must not be a symlink")
-    if not target.exists():
-        return {}
-    if not target.is_file():
-        raise SystemExit("Local Runner credential file must be a regular non-symlink file")
-    if target.stat().st_size > MAX_RUNNER_TOKEN_FILE_BYTES:
-        raise SystemExit("Local Runner credential file exceeds its size limit")
-    try:
-        value = json.loads(
-            target.read_text(encoding="utf-8"),
-            object_pairs_hook=_unique_runner_token_object,
-        )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise SystemExit("Local Runner credential file is unreadable or invalid JSON") from None
+def _validate_runner_token_map(value) -> dict[str, str]:
     if not isinstance(value, dict) or not 1 <= len(value) <= 16:
         raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
     for worker, token in value.items():
@@ -86,22 +80,7 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
     return value
 
 
-def load_gateway_local_settings(path: Path | None = None) -> dict:
-    """Load bounded, non-secret operator-approved Gateway repository settings."""
-    target = Path(path) if path is not None else GATEWAY_LOCAL_SETTINGS_FILE
-    if target.is_symlink():
-        raise SystemExit("Local Gateway settings file must not be a symlink")
-    if not target.exists():
-        return {}
-    if not target.is_file() or target.stat().st_size > MAX_GATEWAY_LOCAL_SETTINGS_BYTES:
-        raise SystemExit("Local Gateway settings file is not a bounded regular file")
-    try:
-        value = json.loads(
-            target.read_text(encoding="utf-8"),
-            object_pairs_hook=_unique_runner_token_object,
-        )
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
-        raise SystemExit("Local Gateway settings file is unreadable or invalid JSON") from None
+def _validate_gateway_settings(value) -> dict:
     if not isinstance(value, dict) or set(value) != {"allowed_repositories"}:
         raise SystemExit("Local Gateway settings file has an invalid schema")
     repositories = value.get("allowed_repositories")
@@ -120,15 +99,149 @@ def load_gateway_local_settings(path: Path | None = None) -> dict:
     return {"allowed_repositories": repositories}
 
 
+def _read_legacy_json_file(target: Path, maximum: int, label: str):
+    """Read a bounded regular file without following a final-component link."""
+    try:
+        before = target.lstat()
+    except FileNotFoundError:
+        return _MISSING_FILE
+    except OSError:
+        raise SystemExit(f"{label} cannot be inspected safely") from None
+
+    attributes = getattr(before, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if stat.S_ISLNK(before.st_mode) or attributes & reparse_flag:
+        raise SystemExit(f"{label} must not be a symlink or reparse point")
+    if not stat.S_ISREG(before.st_mode):
+        raise SystemExit(f"{label} must be a regular file")
+    if before.st_size > maximum:
+        raise SystemExit(f"{label} exceeds the size limit")
+
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        descriptor = os.open(target, flags)
+    except OSError:
+        raise SystemExit(f"{label} cannot be opened safely") from None
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode):
+            raise SystemExit(f"{label} must be a regular file")
+        if opened.st_size > maximum:
+            raise SystemExit(f"{label} exceeds the size limit")
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            raw = stream.read(maximum + 1)
+        if len(raw) > maximum or os.fstat(descriptor).st_size > maximum:
+            raise SystemExit(f"{label} exceeds the size limit")
+        try:
+            current = target.lstat()
+        except OSError:
+            raise SystemExit(f"{label} changed while it was being read") from None
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or getattr(current, "st_file_attributes", 0) & reparse_flag
+            or not os.path.samestat(opened, current)
+        ):
+            raise SystemExit(f"{label} changed while it was being read")
+    finally:
+        os.close(descriptor)
+
+    try:
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_runner_token_object,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        raise SystemExit(f"{label} is unreadable or invalid JSON") from None
+
+
+def _protected_state_present(directory: Path) -> bool:
+    """Return true for any existing protected artifact; inspection errors fail closed."""
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    attributes = getattr(info, "st_file_attributes", 0)
+    if not stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode) or attributes & 0x400:
+        return True
+    for name in (*PROTECTED_STATE_FILES, PROTECTED_STATE_JOURNAL, PROTECTED_STATE_LOCK):
+        try:
+            (directory / name).lstat()
+            return True
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return True
+    return False
+
+
+def _protected_file_exists(name: str) -> bool:
+    try:
+        (PROTECTED_STATE_DIRECTORY / name).lstat()
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+
+
+def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
+    """Load the protected local Runner token map with crash recovery."""
+    if path is None:
+        if not _protected_state_present(PROTECTED_STATE_DIRECTORY):
+            return {}
+        try:
+            value = read_protected_state(PROTECTED_STATE_DIRECTORY)["runner_tokens"]
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if not value and _protected_file_exists(PROTECTED_STATE_FILES[0]):
+            raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
+        return _validate_runner_token_map(value) if value else {}
+    value = _read_legacy_json_file(Path(path), MAX_RUNNER_TOKEN_FILE_BYTES, "Local Runner credential file")
+    return {} if value is _MISSING_FILE else _validate_runner_token_map(value)
+
+
+def load_gateway_local_settings(path: Path | None = None) -> dict:
+    """Load bounded operator-approved settings with crash recovery."""
+    if path is None:
+        if not _protected_state_present(PROTECTED_STATE_DIRECTORY):
+            return {}
+        try:
+            value = read_protected_state(PROTECTED_STATE_DIRECTORY)["gateway_settings"]
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if value is None and _protected_file_exists(PROTECTED_STATE_FILES[1]):
+            raise SystemExit("Local Gateway settings file has an invalid schema")
+        return _validate_gateway_settings(value) if value is not None else {}
+    value = _read_legacy_json_file(Path(path), MAX_GATEWAY_LOCAL_SETTINGS_BYTES, "Local Gateway settings file")
+    return {} if value is _MISSING_FILE else _validate_gateway_settings(value)
+
+
 def gateway_child_environment(base_environment=None) -> dict[str, str]:
-    """Prepare Gateway environment from protected Runner tokens and operator-approved settings."""
+    """Prepare a consistent Gateway environment from one locked/recovered state snapshot."""
     env = dict(os.environ if base_environment is None else base_environment)
     if not str(env.get("DCP_RUNNER_WORKSPACE_ROOT", "")).strip():
         env["DCP_RUNNER_WORKSPACE_ROOT"] = str(CREDENTIALS.parent / "workspaces")
-    runner_tokens = load_runner_tokens()
+    if _protected_state_present(PROTECTED_STATE_DIRECTORY):
+        try:
+            state = read_protected_state(PROTECTED_STATE_DIRECTORY)
+        except (TransactionError, OSError):
+            raise SystemExit("Local protected Runner/Gateway state requires recovery or inspection") from None
+        if not state["runner_tokens"] and _protected_file_exists(PROTECTED_STATE_FILES[0]):
+            raise SystemExit("Local Runner credential file must contain 1..16 worker credentials")
+        if state["gateway_settings"] is None and _protected_file_exists(PROTECTED_STATE_FILES[1]):
+            raise SystemExit("Local Gateway settings file has an invalid schema")
+        runner_tokens = _validate_runner_token_map(state["runner_tokens"]) if state["runner_tokens"] else {}
+        local_settings = (
+            _validate_gateway_settings(state["gateway_settings"])
+            if state["gateway_settings"] is not None else {}
+        )
+    else:
+        runner_tokens = {}
+        local_settings = {}
     if runner_tokens:
         env["DCP_RUNNER_TOKENS"] = json.dumps(runner_tokens, separators=(",", ":"))
-    local_settings = load_gateway_local_settings()
     if "allowed_repositories" in local_settings:
         env["DCP_GATEWAY_ALLOWED_REPOSITORIES"] = ",".join(local_settings["allowed_repositories"])
     return env
