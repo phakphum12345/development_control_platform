@@ -379,7 +379,7 @@ class JobStoreTests(unittest.TestCase):
         state = self.store.get(job["id"])
         self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
         self.assertIsNone(state["checkpoint"])
-        self.assertEqual(state["checkpoint_integrity"], "unverified")
+        self.assertEqual(state["checkpoint_integrity"], "malformed_json")
 
     def test_expired_lease_does_not_replay_oversized_checkpoint(self):
         job, _ = self.create("job-oversized-checkpoint-01")
@@ -396,7 +396,7 @@ class JobStoreTests(unittest.TestCase):
         state = self.store.get(job["id"])
         self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
         self.assertIsNone(state["checkpoint"])
-        self.assertEqual(state["checkpoint_integrity"], "unverified")
+        self.assertEqual(state["checkpoint_integrity"], "missing_digest")
 
     def test_expired_lease_rejects_malformed_checkpoint_digest(self):
         job, _ = self.create("job-malformed-checkpoint-digest-01")
@@ -417,7 +417,7 @@ class JobStoreTests(unittest.TestCase):
         state = self.store.get(job["id"])
         self.assertEqual(state["error_code"], "OUTCOME_UNKNOWN")
         self.assertIsNone(state["checkpoint"])
-        self.assertEqual(state["checkpoint_integrity"], "malformed")
+        self.assertEqual(state["checkpoint_integrity"], "malformed_digest")
 
     def test_expired_lease_requires_checkpoint_digest_for_replay(self):
         job, _ = self.create("job-missing-checkpoint-digest-01")
