@@ -329,6 +329,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         child_code = (
             "from pathlib import Path\n"
             "import sys\n"
+            "sys.path.insert(0, str(Path.cwd()))\n"
             "from tools.protected_bootstrap_transaction import protected_state_lock\n"
             "with protected_state_lock(Path(sys.argv[1])):\n"
             " print('LOCKED', flush=True)\n"
@@ -401,6 +402,7 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         writer_code = (
             "import sys\n"
             "from pathlib import Path\n"
+            "sys.path.insert(0, str(Path.cwd()))\n"
             "from tools.protected_bootstrap_transaction import commit_protected_state\n"
             "directory, worker, token, repository = sys.argv[1:]\n"
             "commit_protected_state(Path(directory), {worker: token}, "
@@ -448,7 +450,11 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
         }).encode("utf-8")
         result = subprocess.run(
             [
-                sys.executable, "-m", "tools.protected_bootstrap_transaction",
+                sys.executable, "-c",
+                "import runpy, sys; from pathlib import Path; "
+                "sys.path.insert(0, str(Path.cwd())); "
+                "sys.argv = ['tools.protected_bootstrap_transaction', *sys.argv[1:]]; "
+                "runpy.run_module('tools.protected_bootstrap_transaction', run_name='__main__')",
                 "commit-state", "--directory", str(self.directory),
             ],
             input=b"\xef\xbb\xbf" + payload,
