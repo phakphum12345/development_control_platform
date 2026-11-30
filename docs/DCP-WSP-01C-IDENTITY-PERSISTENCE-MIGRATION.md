@@ -169,3 +169,18 @@ This design does not:
 - claim Workspace runtime, multi-account isolation or end-to-end product completion.
 
 **Current result:** design baseline recorded. Runtime implementation and target-host acceptance remain separate work and must preserve the gates above.
+
+
+## 11. WSP-01C.2 synthetic migration implementation
+
+The implementation slice is isolated in `tools/cloud_gateway/identity_migrations.py` and `tests/test_identity_migrations.py`.
+
+- `apply_identity_migrations(connection, now=...)` requires an explicitly supplied caller-owned SQLite connection and refuses nested transactions.
+- It is not imported by Gateway startup, does not discover configured paths, does not open database paths, and does not run against production or user databases.
+- Migration v1 creates principal, tenant, membership and metadata-only legacy-quarantine tables plus tenant/membership indexes and a checksum ledger.
+- Foreign-key enforcement is enabled and verified. A single `BEGIN IMMEDIATE` transaction contains DDL and ledger insertion.
+- Unknown newer versions, checksum mismatch, unversioned partial schemas, incomplete applied schemas and foreign-key violations fail closed.
+- Existing unrelated/legacy tables are not rewritten; tests preserve a synthetic legacy row across apply and rerun.
+- Tests cover issuer+subject uniqueness, issuer separation, case-sensitive subject values, personal tenant uniqueness, membership constraints, role allowlist, revocation timestamp consistency, FK enforcement, quarantine metadata, interrupted DDL rollback/retry, unknown future version, checksum tampering and partial-schema refusal.
+
+This is a synthetic migration primitive only. It does not yet provision principals, issue personal tenants, resolve membership per request, migrate any configured store, or prove target-host backup/restore. Those remain separate gates.
