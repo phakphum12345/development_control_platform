@@ -229,7 +229,7 @@ def create_verified_backup(
             stream.flush()
             os.fsync(stream.fileno())
         return manifest_payload
-    except Exception:
+    except BaseException:
         # Remove only files exclusively created by this invocation. Never touch source.
         if manifest_created:
             try:
