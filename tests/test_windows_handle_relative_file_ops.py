@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 
@@ -10,6 +12,7 @@ from tools.local_runner_agent.windows_handle_relative_file_ops import (
     OpenedProtectedFile,
     WindowsHandleRelativeFileOps,
     FILE_READ_DATA,
+    FILE_WRITE_DATA,
 )
 
 
@@ -71,6 +74,52 @@ class FakeApi:
     @staticmethod
     def close_handle(handle):
         return None
+
+
+@unittest.skipUnless(os.name == "nt", "native handle smoke test requires Windows NTFS")
+class WindowsNativeHandleSmokeTests(unittest.TestCase):
+    def test_native_handle_read_write_rename_delete_roundtrip(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-handle-") as root:
+            chain = api.open_ancestor_chain(root)
+            opened = None
+            try:
+                parent = chain[-1]
+
+                def verify_dacl(entry):
+                    # Smoke-test the real GetSecurityInfo handle path. The full
+                    # production ACL policy is separately required by Issue #165.
+                    api.snapshot_dacl(entry)
+                    sddl = api.read_sddl(entry).upper()
+                    for broad_sid in ("S-1-1-0", "S-1-5-11", "S-1-5-32-545"):
+                        if broad_sid in sddl:
+                            raise HandleRelativeFileError(
+                                "temporary test file inherited a broad principal"
+                            )
+
+                ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=verify_dacl)
+                opened = ops.open_file(
+                    parent, "protected-test.bin",
+                    access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(opened, b"first-secret-test-value")
+                self.assertEqual(ops.read_all(opened, 1024), b"first-secret-test-value")
+                ops.write_all(opened, b"x")
+                self.assertEqual(ops.read_all(opened, 1024), b"x")
+                ops.rename(opened, "renamed-test.bin", replace=False)
+                names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
+                self.assertIn("renamed-test.bin", names)
+                ops.delete(opened)
+                names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
+                self.assertNotIn("renamed-test.bin", names)
+            finally:
+                if opened is not None:
+                    ops.close(opened)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
 
 
 class HandleRelativeWriteContractTests(unittest.TestCase):
