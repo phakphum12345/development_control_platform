@@ -208,7 +208,7 @@ class WindowsProtectedStateSession:
             if sid_principal in BROAD_SIDS:
                 raise WindowsProtectedStateError(f"protected object DACL contains a broad principal: {entry.path}")
             if sid_principal not in _ALLOWED_SIDS and sid_principal != self.user_sid.upper():
-                raise WindowsProtectedStateError(f"protected object DACL contains an unapproved principal: {entry.path}")
+                raise WindowsProtectedStateError(f"protected object DACL contains an unapproved principal {sid}: {entry.path}")
             if ace_type != "A" or rights.upper() not in {"FA", "GA", "0X001F01FF"}:
                 raise WindowsProtectedStateError(f"protected object DACL is not a full-control allow ACE: {entry.path}")
             seen.add(sid_principal)
