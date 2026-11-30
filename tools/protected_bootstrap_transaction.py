@@ -125,7 +125,7 @@ def _assert_private_acl(path: Path, label: str) -> None:
     if isinstance(path, WindowsProtectedPath):
         try:
             path.session.assert_private_acl(path.name, label)
-        except WindowsProtectedStateError as exc:
+        except WindowsPsecAclError as exc:
             raise TransactionError(f"Cannot verify {label} ACL") from exc
         return
     if os.name != "nt":
