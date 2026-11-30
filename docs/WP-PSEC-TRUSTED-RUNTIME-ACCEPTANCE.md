@@ -1,7 +1,7 @@
 # WP-PSEC — Trusted Windows Runtime and Process Isolation Acceptance
 
 **Repository:** `phakphum12345/development_control_platform`  
-**Main baseline:** `148c8311c57532f4338a9371fc6105f70c4e063f`  
+**Main baseline:** `0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`  
 **Candidate branch:** `integration/wp-psec-trusted-runtime-20261130-main148c`  
 **Status:** CANDIDATE / BLOCKED — no production Terminal enablement.
 
