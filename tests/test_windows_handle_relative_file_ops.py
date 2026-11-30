@@ -18,6 +18,9 @@ class FakeKernel:
         self.flushed = False
         self.eof_sizes = []
 
+    def SetFilePointerEx(self, handle, distance, new_position, method):
+        return 1
+
     def WriteFile(self, handle, buffer, size, written, overlapped):
         payload = ctypes.string_at(buffer, size)
         self.writes.append(payload)
