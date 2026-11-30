@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -83,8 +84,19 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
 
         api = _WindowsHandleAclApi()
         with tempfile.TemporaryDirectory(prefix="dcp-wp06-handle-") as root:
+            domain = os.getenv("USERDOMAIN", "")
+            username = os.getenv("USERNAME") or os.getenv("USER")
+            identity = f"{domain}\\\\{username}" if domain else username
+            acl = subprocess.run(
+                ["icacls.exe", root, "/inheritance:r", "/grant:r",
+                 f"{identity}:(OI)(CI)(F)", "*S-1-5-18:(OI)(CI)(F)",
+                 "*S-1-5-32-544:(OI)(CI)(F)"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(acl.returncode, 0, "could not prepare private Windows test directory")
             chain = api.open_ancestor_chain(root)
             opened = None
+            ops = None
             try:
                 parent = chain[-1]
 
@@ -116,7 +128,7 @@ class WindowsNativeHandleSmokeTests(unittest.TestCase):
                 names = {entry.name.casefold() for entry in api.enumerate_directory(parent)}
                 self.assertNotIn("renamed-test.bin", names)
             finally:
-                if opened is not None:
+                if opened is not None and ops is not None:
                     ops.close(opened)
                 for item in reversed(chain):
                     api.close_handle(item.handle)
