@@ -40,6 +40,7 @@ FILE_SHARE_WRITE = 0x00000002
 FILE_SHARE_DELETE = 0x00000004
 FILE_READ_ATTRIBUTES = 0x00000080
 FILE_LIST_DIRECTORY = 0x00000001
+FILE_ADD_FILE = 0x00000002
 READ_CONTROL = 0x00020000
 WRITE_DAC = 0x00040000
 SYNCHRONIZE = 0x00100000
@@ -473,7 +474,7 @@ class _WindowsHandleAclApi:
         )
         desired_access = FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE
         if is_directory:
-            desired_access |= FILE_LIST_DIRECTORY
+            desired_access |= FILE_LIST_DIRECTORY | FILE_ADD_FILE
         if write_dac:
             desired_access |= WRITE_DAC
         create_options = (
