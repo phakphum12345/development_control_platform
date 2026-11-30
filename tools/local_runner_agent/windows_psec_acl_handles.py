@@ -325,7 +325,7 @@ class _WindowsHandleAclApi:
     def open_drive_root(self, drive_root: str) -> HandleEntry:
         handle = self.kernel32.CreateFileW(
             drive_root,
-            FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE,
+            FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | FILE_TRAVERSE | READ_CONTROL | SYNCHRONIZE,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             None,
             OPEN_EXISTING,
@@ -452,7 +452,7 @@ class _WindowsHandleAclApi:
 
     def open_child(
         self, parent: HandleEntry, name: str, *, is_directory: bool,
-        expected_file_id: int, write_dac: bool = True,
+        expected_file_id: int, write_dac: bool = True, extra_access: int = 0,
     ) -> HandleEntry:
         self._validate_component(name)
         if parent.attributes & FILE_ATTRIBUTE_REPARSE_POINT:
