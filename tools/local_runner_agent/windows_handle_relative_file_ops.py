@@ -15,6 +15,7 @@ from typing import Callable
 
 from tools.local_runner_agent.windows_psec_acl_handles import (
     FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_READ_ATTRIBUTES,
     FILE_DIRECTORY_FILE,
     FILE_NON_DIRECTORY_FILE,
     FILE_OPEN,
@@ -120,7 +121,7 @@ class WindowsHandleRelativeFileOps:
         attrs = _OBJECT_ATTRIBUTES(ctypes.sizeof(_OBJECT_ATTRIBUTES), parent.handle,
                                    ctypes.pointer(unicode_name),
                                    OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, None, None)
-        desired = access | READ_CONTROL | SYNCHRONIZE | DELETE
+        desired = access | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE | DELETE
         output = wintypes.HANDLE()
         iosb = _IO_STATUS_BLOCK()
         options = FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_NON_DIRECTORY_FILE
