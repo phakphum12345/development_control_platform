@@ -330,6 +330,66 @@ class JobStoreTests(unittest.TestCase):
         resumed = self.store.resume_unknown(job["id"], "owner@example.test")
         self.assertEqual(resumed["state"], "queued")
 
+    def test_expired_lease_does_not_replay_tampered_checkpoint(self):
+        job, _ = self.create("job-tampered-checkpoint-01")
+        self.store.claim("tamper-worker")
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish",
+            "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {"verified": True}},
+        }
+        self.store.checkpoint(job["id"], "tamper-worker", 1, checkpoint)
+        tampered = {
+            "version": 1, "step": "ready-to-finish",
+            "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {"verified": False}},
+        }
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET checkpoint_json=?,lease_until=? WHERE id=?",
+                (json.dumps(tampered, sort_keys=True, separators=(",", ":")),
+                 "2000-01-01T00:00:00+00:00", job["id"]),
+            )
+        recovered = self.store.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "unknown")
+        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+
+    def test_expired_lease_treats_corrupt_checkpoint_json_as_unknown(self):
+        job, _ = self.create("job-corrupt-checkpoint-01")
+        self.store.claim("corrupt-worker")
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish",
+            "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {}},
+        }
+        self.store.checkpoint(job["id"], "corrupt-worker", 1, checkpoint)
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET checkpoint_json=?,lease_until=? WHERE id=?",
+                ("{", "2000-01-01T00:00:00+00:00", job["id"]),
+            )
+        recovered = self.store.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "unknown")
+        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+
+    def test_expired_lease_requires_checkpoint_digest_for_replay(self):
+        job, _ = self.create("job-missing-checkpoint-digest-01")
+        self.store.claim("digest-worker")
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish",
+            "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {}},
+        }
+        self.store.checkpoint(job["id"], "digest-worker", 1, checkpoint)
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET checkpoint_sha256=NULL,lease_until=? WHERE id=?",
+                ("2000-01-01T00:00:00+00:00", job["id"]),
+            )
+        recovered = self.store.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "unknown")
+        self.assertEqual(self.store.get(job["id"])["error_code"], "OUTCOME_UNKNOWN")
+
     def test_nonterminal_checkpoint_is_not_automatically_replayed(self):
         job, _ = self.create("job-nonterminal-checkpoint-01")
         self.store.claim("nonterminal-worker")
