@@ -168,6 +168,10 @@ The local Windows stack can provision a dedicated Runner credential without plac
 
 The Gateway listens on loopback port 18790; the Dashboard remains on 8789. The Gateway reads the protected token map at startup; Runner tokens are never injected into build subprocesses. Build subprocesses receive only the safe OS/toolchain environment allowlist. Cloud Provisioning remains disabled.
 
+### Protected credential and allowlist transaction
+
+`Setup-DCP-Local-Runner.ps1` is the supported writer for both `runner-tokens.json` and `gateway-local-settings.json`. It commits them together through the protected transaction coordinator in `tools/protected_bootstrap_transaction.py`. The coordinator stores SHA-256-bound original and desired snapshots in a restricted journal, persists PREPARED/COMMITTING/COMMITTED/RECOVERY_REQUIRED states, and serializes every supported reader/writer with one inter-process lock. The PowerShell launchers and Local Auth Proxy recover a pending transaction and read the pair under that same lock before use. Do not edit either JSON file directly; use the setup command so the journal and recovery protocol remain consistent. If recovery reports an error, do not delete the journal or rewrite either file manually; preserve the evidence and investigate before restarting the stack.
+
 If the credential file is created or changed while the Gateway is running, restart the local stack before enrollment so the Gateway reloads the worker token map.
 
 
@@ -332,3 +336,12 @@ restores the caller's process environment after exit.
 - Local Runner requires the selected project ID in `DCP_RUNNER_TRUSTED_LOCAL_PROJECTS`, verifies the queued SHA-256, materializes the snapshot and dispatches only supported fixed build/test targets.
 - Focused coverage: `tests/test_cloud_gateway_local_projects.py`, `tests/test_local_project_snapshot.py`, `tests/test_local_runner_pipeline_e2e.py`, and `tests/test_dashboard_contract.py`.
 - Acceptance still required: live authenticated Dashboard-to-Gateway workflow on Windows, real Windows Runner build/artifact/download verification, and workspace cleanup/reconciliation after forced Runner interruption.
+
+## WP-06 protected Runner/Gateway bootstrap state
+
+The local Runner credential map and Gateway repository allowlist are a separate protected configuration pair, coordinated by `tools/protected_bootstrap_transaction.py`. Setup writers must use `commit_protected_state` (or its CLI), and every consumer must obtain a recovered pair through `read_protected_state`. Direct reads or writes of `runner-tokens.json` or `gateway-local-settings.json` are prohibited.
+
+The coordinator's shared lock provides logical pair consistency only to cooperating readers and writers. PREPARED/COMMITTING journal recovery handles tested process interruptions; it is not a claim that two filesystem entries update simultaneously. File-content flushes are used, but portable directory-entry durability and power-loss guarantees are not established, so this mechanism is not certified as universally crash-atomic. Windows handle-relative path-race protection remains subject to independent native-handle review and target-host acceptance. See [WP-06 Protected Runner/Gateway Bootstrap Transaction](WP06-PROTECTED-BOOTSTRAP-TRANSACTION.md) for the state machine, recovery procedure, platform assumptions, test matrix, and explicit non-claims.
+
+Runner execution remains disabled unless an operator explicitly opts in with the documented trusted-source controls. Bootstrap does not enroll a live Runner, grant Terminal capability, enable cloud provisioning, or activate production services.
+
