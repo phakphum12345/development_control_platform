@@ -14,7 +14,7 @@ The command reads configuration from the current process environment. It does no
 
 ## Safety contract
 
-- SQLite files are opened with URI `mode=ro` and `PRAGMA query_only=ON`.
+- SQLite files are opened with URI `mode=ro&immutable=1` and `PRAGMA query_only=ON`; immutable mode prevents SQLite lock/shared-memory writes.
 - It reads only SQLite metadata: `user_version`, `schema_version`, and table names.
 - It never selects application rows, credentials, tokens, project contents, audit payloads or artifact metadata rows.
 - Missing files are reported as MISSING and are never created.
