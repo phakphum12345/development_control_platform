@@ -108,3 +108,12 @@ def authorize_tenant_action(
     allowed_actions = ROLE_ACTIONS.get(context.membership_role, frozenset())
     if not isinstance(action, str) or action not in allowed_actions:
         raise TenantAuthorizationDenied("not found")
+
+    # Members and contributors may cancel only jobs they submitted. Maintainers
+    # and tenant admins may cancel tenant-shared jobs under the tenant policy.
+    if (
+        action == "jobs.cancel"
+        and context.membership_role in {"member", "contributor"}
+        and resource_owner_principal_id != context.principal_id
+    ):
+        raise TenantAuthorizationDenied("not found")
