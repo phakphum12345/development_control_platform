@@ -75,7 +75,9 @@ def strict_json_object(raw: bytes) -> dict[str, Any]:
             parse_float=_finite_float,
             parse_constant=_reject_non_finite,
         )
-    except (UnicodeDecodeError, json.JSONDecodeError, StrictJSONError, ValueError, RecursionError) as exc:
+    except StrictJSONError:
+        raise
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise StrictJSONError("Request body must be unambiguous UTF-8 JSON") from exc
     if not isinstance(value, dict):
         raise StrictJSONError("Request body must be a JSON object")
