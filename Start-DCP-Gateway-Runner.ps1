@@ -55,21 +55,14 @@ if ($EnableExecution) {
         throw 'Trusted repositories must be unique.'
     }
     if ($TrustedRepository.Count -gt 0) {
-        $settingsFile = Join-Path $env:LOCALAPPDATA 'DCP\gateway-local-settings.json'
-        $settingsItem = Get-Item -LiteralPath $settingsFile -Force -ErrorAction SilentlyContinue
-        if ($null -eq $settingsItem -or
-            (($settingsItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
-            $settingsItem.PSIsContainer -or $settingsItem.Length -gt 16384) {
-            throw 'Gateway repository allowlist is missing or unsafe. Create gateway-local-settings.json under %LOCALAPPDATA%\DCP.'
-        }
-        try { $gatewaySettings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json }
-        catch { throw 'Gateway repository allowlist file is invalid JSON.' }
-        if ($null -eq $gatewaySettings -or $gatewaySettings -isnot [pscustomobject] -or
+        $gatewaySettings = $state.gateway_settings
+        if ($null -eq $gatewaySettings -or
+            $gatewaySettings -isnot [pscustomobject] -or
             @($gatewaySettings.PSObject.Properties).Count -ne 1 -or
             $null -eq $gatewaySettings.PSObject.Properties['allowed_repositories'] -or
             $gatewaySettings.allowed_repositories -isnot [System.Array] -or
             $gatewaySettings.allowed_repositories.Count -gt 20) {
-            throw 'Gateway repository allowlist file has an invalid schema.'
+            throw 'Gateway repository allowlist is missing or invalid. Run Setup-DCP-Local-Runner.ps1 first.'
         }
         foreach ($repository in $TrustedRepository) {
             if ($gatewaySettings.allowed_repositories -cnotcontains $repository) {
