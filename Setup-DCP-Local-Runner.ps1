@@ -178,11 +178,22 @@ if ($null -ne $existingDataDir -and
      -not $existingDataDir.PSIsContainer)) {
     throw 'Local DCP data directory is not a regular directory.'
 }
+$isNewDataDir = ($null -eq $existingDataDir)
 New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
 $verifiedDataDir = Get-Item -LiteralPath $dataDir -Force
 if ((($verifiedDataDir.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) -or
     -not $verifiedDataDir.PSIsContainer) {
     throw 'Local DCP data directory resolved to a reparse point or non-directory.'
+}
+if ($isNewDataDir) {
+    # A newly created directory may inherit broad grants from LOCALAPPDATA.
+    # Remove inheritance and establish a narrow ACL before any protected bytes
+    # are written. Existing directories are never silently repaired.
+    $bootstrapIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    & icacls.exe $dataDir /inheritance:r /grant:r "$($bootstrapIdentity):(OI)(CI)(M)" '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-544:(OI)(CI)(F)' | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not establish a restricted ACL on the new local DCP data directory.'
+    }
 }
 # Fail closed if the directory containing credentials/settings is broadly readable.
 Assert-RestrictedFileAcl -Path $dataDir -Label 'Local DCP data directory'
