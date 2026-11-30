@@ -36,10 +36,6 @@ def private_temp_directory():
         if result.returncode:
             temp.cleanup()
             raise RuntimeError("Could not prepare isolated protected transaction test directory")
-        acl_inspect = subprocess.run(
-            ["icacls.exe", str(directory)], capture_output=True, text=True, check=False
-        )
-        print("DCP_TEST_PRIVATE_ACL", acl_inspect.stdout, acl_inspect.stderr)
     return temp, directory
 
 
