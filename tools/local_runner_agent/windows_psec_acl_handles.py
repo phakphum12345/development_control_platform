@@ -240,6 +240,15 @@ class _WindowsHandleAclApi:
             ctypes.POINTER(wintypes.LPVOID),
         ]
         a.SetEntriesInAclW.restype = wintypes.DWORD
+        a.GetLengthSid.argtypes = [wintypes.LPVOID]
+        a.GetLengthSid.restype = wintypes.DWORD
+        a.InitializeAcl.argtypes = [wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD]
+        a.InitializeAcl.restype = wintypes.BOOL
+        a.AddAccessAllowedAceEx.argtypes = [
+            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+            wintypes.DWORD, wintypes.LPVOID,
+        ]
+        a.AddAccessAllowedAceEx.restype = wintypes.BOOL
         a.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
             wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
             ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(wintypes.DWORD),
