@@ -189,6 +189,8 @@ def _restrict_acl(path: Path) -> None:
 
 
 def _check_directory(directory: Path) -> Path:
+    if os.name == "nt":
+        raise TransactionError("Windows protected state requires a retained directory handle")
     try:
         directory = Path(os.path.abspath(directory))
         info = directory.lstat()
@@ -270,6 +272,8 @@ def _safe_read(path: Path, maximum: int, label: str) -> bytes | None:
             return path.session.read_file(path.name, maximum, label)
         except WindowsPsecAclError as exc:
             raise TransactionError(str(exc)) from exc
+    if os.name == "nt":
+        raise TransactionError("Windows protected-file reads require a retained file handle")
     _assert_regular_or_missing(path, label)
     try:
         before = path.lstat()
