@@ -396,28 +396,38 @@ class ProtectedBootstrapTransactionTests(unittest.TestCase):
 
     def test_concurrent_writers_leave_a_complete_consistent_pair(self):
         self.write_pair()
-        errors = []
-
-        def writer(worker, repository):
-            try:
-                tx.commit_protected_state(
-                    self.directory,
-                    {worker: worker[-1] * 40},
-                    {"allowed_repositories": [repository]},
-                )
-            except Exception as exc:
-                errors.append(exc)
-
-        threads = [
-            threading.Thread(target=writer, args=("worker-a", "owner/a")),
-            threading.Thread(target=writer, args=("worker-b", "owner/b")),
+        writer_code = (
+            "import sys\\n"
+            "from pathlib import Path\\n"
+            "from tools.protected_bootstrap_transaction import commit_protected_state\\n"
+            "directory, worker, token, repository = sys.argv[1:]\\n"
+            "commit_protected_state(Path(directory), {worker: token}, "
+            "{'allowed_repositories': [repository]})\\n"
+        )
+        writers = [
+            subprocess.Popen(
+                [
+                    sys.executable, "-c", writer_code, str(self.directory),
+                    "worker-a", "a" * 40, "owner/a",
+                ],
+                cwd=str(Path.cwd()),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ),
+            subprocess.Popen(
+                [
+                    sys.executable, "-c", writer_code, str(self.directory),
+                    "worker-b", "b" * 40, "owner/b",
+                ],
+                cwd=str(Path.cwd()),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            ),
         ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=30)
-        self.assertTrue(all(not thread.is_alive() for thread in threads), "Concurrent writer deadlocked")
-        self.assertEqual(errors, [])
+        results = [writer.communicate(timeout=30) for writer in writers]
+        self.assertEqual([writer.returncode for writer in writers], [0, 0], results)
         state = tx.read_protected_state(self.directory)
         worker, token = next(iter(state["runner_tokens"].items()))
         repository = state["gateway_settings"]["allowed_repositories"][0]
