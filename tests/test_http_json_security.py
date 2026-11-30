@@ -38,6 +38,12 @@ class StrictJSONDecoderTests(unittest.TestCase):
                 with self.assertRaises(StrictJSONError):
                     strict_json_object(raw)
 
+    def test_rejects_excessively_nested_json(self):
+        raw = (b'{"nested":' * 2000) + b'0' + (b'}' * 2000)
+        self.assertLessEqual(len(raw), 32768)
+        with self.assertRaises(StrictJSONError):
+            strict_json_object(raw)
+
     def test_rejects_invalid_utf8_invalid_json_and_non_object_values(self):
         for raw in (b'{"value":"\xff"}', b'{"value":', b'[1,2]', b'null', b'"text"'):
             with self.subTest(raw=raw):
