@@ -172,3 +172,11 @@ The historical 2026-11-14 inventory above remains tied to its original SHA and c
 Current recursive tree: 371 entries / 343 blobs. Current path counts: 101 `tools/`, 116 `tests/`, 73 `docs/`, 9 GitHub workflows. Exact main CI and open-PR head evidence are recorded in [DCP Live Repository Audit 2026-11-25](DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md).
 
 WP-00A is PASS for path enumeration only. WP-00B/00C/00D remain PARTIAL; WP-00E is IN_PROGRESS. PR #150 contains useful unique audit artifacts but is based on a historical SHA and must be reconciled rather than merged wholesale. WP-06/#152, Dashboard/#151, PSEC/#149 and UB-00/#155 remain subject to their independently recorded gates.
+
+
+## 2026-11-30 WP-06 protected bootstrap reconciliation
+
+- The journaled Runner credential/Gateway settings pair transaction is carried forward on `integration/wp06-protected-bootstrap-20261130-main148c` from the previously validated integration candidate.
+- The supported writer and consumers use the transaction coordinator and a shared inter-process recovery/read contract. The coordinator documents PREPARED, COMMITTING, COMMITTED and RECOVERY_REQUIRED states, SHA-256-bound snapshots, fail-closed recovery and protected ACL checks.
+- WP-06 remains PARTIAL / HOLD: Windows handle-relative protection against concurrent reparse/path replacement is not yet proven. Track the adversarial implementation and target-host acceptance in issue #165.
+- No Runner execution, Terminal enablement, cloud provisioning, credentials rotation or production activation is authorized by this status entry.
