@@ -211,7 +211,7 @@ Non-Python test assets:
 
 WP-00C remains **PARTIAL**. The current source census establishes 116 test paths, 112 Python files, 110 Python test modules, 3 PowerShell scripts, 1 browser support asset, 1,034 syntactic `test_*` definitions and the nine-workflow/twelve-job map. It does not establish actual collected or passed test counts, complete fixture/skip semantics, requirement traceability or target-host acceptance.
 
-No runtime code, test behavior, credentials, roles, provider configuration, cloud resource or deployment was changed by this inventory.
+No product runtime behavior, credentials, roles, provider configuration, cloud resource or deployment was changed by this inventory. The branch adds a read-only AST inventory utility and its tests; it does not import or execute the source files being inventoried.
 
 
 ## 8. Actual CI collection evidence added after the source census
@@ -240,3 +240,24 @@ The same Validate job subsequently ran four additional targeted browser tests, e
 The same workflow run's Windows dynamic-port launcher integration job (job ID `139353264190`) completed SUCCESS and passed the real `cmd.exe` shim, Runner job-to-artifact pipeline, hardlink containment, Local Folder snapshot-to-build, legacy launcher, bootstrap parsing, protected credential setup and dynamic Dashboard launcher steps. The optional Windows runner acceptance job was SKIPPED; it is not a target-host PSEC acceptance result.
 
 **Interpretation:** this closes the gap between syntactic definitions and one actual collected-suite count for this exact workflow run. It does not prove every test was executed on every OS, and the 34 skips remain visible obligations or host-specific exclusions. Target-host NTFS/AppContainer/PSEC acceptance remains separate.
+
+
+## 9. Read-only AST inventory utility
+
+The branch adds `scripts/audit_test_inventory.py` and `tests/test_audit_test_inventory.py` to make the source-declaration census repeatable without importing or executing test modules.
+
+Run from the repository root:
+
+```powershell
+python scripts/audit_test_inventory.py --root .
+```
+
+The default mode writes JSON to stdout and does not create or modify files. An explicit output path is required to persist a report:
+
+```powershell
+python scripts/audit_test_inventory.py --root . --output artifacts/dcp-test-inventory.json
+```
+
+The report records each `tests/test_*.py` module, AST test definitions, class counts, lifecycle hooks, skip decorators, runtime skip calls, pytest fixture/parametrize declarations, and statically observed subprocess call sites. Syntax/read failures are reported as parse errors and produce a non-zero exit code.
+
+**Evidence boundary:** this is a source inventory, not unittest collection, test execution, workflow selection, skip-condition evaluation, or PASS evidence. A declared test method may not be collected; a skip decorator may be conditional; subprocess call detection is static. The tool deliberately does not infer outcomes. Requirement IDs and workflow/job/step relationships still require the separate traceability crosswalk.
