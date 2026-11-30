@@ -122,7 +122,7 @@ This delta closes only a source/test-anchor freshness discrepancy. It does not c
 ## 2026-11-30 source-backed delta — WP-02 checkpoint replay integrity
 
 **Implementation branch:** `work/wp02-checkpoint-integrity-20261130`  
-**Pre-documentation code SHA:** `23a7339fa6e1036ee7670262cbf5332723a9162d`  
+**Code revision audited in this documentation update:** `4d7329c4d1c19cf963c1ece0c5fdf33c1a483266`  
 **Status:** IMPLEMENTED IN BRANCH / EXACT-HEAD CI PENDING; WP-02 remains PARTIAL.
 
 Expired-lease recovery previously parsed `checkpoint_json` and trusted its `safe_to_resume` / terminal outcome fields without comparing the stored canonical JSON bytes to the persisted `checkpoint_sha256`. Corrupt JSON could abort the recovery sweep, and a modified but still valid JSON checkpoint could be treated as replayable.
@@ -140,5 +140,6 @@ Focused regression tests:
 - `test_expired_lease_treats_corrupt_checkpoint_json_as_unknown`
 - `test_expired_lease_requires_checkpoint_digest_for_replay`
 - `test_expired_lease_rejects_malformed_checkpoint_digest`
+- `test_expired_lease_does_not_replay_oversized_checkpoint`
 
 **Evidence boundary:** this closes checkpoint-integrity validation before automatic lease replay only. It does not provide a database backup/restore drill, whole-database corruption repair, power-loss durability proof, or complete OIDC deployment acceptance. WP-02 and RQ-022 remain open until their other acceptance rows are verified.
