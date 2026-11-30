@@ -8,6 +8,7 @@ BOOTSTRAP = (ROOT / "Setup-DCP-Local-Runner.ps1").read_text(encoding="utf-8-sig"
 LOCAL_LAUNCHER = (ROOT / "Start-DCP-Local-Runner.ps1").read_text(encoding="utf-8-sig")
 GATEWAY_LAUNCHER = (ROOT / "Start-DCP-Gateway-Runner.ps1").read_text(encoding="utf-8-sig")
 AUTH_PROXY = (ROOT / "tools" / "local_auth_proxy.py").read_text(encoding="utf-8")
+BOOTSTRAP_TEST = (ROOT / "tests" / "test_local_runner_bootstrap.ps1").read_text(encoding="utf-8-sig")
 
 
 class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
@@ -55,6 +56,11 @@ class ProtectedRunnerBootstrapTransactionContractTests(unittest.TestCase):
             self.assertIn("read-state --directory $dataDir", source)
             self.assertNotIn("Get-Content -LiteralPath $credentialFile -Raw", source)
             self.assertNotIn("Get-Content -LiteralPath $settingsFile -Raw", source)
+
+    def test_windows_bootstrap_acceptance_uses_transaction_reader(self):
+        self.assertIn("read-state --directory $Directory", BOOTSTRAP_TEST)
+        self.assertNotIn("Get-Content -LiteralPath $credentialFile -Raw", BOOTSTRAP_TEST)
+        self.assertNotIn("Get-Content -LiteralPath $settingsFile -Raw", BOOTSTRAP_TEST)
 
     def test_auth_proxy_gateway_environment_reads_both_values_once(self):
         start = AUTH_PROXY.index("def gateway_child_environment")
