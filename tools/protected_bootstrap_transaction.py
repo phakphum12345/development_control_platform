@@ -42,8 +42,8 @@ def _unique_json_object(pairs):
     return result
 
 
-_WORKER_ID = re.compile(r"[A-Za-z0-9_.:-]{1,100}\\Z")
-_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\\Z")
+_WORKER_ID = re.compile(r"[A-Za-z0-9_.:-]{1,100}\Z")
+_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
 
 
 def _validate_runner_tokens(value: object, *, allow_empty: bool) -> dict:
