@@ -82,3 +82,42 @@ The existing UB-00 audit remains **IN_PROGRESS** until these gates are closed. T
 ## 7. Explicit non-claims
 
 This inventory does not implement or accept multi-account login, personal tenant provisioning, organization membership, tenant isolation, Workspace persistence/API/UI, job/artifact ownership, worker grants, cloud database topology or production deployment. No runtime, database, credential, secret, cloud resource or production setting is changed by this document.
+
+
+## 8. Local Auth Proxy session and route crosswalk
+
+Source inspected: `tools/local_auth_proxy.py` at the same main baseline.
+
+### Session model
+
+- `LocalAuthProxy.sessions` and `preview_sessions` are process-memory dictionaries protected by an in-process lock; they are not durable or shared across Gateway/Proxy replicas.
+- `new_session()` creates a random session ID and CSRF secret. Authenticated sessions always use the one configured local Owner username.
+- `get_session()` enforces a 12-hour process-local TTL and removes expired preview-session records.
+- `sign_gateway()` signs the configured username with the literal Gateway role `owner`; this is not an OIDC principal mapping or normal-member admission path.
+- Login verifies the configured local Owner credentials, rotates away the pre-auth session and creates a new authenticated session. Logout removes that session and revokes every associated preview cookie.
+- Preview cookies are scoped to the exact Job/runtime content path, HttpOnly, Secure, SameSite=None, and bounded by both preview expiry and the parent session's remaining lifetime. Preview content can use the scoped cookie, but the Gateway must still authorize the parent Job/runtime operation.
+- These properties are a local single-Owner compatibility path. They must not be widened into multi-account behavior by trusting a browser-supplied username, tenant ID, role or membership.
+
+### Route families observed in the Proxy
+
+| Method / route family | Proxy behavior | Current security boundary | Tenancy requirement |
+|---|---|---|---|
+| `GET /healthz` | Returns local Proxy/Gateway safe status | No identity payload | Keep bounded and credential-free |
+| `GET /api/auth/session` | Creates or returns pre-auth/Owner session and CSRF token | In-memory single-Owner session | Replace only through a distinct durable multi-account session path; preserve local Owner mode |
+| `POST /api/auth/login`, `POST /api/auth/logout` | Local Owner login/logout | Same-origin, pre-auth/authenticated CSRF; login throttled per client IP | OIDC admission must not reuse local username/password or grant Owner |
+| `GET /api/jobs`, Job detail/logs/events/artifact descendants | Strict path/query allowlist then Gateway proxy | Authenticated local session; Gateway role checks | Authorize parent Job by tenant/principal before every child read/download |
+| `POST /api/jobs`, cancel/resume | Strict route handling and body constraints | Same-origin + authenticated session + CSRF; Gateway preserves sensitive Owner checks | Member actions must be explicit capabilities and tenant-scoped; do not relax existing Owner checks globally |
+| Preview list/start/status/content/stop | Separate Job/runtime route handling and scoped preview cookies | Authenticated session or exact scoped preview capability; cookie revocation on stop/logout | Resolve tenant-scoped parent Job before creating, reading or stopping any runtime |
+| Artifact download | Dedicated bounded streaming path | Authenticated session, bounded response and forwarded Gateway identity | Parent Job authorization before artifact metadata/blob access |
+| GitHub repository/ref/commit/project reads | Strict repository/ref path and query allowlist | Authenticated local session; Gateway repository authorization | Repository grants must be explicit tenant resources, not inferred from a user-provided repo string |
+| Local Project/root routes | Read/list/detail routes through allowlist | Owner-only Gateway API and per-user local registry | Remain host-local; remote tenant members cannot enumerate or submit arbitrary host paths |
+| Terminal templates/events/import/review/command preview | Read allowlist and explicit POST route patterns | Owner/approval and disabled execution boundaries | Keep platform-controlled until separate tenant template and execution policy is accepted |
+| Infrastructure, cloud runners, Runner drain/enable, gates | Explicit route patterns and allowlists | Same-origin + CSRF; Gateway Owner/Operator and independent fail-closed gates | Platform-global; tenant admin must not gain infrastructure/paid-resource authority |
+| Recon and other `/api/*` paths | Unlisted paths return 404 | Default-deny Proxy allowlist | New Workspace routes require explicit Proxy allowlist, session mode, CSRF and Gateway policy review together |
+
+### Route-level acceptance still required
+
+The route crosswalk above is source inventory, not a full route-by-route authorization proof. Before UB-00 closes, add a machine-readable route matrix with every Gateway handler path/method, Proxy exposure, role/capability, CSRF/origin requirement, parent-resource dependency, and corresponding positive/negative test. Include path normalization, query ordering, unknown methods, stale sessions, logout/preview revocation, direct Gateway access, and child-resource IDOR cases.
+
+The Proxy must never be treated as the only authorization boundary: Gateway authorization must independently reject unauthorized requests even if a route is forwarded. Likewise, a Gateway endpoint is not browser-reachable unless the Proxy allowlist explicitly exposes it.
+
