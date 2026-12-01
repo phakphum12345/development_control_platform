@@ -151,6 +151,27 @@ class RunnerRegistryTests(unittest.TestCase):
         self.assertEqual(row["preflight_report"]["tools"]["android_sdk"]["version"], "present")
         self.assertNotIn("/home/private-user", str(row["preflight_report"]))
 
+    def test_preflight_storage_redacts_path_like_versions_from_all_tools(self):
+        self.registry.register("runner-private-paths", "linux", ["flutter", "web"], online=False)
+        report = self._preflight_report()
+        report["tools"]["git"]["version"] = "/home/alice/.local/bin/git"
+        report["tools"]["flutter"]["version"] = "C:\\Users\\Alice\\src\\flutter\\bin\\flutter.bat"
+        report["tools"]["python"] = {"installed": True, "version": "3.12.2"}
+        row = self.registry.record_preflight("runner-private-paths", report)
+        stored = row["preflight_report"]["tools"]
+        self.assertEqual(stored["git"]["version"], "present")
+        self.assertEqual(stored["flutter"]["version"], "present")
+        self.assertEqual(stored["python"]["version"], "3.12.2")
+        self.assertNotIn("alice", str(row["preflight_report"]).lower())
+        self.assertNotIn("C:\\", str(row["preflight_report"]))
+
+    def test_preflight_storage_rejects_path_values_in_missing_tool_list(self):
+        self.registry.register("runner-private-missing", "linux", ["flutter", "web"], online=False)
+        report = self._preflight_report()
+        report["missing_required_tools"] = ["/home/alice/private-tool"]
+        with self.assertRaisesRegex(ValueError, "report fields are invalid"):
+            self.registry.record_preflight("runner-private-missing", report)
+
     def test_live_runner_connection_is_separate_from_registry_and_authorization(self):
         self.registry.register("runner-live", "linux", ["flutter", "linux"], online=True)
         row = self.registry.get("runner-live")
