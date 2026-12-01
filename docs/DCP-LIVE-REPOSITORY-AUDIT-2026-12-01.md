@@ -132,3 +132,26 @@ The repository has 9 workflows. The main Validate workflow runs pip-audit agains
 - Hosted CI PASS does not replace target-host acceptance.
 - SKIPPED, BLOCKED and UNKNOWN remain distinct from PASS.
 - Current main is not yet an all-account multi-tenant production-ready platform.
+
+
+## 8. 2026-12-02 exact-head refresh
+
+Main remains `249560f1b8a63c1c7f50609149898453afe43eb5`. The repository currently has 29 open PRs and 3 open issues (#165, #166, #174). No PR was merged in this refresh.
+
+| PR | Exact head | Latest evidence | Disposition |
+|---|---|---|---|
+| #212 WP-06 launcher reads | `3647a6a47f22f15c22f9dbb4ef7e75dcc720e6dd` | Native WP-06, Windows Auth Proxy/Gateway, dynamic-port, Recovery Ubuntu/Windows and Linux emulator PASS; Validate IN_PROGRESS; Windows runner acceptance SKIPPED. | Draft; no independent approval; target-host acceptance still separate. |
+| #213 Local Auth Proxy state | `a17004da4d0ff803e9f1296da453f744a370fe76` | Native WP-06 PASS; Windows Auth Proxy/Gateway IN_PROGRESS; Validate/dynamic-port/Recovery/Linux emulator queued or in progress; Windows runner acceptance SKIPPED. | Draft; exact-head CI not complete. |
+| #210 WP-06 race tests | `210a0ce2929f881ac33cc4272d90d539807fd2fa` | Validate, native WP-06, dynamic-port, Windows Auth Proxy/Gateway and Linux emulator PASS; runner acceptance SKIPPED. | Draft; issue #165 remains open pending target-host evidence. |
+| #173 PSEC runtime | `d77385f2d9270d3fd81e482122adf745a54d9499` | Standard CI PASS; hosted capability probe's result is BLOCKED. | Draft/HOLD; issue #166 remains open. |
+| #172 WP-06 integration | `66c3af1f90d7a91c1307d924766c0a76e3fbc4b2` | Validate, native WP-06, dynamic-port and Linux emulator fail. | HOLD; do not merge or use as base. |
+
+The current PR dependency graph also includes:
+- Identity/tenancy: #192 schema → #202 identity resolver → #203 DB authorization; #195 policy primitives and #196 issuer-bound OIDC sessions are separate review slices. The Gateway/resource-store enforcement gap tracked by #174 remains open.
+- RCEP: #197 protocol merged; #199 is the UI base for #204 authenticated host preflight. #198 is the source map.
+- ARPS: #206 Task Contract → #207 diagnosis/strategies → #208 evaluation → #209 bounded experiments; #205 is the design/source map.
+- Application Control: #180 design and #181 typed contracts; no end-to-end runtime implementation is claimed.
+
+The ruleset remains active and requires seven status checks, one approval, approval of the last push and resolved review threads. The reviewed PR sample has no independent approvals recorded. Therefore no PR is merge-ready solely because its CI is green.
+
+No target-host acceptance, production deployment, secrets change, live ACL mutation, cloud provisioning or Runner/Terminal execution enablement occurred. A successful hosted workflow that reports capability state BLOCKED remains BLOCKED, and SKIPPED runner acceptance remains non-PASS.
