@@ -225,6 +225,81 @@ class IdentityMigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(IdentityMigrationError, "constraints"):
             self.migrate()
 
+    def test_unversioned_partial_identity_schema_is_rejected_without_mutation(self):
+        self.db.execute(
+            "CREATE TABLE identity_principals (principal_id TEXT PRIMARY KEY)"
+        )
+        before = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        with self.assertRaisesRegex(IdentityMigrationError, "Unversioned identity tables"):
+            self.migrate()
+        after = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        self.assertEqual(before, after)
+        self.assertFalse(self.db.in_transaction)
+
+    def test_empty_migration_ledger_with_partial_identity_schema_is_rejected(self):
+        self.db.execute(
+            f"CREATE TABLE {MIGRATION_TABLE} "
+            "(version INTEGER PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)"
+        )
+        self.db.execute(
+            "CREATE TABLE identity_principals (principal_id TEXT PRIMARY KEY)"
+        )
+        before = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        with self.assertRaisesRegex(IdentityMigrationError, "partial identity schema"):
+            self.migrate()
+        after = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        self.assertEqual(before, after)
+        self.assertEqual(
+            self.db.execute(f"SELECT count(*) FROM {MIGRATION_TABLE}").fetchone()[0],
+            0,
+        )
+
+    def test_identity_audit_event_schema_is_credential_free_and_tenant_bound(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "subject")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        self.db.execute(
+            "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+            ("e1", "p1", "t1", "personal_tenant.provisioned", "allow", "c1", 2),
+        )
+        row = self.db.execute(
+            "SELECT * FROM identity_audit_events WHERE event_id='e1'"
+        ).fetchone()
+        self.assertEqual(row["actor_principal_id"], "p1")
+        self.assertEqual(row["tenant_id"], "t1")
+        self.assertEqual(row["decision"], "allow")
+        self.assertNotIn("issuer", row.keys())
+        self.assertNotIn("subject", row.keys())
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e2", "p1", "t1", "unexpected.action", "allow", "c2", 3),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e3", "missing-principal", "t1", "personal_tenant.provisioned", "allow", "c3", 4),
+            )
+
     def test_migration_rejects_nested_transaction_and_invalid_timestamp(self):
         self.db.execute("BEGIN")
         with self.assertRaisesRegex(IdentityMigrationError, "outside a transaction"):
