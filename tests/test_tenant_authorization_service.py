@@ -66,6 +66,7 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
             "UPDATE identity_memberships SET status='revoked', revoked_at=3 WHERE membership_id=?",
             (self.identity.membership_id,),
         )
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
@@ -76,6 +77,7 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
             "UPDATE identity_memberships SET status='invited' WHERE membership_id=?",
             (self.identity.membership_id,),
         )
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
@@ -86,6 +88,7 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
             "UPDATE identity_principals SET status='disabled' WHERE principal_id=?",
             (self.identity.principal_id,),
         )
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
@@ -96,12 +99,18 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
             "UPDATE identity_tenants SET status='suspended' WHERE tenant_id=?",
             (self.identity.tenant_id,),
         )
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
         self.db.rollback()
 
     def test_member_cannot_manage_members_or_delete_projects(self):
+        self.db.execute(
+            "UPDATE identity_memberships SET role='member' WHERE membership_id=?",
+            (self.identity.membership_id,),
+        )
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize(action="workspace.members.manage")
@@ -133,6 +142,7 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
 
     def test_database_failure_fails_closed(self):
         self.db.execute("DROP TABLE identity_memberships")
+        self.db.commit()
         self.begin()
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
