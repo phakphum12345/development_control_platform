@@ -171,15 +171,30 @@ def sanitize_preflight_report(report: dict) -> dict:
     if not isinstance(report, dict):
         raise ValueError("Runner preflight report must be an object")
     tools = report.get("tools")
-    if not isinstance(tools, dict):
-        raise ValueError("Runner preflight tools are invalid")
+    capabilities = report.get("detected_capabilities")
+    missing = report.get("missing_required_tools")
+    if (
+        not isinstance(tools, dict)
+        or not isinstance(capabilities, list)
+        or any(not isinstance(value, str) for value in capabilities)
+        or not isinstance(missing, list)
+        or any(not isinstance(value, str) for value in missing)
+    ):
+        raise ValueError("Runner preflight tools or capability fields are invalid")
     safe_tools = {}
     for name, info in tools.items():
-        if not isinstance(name, str) or not isinstance(info, dict):
+        if (
+            not isinstance(name, str) or not isinstance(info, dict)
+            or not isinstance(info.get("installed"), bool)
+            or (
+                info.get("version") is not None
+                and not isinstance(info.get("version"), str)
+            )
+        ):
             raise ValueError("Runner preflight tool entry is invalid")
         item = {
-            "installed": info.get("installed") is True,
-            "version": info.get("version") if isinstance(info.get("version"), str) else None,
+            "installed": info["installed"],
+            "version": info.get("version"),
         }
         if name == "android_sdk":
             item["version"] = "present" if item["installed"] else None
@@ -191,8 +206,8 @@ def sanitize_preflight_report(report: dict) -> dict:
         "schema_version": report.get("schema_version"),
         "host_os": report.get("host_os"),
         "tools": safe_tools,
-        "detected_capabilities": list(report.get("detected_capabilities", [])),
-        "missing_required_tools": list(report.get("missing_required_tools", [])),
+        "detected_capabilities": list(capabilities),
+        "missing_required_tools": list(missing),
         "minimum_agent_prerequisites_met": report.get("minimum_agent_prerequisites_met") is True,
         "execution_enabled": False,
         "gateway_contacted": False,
