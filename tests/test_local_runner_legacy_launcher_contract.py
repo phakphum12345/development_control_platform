@@ -38,6 +38,9 @@ class LegacyLocalRunnerLauncherContractTests(unittest.TestCase):
         self.assertIn("prepare-directory --directory $dataDir", SETUP)
         self.assertIn("prepare-directory --directory $dataDir", SETUP)
         self.assertIn("$dataDirItem.Attributes", SCRIPT)
+        self.assertIn("tools.protected_bootstrap_transaction read-state --directory $dataDir", SCRIPT)
+        self.assertNotIn("Get-Content -LiteralPath $credentialFile", SCRIPT)
+        self.assertNotIn("Get-Content -LiteralPath $gatewaySettingsFile", SCRIPT)
         self.assertIn("Local DCP data directory is missing or unsafe.", SCRIPT)
 
     def test_start_validates_every_gateway_allowlist_entry(self):
