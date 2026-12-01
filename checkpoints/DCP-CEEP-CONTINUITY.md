@@ -345,3 +345,5 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - PR #199 is the RCEP-1 UI slice; #204 depends on its branch and remains Draft. PRs #205–#209 form the ARPS dependency chain. PRs #180/#181 remain Application Control design/contract slices.
 - No PR currently has independent review approval recorded in the reviewed sample. Branch rules require one approval, last-push approval, resolved review threads and all seven required checks. No merge is permitted until all gates pass.
 - No target-host acceptance, production, secret, live ACL, cloud provisioning or deployment operation was performed. Continue to treat SKIPPED, BLOCKED and UNKNOWN as non-PASS.
+
+- Merge-order conflict note: PR #188 (issuer/audience-bound trusted assertion) and PR #213 both modify `tools/local_auth_proxy.py`. Review/merge #188 first, then reconcile/rebase #213 against the resulting main and rerun exact-head CI. Do not merge #213 from its current main-based snapshot after #188 changes land.
