@@ -61,9 +61,6 @@ class OIDCIngressContractTests(unittest.TestCase):
         self.assertIn('add_header Cache-Control "no-store" always;', config)
 
 
-if __name__ == "__main__":
-    unittest.main()
-\n
 class OIDCProxyIdentitySubjectBoundaryTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
@@ -78,7 +75,7 @@ class OIDCProxyIdentitySubjectBoundaryTests(unittest.TestCase):
             nonce = "n" * 24
             session = "s" * 24
             role = "member"
-            canonical = "\\n".join((
+            canonical = "\n".join((
                 "2", OIDCProxyIdentitySubjectBoundaryTests.ISSUER,
                 OIDCProxyIdentitySubjectBoundaryTests.AUDIENCE,
                 self.command, self.path, subject, role, session, timestamp, nonce,
@@ -122,3 +119,5 @@ class OIDCProxyIdentitySubjectBoundaryTests(unittest.TestCase):
         identity = self.verifier().verify(self.Handler("s" * 256))
         self.assertIsNone(identity)
 
+if __name__ == "__main__":
+    unittest.main()
