@@ -17,6 +17,27 @@ _OS = {"linux", "windows", "macos"}
 _CAPABILITIES = {"flutter", "android", "web", "linux", "windows", "macos", "ios", "playwright", "terminal"}
 
 
+_PREFLIGHT_TOOLS = frozenset({
+    "python", "git", "flutter", "node", "playwright", "java", "android_sdk",
+    "adb", "visual_studio", "xcodebuild", "xcrun", "cocoapods",
+    "clang", "cmake", "ninja",
+})
+
+
+def _safe_preflight_version(value: str | None, installed: bool) -> str | None:
+    """Keep version-like text only; never persist host paths or path-bearing output."""
+    if not isinstance(value, str) or not value:
+        return None
+    safe = (
+        len(value) <= 120
+        and value[0].isascii()
+        and value[0].isalnum()
+        and value.isascii()
+        and all(char.isalnum() or char in " ._+()-" for char in value)
+    )
+    return value if safe else ("present" if installed else None)
+
+
 class WorkerNotFound(KeyError):
     pass
 
@@ -155,25 +176,23 @@ class RunnerRegistry:
         missing = report.get("missing_required_tools")
         prerequisites = report.get("minimum_agent_prerequisites_met")
         if (
-            host_os not in _OS or not isinstance(tools, dict) or len(tools) > 24
+            not isinstance(host_os, str) or host_os not in _OS
+            or not isinstance(tools, dict) or len(tools) > 24
             or not isinstance(capabilities, list) or len(capabilities) > 16
             or any(not isinstance(value, str) or value not in _CAPABILITIES for value in capabilities)
             or len(set(capabilities)) != len(capabilities)
             or not isinstance(missing, list) or len(missing) > 16
-            or any(not isinstance(value, str) or len(value) > 64 for value in missing)
+            or any(not isinstance(value, str) or value not in _PREFLIGHT_TOOLS for value in missing)
+            or len(set(missing)) != len(missing)
             or not isinstance(prerequisites, bool)
         ):
             raise ValueError("Runner preflight report fields are invalid")
 
-        allowed_tools = {
-            "python", "git", "flutter", "node", "playwright", "java", "android_sdk",
-            "adb", "visual_studio", "xcodebuild", "xcrun", "cocoapods",
-            "clang", "cmake", "ninja",
-        }
         sanitized_tools = {}
         for name, value in tools.items():
             if (
-                name not in allowed_tools or not isinstance(value, dict)
+                not isinstance(name, str) or name not in _PREFLIGHT_TOOLS
+                or not isinstance(value, dict)
                 or not set(value).issubset({
                     "installed", "version", "browser_installed", "websocket_routing"
                 })
@@ -185,10 +204,10 @@ class RunnerRegistry:
                 version is not None and (not isinstance(version, str) or len(version) > 240)
             ):
                 raise ValueError("Runner preflight tool status is invalid")
-            # Android SDK version is a local filesystem path in the current
-            # preflight implementation; never persist or expose that path.
-            safe_version = ("present" if installed else None) if name == "android_sdk" else version
-            item = {"installed": installed, "version": safe_version}
+            item = {
+                "installed": installed,
+                "version": _safe_preflight_version(version, installed),
+            }
             for extra in ("browser_installed", "websocket_routing"):
                 if extra in value:
                     if not isinstance(value[extra], bool):
