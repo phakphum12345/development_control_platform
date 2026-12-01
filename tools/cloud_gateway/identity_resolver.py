@@ -51,7 +51,7 @@ def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
     ):
         raise ValueError("Issuer must be an absolute HTTPS URI without credentials, query, or fragment")
     if not isinstance(subject, str) or not subject.isascii() or not 1 <= len(subject) <= 255:
-        raise ValueError("Subject must be a non-empty opaque string of at most 512 characters")
+        raise ValueError("Subject must be a non-empty opaque string of at most 255 characters")
     if isinstance(now, bool) or not isinstance(now, int) or now < 0:
         raise ValueError("Timestamp must be a non-negative integer")
 
@@ -133,6 +133,10 @@ def resolve_verified_identity(
         ).fetchone()
         membership_created = membership is None
         if membership is None:
+            if not personal_tenant_created:
+                raise IdentityResolutionError(
+                    "Existing personal tenant has no membership; manual review is required"
+                )
             membership_id = str(uuid.uuid4())
             # tenant_admin is scoped only to this principal's own personal tenant;
             # it does not grant platform.owner or platform.operator authority.
