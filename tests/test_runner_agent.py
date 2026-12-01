@@ -343,6 +343,47 @@ class WindowsLegacyRunnerAcceptanceTests(unittest.TestCase):
         self.assertFalse(safe["execution_enabled"])
         self.assertFalse(safe["gateway_contacted"])
 
+    def test_preflight_report_sanitizer_redacts_paths_from_every_tool_version(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "windows",
+            "tools": {
+                "python": {"installed": True, "version": "C:\\Users\\Alice\\Python\\python.exe"},
+                "git": {"installed": True, "version": "/home/alice/.local/bin/git"},
+                "java": {"installed": True, "version": "\\\\build-host\\tools\\jdk"},
+                "flutter": {"installed": True, "version": "Flutter 3.50.1"},
+            },
+            "detected_capabilities": ["flutter", "web"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        safe = sanitize_preflight_report(report)
+        for name in ("python", "git", "java"):
+            with self.subTest(tool=name):
+                self.assertEqual(safe["tools"][name]["version"], "present")
+        self.assertEqual(safe["tools"]["flutter"]["version"], "Flutter 3.50.1")
+        self.assertNotIn("Alice", str(safe))
+        self.assertNotIn("/home/", str(safe))
+        self.assertNotIn("build-host", str(safe))
+
+    def test_preflight_report_sanitizer_rejects_untrusted_tool_or_missing_tool_names(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "linux",
+            "tools": {"secret_scanner": {"installed": True, "version": "1.0"}},
+            "detected_capabilities": ["web"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+        }
+        with self.assertRaisesRegex(ValueError, "tool entry"):
+            sanitize_preflight_report(report)
+        report["tools"] = {"git": {"installed": True, "version": "2.0"}}
+        report["missing_required_tools"] = ["/home/alice/private"]
+        with self.assertRaisesRegex(ValueError, "capability fields"):
+            sanitize_preflight_report(report)
+
     def test_preflight_report_sanitizer_rejects_non_object(self):
         with self.assertRaisesRegex(ValueError, "object"):
             sanitize_preflight_report(None)
