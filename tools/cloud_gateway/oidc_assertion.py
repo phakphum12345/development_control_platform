@@ -121,7 +121,7 @@ def sign_verified_oidc_assertion(
             ))):
         raise OIDCAssertionError("OIDC token is expired, not yet valid, or outside the accepted issue-time window")
     subject = claims.get("sub")
-    if not isinstance(subject, str) or not re.fullmatch(r"[A-Za-z0-9._:@/-]{1,256}", subject):
+    if not isinstance(subject, str) or not re.fullmatch(r"[A-Za-z0-9._:@/-]{1,255}", subject):
         raise OIDCAssertionError("OIDC subject is invalid")
     role = map_oidc_gateway_role(claims.get("groups"), owner_groups, operator_groups)
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", session_id):
