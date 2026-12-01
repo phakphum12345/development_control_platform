@@ -97,7 +97,7 @@ class IdentityResolverTests(unittest.TestCase):
                 with self.assertRaises(IdentityResolutionError):
                     resolve_verified_identity(
                         self.db, issuer="https://issuer.example",
-                        subject="subject", now=10
+                        subject="subject-" + status, now=10
                     )
         self.assertEqual(self.db.execute("SELECT count(*) FROM identity_tenants").fetchone()[0], 0)
 
