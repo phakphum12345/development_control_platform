@@ -1412,6 +1412,20 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                 worker = self.runner_identity()
                 if not worker:
                     return self.send_json(401, {"error": "runner credentials required"})
+                if path == "/v1/runner/preflight":
+                    registry = self.runner_registry()
+                    if registry is None:
+                        return self.send_json(503, {"error": "local Runner registry unavailable"})
+                    try:
+                        payload = self.body()
+                        if not isinstance(payload, dict) or set(payload) != {"report"}:
+                            return self.send_json(400, {"error": "invalid preflight payload"})
+                        row = registry.record_preflight(worker, payload["report"])
+                        return self.send_json(200, {"runner": row})
+                    except WorkerNotFound:
+                        return self.send_json(409, {"error": "Runner must enroll before reporting preflight"})
+                    except (ValueError, TypeError) as exc:
+                        return self.send_json(400, {"error": str(exc)})
                 jobs = self.job_store()
                 if jobs is None:
                     return self.send_json(503, {"error": "job control plane unavailable"})
