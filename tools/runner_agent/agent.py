@@ -166,6 +166,27 @@ class GatewayClient:
             raise GatewayError("Gateway returned an invalid artifact response")
         return artifact
 
+_PREFLIGHT_TOOLS = frozenset({
+    "python", "git", "flutter", "node", "playwright", "java", "android_sdk",
+    "adb", "visual_studio", "xcodebuild", "xcrun", "cocoapods",
+    "clang", "cmake", "ninja",
+})
+
+
+def _safe_preflight_version(value: str | None, installed: bool) -> str | None:
+    """Keep version-like text only; never persist host paths or path-bearing output."""
+    if not isinstance(value, str) or not value:
+        return None
+    safe = (
+        len(value) <= 120
+        and value[0].isascii()
+        and value[0].isalnum()
+        and value.isascii()
+        and all(char.isalnum() or char in " ._+()-" for char in value)
+    )
+    return value if safe else ("present" if installed else None)
+
+
 def sanitize_preflight_report(report: dict) -> dict:
     """Remove host filesystem paths and retain only bounded read-only evidence."""
     if not isinstance(report, dict):
@@ -174,33 +195,41 @@ def sanitize_preflight_report(report: dict) -> dict:
     capabilities = report.get("detected_capabilities")
     missing = report.get("missing_required_tools")
     if (
-        not isinstance(tools, dict)
-        or not isinstance(capabilities, list)
+        report.get("schema_version") != 1
+        or report.get("host_os") not in {"linux", "windows", "macos"}
+        or not isinstance(tools, dict) or len(tools) > 24
+        or not isinstance(capabilities, list) or len(capabilities) > 16
         or any(not isinstance(value, str) for value in capabilities)
-        or not isinstance(missing, list)
-        or any(not isinstance(value, str) for value in missing)
+        or len(set(capabilities)) != len(capabilities)
+        or not isinstance(missing, list) or len(missing) > 16
+        or any(not isinstance(value, str) or value not in _PREFLIGHT_TOOLS for value in missing)
+        or len(set(missing)) != len(missing)
+        or not isinstance(report.get("minimum_agent_prerequisites_met"), bool)
     ):
         raise ValueError("Runner preflight tools or capability fields are invalid")
     safe_tools = {}
     for name, info in tools.items():
         if (
-            not isinstance(name, str) or not isinstance(info, dict)
+            not isinstance(name, str) or name not in _PREFLIGHT_TOOLS
+            or not isinstance(info, dict)
             or not isinstance(info.get("installed"), bool)
             or (
                 info.get("version") is not None
-                and not isinstance(info.get("version"), str)
+                and (not isinstance(info.get("version"), str) or len(info["version"]) > 240)
+            )
+            or any(
+                key in info and not isinstance(info[key], bool)
+                for key in ("browser_installed", "websocket_routing")
             )
         ):
             raise ValueError("Runner preflight tool entry is invalid")
-        version = info.get("version")
+        installed = info["installed"]
         item = {
-            "installed": info["installed"],
-            "version": version[:240] if isinstance(version, str) else None,
+            "installed": installed,
+            "version": _safe_preflight_version(info.get("version"), installed),
         }
-        if name == "android_sdk":
-            item["version"] = "present" if item["installed"] else None
         for key in ("browser_installed", "websocket_routing"):
-            if key in info and isinstance(info[key], bool):
+            if key in info:
                 item[key] = info[key]
         safe_tools[name] = item
     return {
