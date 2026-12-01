@@ -136,7 +136,7 @@ class IdentityResolverTests(unittest.TestCase):
                 resolve_verified_identity(
                     self.db, issuer=issuer, subject="subject", now=10
                 )
-        for subject in ("", "s" * 513):
+        for subject in ("", "s" * 256, "é"):
             with self.subTest(subject_length=len(subject)), self.assertRaises(ValueError):
                 resolve_verified_identity(
                     self.db, issuer="https://issuer.example", subject=subject, now=10
