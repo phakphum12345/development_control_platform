@@ -195,7 +195,9 @@ def sanitize_preflight_report(report: dict) -> dict:
     capabilities = report.get("detected_capabilities")
     missing = report.get("missing_required_tools")
     if (
-        report.get("schema_version") != 1
+        isinstance(report.get("schema_version"), bool)
+        or report.get("schema_version") != 1
+        or not isinstance(report.get("host_os"), str)
         or report.get("host_os") not in {"linux", "windows", "macos"}
         or not isinstance(tools, dict) or len(tools) > 24
         or not isinstance(capabilities, list) or len(capabilities) > 16
