@@ -157,6 +157,8 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
             kind, name = "trigger", tokens[2]
         elif tokens[1].upper() == "UNIQUE":
             kind, name = "index", tokens[3]
+        elif tokens[1].upper() == "INDEX":
+            kind, name = "index", tokens[2]
         else:
             kind, name = "table", tokens[2]
         row = connection.execute(
