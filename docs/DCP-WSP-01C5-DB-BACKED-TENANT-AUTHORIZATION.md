@@ -5,6 +5,7 @@
 ## Dependency chain
 
 - PR #192: explicit identity schema migration and schema validation
+- PR #195: tenant-scoped role/action policy primitives
 - PR #201: resolve verified OIDC issuer + subject to an internal principal and personal tenant
 - PR #203: resolve current tenant membership and authorize a tenant action
 
