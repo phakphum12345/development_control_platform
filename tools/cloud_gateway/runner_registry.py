@@ -101,7 +101,10 @@ class RunnerRegistry:
         item.pop("preflight_json", None)
         last_seen = datetime.fromisoformat(item["last_seen"])
         fresh = last_seen >= _now() - timedelta(seconds=self.stale_after_seconds)
-        item["connection_state"] = "connected" if fresh else "disconnected"
+        item["connection_state"] = (
+            "connected" if fresh and item["state"] in ("online", "draining")
+            else "disconnected"
+        )
         if item["state"] != "draining" and not fresh:
             item["state"] = "offline"
         return item
