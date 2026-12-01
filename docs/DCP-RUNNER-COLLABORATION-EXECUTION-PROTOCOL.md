@@ -148,3 +148,16 @@ RCEP does not enable arbitrary terminal/PTY access, general untrusted-code execu
 ## 11. Relationship to DCP-CEEP
 
 RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v1.0 remains the sole repository-wide execution, evidence, continuity, reporting, and merge protocol. Every RCEP phase must be delivered through DCP-CEEP work packages and merge gates.
+
+## 11. RCEP-1 implementation checkpoint
+
+The first RCEP-1 UI slice is recorded in [DCP-RCEP-1-UI-ACCEPTANCE.md](DCP-RCEP-1-UI-ACCEPTANCE.md).
+
+- Connect Only is the default selected presentation mode and performs no write or execution action.
+- Collaborative Development is proposal-only in this slice; no source write is available.
+- Backend Execution and Disconnect remain disabled because the corresponding server-side authorization and lifecycle contracts are not implemented.
+- Installed, Enrollment, Connection and Authorization are displayed as UNKNOWN / NO GRANT until the existing APIs or a future authenticated Agent status contract can provide independent evidence.
+- Existing Drain / Enable controls remain scheduler-admission controls and must not be relabeled as Disconnect.
+- Mode selection is presentation-only and does not call a backend endpoint or create authority.
+
+This checkpoint does not complete RCEP-1 host discovery, RCEP-2 authorization, RCEP-3 writes, RCEP-4 execution, or RCEP-5 target-host acceptance.
