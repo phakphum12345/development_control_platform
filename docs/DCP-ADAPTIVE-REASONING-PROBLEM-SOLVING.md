@@ -127,7 +127,7 @@ ARPS design is ready for implementation only when:
 
 | Phase | Deliverable | Exit evidence |
 |---|---|---|
-| ARPS-0 | Source mapping and gap analysis | Existing AI-01, task planning, retry, checkpoint, approval, research and test components mapped to source/tests |
+| ARPS-0 | Source mapping and gap analysis | Initial source/test map recorded in `docs/DCP-ARPS-0-SOURCE-MAPPING.md`; targeted provider/UI/route mapping remains open |
 | ARPS-1 | Task contract and strategy decision schema | Schema validation and goal/constraint preservation tests |
 | ARPS-2 | Multi-path reasoning and evaluation | Deterministic fixtures for alternative generation, scoring and rejection |
 | ARPS-3 | Bounded experiments and anti-loop recovery | Repeat-failure, budget, checkpoint and rollback tests |
@@ -135,6 +135,11 @@ ARPS design is ready for implementation only when:
 | ARPS-5 | AI-01 integration and acceptance | End-to-end dead-end scenarios pass without bypassing DCP-CEEP or existing approval gates |
 
 Do not mark a phase complete from documentation, mock-only tests or UI presence alone. Report host/model/provider limitations explicitly.
+
+
+### ARPS-0 source mapping result
+
+The initial source mapping is recorded in [DCP-ARPS-0-SOURCE-MAPPING.md](DCP-ARPS-0-SOURCE-MAPPING.md). Existing bounded project discovery, deterministic single-path planning, and durable job retry/checkpoint primitives are reusable foundations. Job retry is execution recovery, not adaptive strategy selection. The current planner does not yet generate/evaluate alternative strategies, preserve a typed goal contract across workarounds, or detect reasoning loops. Complete targeted provider/UI/route mapping before runtime implementation.
 
 ## 12. Non-goals
 
