@@ -165,6 +165,21 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         self.assertIsNone(signer(no_cookie).authorize("GET", "/api/auth/session", "", now_epoch=NOW))
         self.assertIsNone(no_cookie.request)
 
+    def test_subject_limit_matches_canonical_identity_schema(self):
+        accepted = FakeOpener(FakeResponse(headers={
+            "X-Auth-Request-User": "s" * 255,
+            "X-Auth-Request-Groups": OWNER,
+        }))
+        headers = signer(accepted).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        self.assertIsNotNone(headers)
+        self.assertEqual(len(headers["X-DCP-User"]), 255)
+
+        rejected = FakeOpener(FakeResponse(headers={
+            "X-Auth-Request-User": "s" * 256,
+            "X-Auth-Request-Groups": OWNER,
+        }))
+        self.assertIsNone(signer(rejected).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW))
+
     def test_conflicting_privileged_group_membership_is_denied(self):
         conflict = FakeOpener(FakeResponse(headers={
             "X-Auth-Request-User": "subject-1",
