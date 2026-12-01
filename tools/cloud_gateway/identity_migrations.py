@@ -69,7 +69,7 @@ _MIGRATION_001_STATEMENTS = (
         ON identity_memberships(principal_id, status, tenant_id)""",
     """CREATE TABLE identity_legacy_quarantine (
         source_store TEXT NOT NULL CHECK(length(source_store) BETWEEN 1 AND 255),
-        resource_type TEXT NOT NULL CHECK(length(resource_type) BETWEEN 1 AND 512),
+        resource_type TEXT NOT NULL CHECK(length(resource_type) BETWEEN 1 AND 128),
         legacy_id TEXT NOT NULL CHECK(length(legacy_id) BETWEEN 1 AND 512),
         classification TEXT NOT NULL CHECK(classification IN
             ('verified_owner','legacy_unassigned','conflict','unsupported_store')),
