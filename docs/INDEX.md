@@ -24,6 +24,8 @@
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
 
 ## Repository status, requirements and roadmap
+- [DCP Implementation Status](DCP-IMPLEMENTATION-STATUS.md) — current-main capability status and safety gates.
+- [DCP Live Repository Audit 2026-12-01](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — exact main/PR/issue snapshot and remediation priorities.
 - [Implementation Roadmap](DCP-IMPLEMENTATION-ROADMAP.md)
 - [Master Feature Backlog](DCP-MASTER-FEATURE-BACKLOG.md)
 - [Master Project Plan](DCP-MASTER-PROJECT-PLAN.md)
