@@ -139,7 +139,6 @@ try {
             -not [string]::Equals($matchingKeys[0], $repository, [StringComparison]::Ordinal)) {
             throw 'Trusted repository name casing must match the existing Gateway allowlist exactly.'
         }
-        $allowedRepositoryMap[$repository] = $repository
     }
 
     if ($allowedRepositoryMap.Count -gt 20) {

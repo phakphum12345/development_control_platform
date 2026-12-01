@@ -4,6 +4,7 @@
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
 - [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
+- [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and HOLD criteria for PR #179.
 
 - [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
 
@@ -80,6 +81,9 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+## Runner collaboration and execution control
+- [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
 
 ## Terminal Studio and command execution
 - [Terminal Studio](DCP-TERMINAL-STUDIO.md)
