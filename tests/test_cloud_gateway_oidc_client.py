@@ -121,6 +121,8 @@ class OIDCClientTests(unittest.TestCase):
             {"nonce": "wrong"},
             {"exp": self.now - 100},
             {"aud": [self.client_id, "other"], "azp": "other"},
+            {"sub": "s" * 256},
+            {"sub": "é"},
         ]
         for mutation in mutations:
             claims = dict(self.claims, **mutation)
