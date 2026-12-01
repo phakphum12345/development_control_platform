@@ -113,11 +113,14 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
         self.assertFalse(migrate_oidc_session_database(database))
         self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
-        with sqlite3.connect(database) as db:
+        db = sqlite3.connect(database)
+        try:
             row = db.execute(
                 "SELECT subject,issuer FROM oidc_sessions WHERE session_hash=?",
                 (legacy_hash,),
             ).fetchone()
+        finally:
+            db.close()
         self.assertEqual(row, ("legacy-subject", None))
         new_id, _ = legacy_store.create_session(
             "https://idp.example.test/tenant", "new-subject", "owner", now=1002
