@@ -40,6 +40,11 @@ class DCPStoreBackupTests(unittest.TestCase):
             self.assertEqual(result["backup"]["integrity_check"], ["ok"])
             self.assertEqual(result["backup"]["foreign_key_violations"], 0)
             self.assertTrue(result["restore_rehearsal"]["passed"])
+            self.assertEqual(result["backup"]["row_counts"], {"children": 1, "parents": 1})
+            self.assertEqual(
+                result["restore_rehearsal"]["row_counts"],
+                result["backup"]["row_counts"],
+            )
             self.assertEqual(result["backup"]["user_version"], 9)
             self.assertEqual(result["backup"]["table_names"], ["children", "parents"])
             self.assertFalse(result["safety"]["source_rows_or_schema_modified"])
