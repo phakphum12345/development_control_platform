@@ -186,3 +186,18 @@ This append-only checkpoint supersedes none of the historical counts above. Curr
 - Superseded PRs #182, #193 and #201 were closed. No PR was merged during this reconciliation.
 
 Use the dated DCP Live Repository Audit 2026-12-01 as the exact snapshot; refresh all head SHAs, checks, reviews and mergeability before any PR disposition.
+
+
+## 2026-12-02 active remediation register — main SHA 249560f1b8a63c1c7f50609149898453afe43eb5
+
+Current repository snapshot: 29 open PRs and 3 open issues (#165, #166, #174).
+
+- WP-06: PR #210 focused CI is green; #212 launcher changes are focused-check green with Validate still in progress; #213 protected Local Auth Proxy state changes are undergoing exact-head CI. All three show Windows runner acceptance SKIPPED. Issue #165 requires current-code target-host evidence and remains open.
+- WP-PSEC: PR #173 standard CI is green but its hosted capability probe reports BLOCKED. Issue #166 requires a supported Windows target host with all required process/filesystem/network isolation capabilities. Keep Terminal disabled.
+- UB-02: #192 → #202 → #203 is the dependency chain; #195 policy primitives and #196 OIDC session binding are additional review slices. Gateway/resource-store tenant enforcement and cross-tenant denial remain absent. Issue #174 stays open.
+- RCEP: #197 protocol merged; #198/#199 source map and UI remain open; #204 depends on #199 and is Draft. Complete host connection/authorization lifecycle remains.
+- ARPS: #205–#209 are not merged or integrated end-to-end; #206 → #207 → #208 → #209 is the dependency chain. ARPS-5 provenance and ARPS-6 workflow integration remain.
+- Application Control: #180/#181 are design and typed-contract slices only; implementation and target-host acceptance remain.
+- Merge gate: no independent approvals are recorded for the reviewed active PRs. Do not merge until all required checks, approval, last-push approval and review-thread resolution pass.
+
+This update does not claim target-host acceptance, production readiness or completion of the repository.
