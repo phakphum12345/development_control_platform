@@ -1830,20 +1830,33 @@ def main():
     expected_issuer = os.getenv("DCP_OIDC_ISSUER", "")
     expected_audience = os.getenv("DCP_OIDC_AUDIENCE", "")
     if proxy_secret:
-        origin = urlparse(public_origin)
-        local_http = origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost", "::1")
         host_is_loopback = host in ("127.0.0.1", "localhost", "::1")
-        https_origin = (
-            origin.scheme == "https" and bool(origin.hostname)
-            and origin.username is None and origin.password is None
-            and origin.path in ("", "/") and not origin.query and not origin.fragment
-        )
-        issuer_parts = urlparse(expected_issuer)
-        issuer_valid = (
-            issuer_parts.scheme == "https" and bool(issuer_parts.hostname)
-            and issuer_parts.username is None and issuer_parts.password is None
-            and not issuer_parts.query and not issuer_parts.fragment
-        )
+        try:
+            origin = urlparse(public_origin)
+            _ = origin.port
+            local_http = origin.scheme == "http" and origin.hostname in ("127.0.0.1", "localhost", "::1")
+            https_origin = (
+                origin.scheme == "https" and bool(origin.hostname)
+                and not any(char.isspace() for char in origin.netloc)
+                and not origin.netloc.endswith(":")
+                and origin.username is None and origin.password is None
+                and origin.path in ("", "/") and not origin.query and not origin.fragment
+            )
+        except ValueError:
+            local_http = False
+            https_origin = False
+        try:
+            issuer_parts = urlparse(expected_issuer)
+            _ = issuer_parts.port
+            issuer_valid = (
+                issuer_parts.scheme.lower() == "https" and bool(issuer_parts.hostname)
+                and not any(char.isspace() for char in issuer_parts.netloc)
+                and not issuer_parts.netloc.endswith(":")
+                and issuer_parts.username is None and issuer_parts.password is None
+                and not issuer_parts.query and not issuer_parts.fragment
+            )
+        except ValueError:
+            issuer_valid = False
         audience_valid = bool(expected_audience) and not any(char.isspace() for char in expected_audience)
         if len(proxy_secret) < 32:
             raise SystemExit("Trusted proxy API requires a 32+ character HMAC secret")
