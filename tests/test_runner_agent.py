@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from tools.runner_agent.agent import GatewayClient, GatewayError, JobCancelled, RunnerAgent, build_command, package_output
+from tools.runner_agent.agent import (
+    GatewayClient, GatewayError, JobCancelled, RunnerAgent, build_command,
+    package_output, sanitize_preflight_report,
+)
 
 
 class RunnerAgentTests(unittest.TestCase):
@@ -282,6 +285,36 @@ class WindowsLegacyRunnerAcceptanceTests(unittest.TestCase):
                 args_file.read_text(encoding="utf-8").strip(),
                 "test --no-pub",
             )
+
+
+    def test_preflight_report_sanitizer_removes_android_sdk_filesystem_path(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "linux",
+            "tools": {
+                "android_sdk": {"installed": True, "version": "/home/alice/Android/Sdk"},
+                "git": {"installed": True, "version": "git version 2.0"},
+                "playwright": {
+                    "installed": True, "version": "1.55.0",
+                    "browser_installed": True, "websocket_routing": True,
+                },
+            },
+            "detected_capabilities": ["flutter", "android", "web", "playwright"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        safe = sanitize_preflight_report(report)
+        self.assertEqual(safe["tools"]["android_sdk"]["version"], "present")
+        self.assertNotIn("/home/alice", str(safe))
+        self.assertTrue(safe["tools"]["playwright"]["browser_installed"])
+        self.assertFalse(safe["execution_enabled"])
+        self.assertFalse(safe["gateway_contacted"])
+
+    def test_preflight_report_sanitizer_rejects_non_object(self):
+        with self.assertRaisesRegex(ValueError, "object"):
+            sanitize_preflight_report(None)
 
 
 if __name__ == "__main__":
