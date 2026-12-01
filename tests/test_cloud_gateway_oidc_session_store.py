@@ -106,6 +106,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         legacy_store = OIDCSessionStore(database, session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
+        self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
         self.assertFalse(migrate_oidc_session_database(database))
         self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
         with sqlite3.connect(database) as db:
