@@ -68,6 +68,13 @@ def _sqlite_snapshot(path: Path) -> dict:
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
             )
         ]
+        # Compare restored logical contents without exposing any row values.
+        row_counts = {}
+        for table in tables:
+            quoted = '"' + str(table).replace('"', '""') + '"'
+            row_counts[str(table)] = connection.execute(
+                f"SELECT count(*) FROM {quoted}"
+            ).fetchone()[0]
     finally:
         connection.close()
     return {
@@ -76,6 +83,7 @@ def _sqlite_snapshot(path: Path) -> dict:
         "user_version": user_version,
         "schema_version": schema_version,
         "table_names": tables,
+        "row_counts": row_counts,
     }
 
 
@@ -187,7 +195,7 @@ def create_verified_backup(
             raise BackupSafetyError("isolated restore integrity_check failed")
         if restored_snapshot["foreign_key_violations"] != 0:
             raise BackupSafetyError("isolated restore has foreign-key violations")
-        for key in ("user_version", "schema_version", "table_names"):
+        for key in ("user_version", "schema_version", "table_names", "row_counts"):
             if restored_snapshot[key] != backup_snapshot[key]:
                 raise BackupSafetyError(f"isolated restore mismatch: {key}")
 
@@ -216,6 +224,7 @@ def create_verified_backup(
                 "foreign_key_violations": restored_snapshot["foreign_key_violations"],
                 "user_version": restored_snapshot["user_version"],
                 "table_names": restored_snapshot["table_names"],
+                "row_counts": restored_snapshot["row_counts"],
             },
             "safety": {
                 "source_rows_or_schema_modified": False,
