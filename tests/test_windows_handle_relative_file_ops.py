@@ -235,6 +235,163 @@ class WindowsHandleRaceTests(unittest.TestCase):
                 for item in reversed(chain):
                     api.close_handle(item.handle)
 
+    def test_read_after_path_replacement_uses_original_open_handle(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-read-race-") as root:
+            chain, parent = self._private_parent(root, api)
+            ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry))
+            opened = None
+            try:
+                created = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(created, b"original-object")
+                ops.close(created)
+                enumerated = next(
+                    entry for entry in api.enumerate_directory(parent)
+                    if entry.name.casefold() == "target.bin"
+                )
+                opened = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA,
+                    expected_file_id=enumerated.file_id,
+                )
+                api.snapshot_dacl(opened.entry)
+                os.replace(os.path.join(root, "target.bin"), os.path.join(root, "moved-original.bin"))
+                with open(os.path.join(root, "target.bin"), "wb") as stream:
+                    stream.write(b"path-substitute")
+                self.assertEqual(ops.read_all(opened, 1024), b"original-object")
+                with open(os.path.join(root, "target.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"path-substitute")
+            finally:
+                if opened is not None:
+                    ops.close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+
+    def test_write_after_acl_check_uses_original_open_handle(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-write-race-") as root:
+            chain, parent = self._private_parent(root, api)
+            opened = None
+            try:
+                created = WindowsHandleRelativeFileOps(
+                    api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry)
+                ).open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                WindowsHandleRelativeFileOps(
+                    api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry)
+                ).write_all(created, b"original-object")
+                ops_close = WindowsHandleRelativeFileOps(api=api)
+                ops_close.close(created)
+                enumerated = next(
+                    entry for entry in api.enumerate_directory(parent)
+                    if entry.name.casefold() == "target.bin"
+                )
+
+                def verify_then_substitute(entry):
+                    api.snapshot_dacl(entry)
+                    os.replace(os.path.join(root, "target.bin"), os.path.join(root, "moved-original.bin"))
+                    with open(os.path.join(root, "target.bin"), "wb") as stream:
+                        stream.write(b"path-substitute")
+
+                ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=verify_then_substitute)
+                opened = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=enumerated.file_id,
+                )
+                ops.write_all(opened, b"updated-original")
+                self.assertEqual(ops.read_all(opened, 1024), b"updated-original")
+                with open(os.path.join(root, "target.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"path-substitute")
+            finally:
+                if opened is not None:
+                    WindowsHandleRelativeFileOps(api=api).close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+
+    def test_rename_after_path_replacement_moves_original_handle_only(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-rename-race-") as root:
+            chain, parent = self._private_parent(root, api)
+            opened = None
+            ops = WindowsHandleRelativeFileOps(api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry))
+            try:
+                created = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(created, b"original-object")
+                ops.close(created)
+                enumerated = next(
+                    entry for entry in api.enumerate_directory(parent)
+                    if entry.name.casefold() == "target.bin"
+                )
+                opened = ops.open_file(
+                    parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=enumerated.file_id,
+                )
+                os.replace(os.path.join(root, "target.bin"), os.path.join(root, "moved-original.bin"))
+                with open(os.path.join(root, "target.bin"), "wb") as stream:
+                    stream.write(b"path-substitute")
+                ops.rename(opened, "renamed-original.bin", replace=False)
+                self.assertFalse(os.path.exists(os.path.join(root, "moved-original.bin")))
+                with open(os.path.join(root, "renamed-original.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"original-object")
+                with open(os.path.join(root, "target.bin"), "rb") as stream:
+                    self.assertEqual(stream.read(), b"path-substitute")
+            finally:
+                if opened is not None:
+                    ops.close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+
+    def test_relative_create_stays_on_retained_parent_after_directory_path_replacement(self):
+        from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
+
+        api = _WindowsHandleAclApi()
+        with tempfile.TemporaryDirectory(prefix="dcp-wp06-parent-race-") as temp_root:
+            private_root = os.path.join(temp_root, "private")
+            moved_root = os.path.join(temp_root, "private-original")
+            os.mkdir(private_root)
+            chain, parent = self._private_parent(private_root, api)
+            opened = None
+            try:
+                os.rename(private_root, moved_root)
+                os.mkdir(private_root)
+                ops = WindowsHandleRelativeFileOps(
+                    api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry)
+                )
+                opened = ops.open_file(
+                    parent, "created.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
+                    expected_file_id=None, create_new=True,
+                )
+                ops.write_all(opened, b"retained-parent")
+                self.assertTrue(os.path.isfile(os.path.join(moved_root, "created.bin")))
+                self.assertFalse(os.path.exists(os.path.join(private_root, "created.bin")))
+                ops.delete(opened)
+                ops.close(opened)
+                opened = None
+            finally:
+                if opened is not None:
+                    WindowsHandleRelativeFileOps(api=api).close(opened)
+                api.close_handle(parent.handle)
+                for item in reversed(chain):
+                    api.close_handle(item.handle)
+                os.rmdir(private_root)
+                os.rmdir(moved_root)
+
     def test_junction_component_is_rejected_without_touching_target(self):
         from tools.local_runner_agent.windows_psec_acl_handles import _WindowsHandleAclApi
 
