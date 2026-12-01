@@ -80,14 +80,20 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             scope=retry["scope"], input_evidence_ids=retry["input_evidence_ids"],
         )
         with self.assertRaisesRegex(ExperimentValidationError, "new evidence ID"):
-            validate_experiment(retry, contract, proposal, history=[first])
+            validate_experiment(retry, contract, proposal, history=[completed_record(first)])
 
         retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
-        result = validate_experiment(retry, contract, proposal, history=[first])
+        result = validate_experiment(retry, contract, proposal, history=[completed_record(first)])
         self.assertTrue(result["valid"])
 
     def test_attempt_budget_is_enforced(self):
         contract = valid_contract()
+        for index in range(2, 5):
+            contract["evidence"].append({
+                "id": f"EV-{index:02d}", "kind": "test_result",
+                "claim": f"Historical test evidence {index}.",
+                "observed_at": datetime.now(timezone.utc).isoformat(),
+            })
         proposal = valid_proposal(contract)
         current = make_experiment(contract, proposal)
         history = []
