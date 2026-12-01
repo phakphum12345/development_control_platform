@@ -47,9 +47,16 @@ class RunnerRegistry:
                     capabilities TEXT NOT NULL,
                     state TEXT NOT NULL,
                     registered_at TEXT NOT NULL,
-                    last_seen TEXT NOT NULL
+                    last_seen TEXT NOT NULL,
+                    preflight_json TEXT,
+                    preflight_reported_at TEXT
                 )
             """)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(local_runners)")}
+            if "preflight_json" not in columns:
+                conn.execute("ALTER TABLE local_runners ADD COLUMN preflight_json TEXT")
+            if "preflight_reported_at" not in columns:
+                conn.execute("ALTER TABLE local_runners ADD COLUMN preflight_reported_at TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS local_runners_seen_idx ON local_runners(last_seen)")
 
     @contextmanager
@@ -88,8 +95,14 @@ class RunnerRegistry:
             return None
         item = dict(row)
         item["capabilities"] = json.loads(item["capabilities"])
+        item["preflight_report"] = (
+            json.loads(item["preflight_json"]) if item.get("preflight_json") else None
+        )
+        item.pop("preflight_json", None)
         last_seen = datetime.fromisoformat(item["last_seen"])
-        if item["state"] != "draining" and last_seen < _now() - timedelta(seconds=self.stale_after_seconds):
+        fresh = last_seen >= _now() - timedelta(seconds=self.stale_after_seconds)
+        item["connection_state"] = "connected" if fresh else "disconnected"
+        if item["state"] != "draining" and not fresh:
             item["state"] = "offline"
         return item
 
@@ -115,6 +128,80 @@ class RunnerRegistry:
                     host_os=excluded.host_os, capabilities=excluded.capabilities,
                     state=excluded.state, last_seen=excluded.last_seen
             """, (worker_id, host_os, json.dumps(sorted(capabilities)), state, registered_at, now))
+        return self.get(worker_id)
+
+    def record_preflight(self, worker_id: str, report: dict) -> dict:
+        """Persist a bounded, credential-free host report from an authenticated agent."""
+        if not isinstance(report, dict) or report.get("schema_version") != 1:
+            raise ValueError("unsupported Runner preflight report")
+        if report.get("execution_enabled") is not False or report.get("gateway_contacted") is not False:
+            raise ValueError("preflight report must describe the read-only, non-executing check")
+        host_os = report.get("host_os")
+        tools = report.get("tools")
+        capabilities = report.get("detected_capabilities")
+        missing = report.get("missing_required_tools")
+        prerequisites = report.get("minimum_agent_prerequisites_met")
+        if (
+            host_os not in _OS or not isinstance(tools, dict) or len(tools) > 24
+            or not isinstance(capabilities, list) or len(capabilities) > 16
+            or any(not isinstance(value, str) or value not in _CAPABILITIES for value in capabilities)
+            or len(set(capabilities)) != len(capabilities)
+            or not isinstance(missing, list) or len(missing) > 16
+            or any(not isinstance(value, str) or len(value) > 64 for value in missing)
+            or not isinstance(prerequisites, bool)
+        ):
+            raise ValueError("Runner preflight report fields are invalid")
+
+        allowed_tools = {
+            "python", "git", "flutter", "node", "playwright", "java", "android_sdk",
+            "adb", "visual_studio", "xcodebuild", "xcrun", "cocoapods",
+            "clang", "cmake", "ninja",
+        }
+        sanitized_tools = {}
+        for name, value in tools.items():
+            if name not in allowed_tools or not isinstance(value, dict):
+                raise ValueError("Runner preflight contains an unsupported tool")
+            installed = value.get("installed")
+            version = value.get("version")
+            if not isinstance(installed, bool) or (
+                version is not None and (not isinstance(version, str) or len(version) > 240)
+            ):
+                raise ValueError("Runner preflight tool status is invalid")
+            # Android SDK version is a local filesystem path in the current
+            # preflight implementation; never persist or expose that path.
+            safe_version = ("present" if installed else None) if name == "android_sdk" else version
+            item = {"installed": installed, "version": safe_version}
+            for extra in ("browser_installed", "websocket_routing"):
+                if extra in value:
+                    if not isinstance(value[extra], bool):
+                        raise ValueError("Runner preflight tool detail is invalid")
+                    item[extra] = value[extra]
+            sanitized_tools[name] = item
+
+        safe_report = {
+            "schema_version": 1,
+            "host_os": host_os,
+            "tools": sanitized_tools,
+            "detected_capabilities": sorted(set(capabilities)),
+            "missing_required_tools": list(missing),
+            "minimum_agent_prerequisites_met": prerequisites,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        with self.lock, self.db() as conn:
+            row = conn.execute(
+                "SELECT host_os,capabilities FROM local_runners WHERE worker_id=?",
+                (worker_id,),
+            ).fetchone()
+            if row is None:
+                raise WorkerNotFound(worker_id)
+            registered_capabilities = set(json.loads(row["capabilities"]))
+            if row["host_os"] != host_os or not registered_capabilities.issubset(set(capabilities)):
+                raise ValueError("preflight report does not match registered host capabilities")
+            conn.execute(
+                "UPDATE local_runners SET preflight_json=?,preflight_reported_at=? WHERE worker_id=?",
+                (json.dumps(safe_report, separators=(",", ":"), sort_keys=True), _now().isoformat(), worker_id),
+            )
         return self.get(worker_id)
 
     def heartbeat(self, worker_id: str) -> dict:
