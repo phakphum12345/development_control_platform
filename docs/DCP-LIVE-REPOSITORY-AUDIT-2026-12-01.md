@@ -141,7 +141,7 @@ Main remains `249560f1b8a63c1c7f50609149898453afe43eb5`. The repository currentl
 | PR | Exact head | Latest evidence | Disposition |
 |---|---|---|---|
 | #212 WP-06 launcher reads | `3647a6a47f22f15c22f9dbb4ef7e75dcc720e6dd` | Native WP-06, Windows Auth Proxy/Gateway, dynamic-port, Recovery Ubuntu/Windows and Linux emulator PASS; Validate IN_PROGRESS; Windows runner acceptance SKIPPED. | Draft; no independent approval; target-host acceptance still separate. |
-| #213 Local Auth Proxy state | `a17004da4d0ff803e9f1296da453f744a370fe76` | Native WP-06 PASS; Windows Auth Proxy/Gateway IN_PROGRESS; Validate/dynamic-port/Recovery/Linux emulator queued or in progress; Windows runner acceptance SKIPPED. | Draft; exact-head CI not complete. |
+| #213 Local Auth Proxy state | `9231571e9858863c6b5f22892621ef2136a0e03d` | Native WP-06 PASS; Windows Auth Proxy/Gateway IN_PROGRESS; Validate/dynamic-port/Recovery/Linux emulator queued or in progress; Windows runner acceptance SKIPPED. | Draft; exact-head CI not complete. |
 | #210 WP-06 race tests | `210a0ce2929f881ac33cc4272d90d539807fd2fa` | Validate, native WP-06, dynamic-port, Windows Auth Proxy/Gateway and Linux emulator PASS; runner acceptance SKIPPED. | Draft; issue #165 remains open pending target-host evidence. |
 | #173 PSEC runtime | `d77385f2d9270d3fd81e482122adf745a54d9499` | Standard CI PASS; hosted capability probe's result is BLOCKED. | Draft/HOLD; issue #166 remains open. |
 | #172 WP-06 integration | `66c3af1f90d7a91c1307d924766c0a76e3fbc4b2` | Validate, native WP-06, dynamic-port and Linux emulator fail. | HOLD; do not merge or use as base. |
