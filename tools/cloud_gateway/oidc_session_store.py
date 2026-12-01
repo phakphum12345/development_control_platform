@@ -52,23 +52,6 @@ class OIDCSessionStore:
                 CREATE INDEX IF NOT EXISTS oidc_sessions_expiry ON oidc_sessions(expires_at);
             """)
 
-    def migrate_schema(self) -> bool:
-        """Explicitly add issuer to an existing database; legacy rows remain NULL."""
-        with closing(self._connect()) as db:
-            columns = {row["name"] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
-            if not columns:
-                raise OIDCSessionError("OIDC session table does not exist")
-            if "issuer" in columns:
-                return False
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                db.execute("ALTER TABLE oidc_sessions ADD COLUMN issuer TEXT")
-                db.commit()
-            except Exception:
-                db.rollback()
-                raise
-        return True
-
     @staticmethod
     def _valid_issuer(issuer: object) -> bool:
         if not isinstance(issuer, str) or not issuer or issuer != issuer.strip() or len(issuer) > 2048:
