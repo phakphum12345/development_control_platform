@@ -69,12 +69,21 @@ _MIGRATION_001_STATEMENTS = (
         ON identity_memberships(principal_id, status, tenant_id)""",
     """CREATE TABLE identity_legacy_quarantine (
         source_store TEXT NOT NULL CHECK(length(source_store) BETWEEN 1 AND 255),
-        resource_type TEXT NOT NULL CHECK(length(resource_type) BETWEEN 1 AND 128),
+        resource_type TEXT NOT NULL CHECK(length(resource_type) BETWEEN 1 AND 512),
         legacy_id TEXT NOT NULL CHECK(length(legacy_id) BETWEEN 1 AND 512),
         classification TEXT NOT NULL CHECK(classification IN
             ('verified_owner','legacy_unassigned','conflict','unsupported_store')),
         reviewed_at INTEGER,
         PRIMARY KEY(source_store, resource_type, legacy_id)
+    )""",
+    """CREATE TABLE identity_audit_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        actor_principal_id TEXT NOT NULL REFERENCES identity_principals(principal_id),
+        tenant_id TEXT NOT NULL REFERENCES identity_tenants(tenant_id),
+        action TEXT NOT NULL CHECK(action='personal_tenant.provisioned'),
+        decision TEXT NOT NULL CHECK(decision='allow'),
+        correlation_id TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL
     )""",
 )
 
@@ -87,6 +96,7 @@ _EXPECTED_TABLES = {
     "identity_tenants",
     "identity_memberships",
     "identity_legacy_quarantine",
+    "identity_audit_events",
 }
 _EXPECTED_INDEXES = {
     "identity_one_personal_tenant_per_principal",
