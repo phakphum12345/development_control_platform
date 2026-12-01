@@ -33,9 +33,16 @@ def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
     if not isinstance(issuer, str) or not 1 <= len(issuer) <= 2048:
         raise ValueError("Issuer must be a non-empty HTTPS issuer URI")
     parsed = urlsplit(issuer)
+    try:
+        # urlsplit defers invalid-port validation until .port is accessed.
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Issuer must contain a valid HTTPS authority") from exc
     if (
         parsed.scheme.lower() != "https"
         or not parsed.hostname
+        or any(char.isspace() for char in parsed.netloc)
+        or parsed.netloc.endswith(":")
         or parsed.username is not None
         or parsed.password is not None
         or parsed.query
