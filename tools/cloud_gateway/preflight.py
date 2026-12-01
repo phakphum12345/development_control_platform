@@ -59,10 +59,13 @@ def _present(env: Mapping[str, str], name: str) -> bool:
 def _https_issuer(value: str) -> bool:
     try:
         parsed = urlparse(value)
+        _ = parsed.port
     except (TypeError, ValueError):
         return False
     return (
-        parsed.scheme == "https" and bool(parsed.hostname)
+        parsed.scheme.lower() == "https" and bool(parsed.hostname)
+        and not any(char.isspace() for char in parsed.netloc)
+        and not parsed.netloc.endswith(":")
         and parsed.username is None and parsed.password is None
         and not parsed.query and not parsed.fragment
     )
