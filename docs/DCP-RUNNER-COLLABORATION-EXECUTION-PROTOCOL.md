@@ -1,0 +1,150 @@
+# DCP Runner Collaboration & Execution Protocol (RCEP)
+
+**Status:** DESIGN / PLANNED — not an implementation or authorization to enable execution  
+**Applies to:** Runner Management and Runner Detail pages only  
+**Operating protocol:** DCP-CEEP v1.0
+
+## 1. Purpose
+
+Provide a predictable, explicit control surface for connecting to an installed local or backend Runner while preventing connection detection from silently authorizing file writes or command execution.
+
+RCEP is a Runner interaction protocol. It extends the existing DCP control plane and must not create a second enrollment, policy, job, or cloud-provisioning system.
+
+## 2. Core invariants
+
+1. **Auto-Connect is not Auto-Execute.** Detection and connection may establish availability and read-only status only.
+2. **Installed is not Enrolled. Enrolled is not Connected. Connected is not Authorized.** These states must be displayed independently.
+3. **No implicit writes.** A connection, selected mode, prior approval, or successful previous task never grants blanket write permission.
+4. **No implicit execution.** A connected or healthy Runner cannot run commands until the current request passes authorization and policy.
+5. **Write and execution are separate grants.** Backend execution permission does not grant source-file write permission; file-write permission does not grant command execution.
+6. **Per-request scope.** Approval is bound to the task, project/workspace identity, source SHA, operation type, and bounded resource/time limits. Do not persist broad approval across unrelated requests.
+7. **Fail closed.** Missing, stale, ambiguous, or unverifiable identity, policy, capability, or evidence blocks the operation.
+8. **Revoke and cancel.** Disconnect, cancellation, lease loss, or grant expiry must prevent new work and invoke the existing bounded job/process cleanup path.
+9. **No automatic installation or provisioning.** Tool installation, cloud provisioning, VM creation, secrets changes, deployment, push, and merge remain outside this protocol unless separately authorized under their existing gates.
+10. **Reuse the control plane.** Use the existing Runner Registry/enrollment, Gateway authorization/policy, scheduler, job lifecycle, provider routing, audit, and cleanup contracts.
+
+## 3. Runner page experience
+
+The controls belong on the Runner Management / Runner Detail page, not the general DCP home page.
+
+The page must show separate, evidence-backed status fields:
+
+- Installation: detected / not detected / unknown
+- Enrollment: enrolled / not enrolled / expired / unknown
+- Connection: connected / disconnected / reconnecting / error
+- Availability: healthy / busy / draining / offline / unknown
+- Capabilities: reported capabilities with source and freshness
+- Authorization: no grant / request pending / approved for scoped operation / expired / revoked
+- Active job: job ID, state, project binding, and cancellation availability where applicable
+
+A green connection or health state must never be presented as proof of authorization.
+
+## 4. Explicit user-selectable actions
+
+### 4.1 Connect Only
+
+- Establish or inspect the Runner connection and report health, enrollment, capabilities, and current jobs.
+- Read-only inspection only.
+- No source changes, file writes, command execution, installation, or provisioning.
+
+### 4.2 Collaborative Development
+
+- Permit bounded source inspection and task analysis.
+- Produce a plan and proposed diff before changing files.
+- A write operation requires a separate, explicit approval for the exact task, project/workspace, source SHA, paths, and intended change.
+- Show the diff and test evidence; do not silently commit, push, merge, or deploy.
+
+### 4.3 Backend Execution
+
+- Submit only an explicitly approved, typed operation through the existing Job Control Plane.
+- Bind approval to the exact project/workspace, source SHA, Runner identity, operation/template, and bounded runtime/resource policy.
+- Use structured argument arrays and fixed approved operation contracts; do not accept arbitrary shell command strings.
+- Capture job ID, exit code, bounded/redacted output, tool/environment facts, source SHA, timestamps, and cleanup result.
+- This action does not authorize file writes outside the operation's separately approved contract.
+
+### 4.4 Disconnect / Disable
+
+- Stop new task admission and revoke pending or active grants where supported.
+- Cancel active jobs through the existing lifecycle; report cleanup as PASS only with evidence.
+- Preserve enrollment and local data unless a separate explicit operation authorizes changing them.
+
+## 5. Authorization model
+
+Treat these as distinct capabilities:
+
+| Capability | Meaning | Default |
+|---|---|---|
+| runner.discover | Detect installed Runner metadata | Read-only |
+| runner.connect | Establish connection / read health | Explicit connection policy |
+| runner.inspect | Read bounded status and project metadata | Read-only |
+| project.propose | Produce a plan or patch proposal | No write |
+| project.write | Apply an approved diff to scoped paths | Deny until per-request approval |
+| job.execute | Execute an approved typed job | Deny until per-request approval |
+| runner.disconnect | Stop admission and disconnect | Available to authorized owner |
+
+Authorization must be enforced by the Gateway/server policy, not only by disabled UI buttons. The UI must not manufacture or persist grants.
+
+## 6. Lifecycle
+
+1. Discover Runner without executing project code.
+2. Validate Runner identity, enrollment, freshness, and advertised capabilities.
+3. Connect and expose read-only status.
+4. User selects an explicit action.
+5. Build an operation request with exact scope and evidence preconditions.
+6. Gateway evaluates principal, policy, Runner state, project/workspace binding, source SHA, operation type, and limits.
+7. If required, obtain a distinct approval for write and/or execution.
+8. Submit through the existing job lifecycle.
+9. Record bounded logs, outcome, source SHA, authorization provenance, and cleanup evidence.
+10. Expire/revoke the grant and return to a non-authorized state.
+
+Any state transition that cannot be verified is UNKNOWN or FAIL, never inferred as PASS.
+
+## 7. Audit requirements
+
+Each authorized action must record:
+
+- authenticated actor and authorization decision;
+- Runner identity, enrollment identity, and capability snapshot/freshness;
+- selected action and operation type;
+- project/workspace identity and exact source SHA;
+- approved paths or typed operation/template;
+- approval reference, policy version, expiry, and limits;
+- job ID, timestamps, exit status, bounded/redacted output references;
+- cancellation, revocation, and cleanup outcome.
+
+Never record secret values or unrestricted environment contents.
+
+## 8. Implementation phases and exit criteria
+
+| Phase | Deliverable | Exit criteria |
+|---|---|---|
+| RCEP-0 | Source inventory and contract mapping | Existing Runner Registry, enrollment, Gateway policy, job lifecycle, audit and cleanup integration points are mapped to source and tests |
+| RCEP-1 | Runner page status and action selector | Statuses are independent; Connect Only remains read-only; no misleading authorization state |
+| RCEP-2 | Server-side authorization | Negative tests prove connect/installed/healthy state cannot authorize writes or execution |
+| RCEP-3 | Scoped collaboration writes | Diff-first, path/SHA-bound approval; denial on stale SHA, out-of-scope path, expiry, replay, or revoked grant |
+| RCEP-4 | Backend execution | Typed approved jobs only; no arbitrary shell; cancellation, bounded logs, lease fencing and cleanup evidence |
+| RCEP-5 | Host acceptance | Supported local/backend Runner acceptance with adversarial tests and exact-SHA evidence |
+
+Do not mark a phase complete based on UI presence or unit tests alone. Real host acceptance remains a separate evidence gate.
+
+## 9. Required regression matrix
+
+- Installed but not enrolled: no authorization.
+- Enrolled but disconnected: no execution.
+- Connected and healthy: inspection only until explicit approval.
+- Connect Only selected: file-write and execute requests are denied.
+- Collaborative Development selected: proposal allowed; write denied until separate scoped approval.
+- Backend Execution selected: typed job denied without a current job grant.
+- Write grant cannot be reused as an execution grant, and vice versa.
+- Stale source SHA, changed path, wrong Runner, expired grant, replayed grant, wrong tenant/workspace, and revoked grant are denied.
+- Disconnect, cancellation, Runner lease loss, timeout, and restart do not leave unauthorized work running.
+- Logs are bounded and redact credentials/secrets.
+- No automatic install, cloud provisioning, VM creation, deployment, push, or merge occurs.
+
+## 10. Non-goals
+
+RCEP does not enable arbitrary terminal/PTY access, general untrusted-code execution, automatic dependency installation, cloud resource provisioning, provider activation, production deployment, or OS isolation by assertion. Existing isolation and execution gates remain authoritative.
+
+## 11. Relationship to DCP-CEEP
+
+RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v1.0 remains the sole repository-wide execution, evidence, continuity, reporting, and merge protocol. Every RCEP phase must be delivered through DCP-CEEP work packages and merge gates.
