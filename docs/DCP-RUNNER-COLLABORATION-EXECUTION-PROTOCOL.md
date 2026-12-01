@@ -149,7 +149,7 @@ RCEP does not enable arbitrary terminal/PTY access, general untrusted-code execu
 
 RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v1.0 remains the sole repository-wide execution, evidence, continuity, reporting, and merge protocol. Every RCEP phase must be delivered through DCP-CEEP work packages and merge gates.
 
-## 11. RCEP-1 implementation checkpoint
+## 12. RCEP-1 implementation checkpoint
 
 The first RCEP-1 UI slice is recorded in [DCP-RCEP-1-UI-ACCEPTANCE.md](DCP-RCEP-1-UI-ACCEPTANCE.md).
 
