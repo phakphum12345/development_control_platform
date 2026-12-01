@@ -60,9 +60,16 @@ class OIDCProxyIdentitySigner:
             or parsed.fragment
         ):
             raise ValueError("OIDC auth endpoint must be the loopback /oauth2/auth endpoint")
-        issuer_parts = urlparse(issuer) if isinstance(issuer, str) else None
+        issuer_parts = None
+        if isinstance(issuer, str):
+            try:
+                issuer_parts = urlparse(issuer)
+                _ = issuer_parts.port
+            except ValueError:
+                issuer_parts = None
         if (
-            issuer_parts is None or issuer_parts.scheme != "https" or not issuer_parts.hostname
+            issuer_parts is None or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
+            or any(char.isspace() for char in issuer_parts.netloc) or issuer_parts.netloc.endswith(":")
             or issuer_parts.username is not None or issuer_parts.password is not None
             or issuer_parts.query or issuer_parts.fragment
         ):
