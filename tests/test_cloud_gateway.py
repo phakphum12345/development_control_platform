@@ -123,6 +123,8 @@ class RunnerPreflightHTTPTests(unittest.TestCase):
   from tools.cloud_gateway.runner_registry import RunnerRegistry
   self.tmp=tempfile.TemporaryDirectory()
   self.service=GatewayService(settings(),RunnerStore(str(Path(self.tmp.name)/"gateway.sqlite3")),FakeProvider())
+  from tools.cloud_gateway.job_control import JobStore
+  self.service.job_store=JobStore(str(Path(self.tmp.name)/"jobs.sqlite3"))
   self.service.runner_registry=RunnerRegistry(Path(self.tmp.name)/"runners.sqlite3")
   self.runner_token="runner-preflight-secret-which-is-at-least-32"
   self.server=ThreadingHTTPServer(
