@@ -1,3 +1,4 @@
+# DCP Documentation Index
 
 ## Master Product Specification and Complete Capability Catalog
 - [Workspace Center & Project Studio Work Packages](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — atomic functions, workflows, acceptance criteria, source/test traceability and delivery slices for the first two product domains.
@@ -5,8 +6,6 @@
 - [DCP Complete Capability Catalog](DCP-CAPABILITY-CATALOG.md) — module-by-module implementation state and current source boundaries.
 - [DCP Product Requirements Traceability](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — product requirement IDs mapped to source, tests, issues, PRs and acceptance.
 - [DCP Repository-wide Audit 2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md) — exact main SHA, recursive tree, issues, PRs, ruleset and current CI evidence.
-
-# DCP Documentation Index
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
 - [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
@@ -92,6 +91,9 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+## Runner collaboration and execution control
+- [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
 
 ## Terminal Studio and command execution
 - [Terminal Studio](DCP-TERMINAL-STUDIO.md)
