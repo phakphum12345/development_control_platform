@@ -293,6 +293,31 @@ class WindowsLegacyRunnerAcceptanceTests(unittest.TestCase):
             )
 
 
+    @patch("tools.runner_agent.agent.collect_preflight")
+    @patch("tools.runner_agent.agent.GatewayClient")
+    @patch("tools.runner_agent.agent.host_os", return_value="windows")
+    @patch.dict("os.environ", {
+        "DCP_GATEWAY_URL": "http://127.0.0.1:8789",
+        "DCP_RUNNER_ID": "windows-enroll-test",
+        "DCP_RUNNER_TOKEN": "x" * 40,
+    }, clear=True)
+    def test_enroll_only_reports_gateway_failure_without_traceback(self, _host, client_type, preflight):
+        from tools.runner_agent.agent import main
+        preflight.return_value = {
+            "schema_version": 1, "host_os": "windows", "tools": {},
+            "minimum_agent_prerequisites_met": True,
+            "detected_capabilities": ["flutter", "web", "windows"],
+            "missing_required_tools": [], "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        client = client_type.return_value
+        client.enroll.return_value = {"runner": {"worker_id": "windows-enroll-test"}}
+        client.report_preflight.side_effect = GatewayError("Gateway returned HTTP 503")
+        self.assertEqual(main(["--enroll-only"]), 2)
+        client.enroll.assert_called_once()
+        client.report_preflight.assert_called_once()
+        client.claim.assert_not_called()
+
     def test_preflight_report_sanitizer_removes_android_sdk_filesystem_path(self):
         report = {
             "schema_version": 1,
