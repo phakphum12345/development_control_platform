@@ -1,6 +1,9 @@
 # DCP Documentation Index
 
 ## Workspace / Project Studio identity and authorization
+- [WSP-01C.4 — Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md)
+
+## Workspace / Project Studio identity and authorization
 - [WSP-01C.5 — Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md)
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
