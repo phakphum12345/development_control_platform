@@ -21,6 +21,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 from tools.http_json import strict_json_object, StrictJSONError
+from tools.protected_bootstrap_transaction import read_protected_state
 
 HOST = "127.0.0.1"
 PORT = int(os.getenv("DCP_LOCAL_PORT", "8789"))
@@ -43,6 +44,23 @@ MAX_RUNNER_TOKEN_FILE_BYTES = 64 * 1024
 MAX_GATEWAY_LOCAL_SETTINGS_BYTES = 16 * 1024
 
 
+def _read_protected_bootstrap_state() -> dict:
+    """Read Runner credentials and Gateway settings as one verified transaction snapshot."""
+    token_file = RUNNER_TOKENS_FILE
+    settings_file = GATEWAY_LOCAL_SETTINGS_FILE
+    if token_file.parent != settings_file.parent:
+        raise SystemExit("Protected Runner and Gateway state must share one data directory")
+    if token_file.is_symlink() or settings_file.is_symlink():
+        raise SystemExit("Protected Runner/Gateway state must not contain symlink files")
+    if not token_file.exists() and not settings_file.exists():
+        return {"runner_tokens": {}, "gateway_settings": None}
+    try:
+        return read_protected_state(token_file.parent)
+    except Exception:
+        # Do not leak protected state, ACL details, or filesystem contents to logs.
+        raise SystemExit("Protected local Runner/Gateway state is unavailable or invalid") from None
+
+
 def _unique_runner_token_object(pairs):
     result = {}
     for key, value in pairs:
@@ -54,7 +72,9 @@ def _unique_runner_token_object(pairs):
 
 def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
     """Load the protected local Runner token map without logging or exposing secrets."""
-    target = Path(path) if path is not None else RUNNER_TOKENS_FILE
+    if path is None:
+        return _read_protected_bootstrap_state()["runner_tokens"]
+    target = Path(path)
     if target.is_symlink():
         raise SystemExit("Local Runner credential file must not be a symlink")
     if not target.exists():
@@ -88,7 +108,9 @@ def load_runner_tokens(path: Path | None = None) -> dict[str, str]:
 
 def load_gateway_local_settings(path: Path | None = None) -> dict:
     """Load bounded, non-secret operator-approved Gateway repository settings."""
-    target = Path(path) if path is not None else GATEWAY_LOCAL_SETTINGS_FILE
+    if path is None:
+        return _read_protected_bootstrap_state()["gateway_settings"] or {}
+    target = Path(path)
     if target.is_symlink():
         raise SystemExit("Local Gateway settings file must not be a symlink")
     if not target.exists():
@@ -125,10 +147,13 @@ def gateway_child_environment(base_environment=None) -> dict[str, str]:
     env = dict(os.environ if base_environment is None else base_environment)
     if not str(env.get("DCP_RUNNER_WORKSPACE_ROOT", "")).strip():
         env["DCP_RUNNER_WORKSPACE_ROOT"] = str(CREDENTIALS.parent / "workspaces")
-    runner_tokens = load_runner_tokens()
+    # Read the two protected files under one transaction lock so the child
+    # process never receives a token map and allowlist from different commits.
+    protected_state = _read_protected_bootstrap_state()
+    runner_tokens = protected_state["runner_tokens"]
     if runner_tokens:
         env["DCP_RUNNER_TOKENS"] = json.dumps(runner_tokens, separators=(",", ":"))
-    local_settings = load_gateway_local_settings()
+    local_settings = protected_state["gateway_settings"] or {}
     if "allowed_repositories" in local_settings:
         env["DCP_GATEWAY_ALLOWED_REPOSITORIES"] = ",".join(local_settings["allowed_repositories"])
     return env
