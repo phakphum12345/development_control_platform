@@ -111,9 +111,14 @@ class RunnerAgentTests(unittest.TestCase):
     def test_enroll_only_does_not_require_execution_or_claim_jobs(self, _host, client_type, preflight):
         from tools.runner_agent.agent import main
         preflight.return_value = {
+            "schema_version": 1,
             "host_os": "windows",
+            "tools": {},
             "minimum_agent_prerequisites_met": True,
             "detected_capabilities": ["flutter", "web", "windows"],
+            "missing_required_tools": [],
+            "execution_enabled": False,
+            "gateway_contacted": False,
         }
         client = client_type.return_value
         client.enroll.return_value = {"runner": {
@@ -125,6 +130,7 @@ class RunnerAgentTests(unittest.TestCase):
         client.enroll.assert_called_once_with(
             "windows", ["flutter", "web", "windows"]
         )
+        client.report_preflight.assert_called_once()
         client.register.assert_not_called()
         client.ping.assert_not_called()
         client.claim.assert_not_called()
