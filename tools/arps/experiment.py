@@ -2,6 +2,7 @@
 
 This module validates experiment proposals and recorded outcomes only. It does not
 run commands, write files, contact networks, or grant execution authority.
+History must be loaded from a trusted append-only store by the caller.
 """
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any
+
 from jsonschema import Draft202012Validator, FormatChecker
 
 from .strategy_proposal import validate_strategy_proposal
@@ -48,12 +50,27 @@ def compute_experiment_fingerprint(
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _fingerprint_for_record(record: dict[str, Any]) -> str:
+    return compute_experiment_fingerprint(
+        task_id=record["task_id"],
+        strategy_id=record["strategy_id"],
+        hypothesis_id=record["hypothesis_id"],
+        action=record["action"],
+        scope=record["scope"],
+        input_evidence_ids=record["input_evidence_ids"],
+    )
+
+
 def validate_experiment(
     experiment: Any, task_contract: Any, proposal: Any,
     history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Validate one bounded attempt against immutable task authority and prior attempts."""
-    history = history or []
+    """Validate a bounded plan against task authority and trusted prior outcomes."""
+    if history is None:
+        history = []
+    if not isinstance(history, list):
+        raise ExperimentValidationError("experiment history must be a list")
+
     try:
         validate_strategy_proposal(proposal, task_contract)
     except Exception as exc:
@@ -61,8 +78,9 @@ def validate_experiment(
 
     checker = FormatChecker()
     checker.checks("date-time")(_is_rfc3339_date_time)
+    validator = Draft202012Validator(load_experiment_schema(), format_checker=checker)
     errors = sorted(
-        Draft202012Validator(load_experiment_schema(), format_checker=checker).iter_errors(experiment),
+        validator.iter_errors(experiment),
         key=lambda error: (list(error.absolute_path), error.message),
     )
     if errors:
@@ -93,11 +111,10 @@ def validate_experiment(
         )
 
     criteria = {item["id"] for item in task_contract["acceptance_criteria"]}
-    if not set(experiment["expected_acceptance_criteria_ids"]).issubset(criteria):
+    expected_criteria = set(experiment["expected_acceptance_criteria_ids"])
+    if not expected_criteria.issubset(criteria):
         raise ExperimentValidationError("experiment references unknown acceptance criteria")
-    if not set(experiment["expected_acceptance_criteria_ids"]).issubset(
-        set(strategy["acceptance_criteria_ids"])
-    ):
+    if not expected_criteria.issubset(set(strategy["acceptance_criteria_ids"])):
         raise ExperimentValidationError("experiment weakens the strategy acceptance coverage")
 
     authority = task_contract["authority"]
@@ -120,43 +137,61 @@ def validate_experiment(
         if action in {"inspect", "research", "propose"} and experiment["isolation"] not in {"read_only", "temporary_workspace"}:
             raise ExperimentValidationError("read-only/proposal actions require read-only or temporary isolation")
 
-    if experiment["action"] in PRIVILEGED_ACTIONS and experiment["isolation"] != "approved_sandbox":
+    if action in PRIVILEGED_ACTIONS and experiment["isolation"] != "approved_sandbox":
         raise ExperimentValidationError("privileged experiments require approved_sandbox isolation")
 
-    fingerprint = compute_experiment_fingerprint(
-        task_id=experiment["task_id"],
-        strategy_id=experiment["strategy_id"],
-        hypothesis_id=experiment["hypothesis_id"],
-        action=action,
-        scope=experiment["scope"],
-        input_evidence_ids=experiment["input_evidence_ids"],
-    )
+    fingerprint = _fingerprint_for_record(experiment)
     if experiment["fingerprint"] != fingerprint:
         raise ExperimentValidationError("experiment fingerprint does not match canonical inputs")
 
     related = [
         item for item in history
-        if item.get("task_id") == experiment["task_id"]
+        if isinstance(item, dict)
+        and item.get("task_id") == experiment["task_id"]
         and item.get("strategy_id") == experiment["strategy_id"]
         and item.get("hypothesis_id") == experiment["hypothesis_id"]
     ]
     budget = experiment["budget"]
+
+    for item in related:
+        historical_errors = list(validator.iter_errors(item))
+        if historical_errors:
+            raise ExperimentValidationError("experiment history contains an invalid record")
+        if item["status"] == "planned":
+            raise ExperimentValidationError("a previous experiment is still pending outcome recording")
+        if "actual_duration_seconds" not in item or "actual_cost_units" not in item:
+            raise ExperimentValidationError("experiment history is missing actual budget usage")
+        if not item.get("result_evidence_ids"):
+            raise ExperimentValidationError("completed experiment history requires result evidence")
+        if not set(item["result_evidence_ids"]).issubset(evidence_ids):
+            raise ExperimentValidationError("experiment history references unknown result evidence")
+        if item["fingerprint"] != _fingerprint_for_record(item):
+            raise ExperimentValidationError("experiment history fingerprint is invalid")
+
+    if related:
+        prior_budgets = {json.dumps(item["budget"], sort_keys=True) for item in related}
+        current_budget = json.dumps(budget, sort_keys=True)
+        if len(prior_budgets) != 1 or current_budget not in prior_budgets:
+            raise ExperimentValidationError("experiment budget cannot be expanded or changed across retries")
+
     if len(related) >= budget["max_attempts"]:
         raise ExperimentValidationError("experiment attempt budget exhausted")
 
-    used_duration = sum(int(item.get("actual_duration_seconds", 0)) for item in related)
-    used_cost = sum(int(item.get("actual_cost_units", 0)) for item in related)
-    if used_duration >= budget["max_total_duration_seconds"]:
-        raise ExperimentValidationError("experiment duration budget exhausted")
-    if used_cost >= budget["max_total_cost_units"] and budget["max_total_cost_units"] != 0:
-        raise ExperimentValidationError("experiment cost budget exhausted")
+    used_duration = sum(item["actual_duration_seconds"] for item in related)
+    used_cost = sum(item["actual_cost_units"] for item in related)
+    estimated_duration = experiment["estimated_duration_seconds"]
+    estimated_cost = experiment["estimated_cost_units"]
+    if used_duration + estimated_duration > budget["max_total_duration_seconds"]:
+        raise ExperimentValidationError("experiment duration budget would be exceeded")
+    if used_cost + estimated_cost > budget["max_total_cost_units"]:
+        raise ExperimentValidationError("experiment cost budget would be exceeded")
 
     if related:
-        prior_fingerprints = {item.get("fingerprint") for item in related}
+        prior_fingerprints = {item["fingerprint"] for item in related}
         if fingerprint in prior_fingerprints:
             raise ExperimentValidationError("identical experiment already attempted; refusing retry loop")
         prior_evidence = {
-            evidence_id for item in related for evidence_id in item.get("input_evidence_ids", [])
+            evidence_id for item in related for evidence_id in item["input_evidence_ids"]
         }
         new_evidence = set(experiment["input_evidence_ids"]) - prior_evidence
         if not new_evidence:
@@ -169,9 +204,9 @@ def validate_experiment(
         "experiment_id": experiment["experiment_id"],
         "fingerprint": fingerprint,
         "remaining_attempts": budget["max_attempts"] - len(related) - 1,
-        "remaining_duration_seconds": budget["max_total_duration_seconds"] - used_duration,
-        "remaining_cost_units": budget["max_total_cost_units"] - used_cost,
+        "remaining_duration_seconds": budget["max_total_duration_seconds"] - used_duration - estimated_duration,
+        "remaining_cost_units": budget["max_total_cost_units"] - used_cost - estimated_cost,
         "execution_authorized": False,
         "approval_granted": False,
-        "note": "Validation only. A separate executor must enforce the same scope, budget, isolation and approval checks at execution time.",
+        "note": "Validation only. The caller must load history from a trusted append-only store; a separate executor must re-enforce scope, budget, isolation and approval at execution time.",
     }
