@@ -53,8 +53,9 @@ The additive schema is proposed for the existing Gateway control-plane DB only a
 | `identity_tenants` | PK `tenant_id`; CHECK tenant_type | Personal and organization tenant records |
 | `identity_memberships` | PK `membership_id`; UNIQUE `(tenant_id, principal_id)`; FK to principals/tenants | Tenant membership and least-privilege role |
 | `identity_sessions` | PK session hash; FK principal_id; unique session hash | Optional local session-to-principal index only if session lifecycle can be transactionally and operationally coordinated |
-| `identity_migrations` | PK migration_id; UNIQUE version | Applied schema migration ledger |
+| `dcp_identity_schema_migrations` | PK version; checksum; applied_at | Applied schema migration ledger; each migration checksum is verified before reuse |
 | `identity_legacy_quarantine` | PK `(source_store, resource_type, legacy_id)` | Explicit classification of legacy records with no authoritative owner |
+| `identity_audit_events` | PK `event_id`; FK principal/tenant; UNIQUE `correlation_id` | Credential-free identity provisioning audit events, committed atomically with identity rows |
 
 Membership roles are limited to tenant-scoped values such as `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`. Platform authority is a separate policy domain and is never encoded as a tenant membership role.
 
