@@ -118,6 +118,9 @@ class GatewayClient:
     def ping(self):
         return self.request("/v1/runner/ping", {})
 
+    def report_preflight(self, report):
+        return self.request("/v1/runner/preflight", {"report": report})
+
     def claim(self, lease_seconds):
         return self.request("/v1/runner/claim", {"lease_seconds": lease_seconds}).get("job")
 
@@ -162,6 +165,39 @@ class GatewayClient:
         if not isinstance(artifact, dict):
             raise GatewayError("Gateway returned an invalid artifact response")
         return artifact
+
+def sanitize_preflight_report(report: dict) -> dict:
+    """Remove host filesystem paths and retain only bounded read-only evidence."""
+    if not isinstance(report, dict):
+        raise ValueError("Runner preflight report must be an object")
+    tools = report.get("tools")
+    if not isinstance(tools, dict):
+        raise ValueError("Runner preflight tools are invalid")
+    safe_tools = {}
+    for name, info in tools.items():
+        if not isinstance(name, str) or not isinstance(info, dict):
+            raise ValueError("Runner preflight tool entry is invalid")
+        item = {
+            "installed": info.get("installed") is True,
+            "version": info.get("version") if isinstance(info.get("version"), str) else None,
+        }
+        if name == "android_sdk":
+            item["version"] = "present" if item["installed"] else None
+        for key in ("browser_installed", "websocket_routing"):
+            if key in info and isinstance(info[key], bool):
+                item[key] = info[key]
+        safe_tools[name] = item
+    return {
+        "schema_version": report.get("schema_version"),
+        "host_os": report.get("host_os"),
+        "tools": safe_tools,
+        "detected_capabilities": list(report.get("detected_capabilities", [])),
+        "missing_required_tools": list(report.get("missing_required_tools", [])),
+        "minimum_agent_prerequisites_met": report.get("minimum_agent_prerequisites_met") is True,
+        "execution_enabled": False,
+        "gateway_contacted": False,
+    }
+
 
 def host_os():
     value = platform.system().lower()
@@ -446,15 +482,20 @@ def main(argv=None):
     except ValueError as exc:
         parser.error(str(exc))
 
+    safe_preflight = sanitize_preflight_report(report)
     if args.enroll_only:
         result = client.enroll(current_host, caps)
         runner = result.get("runner", {}) if isinstance(result, dict) else {}
+        reported = client.report_preflight(safe_preflight)
+        runner = reported.get("runner", runner) if isinstance(reported, dict) else runner
         print(json.dumps({
             "enrolled": True,
+            "preflight_reported": True,
             "worker_id": runner.get("worker_id", worker),
             "host_os": runner.get("host_os", current_host),
             "capabilities": runner.get("capabilities", caps),
             "state": runner.get("state", "offline"),
+            "preflight_reported_at": runner.get("preflight_reported_at"),
             "execution_enabled": False,
         }, sort_keys=True))
         return 0
@@ -479,6 +520,7 @@ def main(argv=None):
 
     try:
         client.register(current_host, caps)
+        client.report_preflight(safe_preflight)
     except GatewayError as exc:
         print(str(exc), file=sys.stderr)
         return 2
