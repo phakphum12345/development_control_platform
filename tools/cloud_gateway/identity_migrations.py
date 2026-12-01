@@ -76,6 +76,15 @@ _MIGRATION_001_STATEMENTS = (
         reviewed_at INTEGER,
         PRIMARY KEY(source_store, resource_type, legacy_id)
     )""",
+    """CREATE TABLE identity_audit_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        actor_principal_id TEXT NOT NULL REFERENCES identity_principals(principal_id),
+        tenant_id TEXT NOT NULL REFERENCES identity_tenants(tenant_id),
+        action TEXT NOT NULL CHECK(action='personal_tenant.provisioned'),
+        decision TEXT NOT NULL CHECK(decision='allow'),
+        correlation_id TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL
+    )""",
 )
 
 _MIGRATION_001_CHECKSUM = hashlib.sha256(
@@ -87,6 +96,7 @@ _EXPECTED_TABLES = {
     "identity_tenants",
     "identity_memberships",
     "identity_legacy_quarantine",
+    "identity_audit_events",
 }
 _EXPECTED_INDEXES = {
     "identity_one_personal_tenant_per_principal",
