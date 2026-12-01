@@ -86,6 +86,9 @@
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
 
+## Runner collaboration and execution control
+- [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
+
 ## Terminal Studio and command execution
 - [Terminal Studio](DCP-TERMINAL-STUDIO.md)
 - [Terminal API](DCP-TERMINAL-API.md)
