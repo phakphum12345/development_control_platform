@@ -2,32 +2,13 @@ name: Cross-platform Recovery Acceptance
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/cross-platform-recovery.yml"
-      - "tools/cloud_gateway/**"
-      - "tools/local_runner_agent/**"
-      - "tests/test_cloud_gateway_job_control.py"
-      - "tests/test_cloud_runner_user_api.py"
-      - "tests/test_local_runner_pipeline_e2e.py"
-      - "tests/test_local_runner_hardlink_containment.py"
-      - "tests/test_local_auth_proxy.py"
-      - "tests/test_local_runner_execution.py"
-      - "tests/test_linux_sandbox.py"
-      - "docs/**"
-      - "checkpoints/**"
   push:
     branches: [main]
     paths:
-      - ".github/workflows/cross-platform-recovery.yml"
-      - "tools/cloud_gateway/**"
-      - "tools/local_runner_agent/**"
-      - "tests/test_cloud_gateway_job_control.py"
-      - "tests/test_cloud_runner_user_api.py"
-      - "tests/test_local_runner_pipeline_e2e.py"
-      - "tests/test_local_runner_hardlink_containment.py"
-      - "tests/test_local_auth_proxy.py"
-      - "tests/test_local_runner_execution.py"
-      - "tests/test_linux_sandbox.py"
+      - ".github/workflows/**"
+      - "tools/**"
+      - "tests/**"
+      - "schemas/**"
       - "docs/**"
       - "checkpoints/**"
   workflow_dispatch:
