@@ -50,10 +50,6 @@ def _read_protected_bootstrap_state() -> dict:
     settings_file = GATEWAY_LOCAL_SETTINGS_FILE
     if token_file.is_symlink() or settings_file.is_symlink():
         raise SystemExit("Protected Runner/Gateway state must not contain symlink files")
-    token_exists = token_file.exists()
-    settings_exists = settings_file.exists()
-    if not token_exists and not settings_exists:
-        return {"runner_tokens": {}, "gateway_settings": None}
     if token_file.parent != settings_file.parent:
         raise SystemExit("Protected Runner and Gateway state must share one data directory")
     try:
