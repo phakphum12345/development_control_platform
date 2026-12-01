@@ -30,7 +30,7 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 3. A verified account receives a personal tenant through an explicit, idempotent provisioning workflow. This schema does not itself create accounts or tenants.
 4. No default platform Owner or Operator authority. `platform_authorities` may be empty; global platform authority is separate from tenant roles.
 5. The optional selected tenant is a routing/UI selection only. Every request must re-resolve current tenant membership and effective role from the authoritative store. It is not a bearer authorization claim.
-6. Tenant roles are `viewer`, `contributor`, `maintainer`, `tenant_admin`; they do not imply platform-global Owner/Operator powers.
+6. Tenant roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles remain separately scoped and do not imply platform-global Owner/Operator powers.
 7. Every Workspace is bound to exactly one tenant. Membership carries workspace, tenant and principal IDs; repository constraints and authorization must verify that the referenced Workspace belongs to the same tenant.
 8. Membership revocation and role changes must be effective on the next authorization decision; no long-lived stale role cache without version/revocation enforcement.
 9. Legacy jobs, projects, artifacts, previews and grants without verified ownership remain unassigned/quarantined. Never infer ownership from current owner role, local username, repository name, file path or email.
