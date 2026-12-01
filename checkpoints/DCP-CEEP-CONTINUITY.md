@@ -305,6 +305,17 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - No PR was merged, closed, force-pushed or deleted.
 - Next action: finish WP-00B/00C/00D traceability and reconcile PR #150 unique documents; then proceed to WP-06/#152 when the baseline checkpoint is complete.
 
+## 2026-12-01 — Runner Auto-Connect / RCEP planning checkpoint
+
+- Operating protocol remains DCP-CEEP v1.0; no parallel repository-wide protocol or backlog was created.
+- User authorized the DCP Master Backlog + Continuous Execution approach and conditionally authorized merge only when the applicable plan, exact-head required checks, review requirements, resolved threads, scope audit and safety gates all pass.
+- Created branch docs/runner-auto-connect-rcep-continuous-execution from main for a documentation-only planning slice.
+- Added planned CORE-07 Runner Auto-Connect & Execution Control and RUN-03 RCEP entries to the Master Feature Backlog.
+- Added the Runner-page-only RCEP design document and linked it from the Documentation Index.
+- RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
+- No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
+- Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
+
 
 ---
 
@@ -325,3 +336,10 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - Static GitHub Pages publication is Dashboard-only; it does not deploy Gateway, Auth Proxy, Runner or domain databases.
 - This checkpoint is documentation-only. No credentials, secrets, roles, tenant memberships, cloud resources, deployment, production settings, Terminal execution flags or branch protection changed. No existing PR/issue was merged or closed.
 - Remaining work: validate Markdown/link consistency, run relevant documentation/source inventory tests, inspect exact-head CI on this branch, update index and WP-00 operating docs, then open a Draft PR. Do not merge without a separate explicit authorization and all applicable gates.
+
+
+## 2026-12-01 — Master specification branch reconciliation
+
+- Preserved the RCEP checkpoint now present on current main and appended the 2026-11-30 master product specification checkpoint from its original work branch.
+- The master specification audit baseline remains historically pinned to `911ce6147e7c08a6e782bbb85ee8a90e91a99051`; current main subsequently advanced to `249560f1b8a63c1c7f50609149898453afe43eb5` through the RCEP documentation merge.
+- This reconciliation updates documentation ancestry only. It does not claim the product specification or capability catalog has been independently reviewed or accepted.
