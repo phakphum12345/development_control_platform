@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 _SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "arps-task-contract.schema.json"
 _RFC3339_DATE_TIME = re.compile(
-    r"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
 )
 
 
