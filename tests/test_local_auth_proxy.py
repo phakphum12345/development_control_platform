@@ -1145,6 +1145,26 @@ class GatewayLocalSettingsTests(unittest.TestCase):
         self.assertTrue(env["DCP_RUNNER_WORKSPACE_ROOT"].endswith("workspaces"))
         read_state.assert_called_once_with()
 
+    def test_protected_state_reader_fails_closed_without_leaking_details(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"), \
+                 patch.object(auth, "read_protected_state", side_effect=RuntimeError("secret contents and ACL details")):
+                with self.assertRaisesRegex(SystemExit, "unavailable or invalid") as raised:
+                    auth._read_protected_bootstrap_state()
+            self.assertNotIn("secret contents", str(raised.exception))
+            self.assertNotIn("ACL details", str(raised.exception))
+
+    def test_protected_state_reader_rejects_split_data_directories(self):
+        with tempfile.TemporaryDirectory() as left, tempfile.TemporaryDirectory() as right:
+            with patch.object(auth, "RUNNER_TOKENS_FILE", Path(left) / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", Path(right) / "gateway-local-settings.json"), \
+                 patch.object(auth, "read_protected_state") as read_state:
+                with self.assertRaisesRegex(SystemExit, "share one data directory"):
+                    auth._read_protected_bootstrap_state()
+            read_state.assert_not_called()
+
     def test_default_loader_uses_shared_protected_state_reader(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
