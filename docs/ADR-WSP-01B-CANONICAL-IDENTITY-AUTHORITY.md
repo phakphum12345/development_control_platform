@@ -60,18 +60,17 @@ The following are logical entities. Physical schema and migration order require 
 
 | Table | Key / required fields | Invariants |
 |---|---|---|
-| `principals` | `principal_id` UUID PK, `status`, timestamps | Stable internal identity; never keyed by email/display name |
-| `external_identities` | `issuer`, `subject`, `principal_id`, status; UNIQUE(`issuer`, `subject`) | Only trusted, verified issuer+subject mapping; no browser writes |
+| `identity_principals` | `principal_id` UUID PK, exact `issuer` + case-sensitive `subject`, status, timestamps; UNIQUE(`issuer`, `subject`) | V1 maps one verified external identity to one stable principal; never keyed by email/display name. Account linking is deferred and must use a separate verified flow. |
 | `tenants` | `tenant_id` UUID PK, `tenant_type`, `status`, version | Personal or organization; lifecycle explicit |
 | `tenant_memberships` | `tenant_id`, `principal_id`, role, status, grantor, timestamps, version; composite UNIQUE | Personal tenant admission idempotent; organization membership explicit |
 | `workspace_memberships` | `workspace_id`, `tenant_id`, `principal_id`, role, status | Workspace membership must agree with tenant membership and workspace tenant |
-| `identity_audit` | event ID, actor, tenant/resource, action, decision, correlation ID, timestamp | No credential/token/secret payloads |
+| `identity_audit_events` | event ID, actor principal, tenant, action, decision, unique correlation ID, timestamp | Credential-free provisioning events committed atomically with identity rows |
 
 Use foreign keys and composite constraints where supported. The selected tenant remains a request/UI selector only; every authorization decision re-resolves active membership from this store. Membership revocation and role changes must take effect without relying on stale client state.
 
 ## 4. Trusted assertion v2 requirements
 
-The next ingress implementation slice must be separate and exact-head tested.
+The next ingress implementation slice must be separate and exact-head tested. V1 principal identity is the exact, case-sensitive issuer + subject pair. It intentionally does not merge two provider identities into one principal; account linking is deferred and must never be inferred from email, username or display name.
 
 - Add a protocol version to the signed identity envelope.
 - Carry issuer and audience as trusted headers/claims produced only by the verified edge signer.
