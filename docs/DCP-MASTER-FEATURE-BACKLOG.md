@@ -38,7 +38,7 @@ Status labels describe the evidence-backed state recorded in the dated updates b
 | OPS-03 | DCP self-test / safe upgrade | PARTIAL/MISSING | P2 | Upgrade rehearsal and recovery point before applying. |
 | COL-01 | Roles, collaboration, bug and release management | PARTIAL/MISSING | P3 | Add only when multi-user/product scope is justified. |
 | EXT-01 | Plugin / adapter system | MISSING | P3 | Signed/provenance-aware, permission-scoped, compatibility checked. |
-| AI-01 | AI Analyze/Propose/Apply/Verify | PARTIAL/MISSING | P3 | Apply only after user approval; diff, audit and tests mandatory. |
+| AI-01 | AI Analyze/Propose/Apply/Verify + Adaptive Reasoning (ARPS) | PARTIAL/MISSING | P1 | Extend the existing AI lifecycle with goal/constraint contracts, materially different strategies, evidence-based root-cause analysis, bounded reversible experiments, anti-loop recovery, authoritative documentation research and independent criticism. Preserve existing approval gates; no parallel execution or permission engine. See `docs/DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md`. Apply only within approved scope; diff, audit and tests mandatory. |
 | INF-01 | Multi-runner / optional provider activation | PARTIAL/BLOCKED | P3 | Local-first scale-out first; cloud/VM stays OFF and blocked. |
 
 ## Priority
