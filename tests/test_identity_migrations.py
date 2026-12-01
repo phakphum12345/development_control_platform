@@ -270,6 +270,36 @@ class IdentityMigrationTests(unittest.TestCase):
             0,
         )
 
+    def test_identity_audit_event_schema_is_credential_free_and_tenant_bound(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "subject")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        self.db.execute(
+            "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+            ("e1", "p1", "t1", "personal_tenant.provisioned", "allow", "c1", 2),
+        )
+        row = self.db.execute(
+            "SELECT * FROM identity_audit_events WHERE event_id='e1'"
+        ).fetchone()
+        self.assertEqual(row["actor_principal_id"], "p1")
+        self.assertEqual(row["tenant_id"], "t1")
+        self.assertEqual(row["decision"], "allow")
+        self.assertNotIn("issuer", row.keys())
+        self.assertNotIn("subject", row.keys())
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e2", "p1", "t1", "unexpected.action", "allow", "c2", 3),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e3", "missing-principal", "t1", "personal_tenant.provisioned", "allow", "c3", 4),
+            )
+
     def test_migration_rejects_nested_transaction_and_invalid_timestamp(self):
         self.db.execute("BEGIN")
         with self.assertRaisesRegex(IdentityMigrationError, "outside a transaction"):
