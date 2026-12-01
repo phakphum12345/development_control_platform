@@ -222,3 +222,13 @@ def apply_identity_migrations(
         if connection.in_transaction:
             connection.rollback()
         raise
+
+
+def validate_identity_schema(connection: sqlite3.Connection) -> None:
+    """Fail closed unless the exact supported identity schema is applied."""
+    if not isinstance(connection, sqlite3.Connection):
+        raise TypeError("A caller-owned sqlite3.Connection is required")
+    ledger = _validate_ledger(connection)
+    if ledger != [(1, _MIGRATION_001_CHECKSUM)]:
+        raise IdentityMigrationError("Identity schema version or checksum is not supported")
+    _validate_applied_schema(connection)
