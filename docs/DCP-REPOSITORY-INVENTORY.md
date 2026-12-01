@@ -1,4 +1,7 @@
-# DCP Repository Inventory — Current Main
+# DCP Repository Inventory — 2026-11-30 Baseline
+
+> Historical baseline snapshot: this document is pinned to `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051` as inspected on 2026-11-30. Current main subsequently advanced to `249560f1b8a63c1c7f50609149898453afe43eb5` with the RCEP planning merge; this snapshot is not a claim about the latest main state.
+
 
 **Exact baseline:** `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`  
 **Captured:** 2026-11-30 Asia/Bangkok  
