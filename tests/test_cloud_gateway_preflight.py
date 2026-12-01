@@ -132,6 +132,17 @@ class GatewayPreflightTests(unittest.TestCase):
 
 
 
+    def test_malformed_oidc_issuer_or_public_origin_port_fails_preflight(self):
+        env = valid_environment()
+        env["DCP_OIDC_ISSUER"] = "https://idp.example.test:invalid/"
+        checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+        self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
+
+        env = valid_environment()
+        env["DCP_PUBLIC_ORIGIN"] = "https://dcp.example.test:65536"
+        checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+        self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
+
     def test_latest_vm_image_version_is_rejected(self):
         env = valid_environment()
         env["DCP_AZURE_LINUX_IMAGE_VERSION"] = "latest"
