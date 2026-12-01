@@ -68,8 +68,8 @@ def validate_experiment(
     """Validate a bounded plan against task authority and trusted prior outcomes."""
     if history is None:
         history = []
-    if not isinstance(history, list):
-        raise ExperimentValidationError("experiment history must be a list")
+    if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
+        raise ExperimentValidationError("experiment history must be a list of records")
 
     try:
         validate_strategy_proposal(proposal, task_contract)
@@ -159,6 +159,8 @@ def validate_experiment(
             raise ExperimentValidationError("experiment history contains an invalid record")
         if item["status"] == "planned":
             raise ExperimentValidationError("a previous experiment is still pending outcome recording")
+        if not set(item["input_evidence_ids"]).issubset(evidence_ids):
+            raise ExperimentValidationError("experiment history references unknown input evidence")
         if "actual_duration_seconds" not in item or "actual_cost_units" not in item:
             raise ExperimentValidationError("experiment history is missing actual budget usage")
         if not item.get("result_evidence_ids"):
