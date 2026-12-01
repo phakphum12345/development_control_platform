@@ -91,6 +91,29 @@ At source SHA `18fedf37cb0399189015acea55648c7570787fcb`, `docs/DCP-MASTER-PROJE
 
 The existing Document Workflow provides a useful approval pattern: proposal content is immutable/digest-bound, a scoped grant is checked server-side, approval is explicit, writes are idempotent and read-back verified. Reuse its governance principles, but do not misuse the Markdown/TXT writer as a code patch engine.
 
+## 3.6 Dashboard, authenticated proxy and provider integration
+
+Current source baseline was rechecked against `main` at `249560f1b8a63c1c7f50609149898453afe43eb5`.
+
+| Surface | Source | Tests / contract | Finding |
+|---|---|---|---|
+| Dashboard navigation and assisted-development UI | `dashboard/index.html` | `tests/test_dashboard_contract.py`, `tests/test_dashboard_document_lifecycle_contract.py` | Dashboard includes repository/project inspection, build jobs, evidence/gates, and Document Generator. No end-to-end AI Analyze → multi-strategy Propose → code Apply → Verify workflow is present in the reviewed UI. Overview explicitly says write/modify is unavailable; Document Generator is a separate, narrowly scoped document workflow. |
+| Owner-approved document proposal UI | `dashboard/index.html` (Document Generator section and `docWorkflow*` handlers) | `tests/test_dashboard_document_lifecycle_contract.py`, `tests/browser_smoke.mjs` | Reusable UX/governance example: grant scope, create proposal bound to target/content SHA-256, exact-content checkbox, approve, read-back and lost-response reconciliation without blind retry. This writes Markdown/text documents only, not arbitrary source-code patches. |
+| Local Auth Proxy | `tools/local_auth_proxy.py` | `tests/test_local_auth_proxy_project_routes.py`, `docs/local-auth-proxy-dashboard-routes.md` | Browser uses same-origin authenticated allowlisted routes, CSRF and session checks; Gateway credentials remain server-side. The Document Workflow routes are specifically proxied; do not add a general-purpose Gateway tunnel for ARPS. |
+| Gateway Document Workflow API | `tools/cloud_gateway/server.py`, `tools/document_workflow/gateway.py` | `tests/test_document_workflow_gateway.py`, `tests/test_document_workflow_writer.py` | Gateway repeats authenticated Owner authorization; persisted scope grant and proposal are checked server-side. The existing writer is intentionally restricted to .md/.txt. |
+| Provider selection/routing | `tools/cloud_gateway/provider_router.py`, `tools/cloud_gateway/service.py` | `tests/test_cloud_gateway_provider_router.py`, `tests/test_cloud_gateway_provider_budget.py`, `tests/test_cloud_gateway_azure_provider_runtime.py` | Provider Router routes approved OS profiles to configured providers, checks readiness, namespaces IDs and preserves routing across restart. This is infrastructure lifecycle routing, not AI model/provider selection. ARPS must not take over Research OS Friend model selection or create another runner/provider router. |
+| Job/runner execution boundary | `tools/cloud_gateway/job_control.py`, `tools/local_runner_agent/pipeline.py`, `tools/local_runner_agent/execution.py`, `tools/runner_agent/agent.py` | `tests/test_cloud_gateway_job_control.py`, `tests/test_runner_agent.py`, runner E2E tests | Execution is an explicit typed job through registered/trusted runners; terminal path has a narrow read-only grant. ARPS may propose work but must delegate only after existing authorization and scoped approval. |
+
+### Dashboard-to-backend finding
+
+The existing Document Generator proves that DCP has a working pattern for a human-reviewed, digest-bound document write. It does **not** prove that AI can modify application source code, create patches, run arbitrary commands, or autonomously recover a failed implementation. The AI-assisted engineering lifecycle described in the master project plan remains a target integration contract, not a completed user-facing capability.
+
+The current dashboard's Document Generator must not be expanded into an implicit code editor. ARPS code changes need a separate typed proposal/patch contract, exact source baseline, file/path scope, diff, test plan, explicit approval, execution evidence, rollback strategy and post-apply verification. All commands remain governed by the existing Runner and Job Control plane.
+
+### Provider separation
+
+The infrastructure `ProviderRouter` selects execution infrastructure from an approved OS profile. It is not the AI provider/model router. ARPS should consume model output through the already-authorized AI integration boundary and remain agnostic to which model Research OS Friend selected. No new provider-selection UI or secret handling is in ARPS scope.
+
 ## 4. ARPS implementation gaps
 
 | Gap ID | Missing capability | Proposed ARPS component | Required verification |
