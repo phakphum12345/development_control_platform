@@ -21,12 +21,18 @@
     "created_at"
   ],
   "properties": {
-    "schema_version": { "const": 1 },
+    "schema_version": {
+      "const": 1
+    },
     "task_id": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
     },
-    "goal": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
     "acceptance_criteria": {
       "type": "array",
       "minItems": 1,
@@ -34,12 +40,33 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "statement", "verification", "required"],
+        "required": [
+          "id",
+          "statement",
+          "verification",
+          "required"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "statement": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "verification": { "enum": ["automated_test", "manual_acceptance", "source_inspection", "external_evidence"] },
-          "required": { "type": "boolean" }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "verification": {
+            "enum": [
+              "automated_test",
+              "manual_acceptance",
+              "source_inspection",
+              "external_evidence"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -50,71 +77,482 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "category", "statement", "immutable"],
+        "required": [
+          "id",
+          "category",
+          "statement",
+          "immutable"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "category": { "enum": ["security", "authorization", "compatibility", "platform", "data_integrity", "scope", "budget", "policy", "user_requirement", "other"] },
-          "statement": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "immutable": { "const": true }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "category": {
+            "enum": [
+              "security",
+              "authorization",
+              "compatibility",
+              "platform",
+              "data_integrity",
+              "scope",
+              "budget",
+              "policy",
+              "user_requirement",
+              "other"
+            ]
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "immutable": {
+            "const": true
+          }
         }
       }
     },
     "authority": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mode", "allowed_actions", "allowed_paths", "approval_state", "approval_required"],
+      "required": [
+        "mode",
+        "allowed_actions",
+        "allowed_paths",
+        "approval_state",
+        "approval_required"
+      ],
       "properties": {
-        "mode": { "enum": ["read_only", "propose_only", "approved_scope"] },
+        "mode": {
+          "enum": [
+            "read_only",
+            "propose_only",
+            "approved_scope"
+          ]
+        },
         "allowed_actions": {
           "type": "array",
           "uniqueItems": true,
           "maxItems": 12,
-          "items": { "enum": ["inspect", "research", "propose", "write_files", "execute_approved_job", "network_access", "install_dependency", "deploy", "database_migration", "cloud_provision"] }
+          "items": {
+            "enum": [
+              "inspect",
+              "research",
+              "propose",
+              "write_files",
+              "execute_approved_job",
+              "network_access",
+              "install_dependency",
+              "deploy",
+              "database_migration",
+              "cloud_provision"
+            ]
+          }
         },
         "allowed_paths": {
           "type": "array",
           "uniqueItems": true,
           "maxItems": 100,
-          "items": { "type": "string", "minLength": 1, "maxLength": 240, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_.@/-]+$" }
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9_.@/-]+$"
+          }
         },
-        "approval_state": { "enum": ["not_requested", "pending", "approved", "revoked"] },
-        "approval_required": { "type": "array", "uniqueItems": true, "maxItems": 12, "items": { "enum": ["write_files", "execute_approved_job", "network_access", "install_dependency", "deploy", "database_migration", "cloud_provision"] } },
-        "approval_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        "approval_state": {
+          "enum": [
+            "not_requested",
+            "pending",
+            "approved",
+            "revoked"
+          ]
+        },
+        "approval_required": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 12,
+          "items": {
+            "enum": [
+              "write_files",
+              "execute_approved_job",
+              "network_access",
+              "install_dependency",
+              "deploy",
+              "database_migration",
+              "cloud_provision"
+            ]
+          }
+        },
+        "approval_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "approval_state": { "const": "approved" } }, "required": ["approval_state"] },
-          "then": { "required": ["approval_id", "mode"] }
+          "if": {
+            "properties": {
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "approval_state"
+            ]
+          },
+          "then": {
+            "required": [
+              "approval_id",
+              "mode"
+            ]
+          }
         },
         {
-          "if": { "properties": { "mode": { "const": "read_only" } }, "required": ["mode"] },
-          "then": { "properties": { "allowed_actions": { "items": { "enum": ["inspect", "research"] } } } }
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "read_only"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "allowed_actions": {
+                "items": {
+                  "enum": [
+                    "inspect",
+                    "research"
+                  ]
+                }
+              }
+            }
+          }
         },
         {
-          "if": { "properties": { "mode": { "const": "propose_only" } }, "required": ["mode"] },
-          "then": { "properties": { "allowed_actions": { "items": { "enum": ["inspect", "research", "propose"] } } } }
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "propose_only"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "allowed_actions": {
+                "items": {
+                  "enum": [
+                    "inspect",
+                    "research",
+                    "propose"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "approval_state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "write_files"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "execute_approved_job"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "network_access"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "install_dependency"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "deploy"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "database_migration"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "allowed_actions": {
+                "contains": {
+                  "const": "cloud_provision"
+                }
+              }
+            },
+            "required": [
+              "allowed_actions"
+            ]
+          },
+          "then": {
+            "properties": {
+              "mode": {
+                "const": "approved_scope"
+              },
+              "approval_state": {
+                "const": "approved"
+              }
+            },
+            "required": [
+              "mode",
+              "approval_state",
+              "approval_id"
+            ]
+          }
         }
       ]
     },
     "source_identity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind"],
+      "required": [
+        "kind"
+      ],
       "properties": {
-        "kind": { "enum": ["github", "local_folder", "other"] },
-        "repository": { "type": "string", "pattern": "^[^/\\s]+/[^/\\s]+$" },
-        "commit_sha": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
-        "snapshot_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "ref": { "type": "string", "maxLength": 255 }
+        "kind": {
+          "enum": [
+            "github",
+            "local_folder",
+            "other"
+          ]
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[^/\\s]+/[^/\\s]+$"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{40}$"
+        },
+        "snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 255
+        }
       },
       "allOf": [
         {
-          "if": { "properties": { "kind": { "const": "github" } }, "required": ["kind"] },
-          "then": { "required": ["repository", "commit_sha"] }
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "github"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "repository",
+              "commit_sha"
+            ]
+          }
         },
         {
-          "if": { "properties": { "kind": { "const": "local_folder" } }, "required": ["kind"] },
-          "then": { "required": ["snapshot_sha256"] }
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "local_folder"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "snapshot_sha256"
+            ]
+          }
         }
       ]
     },
@@ -124,12 +562,36 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "statement", "confidence"],
+        "required": [
+          "id",
+          "statement",
+          "confidence"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "statement": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
-          "evidence_ids": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 64 } }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
         }
       }
     },
@@ -139,15 +601,49 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "kind", "claim", "observed_at"],
+        "required": [
+          "id",
+          "kind",
+          "claim",
+          "observed_at"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "kind": { "enum": ["observed", "inferred", "test_result", "external_source", "commit", "user_statement"] },
-          "claim": { "type": "string", "minLength": 1, "maxLength": 2000 },
-          "source_uri": { "type": "string", "format": "uri", "maxLength": 2048 },
-          "source_version": { "type": "string", "maxLength": 255 },
-          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "observed_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "kind": {
+            "enum": [
+              "observed",
+              "inferred",
+              "test_result",
+              "external_source",
+              "commit",
+              "user_statement"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "source_uri": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048
+          },
+          "source_version": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       }
     },
@@ -157,12 +653,31 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "description", "status"],
+        "required": [
+          "id",
+          "description",
+          "status"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "status": { "enum": ["available", "blocked", "unknown"] },
-          "blocking": { "type": "boolean" }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "available",
+              "blocked",
+              "unknown"
+            ]
+          },
+          "blocking": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -172,12 +687,33 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "question", "impact"],
+        "required": [
+          "id",
+          "question",
+          "impact"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
-          "question": { "type": "string", "minLength": 1, "maxLength": 1000 },
-          "impact": { "enum": ["low", "medium", "high", "critical"] },
-          "resolution_plan": { "type": "string", "maxLength": 1000 }
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "impact": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "resolution_plan": {
+            "type": "string",
+            "maxLength": 1000
+          }
         }
       }
     },
@@ -185,8 +721,15 @@
       "type": "array",
       "uniqueItems": true,
       "maxItems": 30,
-      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
     },
-    "created_at": { "type": "string", "format": "date-time" }
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
   }
 }
