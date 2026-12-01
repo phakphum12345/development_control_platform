@@ -99,15 +99,21 @@ def validate_experiment(
     if experiment["strategy_id"] not in strategies:
         raise ExperimentValidationError("experiment references an unknown strategy")
     strategy = strategies[experiment["strategy_id"]]
-    hypothesis_ids = {item["id"] for item in proposal["diagnosis"]["hypotheses"]}
-    if experiment["hypothesis_id"] not in hypothesis_ids:
+    hypotheses = {item["id"]: item for item in proposal["diagnosis"]["hypotheses"]}
+    if experiment["hypothesis_id"] not in hypotheses:
         raise ExperimentValidationError("experiment references an unknown hypothesis")
+    hypothesis = hypotheses[experiment["hypothesis_id"]]
 
     evidence_ids = {item["id"] for item in task_contract["evidence"]}
     unknown_evidence = set(experiment["input_evidence_ids"]) - evidence_ids
     if unknown_evidence:
         raise ExperimentValidationError(
             f"unknown input evidence IDs: {', '.join(sorted(unknown_evidence))}"
+        )
+    linked_evidence_ids = set(strategy["evidence_ids"]) & set(hypothesis["evidence_ids"])
+    if not set(experiment["input_evidence_ids"]).issubset(linked_evidence_ids):
+        raise ExperimentValidationError(
+            "experiment inputs must be evidence linked to both the strategy and root-cause hypothesis"
         )
 
     criteria = {item["id"] for item in task_contract["acceptance_criteria"]}
@@ -144,23 +150,30 @@ def validate_experiment(
     if experiment["fingerprint"] != fingerprint:
         raise ExperimentValidationError("experiment fingerprint does not match canonical inputs")
 
-    related = [
-        item for item in history
-        if isinstance(item, dict)
-        and item.get("task_id") == experiment["task_id"]
-        and item.get("strategy_id") == experiment["strategy_id"]
-        and item.get("hypothesis_id") == experiment["hypothesis_id"]
-    ]
-    budget = experiment["budget"]
-
-    for item in related:
+    for item in history:
         historical_errors = list(validator.iter_errors(item))
         if historical_errors:
             raise ExperimentValidationError("experiment history contains an invalid record")
-        if item["status"] == "planned":
-            raise ExperimentValidationError("a previous experiment is still pending outcome recording")
+        if item["task_id"] != experiment["task_id"]:
+            continue
+        if item["strategy_id"] not in strategies or item["hypothesis_id"] not in hypotheses:
+            raise ExperimentValidationError("experiment history references an unknown strategy or hypothesis")
+        historical_strategy = strategies[item["strategy_id"]]
+        historical_hypothesis = hypotheses[item["hypothesis_id"]]
+        historical_linked_evidence = (
+            set(historical_strategy["evidence_ids"]) & set(historical_hypothesis["evidence_ids"])
+        )
         if not set(item["input_evidence_ids"]).issubset(evidence_ids):
             raise ExperimentValidationError("experiment history references unknown input evidence")
+        if not set(item["input_evidence_ids"]).issubset(historical_linked_evidence):
+            raise ExperimentValidationError("experiment history input evidence is not linked to its strategy and hypothesis")
+        historical_criteria = set(item["expected_acceptance_criteria_ids"])
+        if not historical_criteria.issubset(criteria) or not historical_criteria.issubset(
+            set(historical_strategy["acceptance_criteria_ids"])
+        ):
+            raise ExperimentValidationError("experiment history weakens acceptance criteria")
+        if item["status"] == "planned":
+            raise ExperimentValidationError("a previous experiment is still pending outcome recording")
         if "actual_duration_seconds" not in item or "actual_cost_units" not in item:
             raise ExperimentValidationError("experiment history is missing actual budget usage")
         if not item.get("result_evidence_ids"):
@@ -169,6 +182,14 @@ def validate_experiment(
             raise ExperimentValidationError("experiment history references unknown result evidence")
         if item["fingerprint"] != _fingerprint_for_record(item):
             raise ExperimentValidationError("experiment history fingerprint is invalid")
+
+    related = [
+        item for item in history
+        if item["task_id"] == experiment["task_id"]
+        and item["strategy_id"] == experiment["strategy_id"]
+        and item["hypothesis_id"] == experiment["hypothesis_id"]
+    ]
+    budget = experiment["budget"]
 
     if related:
         prior_budgets = {json.dumps(item["budget"], sort_keys=True) for item in related}
