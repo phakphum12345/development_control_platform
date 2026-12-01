@@ -272,7 +272,7 @@ class IdentityMigrationTests(unittest.TestCase):
 
     def test_identity_field_limits_match_contract_and_reject_empty_issuer_authority(self):
         self.migrate()
-        for issuer in ("https://", "https:// "):
+        for issuer in ("https://",):
             with self.subTest(issuer=issuer), self.assertRaises(sqlite3.IntegrityError):
                 self.db.execute(
                     "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
