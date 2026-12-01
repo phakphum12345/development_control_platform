@@ -129,7 +129,7 @@ class ProxyIdentityVerifier:
             if self.identity_mode == "test-legacy" and role not in ("owner", "operator"):
                 return None
 
-        if (not re.fullmatch(r"[A-Za-z0-9._:@/-]{1,256}", subject)
+        if (not re.fullmatch(r"[A-Za-z0-9._:@/-]{1,255}", subject)
                 or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", session_id)
                 or not timestamp.isdigit()
                 or not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", nonce)
