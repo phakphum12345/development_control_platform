@@ -165,6 +165,7 @@ class RunnerRegistry:
             not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id)
             or not isinstance(report, dict)
             or set(report) != expected_report_keys
+            or isinstance(report.get("schema_version"), bool)
             or report.get("schema_version") != 1
         ):
             raise ValueError("unsupported Runner preflight report")
