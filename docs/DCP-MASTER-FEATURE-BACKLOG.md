@@ -154,3 +154,20 @@ All above status statements refer to merged code on main and the corresponding C
 - WP-18A now has a Linux-only bubblewrap command builder and seccomp network-deny policy on PR #116. The builder is not yet integrated into TerminalScriptExecutor. No real host acceptance is claimed.
 - Windows AppContainer/LPAC remains BLOCKED; macOS remains BLOCKED. All seven built-in Terminal templates remain disabled.
 - User-host Windows acceptance, independent process cleanup, workspace cleanup after interruption, complete browser visual/accessibility evidence and full operations/upgrade/rollback acceptance remain open.
+
+
+## 2026-12-01 current-main status reconciliation — main@249560f1b8a63c1c7f50609149898453afe43eb5
+
+This section records current evidence; the original "Initial status" column above remains historical.
+
+| Capability | Current status | Current evidence / remaining gap |
+|---|---|---|
+| CORE-07 Runner Auto-Connect & Execution Control | PARTIAL | RCEP protocol design merged in #197; RCEP-0 mapping #198 and RCEP-1 UI #199 are open for review; authenticated host preflight #204 is Draft. No complete host connection/authorization lifecycle. |
+| RUN-03 Runner Collaboration & Execution Protocol | PARTIAL | Protocol is merged in #197; source mapping, status/mode UI and host preflight remain open PRs. Connect Only is read-only; write and execute grants remain separate and not end-to-end accepted. |
+| UB-02 all-account tenancy | NOT IMPLEMENTED / IN PROGRESS | Issue #174 remains open. #192 schema, #202 resolver, #195 policy and #203 DB authorization are separate PR slices; Gateway routes and resource stores are not tenant-scoped. |
+| AI-01 Analyze/Propose/Apply/Verify | PARTIAL / NOT INTEGRATED | ARPS design and components are in open PRs #205–#209. No merged end-to-end AI workflow or execution grant integration. |
+| SEC-01 dependency / license / SBOM | PARTIAL | Validate runs pip-audit over declared pinned requirements. SBOM generation and license-policy reporting are not present in the inspected workflows. |
+| WP-06 Windows protected bootstrap | PARTIAL / HOLD | Handle-relative implementation merged in #179; exact target-host evidence SHA needs reconciliation; expanded adversarial tests in #210. Issue #165 remains open. |
+| WP-PSEC trusted runtime | BLOCKED | PR #173 hosted probe reports BLOCKED; target-host acceptance issue #166 remains open. |
+
+Current repository snapshot: 372 tree blobs, 26 open PRs, 3 open issues. See DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md for the exact PR and issue register.
