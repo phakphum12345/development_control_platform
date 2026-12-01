@@ -172,3 +172,17 @@ The historical 2026-11-14 inventory above remains tied to its original SHA and c
 Current recursive tree: 371 entries / 343 blobs. Current path counts: 101 `tools/`, 116 `tests/`, 73 `docs/`, 9 GitHub workflows. Exact main CI and open-PR head evidence are recorded in [DCP Live Repository Audit 2026-11-25](DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md).
 
 WP-00A is PASS for path enumeration only. WP-00B/00C/00D remain PARTIAL; WP-00E is IN_PROGRESS. PR #150 contains useful unique audit artifacts but is based on a historical SHA and must be reconciled rather than merged wholesale. WP-06/#152, Dashboard/#151, PSEC/#149 and UB-00/#155 remain subject to their independently recorded gates.
+
+
+## 2026-12-01 current-main remediation checkpoint — SHA 249560f1b8a63c1c7f50609149898453afe43eb5
+
+This append-only checkpoint supersedes none of the historical counts above. Current recursive tree has 372 blobs: 92 docs, 121 tests, 105 tools and 9 GitHub workflows. The repository currently has 26 open PRs and 3 open issues (#165, #166, #174).
+
+- WP-06: handle-relative primitives merged in PR #179. Exact target-host evidence SHA does not match the final merged/current-main SHA. PR #210 expands read/write/rename/delete/parent-handle race coverage; its native Windows job passes on the current head, with full Validate still pending at this snapshot. Issue #165 remains open.
+- WP-PSEC: PR #173 standard CI passes but the hosted API probe reports BLOCKED due unavailable processmodel.dll and missing filesystem/network features. Issue #166 remains open.
+- UB-02: #192/#202/#195 provide identity schema, resolver and policy primitives. #203 is Draft and based on closed/superseded #201. Gateway route and resource-store tenant enforcement is not implemented. Issue #174 remains open.
+- RCEP: protocol design merged in #197; #198/#199 are ready for review and #204 remains Draft. No complete host connection/authority acceptance.
+- ARPS: #205–#209 remain open; PR #209 exact-head CI passes 1,143 tests with 38 skipped, but the flow is not merged or integrated end-to-end.
+- Superseded PRs #182, #193 and #201 were closed. No PR was merged during this reconciliation.
+
+Use the dated DCP Live Repository Audit 2026-12-01 as the exact snapshot; refresh all head SHAs, checks, reviews and mergeability before any PR disposition.
