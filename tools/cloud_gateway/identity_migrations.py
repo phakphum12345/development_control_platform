@@ -85,6 +85,12 @@ _MIGRATION_001_STATEMENTS = (
         correlation_id TEXT NOT NULL UNIQUE,
         created_at INTEGER NOT NULL
     )""",
+    """CREATE TRIGGER identity_audit_events_no_update
+        BEFORE UPDATE ON identity_audit_events
+        BEGIN SELECT RAISE(ABORT, 'identity audit events are append-only'); END""",
+    """CREATE TRIGGER identity_audit_events_no_delete
+        BEFORE DELETE ON identity_audit_events
+        BEGIN SELECT RAISE(ABORT, 'identity audit events are append-only'); END""",
 )
 
 _MIGRATION_001_CHECKSUM = hashlib.sha256(
@@ -102,6 +108,10 @@ _EXPECTED_INDEXES = {
     "identity_one_personal_tenant_per_principal",
     "identity_memberships_principal_status",
 }
+_EXPECTED_TRIGGERS = {
+    "identity_audit_events_no_update",
+    "identity_audit_events_no_delete",
+}
 def _normalize_sql(statement: str) -> str:
     normalized = re.sub(r"\s+", " ", statement).strip().rstrip(";").casefold()
     return re.sub(r"\s*([(),])\s*", r"\1", normalized)
@@ -109,7 +119,7 @@ def _normalize_sql(statement: str) -> str:
 
 def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
     rows = connection.execute(
-        "SELECT type, name FROM sqlite_master WHERE type IN ('table','index')"
+        "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger')"
     ).fetchall()
     return {(str(row[0]), str(row[1])) for row in rows}
 
@@ -135,13 +145,20 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
     missing_indexes = _EXPECTED_INDEXES - {
         name for kind, name in objects if kind == "index"
     }
-    if missing_tables or missing_indexes:
+    missing_triggers = _EXPECTED_TRIGGERS - {
+        name for kind, name in objects if kind == "trigger"
+    }
+    if missing_tables or missing_indexes or missing_triggers:
         raise IdentityMigrationError("Applied identity schema is incomplete")
 
     for statement in _MIGRATION_001_STATEMENTS:
-        kind = "table" if statement.startswith("CREATE TABLE") else "index"
         tokens = statement.split()
-        name = tokens[3] if tokens[1].upper() == "UNIQUE" else tokens[2]
+        if tokens[1].upper() == "TRIGGER":
+            kind, name = "trigger", tokens[2]
+        elif tokens[1].upper() == "UNIQUE":
+            kind, name = "index", tokens[3]
+        else:
+            kind, name = "table", tokens[2]
         row = connection.execute(
             "SELECT sql FROM sqlite_master WHERE type=? AND name=?", (kind, name)
         ).fetchone()
