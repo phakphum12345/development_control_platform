@@ -135,7 +135,17 @@ class RunnerRegistry:
 
     def record_preflight(self, worker_id: str, report: dict) -> dict:
         """Persist a bounded, credential-free host report from an authenticated agent."""
-        if not isinstance(report, dict) or report.get("schema_version") != 1:
+        expected_report_keys = {
+            "schema_version", "host_os", "tools", "detected_capabilities",
+            "missing_required_tools", "minimum_agent_prerequisites_met",
+            "execution_enabled", "gateway_contacted",
+        }
+        if (
+            not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id)
+            or not isinstance(report, dict)
+            or set(report) != expected_report_keys
+            or report.get("schema_version") != 1
+        ):
             raise ValueError("unsupported Runner preflight report")
         if report.get("execution_enabled") is not False or report.get("gateway_contacted") is not False:
             raise ValueError("preflight report must describe the read-only, non-executing check")
@@ -162,7 +172,12 @@ class RunnerRegistry:
         }
         sanitized_tools = {}
         for name, value in tools.items():
-            if name not in allowed_tools or not isinstance(value, dict):
+            if (
+                name not in allowed_tools or not isinstance(value, dict)
+                or not set(value).issubset({
+                    "installed", "version", "browser_installed", "websocket_routing"
+                })
+            ):
                 raise ValueError("Runner preflight contains an unsupported tool")
             installed = value.get("installed")
             version = value.get("version")
