@@ -178,7 +178,8 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
             "X-Auth-Request-User": "s" * 256,
             "X-Auth-Request-Groups": OWNER,
         }))
-        self.assertIsNone(signer(rejected).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW))
+        with self.assertRaises(OIDCAssertionError):
+            signer(rejected).authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
 
     def test_conflicting_privileged_group_membership_is_denied(self):
         conflict = FakeOpener(FakeResponse(headers={
