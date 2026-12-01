@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/arps-strategy-proposal.schema.json",
+  "title": "DCP ARPS Diagnosis and Strategy Proposal",
+  "description": "Model-agnostic diagnosis and alternative strategy proposal. A proposal is not approval or execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "diagnosis", "strategies", "created_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
+    "diagnosis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["problem_statement", "facts", "hypotheses"],
+      "properties": {
+        "problem_statement": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "facts": {
+          "type": "array", "minItems": 1, "maxItems": 50,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "statement", "evidence_ids"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
+              "statement": { "type": "string", "minLength": 1, "maxLength": 1000 },
+              "evidence_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 30, "items": { "type": "string" } }
+            }
+          }
+        },
+        "hypotheses": {
+          "type": "array", "minItems": 1, "maxItems": 20,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "root_cause", "confidence", "evidence_ids", "disconfirming_evidence"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
+              "root_cause": { "type": "string", "minLength": 1, "maxLength": 1500 },
+              "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+              "evidence_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 30, "items": { "type": "string" } },
+              "disconfirming_evidence": { "type": "array", "maxItems": 30, "items": { "type": "string", "maxLength": 1000 } }
+            }
+          }
+        }
+      }
+    },
+    "strategies": {
+      "type": "array", "minItems": 1, "maxItems": 7,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "approach", "summary", "steps", "evidence_ids", "acceptance_criteria_ids", "preserved_constraint_ids", "risks", "rollback_plan", "approval_requirements"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
+          "approach": { "enum": ["repair_current", "supported_api", "adapter", "slice_work", "dependency_substitution", "platform_backend", "staged_delivery", "other"] },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 1500 },
+          "steps": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+          "evidence_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 50, "items": { "type": "string" } },
+          "acceptance_criteria_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 30, "items": { "type": "string" } },
+          "preserved_constraint_ids": { "type": "array", "uniqueItems": true, "maxItems": 50, "items": { "type": "string" } },
+          "risks": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+          "rollback_plan": { "type": "string", "minLength": 1, "maxLength": 1500 },
+          "approval_requirements": { "type": "array", "uniqueItems": true, "maxItems": 12, "items": { "enum": ["write_files", "execute_approved_job", "network_access", "install_dependency", "deploy", "database_migration", "cloud_provision"] } }
+        }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}
