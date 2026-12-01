@@ -27,6 +27,14 @@ def migrate_oidc_session_database(database: str) -> bool:
         columns = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
         if "issuer" in columns:
             return False
+        backup_path = Path(str(path) + ".pre-issuer.bak")
+        if backup_path.exists():
+            raise FileExistsError(f"Refusing to overwrite existing backup: {backup_path}")
+        prepare_private_sqlite_file(str(backup_path))
+        with closing(sqlite3.connect(database, timeout=10)) as source, closing(
+            sqlite3.connect(str(backup_path), timeout=10)
+        ) as backup:
+            source.backup(backup)
         db.execute("BEGIN IMMEDIATE")
         try:
             db.execute("ALTER TABLE oidc_sessions ADD COLUMN issuer TEXT")
