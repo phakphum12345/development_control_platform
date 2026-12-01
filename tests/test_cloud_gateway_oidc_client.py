@@ -128,6 +128,28 @@ class OIDCClientTests(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(OIDCError):
                 verify_id_token(token, self.provider, self.client_id, self.nonce, self.now)
 
+    def test_rejects_non_finite_numeric_date_claims(self):
+        for claim in ("exp", "iat", "nbf"):
+            for value in (float("nan"), float("inf"), float("-inf")):
+                claims = dict(self.claims)
+                claims[claim] = value
+
+                token = jwt(
+                    self.rsa_key,
+                    {"alg": "RS256", "kid": "test-key"},
+                    claims,
+                )
+
+                with self.subTest(claim=claim, value=value):
+                    with self.assertRaises(OIDCError):
+                        verify_id_token(
+                            token,
+                            self.provider,
+                            self.client_id,
+                            self.nonce,
+                            self.now,
+                        )
+
     def test_rejects_duplicate_matching_kids(self):
         self.documents["https://issuer.example.test/keys"] = {
             "keys": [jwk_for(self.rsa_key), jwk_for(self.rsa_key, "test-key")]}

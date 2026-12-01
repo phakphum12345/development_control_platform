@@ -1,5 +1,7 @@
 """Tests for durable OIDC transaction consumption and server-side sessions."""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+import threading
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -129,6 +131,181 @@ class OIDCSessionStoreTests(unittest.TestCase):
             legacy_store.get_session(new_id, now=1003)["issuer"],
             "https://idp.example.test/tenant",
         )
+
+    def test_migration_refuses_existing_backup_without_modifying_it(self):
+        database = str(Path(self.temp.name) / "legacy-collision.sqlite")
+        backup_path = Path(database + ".pre-issuer.bak")
+        backup_contents = b"existing-backup-must-not-be-overwritten"
+
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        backup_path.write_bytes(backup_contents)
+
+        with self.assertRaises(FileExistsError):
+            migrate_oidc_session_database(database)
+
+        self.assertEqual(backup_path.read_bytes(), backup_contents)
+
+        db = sqlite3.connect(database)
+        try:
+            columns = {
+                row[1]
+                for row in db.execute("PRAGMA table_info(oidc_sessions)")
+            }
+        finally:
+            db.close()
+
+        self.assertNotIn("issuer", columns)
+
+    def test_concurrent_migration_callers_are_serialized(self):
+        database = str(Path(self.temp.name) / "legacy-concurrent.sqlite")
+        backup_path = Path(database + ".pre-issuer.bak")
+
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        start = threading.Barrier(2)
+
+        def migrate():
+            start.wait(timeout=10)
+            return migrate_oidc_session_database(database)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(migrate) for _ in range(2)]
+            results = [future.result(timeout=30) for future in futures]
+
+        self.assertEqual(sorted(results), [False, True])
+        self.assertTrue(backup_path.is_file())
+
+        for db_path, expect_issuer in (
+            (database, True),
+            (str(backup_path), False),
+        ):
+            check = sqlite3.connect(db_path)
+            try:
+                self.assertEqual(
+                    check.execute("PRAGMA integrity_check").fetchone()[0],
+                    "ok",
+                )
+                columns = {
+                    row[1]
+                    for row in check.execute("PRAGMA table_info(oidc_sessions)")
+                }
+                self.assertEqual("issuer" in columns, expect_issuer)
+            finally:
+                check.close()
+
+    def test_migration_preserves_completed_backup_when_alter_fails(self):
+        database = str(Path(self.temp.name) / "legacy-alter-failure.sqlite")
+        backup_path = Path(database + ".pre-issuer.bak")
+
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        original_connect = sqlite3.connect
+        connect_count = 0
+
+        class AlterFailingConnection:
+            def __init__(self, connection):
+                self.connection = connection
+
+            def execute(self, sql, parameters=()):
+                if sql.startswith(
+                    "ALTER TABLE oidc_sessions ADD COLUMN issuer"
+                ):
+                    raise sqlite3.OperationalError(
+                        "injected ALTER failure"
+                    )
+                return self.connection.execute(sql, parameters)
+
+            def __getattr__(self, name):
+                return getattr(self.connection, name)
+
+        def connect_with_alter_failure(*args, **kwargs):
+            nonlocal connect_count
+            connect_count += 1
+            connection = original_connect(*args, **kwargs)
+            if connect_count == 1:
+                return AlterFailingConnection(connection)
+            return connection
+
+        with patch(
+            "tools.cloud_gateway.oidc_session_migrations.sqlite3.connect",
+            side_effect=connect_with_alter_failure,
+        ):
+            with self.assertRaisesRegex(
+                sqlite3.OperationalError, "injected ALTER failure"
+            ):
+                migrate_oidc_session_database(database)
+
+        self.assertTrue(backup_path.is_file())
+
+        backup = original_connect(str(backup_path))
+        try:
+            integrity = backup.execute("PRAGMA integrity_check").fetchone()[0]
+            columns = {
+                row[1]
+                for row in backup.execute("PRAGMA table_info(oidc_sessions)")
+            }
+        finally:
+            backup.close()
+
+        self.assertEqual(integrity, "ok")
+        self.assertNotIn("issuer", columns)
+
+        db = original_connect(database)
+        try:
+            columns = {
+                row[1]
+                for row in db.execute("PRAGMA table_info(oidc_sessions)")
+            }
+        finally:
+            db.close()
+
+        self.assertNotIn("issuer", columns)
 
     def test_rejects_unverified_role_and_invalid_subject(self):
         with self.assertRaises(OIDCSessionError):
