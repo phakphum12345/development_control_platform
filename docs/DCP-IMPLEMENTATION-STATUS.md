@@ -1,36 +1,55 @@
 # DCP Implementation Status
 
-**Baseline:** `main@0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`  
-**Date:** 2026-11-30
+**Baseline:** main@249560f1b8a63c1c7f50609149898453afe43eb5  
+**Date:** 2026-12-01  
+**Method:** Current-main source inventory plus exact-head PR/CI reconciliation. This is not a production acceptance claim.
 
 ## Status summary
 
 | Work package / capability | Status | Evidence boundary |
 |---|---|---|
-| WP-00B Dashboard Code Navigator | Implemented mapping slice | 23/23 navigation views mapped; broader event/service trace remains separate. |
-| WP-00C source test inventory | Implemented source-inventory slice | AST inventory tool and artifact exist; not proof of runtime collection or full requirements mapping. |
-| WP-01 strict HTTP JSON | Implemented parser-hardening slice | Duplicate keys, non-finite values, invalid UTF-8, framing ambiguity, truncation and login key-set tests merged. Full route/method/query/body/role authorization matrix remains separate. |
-| WP-02 checkpoint integrity | Implemented replay-integrity slice | Digest and bounds verified before decoding/replay; corrupt or modified checkpoints fail closed. Not whole-database backup/restore or filesystem crash durability. |
-| WP-06 protected bootstrap | Candidate / HOLD | Journaled pair transaction and regression suite in PR #172; Windows handle-relative reparse/path-race proof remains open (#165). |
-| WP-PSEC trusted runtime | Candidate / BLOCKED | PR #173; hosted API probe lacks `processmodel.dll` and required capabilities. Target-host acceptance remains open (#166). |
-| Unified Backend architecture | Design record merged | PR #170 documents all-account/least-privilege and domain separation; it does not implement tenancy. |
-| UB-02 multi-account tenancy | Not implemented / tracked | Runtime ownership, membership, isolation and negative acceptance tracked by #174. |
-| Static Dashboard publication | Published | GitHub Pages deploy succeeded for `dashboard/` only; backend services are not deployed. |
+| WP-00 repository inventory | PARTIAL | Current tree: 372 files (92 docs, 121 tests, 105 tools, 9 workflows). Counts describe paths only; function-level requirements trace and host acceptance remain incomplete. |
+| WP-01 HTTP / Proxy security | PARTIAL | Strict JSON and route hardening exist; full route/method/query/body/role matrix remains incomplete. |
+| WP-02 checkpoint integrity | IMPLEMENTED (slice) | Digest/bounds and fail-closed replay tests exist; not whole-database backup/restore or all-filesystem crash durability. |
+| WP-06 protected bootstrap | PARTIAL / HOLD | Handle-relative NTFS primitives merged in PR #179. Existing adversarial tests are extended by PR #210; exact target-host evidence is not aligned to the final merged/current-main SHA. Issue #165 remains OPEN. PR #172 is stale/conflicting and must not be merged. |
+| WP-PSEC trusted runtime | BLOCKED | PR #173 exact-head standard CI passes, but hosted API probe reports state=BLOCKED because processmodel.dll and required filesystem/network features are unavailable. Target-host acceptance issue #166 remains OPEN. |
+| Unified Backend / UB-02 tenancy | NOT IMPLEMENTED / IN PROGRESS | PR #192 schema, #202 identity resolver, and #195 policy primitives are building blocks. PR #203 is Draft and based on superseded #201; no Gateway routes or resource stores are tenant-scoped. Issue #174 remains OPEN. |
+| Runner Auto-Connect / RCEP | PARTIAL | Protocol design merged in PR #197. PR #198 source mapping and #199 UI are open for review; #204 authenticated host preflight is Draft. No complete end-to-end runner connection/authority acceptance yet. |
+| ARPS adaptive problem solving | PARTIAL / NOT INTEGRATED | PRs #205–#209 define design, Task Contract, diagnosis/strategies, evaluation and bounded experiments. PR #209 exact-head CI passes; none of these PRs is merged or integrated into the complete AI workflow. |
+| Application Control Center | DESIGN / CONTRACT SLICES | PR #180 design and #181 typed contracts are open; no end-to-end runtime acceptance. |
+| Dependency security | PARTIAL | Validate workflow runs pip-audit over declared requirements. SBOM and license-policy evidence are not present in the inspected workflow. |
+| Static Dashboard publication | PUBLISHED (static only) | GitHub Pages publishes Dashboard assets; backend services, Gateway, Runner and production identity are not deployed by Pages. |
 
-## Verified merged baseline
+## Current PR evidence
 
-PR #167 merged at `148c8311c57532f4338a9371fc6105f70c4e063f` and post-merge checks passed:
-- Validate Control Plane: 1,078 tests, 0 failures.
-- Local-first Minimal Emulator: Linux and Windows hosted jobs passed.
-- Cross-platform Recovery: Ubuntu and Windows hosted jobs passed.
-- Windows dynamic-port launcher integration passed.
-- Pages deployment succeeded for the static dashboard.
+- PR #209 ARPS-4 head f95c28dfb8c589b27b1189ccff30ae9284fedd88: Validate Control Plane and Local-first Minimal Emulator PASS; 1,143 tests, 38 skipped. Ready for Review.
+- PR #210 WP-06 race-test head 210a0ce2929f881ac33cc4272d90d539807fd2fa: native Windows WP-06 job PASS, including read/write/rename/retained-parent substitution tests; full Validate job was still running at this status snapshot. Draft.
+- PR #192 identity schema head 9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4, #202 resolver head 4fe222bfeb1ba0b1c7fd6f5e4babf5f167e09730, and #196 OIDC session head e2f73e4b2838bb1b2b8b8a80ca9930272979d24a: CI re-running after OIDC subject boundary hardening.
+- PR #195 policy primitives head c2ecb63616b07e5cc522c259bfff70e6430ac4cf: three standard workflows PASS.
+- PR #198/#199 RCEP and #204 preflight: their recorded exact-head CI runs PASS; #204 remains Draft and host acceptance is separate.
+- PR #173 PSEC standard CI PASS; hosted API probe result remains BLOCKED.
+- PR #172 WP-06 integration branch is 17 commits ahead / 10 behind current main and GitHub reports mergeable_state=dirty; do not merge as-is.
+- PR #203 tenant authorization is Draft and depends on closed/superseded #201; rebuild its service slice after #192, #202 and #195 are accepted.
 
-PR #170 merged documentation-only at `0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`; its exact-head Validate, Local-first and Recovery workflows passed.
+## Open repository blockers
+
+| Issue | Current disposition |
+|---|---|
+| #165 WP-06 handle-relative NTFS race proof | Implementation merged; current exact target-host evidence and expanded adversarial matrix still required. |
+| #166 Windows PSEC target-host acceptance | Hosted probe is BLOCKED; supported target-host API/features and full isolation evidence required. |
+| #174 all-account tenancy and cross-tenant isolation | Identity/policy building blocks exist on PR branches; Gateway/resource-store enforcement and full negative matrix are not implemented. |
+
+## Repository snapshot
+
+- Main SHA: 249560f1b8a63c1c7f50609149898453afe43eb5
+- Open pull requests: 26
+- Open issues: 3
+- Tree blobs: 372 (docs 92; tests 121; tools 105; workflows 9)
+- Superseded PRs closed during this reconciliation: #182, #193, #201. No PR was merged by this reconciliation.
 
 ## Safety gates
 
-- Do not merge WP-06 as security-complete until issue #165 is closed with adversarial Windows NTFS evidence.
-- Do not enable Terminal or production VERIFIED until issue #166 has genuine PSEC target-host PASS evidence.
-- Do not claim multi-account readiness until issue #174's tenant/principal negative matrix passes.
-- Do not claim the backend is deployed based on GitHub Pages publication.
+- Do not merge without exact-head required checks, independent review, resolved threads, scope/security audit and repository branch protection.
+- Do not treat SKIPPED/UNKNOWN/BLOCKED as PASS.
+- Do not enable Terminal, production VERIFIED, live OIDC, cloud provisioning, secrets changes, live ACL changes or deployment from these source/CI results.
+- Preserve local Owner compatibility and domain database separation; unknown legacy resource ownership remains unassigned.
