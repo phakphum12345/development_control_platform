@@ -33,7 +33,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             self.store.consume_transaction("state-b", "browser-a", now=1301)
 
     def test_session_lookup_csrf_rotation_and_logout_revocation(self):
-        old, session = self.store.create_session("subject-123", "operator", now=1000)
+        old, session = self.store.create_session("https://idp.example.test/tenant", "subject-123", "operator", now=1000)
         self.assertTrue(self.store.csrf_valid(old, session["csrf_token"], now=1001))
         self.assertFalse(self.store.csrf_valid(old, "attacker-token", now=1001))
         new, rotated = self.store.rotate_session(old, now=1002)
@@ -54,7 +54,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         with patch.object(self.store, "_connect", side_effect=tracked_connect):
             self.store.save_transaction("state-close", "nonce", "verifier", "browser", now=1000)
             self.store.consume_transaction("state-close", "browser", now=1001)
-            session_id, session = self.store.create_session("subject-close", "operator", now=1000)
+            session_id, session = self.store.create_session("https://idp.example.test/tenant", "subject-close", "operator", now=1000)
             self.assertIsNotNone(self.store.get_session(session_id, now=1001))
             self.assertTrue(self.store.csrf_valid(session_id, session["csrf_token"], now=1001))
             rotated_id, _ = self.store.rotate_session(session_id, now=1002)
@@ -65,15 +65,28 @@ class OIDCSessionStoreTests(unittest.TestCase):
             with self.assertRaises(sqlite3.ProgrammingError):
                 connection.execute("SELECT 1")
 
+    def test_session_binds_issuer_and_preserves_it_on_rotation(self):
+        first, _ = self.store.create_session("https://idp-one.example/tenant", "same-sub", "owner", now=1000)
+        second, _ = self.store.create_session("https://idp-two.example/tenant", "same-sub", "owner", now=1000)
+        self.assertEqual(self.store.get_session(first)["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(self.store.get_session(second)["issuer"], "https://idp-two.example/tenant")
+        rotated, identity = self.store.rotate_session(first, now=1001)
+        self.assertEqual(identity["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(self.store.get_session(rotated)["issuer"], "https://idp-one.example/tenant")
+
+    def test_rejects_non_https_issuer(self):
+        with self.assertRaises(OIDCSessionError):
+            self.store.create_session("http://idp.example.test", "subject", "owner", now=1000)
+
     def test_expired_session_is_not_authenticated(self):
-        session_id, _ = self.store.create_session("subject-123", "owner", now=1000)
+        session_id, _ = self.store.create_session("https://idp.example.test/tenant", "subject-123", "owner", now=1000)
         self.assertIsNone(self.store.get_session(session_id, now=4600))
 
     def test_rejects_unverified_role_and_invalid_subject(self):
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("subject", "admin", now=1000)
+            self.store.create_session("https://idp.example.test/tenant", "subject", "admin", now=1000)
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("", "owner", now=1000)
+            self.store.create_session("https://idp.example.test/tenant", "", "owner", now=1000)
 
 
 if __name__ == "__main__":
