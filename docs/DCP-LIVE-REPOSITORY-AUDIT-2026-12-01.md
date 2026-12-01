@@ -155,3 +155,5 @@ The current PR dependency graph also includes:
 The ruleset remains active and requires seven status checks, one approval, approval of the last push and resolved review threads. The reviewed PR sample has no independent approvals recorded. Therefore no PR is merge-ready solely because its CI is green.
 
 No target-host acceptance, production deployment, secrets change, live ACL mutation, cloud provisioning or Runner/Terminal execution enablement occurred. A successful hosted workflow that reports capability state BLOCKED remains BLOCKED, and SKIPPED runner acceptance remains non-PASS.
+
+- Merge-order conflict note: PR #188 (issuer/audience-bound trusted assertion) and PR #213 both modify `tools/local_auth_proxy.py`. Review/merge #188 first, then reconcile/rebase #213 against the resulting main and rerun exact-head CI. Do not merge #213 from its current main-based snapshot after #188 changes land.
