@@ -1002,15 +1002,21 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
 
     def test_gateway_environment_defaults_shared_workspace_root_to_local_data_dir(self):
         with tempfile.TemporaryDirectory() as temp:
-            credentials_file = Path(temp) / "owner-auth.json"
-            with patch.object(auth, "CREDENTIALS", credentials_file):
+            root = Path(temp)
+            credentials_file = root / "owner-auth.json"
+            with patch.object(auth, "CREDENTIALS", credentials_file), \
+                 patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"):
                 env = auth.gateway_child_environment({"PATH": "safe-path"})
-            self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], str(Path(temp) / "workspaces"))
+            self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], str(root / "workspaces"))
 
     def test_gateway_environment_preserves_explicit_shared_workspace_root(self):
         with tempfile.TemporaryDirectory() as temp:
-            explicit = str(Path(temp) / "runner-workspaces")
-            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"):
+            root = Path(temp)
+            explicit = str(root / "runner-workspaces")
+            with patch.object(auth, "CREDENTIALS", root / "owner-auth.json"), \
+                 patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"):
                 env = auth.gateway_child_environment({"DCP_RUNNER_WORKSPACE_ROOT": explicit})
             self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], explicit)
 
