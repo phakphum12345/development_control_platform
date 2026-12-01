@@ -82,6 +82,8 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         with self.assertRaisesRegex(ExperimentValidationError, "new evidence ID"):
             validate_experiment(retry, contract, proposal, history=[completed_record(first)])
 
+        proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
+        proposal["strategies"][0]["evidence_ids"].append("EV-02")
         retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
         result = validate_experiment(retry, contract, proposal, history=[completed_record(first)])
         self.assertTrue(result["valid"])
@@ -95,6 +97,8 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
                 "observed_at": datetime.now(timezone.utc).isoformat(),
             })
         proposal = valid_proposal(contract)
+        proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].extend(["EV-02", "EV-03", "EV-04"])
+        proposal["strategies"][0]["evidence_ids"].extend(["EV-02", "EV-03", "EV-04"])
         current = make_experiment(contract, proposal)
         history = []
         for index in range(3):
@@ -121,14 +125,16 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
 
     def test_estimated_usage_must_fit_remaining_total_budget(self):
         contract = valid_contract()
-        proposal = valid_proposal(contract)
-        first = make_experiment(contract, proposal)
-        retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
         contract["evidence"].append({
             "id": "EV-02", "kind": "test_result",
             "claim": "New test evidence.",
             "observed_at": datetime.now(timezone.utc).isoformat(),
         })
+        proposal = valid_proposal(contract)
+        proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
+        proposal["strategies"][0]["evidence_ids"].append("EV-02")
+        first = make_experiment(contract, proposal)
+        retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
         with self.assertRaisesRegex(ExperimentValidationError, "duration budget would be exceeded"):
             validate_experiment(retry, contract, proposal, history=[completed_record(first, duration=550, cost=1)])
 
