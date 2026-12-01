@@ -51,7 +51,7 @@ def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
     ):
         raise ValueError("Issuer must be an absolute HTTPS URI without credentials, query, or fragment")
     if not isinstance(subject, str) or not 1 <= len(subject) <= 512:
-        raise ValueError("Subject must be a non-empty opaque string of at most 1024 characters")
+        raise ValueError("Subject must be a non-empty opaque string of at most 512 characters")
     if isinstance(now, bool) or not isinstance(now, int) or now < 0:
         raise ValueError("Timestamp must be a non-negative integer")
 
