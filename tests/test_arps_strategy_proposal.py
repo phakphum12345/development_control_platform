@@ -7,7 +7,50 @@ from tools.arps.strategy_proposal import (
     load_strategy_proposal_schema,
     validate_strategy_proposal,
 )
-from tests.test_arps_task_contract import valid_contract
+def valid_contract():
+    now = datetime.now(timezone.utc).isoformat()
+    return {
+        "schema_version": 1,
+        "task_id": "123e4567-e89b-42d3-a456-426614174000",
+        "goal": "Deliver the requested workflow without weakening security or acceptance criteria.",
+        "acceptance_criteria": [{
+            "id": "AC-01",
+            "statement": "The original workflow completes and is verified.",
+            "verification": "automated_test",
+            "required": True,
+        }],
+        "immutable_constraints": [{
+            "id": "IC-01",
+            "category": "security",
+            "statement": "Authorization remains enforced.",
+            "immutable": True,
+        }],
+        "authority": {
+            "mode": "propose_only",
+            "allowed_actions": ["inspect", "research", "propose"],
+            "allowed_paths": [],
+            "approval_state": "not_requested",
+            "approval_required": ["write_files", "execute_approved_job"],
+        },
+        "source_identity": {
+            "kind": "github",
+            "repository": "owner/repository",
+            "commit_sha": "a" * 40,
+        },
+        "assumptions": [],
+        "evidence": [{
+            "id": "EV-01",
+            "kind": "observed",
+            "claim": "The inspected source is pinned to a commit.",
+            "observed_at": now,
+        }],
+        "dependencies": [],
+        "uncertainties": [],
+        "prohibited_actions": ["Do not bypass authorization."],
+        "created_at": now,
+    }
+
+
 
 
 def valid_proposal(contract):
