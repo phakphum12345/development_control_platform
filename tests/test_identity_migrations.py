@@ -320,6 +320,27 @@ class IdentityMigrationTests(unittest.TestCase):
                 ("e3", "missing-principal", "t1", "personal_tenant.provisioned", "allow", "c3", 4),
             )
 
+    def test_schema_validator_accepts_exact_applied_v1(self):
+        from tools.cloud_gateway.identity_migrations import validate_identity_schema
+        self.migrate()
+        self.assertIsNone(validate_identity_schema(self.db))
+
+    def test_schema_validator_rejects_tampered_checksum(self):
+        from tools.cloud_gateway.identity_migrations import validate_identity_schema
+        self.migrate()
+        self.db.execute(
+            f"UPDATE {MIGRATION_TABLE} SET checksum='tampered' WHERE version=1"
+        )
+        with self.assertRaisesRegex(IdentityMigrationError, "version or checksum"):
+            validate_identity_schema(self.db)
+
+    def test_schema_validator_rejects_missing_table(self):
+        from tools.cloud_gateway.identity_migrations import validate_identity_schema
+        self.migrate()
+        self.db.execute("DROP TABLE identity_audit_events")
+        with self.assertRaisesRegex(IdentityMigrationError, "incomplete"):
+            validate_identity_schema(self.db)
+
     def test_migration_rejects_nested_transaction_and_invalid_timestamp(self):
         self.db.execute("BEGIN")
         with self.assertRaisesRegex(IdentityMigrationError, "outside a transaction"):
