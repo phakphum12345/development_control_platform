@@ -263,7 +263,8 @@ def verify_id_token(token: str, provider: OIDCProvider, client_id: str,
             or not isinstance(token_nonce, str)
             or not hmac.compare_digest(token_nonce, expected_nonce)):
         raise OIDCError("ID token nonce mismatch")
-    if not isinstance(claims.get("sub"), str) or not claims["sub"] or len(claims["sub"]) > 255:
+    if (not isinstance(claims.get("sub"), str) or not claims["sub"]
+            or not claims["sub"].isascii() or len(claims["sub"]) > 255):
         raise OIDCError("ID token subject is invalid")
     return claims
 
