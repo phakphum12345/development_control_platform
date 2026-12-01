@@ -270,6 +270,26 @@ class IdentityMigrationTests(unittest.TestCase):
             0,
         )
 
+    def test_identity_field_limits_match_contract_and_reject_empty_issuer_authority(self):
+        self.migrate()
+        for issuer in ("https://",):
+            with self.subTest(issuer=issuer), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(
+                    "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
+                    ("p-" + str(len(issuer)), issuer, "subject", "active", 1, 1),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
+                ("p-long", "https://issuer.example", "s" * 513, "active", 1, 1),
+            )
+        self.add_principal("p1", "https://issuer.example", "subject")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("t-long", "personal", "n" * 121, "active", "p1", 1),
+            )
+
     def test_identity_audit_event_schema_is_credential_free_and_tenant_bound(self):
         self.migrate()
         self.add_principal("p1", "https://issuer.example", "subject")
