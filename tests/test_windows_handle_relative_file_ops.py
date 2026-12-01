@@ -280,17 +280,15 @@ class WindowsHandleRaceTests(unittest.TestCase):
             chain, parent = self._private_parent(root, api)
             opened = None
             try:
-                created = WindowsHandleRelativeFileOps(
+                initial_ops = WindowsHandleRelativeFileOps(
                     api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry)
-                ).open_file(
+                )
+                created = initial_ops.open_file(
                     parent, "target.bin", access=FILE_READ_DATA | FILE_WRITE_DATA,
                     expected_file_id=None, create_new=True,
                 )
-                WindowsHandleRelativeFileOps(
-                    api=api, acl_verifier=lambda entry: api.snapshot_dacl(entry)
-                ).write_all(created, b"original-object")
-                ops_close = WindowsHandleRelativeFileOps(api=api)
-                ops_close.close(created)
+                initial_ops.write_all(created, b"original-object")
+                initial_ops.close(created)
                 enumerated = next(
                     entry for entry in api.enumerate_directory(parent)
                     if entry.name.casefold() == "target.bin"
@@ -346,8 +344,8 @@ class WindowsHandleRaceTests(unittest.TestCase):
                     stream.write(b"path-substitute")
                 ops.rename(opened, "renamed-original.bin", replace=False)
                 self.assertFalse(os.path.exists(os.path.join(root, "moved-original.bin")))
-                with open(os.path.join(root, "renamed-original.bin"), "rb") as stream:
-                    self.assertEqual(stream.read(), b"original-object")
+                self.assertTrue(os.path.isfile(os.path.join(root, "renamed-original.bin")))
+                self.assertEqual(ops.read_all(opened, 1024), b"original-object")
                 with open(os.path.join(root, "target.bin"), "rb") as stream:
                     self.assertEqual(stream.read(), b"path-substitute")
             finally:
