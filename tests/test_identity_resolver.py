@@ -46,6 +46,43 @@ class IdentityResolverTests(unittest.TestCase):
         self.assertNotIn("platform.owner", [result.tenant_role])
         self.assertNotIn("platform.operator", [result.tenant_role])
 
+    def test_first_provisioning_writes_one_credential_free_audit_event(self):
+        correlation_id = "00000000-0000-4000-8000-000000000001"
+        first = self.resolve()
+        row = self.db.execute(
+            """SELECT actor_principal_id, tenant_id, action, decision,
+                      correlation_id, created_at
+               FROM identity_audit_events"""
+        ).fetchone()
+        self.assertEqual(tuple(row), (
+            first.principal_id, first.tenant_id,
+            "personal_tenant.provisioned", "allow",
+            first.correlation_id, 1_800_000_100,
+        ))
+        self.assertNotIn("issuer", row.keys())
+        self.assertNotIn("subject", row.keys())
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM identity_audit_events"
+        ).fetchone()[0], 1)
+        second = resolve_verified_identity(
+            self.db, issuer="https://issuer.example", subject="opaque-subject",
+            now=1_800_000_101, correlation_id=correlation_id,
+        )
+        self.assertEqual(second.principal_id, first.principal_id)
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM identity_audit_events"
+        ).fetchone()[0], 1)
+
+    def test_invalid_correlation_id_is_rejected_before_mutation(self):
+        with self.assertRaisesRegex(ValueError, "Correlation ID"):
+            resolve_verified_identity(
+                self.db, issuer="https://issuer.example", subject="subject",
+                now=1_800_000_100, correlation_id="not-a-uuid",
+            )
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM identity_principals"
+        ).fetchone()[0], 0)
+
     def test_repeated_login_is_idempotent_and_preserves_identifiers(self):
         first = self.resolve()
         second = self.resolve()
@@ -192,6 +229,7 @@ class IdentityResolverTests(unittest.TestCase):
         self.db.set_authorizer(None)
         self.assertEqual(self.db.execute("SELECT count(*) FROM identity_principals").fetchone()[0], 0)
         self.assertEqual(self.db.execute("SELECT count(*) FROM identity_tenants").fetchone()[0], 0)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_audit_events").fetchone()[0], 0)
 
 
 if __name__ == "__main__":
