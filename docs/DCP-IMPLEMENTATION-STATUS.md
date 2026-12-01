@@ -1,36 +1,76 @@
-# DCP Implementation Status
+# DCP Implementation Status — 2026-11-30 Baseline
 
-**Baseline:** `main@0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`  
-**Date:** 2026-11-30
+> Historical baseline snapshot: this document is pinned to `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051` as inspected on 2026-11-30. Current main subsequently advanced to `249560f1b8a63c1c7f50609149898453afe43eb5` with the RCEP planning merge; this snapshot is not a claim about the latest main state.
 
-## Status summary
 
-| Work package / capability | Status | Evidence boundary |
+**Baseline:** `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`  
+**Date:** 2026-11-30  
+**Full product target:** [DCP Master Product Specification](DCP-MASTER-PRODUCT-SPECIFICATION.md)  
+**Capability matrix:** [DCP Complete Capability Catalog](DCP-CAPABILITY-CATALOG.md)  
+**Status:** PARTIAL — repository foundations exist; the complete product workflow is not implemented.
+
+## 1. Verified baseline facts
+
+- Recursive tree: 400 entries / 371 files, not truncated.
+- Dashboard: 23 declared navigation views.
+- Source folders: 105 files in `tools/`, 121 files in `tests/`, 91 files in `docs/`.
+- Nine GitHub Actions workflow files.
+- Active `protect-main-required-ci` ruleset; four required contexts passed on this exact main SHA.
+- Static GitHub Pages Dashboard publication is not backend deployment.
+
+## 2. Capability status
+
+| Product capability | Status | Evidence / boundary |
 |---|---|---|
-| WP-00B Dashboard Code Navigator | Implemented mapping slice | 23/23 navigation views mapped; broader event/service trace remains separate. |
-| WP-00C source test inventory | Implemented source-inventory slice | AST inventory tool and artifact exist; not proof of runtime collection or full requirements mapping. |
-| WP-01 strict HTTP JSON | Implemented parser-hardening slice | Duplicate keys, non-finite values, invalid UTF-8, framing ambiguity, truncation and login key-set tests merged. Full route/method/query/body/role authorization matrix remains separate. |
-| WP-02 checkpoint integrity | Implemented replay-integrity slice | Digest and bounds verified before decoding/replay; corrupt or modified checkpoints fail closed. Not whole-database backup/restore or filesystem crash durability. |
-| WP-06 protected bootstrap | Candidate / HOLD | Journaled pair transaction and regression suite in PR #172; Windows handle-relative reparse/path-race proof remains open (#165). |
-| WP-PSEC trusted runtime | Candidate / BLOCKED | PR #173; hosted API probe lacks `processmodel.dll` and required capabilities. Target-host acceptance remains open (#166). |
-| Unified Backend architecture | Design record merged | PR #170 documents all-account/least-privilege and domain separation; it does not implement tenancy. |
-| UB-02 multi-account tenancy | Not implemented / tracked | Runtime ownership, membership, isolation and negative acceptance tracked by #174. |
-| Static Dashboard publication | Published | GitHub Pages deploy succeeded for `dashboard/` only; backend services are not deployed. |
+| Dashboard shell and tools | PARTIAL | 23 views and interactive controls; several are prototype, browser-local, read-only or metadata-only |
+| Workspace Center | PARTIAL | GitHub workspace selector, local project registry and job workspaces; no complete persistent resumable Workspace aggregate |
+| Project Studio / Import | PARTIAL | GitHub App catalog/import, Local Folder registry/snapshots and project intelligence; safe scaffolding and full user journey remain |
+| File & Source Management | PARTIAL | Code Navigator, bounded document writer and source inspection; full integrated editor remains |
+| Visual App Studio | PLANNED | UI Simulator is not a drag/drop no-code/low-code/full-code builder |
+| Code Studio | PARTIAL | Code Navigator and VS Code integration; integrated editing/debugging workflow incomplete |
+| AI Development Center | PARTIAL | Project intelligence and Research OS API integration; prompt-to-app and approval/apply/verify loop incomplete |
+| Design System Manager | PLANNED | Route color manager is presentation-only |
+| Backend & Database Studio | PLANNED | Control-plane SQLite/API stores are not an application database builder |
+| Integration / Plugin Center | PARTIAL | GitHub, provider and MCP adapters exist; general trusted plugin lifecycle/SDK absent |
+| Framework / Target Registry | PARTIAL | Framework detection and bounded build adapters; full SDK/target capability registry absent |
+| Environment / Device Registry | PARTIAL | Environment readiness, emulators and Runner registries; no unified enrolled device registry |
+| Runner & Execution | PARTIAL | Durable jobs, local Runner and provider adapters; host/platform acceptance and complete workspace lifecycle remain |
+| Terminal & Script Library | BLOCKED | Typed catalog, grants, review and executor exist; production execution templates remain disabled pending PSEC target-host acceptance (#166) |
+| Build Center | PARTIAL | Static/Vite/Next/Angular and Flutter paths exist with toolchain constraints |
+| Automated Testing Studio | PARTIAL | Unit/integration/browser/CI tests exist; complete visual, accessibility, security and performance product remains |
+| Preview & Live Development | PARTIAL | Static Runtime Manager and authenticated Preview Proxy; not generic SSR/HMR/WebSocket/dev-server support |
+| Application Control Center | PLANNED / CONTRACT CANDIDATE | PR #180 plan and PR #181 schema are Draft; no runtime handlers, app adoption, PC agent or lifecycle UI |
+| Live App Operations | PARTIAL | Static preview runtime lifecycle; generic installed-app/process/service control absent |
+| Release Center | PARTIAL | Package workflow and artifact/provenance foundations; release approval/signing/SBOM lifecycle incomplete |
+| Deployment Center | PARTIAL / BLOCKED | Static Pages publication and provider gates; complete approved internal/external app deployment absent |
+| Multi-account Collaboration | PLANNED / BLOCKED | Architecture design only; UB-02 issue #174 remains open |
+| Identity & Access Management | PARTIAL / BLOCKED | Owner auth, OIDC/proxy, scoped grants and Draft PR #188 issuer-bound assertion v2; stable principal/tenant membership and cross-tenant isolation remain unaccepted |
+| Security Center | PARTIAL | Parser hardening, WP-06 protected operations and PSEC candidate; scanner and host-isolation coverage incomplete |
+| Policy & Governance | PARTIAL | Gateway policy, budget/infrastructure gates and local-first defaults; unified product policy remains |
+| Audit & Evidence | PARTIAL | Job events, checkpoints, hashes, evidence validator and audit view; unified cross-domain audit remains |
+| Monitoring & Diagnostics | PARTIAL | Health endpoints, preflight, readiness and bounded logs; full metrics/alerts absent |
+| Backup & Recovery | PARTIAL | Job checkpoint/replay and WP-06 transaction journal; whole workspace/database backup and DR absent |
+| Offline / Multi-device | PLANNED | Local-first foundations, no full offline sync/conflict model |
+| Documentation Studio | PARTIAL | Document Generator and source docs; complete source-derived architecture studio absent |
+| Extensibility / SDK | PLANNED / PARTIAL | Adapter patterns exist; module/plugin SDK and compatibility lifecycle absent |
+| Local / Private Cloud / Optional Cloud | PARTIAL | Local-first and default-OFF provider gates; Private Cloud deployment topology not fully verified |
+| Shared Control Plane | PARTIAL | Gateway, Auth Proxy, Job Control, Runner registry, policy and domain architecture; tenant runtime remains |
+| External System Integrations | PARTIAL | Research OS connector and architecture boundaries; VCC/Calendar adapters not fully verified |
 
-## Verified merged baseline
+## 3. Current safety and acceptance state
 
-PR #167 merged at `148c8311c57532f4338a9371fc6105f70c4e063f` and post-merge checks passed:
-- Validate Control Plane: 1,078 tests, 0 failures.
-- Local-first Minimal Emulator: Linux and Windows hosted jobs passed.
-- Cross-platform Recovery: Ubuntu and Windows hosted jobs passed.
-- Windows dynamic-port launcher integration passed.
-- Pages deployment succeeded for the static dashboard.
+### WP-06
+PR #179 merged as `911ce6147e7c08a6e782bbb85ee8a90e91a99051`. Exact head `514dbf88c90beaa366d2e93bfb4d23e23d322a64` reports 37 native tests PASS and bounded Windows 11 ProfessionalEducation/NTFS target-host acceptance PASS. The PR explicitly leaves AppContainer effective access NOT_TESTED, Windows Runner acceptance SKIPPED and does not claim every attacker schedule or power-loss scenario. Issue #165 remains administratively open and should be reconciled.
 
-PR #170 merged documentation-only at `0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`; its exact-head Validate, Local-first and Recovery workflows passed.
+### PSEC / Terminal
+Issue #166 remains OPEN / BLOCKED. A successful GitHub-hosted availability-probe workflow is not target-host acceptance. Keep Terminal execution and production VERIFIED disabled until genuine target-host acceptance passes.
 
-## Safety gates
+### Multi-account tenancy
+Issue #174 remains OPEN. The architecture document is design guidance; tenant/principal ownership and cross-tenant negative acceptance are not verified.
 
-- Do not merge WP-06 as security-complete until issue #165 is closed with adversarial Windows NTFS evidence.
-- Do not enable Terminal or production VERIFIED until issue #166 has genuine PSEC target-host PASS evidence.
-- Do not claim multi-account readiness until issue #174's tenant/principal negative matrix passes.
-- Do not claim the backend is deployed based on GitHub Pages publication.
+### Application Control
+PR #180 (plan) and #181 (typed schema/tests) are Draft and have successful exact-head Validate, Local-first and Recovery workflows. They do not implement runtime API handlers, persistence, PC agent, application adoption or control UI.
+
+## 4. Definition of implementation completion
+
+A capability becomes VERIFIED only when the UI action is connected to an authorized API, backend state and adapter, has failure/recovery behavior, emits audit evidence, and passes relevant tests/acceptance on the same exact head and target environment. A UI button, schema, source file, skipped job or mock result is insufficient.
