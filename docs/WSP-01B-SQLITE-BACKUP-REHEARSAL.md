@@ -19,8 +19,8 @@ Use actual paths returned by the read-only inventory. The destination parent mus
 - Never calls checkpoint, vacuum, chmod, migration, cleanup or restore-over-original.
 - Creates the destination exclusively with owner-only POSIX mode `0600`; on Windows it inherits ACLs from the protected destination directory.
 - Verifies `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, user/schema version and table names.
-- Performs a restore rehearsal into a temporary directory beside the backup, verifies integrity and schema identity, then removes the temporary restored copy.
-- Writes a manifest containing source/backup metadata, backup SHA-256 and restore-rehearsal result. It never records application rows, tokens or credentials.
+- Performs a restore rehearsal into a temporary directory beside the backup, verifies integrity, foreign keys, schema identity and per-table row-count parity against the backup, then removes the temporary restored copy. Only table names and counts are recorded; row values are never emitted.
+- Writes a manifest containing source/backup metadata, backup SHA-256, table row counts and restore-rehearsal result. It never records application row values, tokens or credentials.
 - Refuses to overwrite an existing destination or manifest. If verification fails, it removes only files exclusively created by that invocation; the source is never deleted or replaced.
 
 The online backup API may coordinate a normal SQLite read lock and WAL shared-memory lock. It does not update application rows or schema. Do not run against a filesystem that is known to be unreliable or while a rollback journal indicates an interrupted transaction.
