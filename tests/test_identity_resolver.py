@@ -93,7 +93,7 @@ class IdentityResolverTests(unittest.TestCase):
     def test_disabled_or_quarantined_principal_is_never_auto_activated(self):
         for status in ("disabled", "quarantined"):
             with self.subTest(status=status):
-                self.add_principal(principal_id="p-" + status, status=status)
+                self.add_principal(principal_id="p-" + status, subject="subject-" + status, status=status)
                 with self.assertRaises(IdentityResolutionError):
                     resolve_verified_identity(
                         self.db, issuer="https://issuer.example",
