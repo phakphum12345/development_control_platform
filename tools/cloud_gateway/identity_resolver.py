@@ -27,6 +27,7 @@ class IdentityResolution:
     principal_created: bool
     personal_tenant_created: bool
     membership_created: bool
+    correlation_id: str
 
 
 def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
@@ -56,7 +57,8 @@ def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
 
 
 def resolve_verified_identity(
-    connection: sqlite3.Connection, *, issuer: str, subject: str, now: int
+    connection: sqlite3.Connection, *, issuer: str, subject: str, now: int,
+    correlation_id: str | None = None,
 ) -> IdentityResolution:
     """Resolve a verified OIDC identity and ensure its personal tenant exists.
 
@@ -67,6 +69,10 @@ def resolve_verified_identity(
     if not isinstance(connection, sqlite3.Connection):
         raise TypeError("A caller-owned sqlite3.Connection is required")
     _validate_verified_identity(issuer, subject, now)
+    try:
+        correlation_id = str(uuid.uuid4()) if correlation_id is None else str(uuid.UUID(correlation_id))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValueError("Correlation ID must be a valid UUID") from exc
     if connection.in_transaction:
         raise IdentityResolutionError("Identity resolution requires a connection outside a transaction")
 
@@ -147,6 +153,15 @@ def resolve_verified_identity(
                     "Existing personal membership is invited or revoked; manual review is required"
                 )
 
+        if principal_created or personal_tenant_created or membership_created:
+            connection.execute(
+                """INSERT INTO identity_audit_events
+                   (event_id, actor_principal_id, tenant_id, action, decision,
+                    correlation_id, created_at)
+                   VALUES(?,?,?,'personal_tenant.provisioned','allow',?,?)""",
+                (str(uuid.uuid4()), principal_id, tenant_id, correlation_id, now),
+            )
+
         connection.commit()
         return IdentityResolution(
             principal_id=principal_id,
@@ -156,6 +171,7 @@ def resolve_verified_identity(
             principal_created=principal_created,
             personal_tenant_created=personal_tenant_created,
             membership_created=membership_created,
+            correlation_id=correlation_id,
         )
     except Exception:
         if connection.in_transaction:
