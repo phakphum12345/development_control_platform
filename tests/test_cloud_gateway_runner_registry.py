@@ -124,6 +124,86 @@ class RunnerRegistryTests(unittest.TestCase):
         self.assertIn("build_ios", self.registry.allowed_targets("runner-mac"))
 
 
+    def _preflight_report(self, host_os="linux"):
+        return {
+            "schema_version": 1,
+            "host_os": host_os,
+            "tools": {
+                "python": {"installed": True, "version": "3.12.0"},
+                "git": {"installed": True, "version": "git version 2.0"},
+                "flutter": {"installed": True, "version": "Flutter 3.50.1"},
+                "android_sdk": {"installed": True, "version": "/home/private-user/Android/Sdk"},
+            },
+            "detected_capabilities": ["flutter", "web", "android"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+
+    def test_authenticated_preflight_report_is_stored_without_host_paths(self):
+        self.registry.register("runner-report", "linux", ["flutter", "web"], online=False)
+        row = self.registry.record_preflight("runner-report", self._preflight_report())
+        self.assertEqual(row["state"], "offline")
+        self.assertEqual(row["connection_state"], "disconnected")
+        self.assertIsNotNone(row["preflight_reported_at"])
+        self.assertTrue(row["preflight_report"]["tools"]["android_sdk"]["installed"])
+        self.assertEqual(row["preflight_report"]["tools"]["android_sdk"]["version"], "present")
+        self.assertNotIn("/home/private-user", str(row["preflight_report"]))
+
+    def test_live_runner_connection_is_separate_from_registry_and_authorization(self):
+        self.registry.register("runner-live", "linux", ["flutter", "linux"], online=True)
+        row = self.registry.get("runner-live")
+        self.assertEqual(row["connection_state"], "connected")
+        self.assertIsNone(row["preflight_report"])
+        self.assertNotIn("authorization", row)
+
+    def test_preflight_report_requires_existing_worker_and_matching_host_capabilities(self):
+        with self.assertRaises(WorkerNotFound):
+            self.registry.record_preflight("missing-runner", self._preflight_report())
+        self.registry.register("runner-windows", "windows", ["flutter", "windows"], online=False)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.registry.record_preflight("runner-windows", self._preflight_report("linux"))
+
+    def test_preflight_report_rejects_execution_or_gateway_contact_claims(self):
+        self.registry.register("runner-unsafe-report", "linux", ["flutter", "web"], online=False)
+        report = self._preflight_report()
+        report["execution_enabled"] = True
+        with self.assertRaisesRegex(ValueError, "read-only"):
+            self.registry.record_preflight("runner-unsafe-report", report)
+
+    def test_preflight_report_rejects_unknown_tool_and_malformed_capabilities(self):
+        self.registry.register("runner-bad-report", "linux", ["flutter", "web"], online=False)
+        report = self._preflight_report()
+        report["tools"]["secret_scanner"] = {"installed": True, "version": "x"}
+        with self.assertRaisesRegex(ValueError, "unsupported tool"):
+            self.registry.record_preflight("runner-bad-report", report)
+        report = self._preflight_report()
+        report["detected_capabilities"] = ["flutter", "unknown"]
+        with self.assertRaisesRegex(ValueError, "fields are invalid"):
+            self.registry.record_preflight("runner-bad-report", report)
+
+    def test_legacy_registry_schema_is_upgraded_additively(self):
+        import sqlite3
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy-runners.sqlite3"
+            db = sqlite3.connect(path)
+            db.execute("""CREATE TABLE local_runners (
+                worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
+                capabilities TEXT NOT NULL, state TEXT NOT NULL,
+                registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
+            )""")
+            db.commit()
+            db.close()
+            upgraded = RunnerRegistry(path)
+            with upgraded.db() as conn:
+                columns = {row["name"] for row in conn.execute("PRAGMA table_info(local_runners)")}
+            self.assertIn("preflight_json", columns)
+            self.assertIn("preflight_reported_at", columns)
+            self.assertEqual(upgraded.list_workers(), [])
+
+
 class CapabilityAwareJobClaimTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
