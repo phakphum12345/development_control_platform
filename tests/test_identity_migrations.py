@@ -320,6 +320,28 @@ class IdentityMigrationTests(unittest.TestCase):
                 ("e3", "missing-principal", "t1", "personal_tenant.provisioned", "allow", "c3", 4),
             )
 
+    def test_identity_audit_events_are_append_only(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "subject")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        self.db.execute(
+            "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+            ("e1", "p1", "t1", "personal_tenant.provisioned", "allow", "c1", 2),
+        )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute(
+                "UPDATE identity_audit_events SET decision='deny' WHERE event_id='e1'"
+            )
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+            self.db.execute("DELETE FROM identity_audit_events WHERE event_id='e1'")
+        self.assertEqual(
+            self.db.execute("SELECT count(*) FROM identity_audit_events").fetchone()[0],
+            1,
+        )
+
     def test_schema_validator_accepts_exact_applied_v1(self):
         from tools.cloud_gateway.identity_migrations import validate_identity_schema
         self.migrate()
