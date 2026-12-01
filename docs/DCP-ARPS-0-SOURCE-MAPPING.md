@@ -24,6 +24,8 @@ The existing Job Control retry/checkpoint mechanism is for safe job lifecycle re
 | Checkpoint integrity and safe resume | `tools/cloud_gateway/job_control.py` | `tests/test_cloud_gateway_job_control.py` | Reusable. Checkpoints are bounded, versioned, digest-checked and lease-bound; unsafe/missing/tampered checkpoints remain UNKNOWN rather than replayed. |
 | Public repository reconnaissance | `tools/cloud_gateway/recon_api.py` | `tests/test_recon_api.py` | Narrow fixed-source public GitHub metadata adapter; not a general documentation research/provenance subsystem. |
 | Read-only local file inspect/diff/copy preview | `tools/mcp_engine/engine.py` | `tests/test_native_mcp_engine.py` | Reusable as constrained inspection primitives; copy apply is explicit and does not provide autonomous reasoning. |
+| Proposal → explicit approval → scoped apply | `tools/document_workflow/gateway.py`, `tools/document_workflow/writer.py` | `tests/test_document_workflow_gateway.py`, `tests/test_document_workflow_writer.py` | Reusable governance pattern: immutable proposal digest, scoped grant, approval, idempotency and read-back. This is a document writer, not a general code patch engine. |
+| Runner profile generation | `tools/universal_runner_factory.py` | `tests/test_project_intelligence.py` | Deterministic profile proposal from detected evidence; not a strategy generator or permission grant. |
 | Feature/backlog authority | `docs/DCP-MASTER-FEATURE-BACKLOG.md`, AI-01 | Documentation | AI-01 is already the correct integration home; do not add a parallel AI execution feature or scheduler. |
 | Safety and authority | `docs/DCP-SECURITY-AND-SAFETY-POLICY.md`, DCP-CEEP | Documentation | Existing safety/approval and merge gates remain authoritative. |
 
@@ -80,6 +82,14 @@ ARPS must not conflate “retry the same job after safe checkpoint” with “ch
 ### 3.4 Recon and research boundary
 
 The reviewed Recon adapter is intentionally restricted to fixed public repository endpoints and allowlisted config names. It does not provide general web research, official-document version tracking, citation provenance or conflicting-source reconciliation. ARPS research integration should reuse approved web/research capabilities where available and store source URL, publisher, version/date checked, claim supported and confidence. Do not expand the Recon endpoint into arbitrary URL fetching.
+
+## 3.5 Existing target design and explicit non-implementation
+
+At source SHA `a591f31adb55742694980ce435839464920c4c07`, `docs/self-learning-runner-platform.md` describes the intended project intelligence, architecture planner, runner factory, tool/adapter factory, workflow orchestrator, self-development pipeline and learning/evidence architecture. It explicitly states that the initial slice does not implement an LLM-based design engine, automatic patch generation, durable learning storage, or live provider acceptance. This confirms that ARPS is a missing implementation capability, not a reason to create a second platform.
+
+At source SHA `18fedf37cb0399189015acea55648c7570787fcb`, `docs/DCP-MASTER-PROJECT-PLAN.md` defines assisted development as Analyze → Propose → user-approved Apply → Verify, with a diff and audit record for every edit. ARPS must fit this lifecycle.
+
+The existing Document Workflow provides a useful approval pattern: proposal content is immutable/digest-bound, a scoped grant is checked server-side, approval is explicit, writes are idempotent and read-back verified. Reuse its governance principles, but do not misuse the Markdown/TXT writer as a code patch engine.
 
 ## 4. ARPS implementation gaps
 
