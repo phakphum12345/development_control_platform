@@ -45,6 +45,42 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
             SCHEMAS["identity"], format_checker=FORMAT_CHECKER
         ).validate(identity)
 
+    def test_identity_issuer_and_tenant_field_limits_are_enforced(self):
+        identity = {
+            "schema_version": 1,
+            "principal": {
+                "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+                "issuer": "http://identity.example.test/",
+                "subject": "opaque-subject",
+            },
+            "session": {
+                "session_id": "session_identifier_123",
+                "issued_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2026-12-01T01:00:00Z",
+            },
+            "platform_authorities": [],
+        }
+        identity_validator = Draft202012Validator(
+            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
+        )
+        self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
+        identity["principal"]["issuer"] = "https://identity.example.test/"
+        identity["principal"]["subject"] = "s" * 513
+        self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
+
+        tenant = {
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "tenant_type": "personal",
+            "status": "active",
+            "display_name": "n" * 121,
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        tenant_validator = Draft202012Validator(
+            SCHEMAS["tenant"], format_checker=FORMAT_CHECKER
+        )
+        self.assertGreater(len(list(tenant_validator.iter_errors(tenant))), 0)
+
     def test_identity_contract_rejects_forged_role_and_unknown_claims(self):
         identity = {
             "schema_version": 1,
