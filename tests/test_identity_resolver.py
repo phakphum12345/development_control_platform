@@ -139,6 +139,10 @@ class IdentityResolverTests(unittest.TestCase):
             "https://user:password@issuer.example",
             "https://issuer.example?tenant=forged",
             "https://issuer.example#fragment",
+            "https://issuer.example:invalid",
+            "https://issuer.example:65536",
+            "https://issuer .example",
+            "https://issuer.example:",
         ):
             with self.subTest(issuer=issuer):
                 with self.assertRaises(ValueError):
