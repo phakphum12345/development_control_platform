@@ -330,3 +330,18 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - ARPS: #209 bounded experiment validator passes exact-head CI (1,143 tests, 38 skipped); ARPS components #205–#209 are not yet merged or end-to-end integrated.
 - Direct Python requirements are pinned and Validate runs pip-audit; SBOM and license-policy reporting remain outstanding.
 - Current live register: ../docs/DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md. Refresh exact head, CI, approvals, threads and mergeability before any merge.
+
+
+## 2026-12-02 — continuous execution checkpoint
+
+- Canonical main remains `249560f1b8a63c1c7f50609149898453afe43eb5`; no main update or merge occurred during this checkpoint.
+- Open PR count is 29; open blocking issues remain #165 (WP-06 target-host race proof), #166 (PSEC target-host acceptance), and #174 (all-account tenancy/cross-tenant isolation).
+- PR #212 head `3647a6a47f22f15c22f9dbb4ef7e75dcc720e6dd`: native WP-06, Windows Auth Proxy/Gateway, dynamic-port, Linux emulator, and Ubuntu/Windows Recovery checks PASS; Validate remains IN_PROGRESS; Windows runner acceptance matrix is SKIPPED.
+- PR #213 head `a17004da4d0ff803e9f1296da453f744a370fe76`: native WP-06 check PASS; Windows Auth Proxy/Gateway is IN_PROGRESS; Validate, dynamic-port, Recovery and Linux emulator checks are queued/in progress. The protected-state reader now performs existence handling under its transaction lock; exact-head CI is pending.
+- PR #210 head `210a0ce2929f881ac33cc4272d90d539807fd2fa`: Validate, native WP-06, dynamic-port, Auth Proxy/Gateway and Linux emulator checks PASS; runner acceptance remains SKIPPED.
+- PR #173 standard checks PASS, but the hosted API probe's machine-readable result remains BLOCKED; do not interpret the workflow's successful exit as PSEC capability acceptance.
+- PR #172 remains HOLD: multiple required checks fail; do not merge or use as a base.
+- PR #192 → #202 → #203 remain a dependency chain; #195 is a separate policy primitive. Gateway/resource-store tenant enforcement remains incomplete.
+- PR #199 is the RCEP-1 UI slice; #204 depends on its branch and remains Draft. PRs #205–#209 form the ARPS dependency chain. PRs #180/#181 remain Application Control design/contract slices.
+- No PR currently has independent review approval recorded in the reviewed sample. Branch rules require one approval, last-push approval, resolved review threads and all seven required checks. No merge is permitted until all gates pass.
+- No target-host acceptance, production, secret, live ACL, cloud provisioning or deployment operation was performed. Continue to treat SKIPPED, BLOCKED and UNKNOWN as non-PASS.
