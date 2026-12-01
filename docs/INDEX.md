@@ -85,6 +85,9 @@
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
 
+## AI-assisted engineering and adaptive problem solving
+- [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
+
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
 
