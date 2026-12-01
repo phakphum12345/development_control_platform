@@ -308,8 +308,14 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertNotIn("issuer", columns)
 
     def test_rejects_unverified_role_and_invalid_subject(self):
+        for issuer in ("https://idp .example/tenant", "https://idp.example:/tenant"):
+            with self.subTest(issuer=issuer), self.assertRaises(OIDCSessionError):
+                self.store.create_session(issuer, "subject", "owner", now=1000)
         with self.assertRaises(OIDCSessionError):
             self.store.create_session("https://idp.example.test/tenant", "subject", "admin", now=1000)
+        for subject in ("s" * 256, "é"):
+            with self.subTest(subject_length=len(subject)), self.assertRaises(OIDCSessionError):
+                self.store.create_session("https://idp.example.test/tenant", subject, "owner", now=1000)
         with self.assertRaises(OIDCSessionError):
             self.store.create_session("https://idp.example.test/tenant", "", "owner", now=1000)
 
