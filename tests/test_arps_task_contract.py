@@ -101,6 +101,26 @@ class ARPSTaskContractTests(unittest.TestCase):
         with self.assertRaises(TaskContractValidationError):
             validate_task_contract(candidate)
 
+    def test_privileged_actions_require_explicit_approved_scope_and_id(self):
+        candidate = valid_contract()
+        candidate["authority"]["mode"] = "approved_scope"
+        candidate["authority"]["approval_state"] = "pending"
+        candidate["authority"]["allowed_actions"] = ["inspect", "write_files"]
+        candidate["authority"]["approval_required"] = ["write_files"]
+        with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
+
+        candidate["authority"]["approval_state"] = "approved"
+        candidate["authority"]["approval_id"] = "approval-123"
+        self.assertEqual(validate_task_contract(candidate)["authority"]["approval_state"], "approved")
+
+    def test_approved_state_cannot_be_claimed_in_propose_only_mode(self):
+        candidate = valid_contract()
+        candidate["authority"]["approval_state"] = "approved"
+        candidate["authority"]["approval_id"] = "approval-123"
+        with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
+
     def test_rejects_github_source_without_immutable_commit_sha(self):
         candidate = valid_contract()
         candidate["source_identity"].pop("commit_sha")
