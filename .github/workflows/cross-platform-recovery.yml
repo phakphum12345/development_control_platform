@@ -11,9 +11,9 @@ on:
       - "tests/test_local_runner_pipeline_e2e.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
-      - "tests/test_windows_handle_relative_file_ops.py"
       - "tests/test_local_runner_execution.py"
       - "tests/test_linux_sandbox.py"
+      - "tests/test_windows_handle_relative_file_ops.py"
       - "docs/**"
       - "checkpoints/**"
   push:
@@ -27,9 +27,9 @@ on:
       - "tests/test_local_runner_pipeline_e2e.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
-      - "tests/test_windows_handle_relative_file_ops.py"
       - "tests/test_local_runner_execution.py"
       - "tests/test_linux_sandbox.py"
+      - "tests/test_windows_handle_relative_file_ops.py"
       - "docs/**"
       - "checkpoints/**"
   workflow_dispatch:
