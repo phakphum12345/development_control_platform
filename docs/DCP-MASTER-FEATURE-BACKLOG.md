@@ -171,3 +171,14 @@ This section records current evidence; the original "Initial status" column abov
 | WP-PSEC trusted runtime | BLOCKED | PR #173 hosted probe reports BLOCKED; target-host acceptance issue #166 remains open. |
 
 Current repository snapshot: 372 tree blobs, 26 open PRs, 3 open issues. See DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md for the exact PR and issue register.
+
+
+## 2026-12-02 current execution evidence — main@249560f1b8a63c1c7f50609149898453afe43eb5
+
+- WP-06: #210 focused CI passes; #212 launcher integration has focused Windows/Linux/Recovery checks passing with Validate still running; #213 Local Auth Proxy protected-state change has native WP-06 passing while the remaining checks are running/queued. All three still lack Windows runner target-host acceptance. Issue #165 remains OPEN.
+- WP-PSEC: #173 standard CI passes but the hosted API probe reports BLOCKED. Issue #166 remains OPEN; Terminal remains disabled.
+- UB-02: #192 → #202 → #203 is the current identity/authorization dependency chain; #195 and #196 are separate primitives. Issue #174 remains OPEN until Gateway routes and resource stores enforce tenant ownership with cross-tenant negative tests.
+- RCEP: #197 protocol is merged; #198/#199 are open source-map/UI slices and #204 is a Draft host-preflight slice stacked on #199. Connect does not grant write or execution authority.
+- ARPS: #205–#209 remain open dependency-ordered slices; no end-to-end AI Analyze/Propose/Apply/Verify integration is claimed.
+- Application Control: #180 design and #181 typed contracts remain separate slices; no runtime control or execution is enabled.
+- Repository snapshot: 29 open PRs and 3 open issues. Merge remains gated by exact-head required checks, independent approval, last-push approval and resolved review threads.
