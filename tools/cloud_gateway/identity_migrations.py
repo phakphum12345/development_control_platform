@@ -27,9 +27,9 @@ _LEDGER_STATEMENT = f"""CREATE TABLE {MIGRATION_TABLE} (
 _MIGRATION_001_STATEMENTS = (
     """CREATE TABLE identity_principals (
         principal_id TEXT PRIMARY KEY NOT NULL,
-        issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 1 AND 2048)
+        issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 9 AND 2048)
             CHECK(lower(substr(issuer, 1, 8)) = 'https://'),
-        subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 1024),
+        subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 512),
         status TEXT NOT NULL CHECK(status IN ('active','disabled','quarantined')),
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
@@ -38,7 +38,7 @@ _MIGRATION_001_STATEMENTS = (
     """CREATE TABLE identity_tenants (
         tenant_id TEXT PRIMARY KEY NOT NULL,
         tenant_type TEXT NOT NULL CHECK(tenant_type IN ('personal','organization')),
-        display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 200),
+        display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 120),
         status TEXT NOT NULL CHECK(status IN ('active','suspended','archived')),
         personal_owner_principal_id TEXT REFERENCES identity_principals(principal_id),
         created_at INTEGER NOT NULL,
