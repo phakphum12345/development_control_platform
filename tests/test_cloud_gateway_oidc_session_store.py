@@ -69,11 +69,11 @@ class OIDCSessionStoreTests(unittest.TestCase):
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
         first, _ = self.store.create_session("https://idp-one.example/tenant", "same-sub", "owner", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "same-sub", "owner", now=1000)
-        self.assertEqual(self.store.get_session(first)["issuer"], "https://idp-one.example/tenant")
-        self.assertEqual(self.store.get_session(second)["issuer"], "https://idp-two.example/tenant")
+        self.assertEqual(self.store.get_session(first, now=1001)["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(self.store.get_session(second, now=1001)["issuer"], "https://idp-two.example/tenant")
         rotated, identity = self.store.rotate_session(first, now=1001)
         self.assertEqual(identity["issuer"], "https://idp-one.example/tenant")
-        self.assertEqual(self.store.get_session(rotated)["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(self.store.get_session(rotated, now=1002)["issuer"], "https://idp-one.example/tenant")
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(OIDCSessionError):
@@ -87,7 +87,8 @@ class OIDCSessionStoreTests(unittest.TestCase):
         database = str(Path(self.temp.name) / "legacy.sqlite")
         legacy_id = "legacy-session-id-1234567890"
         legacy_hash = OIDCSessionStore._digest(legacy_id)
-        with sqlite3.connect(database) as db:
+        db = sqlite3.connect(database)
+        try:
             db.executescript("""
                 CREATE TABLE oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
@@ -103,6 +104,9 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 "INSERT INTO oidc_sessions VALUES(?,?,?,?,?,?,NULL)",
                 (legacy_hash, "legacy-subject", "owner", "legacy-csrf", 1000, 9999999999),
             )
+            db.commit()
+        finally:
+            db.close()
         legacy_store = OIDCSessionStore(database, session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
