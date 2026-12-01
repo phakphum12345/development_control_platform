@@ -8,7 +8,6 @@ from tools.arps.strategy_evaluation import (
     evaluate_strategies,
     load_strategy_evaluation_schema,
 )
-from tools.arps.strategy_proposal import validate_strategy_proposal
 
 
 def valid_contract():
