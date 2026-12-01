@@ -6,6 +6,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from tools.cloud_gateway.oidc_session_store import OIDCSessionError, OIDCSessionStore
+from tools.cloud_gateway.oidc_session_migrations import migrate_oidc_session_database
 
 
 class OIDCSessionStoreTests(unittest.TestCase):
@@ -81,6 +82,45 @@ class OIDCSessionStoreTests(unittest.TestCase):
     def test_expired_session_is_not_authenticated(self):
         session_id, _ = self.store.create_session("https://idp.example.test/tenant", "subject-123", "owner", now=1000)
         self.assertIsNone(self.store.get_session(session_id, now=4600))
+
+    def test_explicit_migration_preserves_legacy_rows_but_fails_them_closed(self):
+        database = str(Path(self.temp.name) / "legacy.sqlite")
+        legacy_id = "legacy-session-id-1234567890"
+        legacy_hash = OIDCSessionStore._digest(legacy_id)
+        with sqlite3.connect(database) as db:
+            db.executescript("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                );
+            """)
+            db.execute(
+                "INSERT INTO oidc_sessions VALUES(?,?,?,?,?,?,NULL)",
+                (legacy_hash, "legacy-subject", "owner", "legacy-csrf", 1000, 9999999999),
+            )
+        legacy_store = OIDCSessionStore(database, session_ttl=3600)
+        self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
+        self.assertTrue(migrate_oidc_session_database(database))
+        self.assertFalse(migrate_oidc_session_database(database))
+        self.assertIsNone(legacy_store.get_session(legacy_id, now=1001))
+        with sqlite3.connect(database) as db:
+            row = db.execute(
+                "SELECT subject,issuer FROM oidc_sessions WHERE session_hash=?",
+                (legacy_hash,),
+            ).fetchone()
+        self.assertEqual(row, ("legacy-subject", None))
+        new_id, _ = legacy_store.create_session(
+            "https://idp.example.test/tenant", "new-subject", "owner", now=1002
+        )
+        self.assertEqual(
+            legacy_store.get_session(new_id, now=1003)["issuer"],
+            "https://idp.example.test/tenant",
+        )
 
     def test_rejects_unverified_role_and_invalid_subject(self):
         with self.assertRaises(OIDCSessionError):
