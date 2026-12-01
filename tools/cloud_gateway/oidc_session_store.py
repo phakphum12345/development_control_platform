@@ -63,6 +63,8 @@ class OIDCSessionStore:
             return False
         return (parsed.scheme == "https" and bool(parsed.hostname)
                 and parsed.username is None and parsed.password is None
+                and not any(char.isspace() for char in parsed.netloc)
+                and not parsed.netloc.endswith(":")
                 and not parsed.query and not parsed.fragment)
 
     def _has_issuer_column(self) -> bool:
@@ -120,7 +122,8 @@ class OIDCSessionStore:
     def create_session(self, issuer: str, subject: str, role: str,
                        now: int | None = None) -> tuple[str, dict]:
         if (not self._valid_issuer(issuer) or not isinstance(subject, str)
-                or not subject or len(subject) > 255 or role not in ("owner", "operator")):
+                or not subject or not subject.isascii() or len(subject) > 255
+                or role not in ("owner", "operator")):
             raise OIDCSessionError("Verified issuer, subject, and authorized role are required")
         if not self._has_issuer_column():
             raise OIDCSessionError("OIDC session schema migration required before login")
