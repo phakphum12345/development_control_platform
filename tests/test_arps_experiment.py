@@ -3,7 +3,6 @@ import unittest
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from tools.arps.strategy_evaluation import WEIGHTS
 from tools.arps.experiment import (
     ExperimentValidationError, compute_experiment_fingerprint,
     load_experiment_schema, validate_experiment,
@@ -64,7 +63,12 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         proposal = valid_proposal(contract)
         first = make_experiment(contract, proposal)
         retry = make_experiment(contract, proposal)
-        retry["experiment_id"] = str(uuid4())
+        retry["scope"] = ["tools/arps/tests"]
+        retry["fingerprint"] = compute_experiment_fingerprint(
+            task_id=retry["task_id"], strategy_id=retry["strategy_id"],
+            hypothesis_id=retry["hypothesis_id"], action=retry["action"],
+            scope=retry["scope"], input_evidence_ids=retry["input_evidence_ids"],
+        )
         with self.assertRaisesRegex(ExperimentValidationError, "new evidence ID"):
             validate_experiment(retry, contract, proposal, history=[first])
 
