@@ -192,6 +192,12 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             signer(issuer="http://identity.example.test/")
         with self.assertRaises(ValueError):
+            signer(issuer="https://identity.example.test:invalid/")
+        with self.assertRaises(ValueError):
+            signer(issuer="https://identity.example.test:65536/")
+        with self.assertRaises(ValueError):
+            signer(issuer="https://identity .example.test/")
+        with self.assertRaises(ValueError):
             signer(audience="bad audience")
         with self.assertRaises(ValueError):
             signer(owner_groups=(OWNER,), operator_groups=(OWNER,))
