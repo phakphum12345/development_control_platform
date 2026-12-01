@@ -87,8 +87,15 @@ def sign_verified_oidc_assertion(
     """Sign a single request using already-verified OIDC claims and a server secret."""
     if not isinstance(claims, dict):
         raise OIDCAssertionError("Verified OIDC claims are required")
-    issuer_parts = urlparse(issuer) if isinstance(issuer, str) else None
-    if (issuer_parts is None or issuer_parts.scheme != "https" or not issuer_parts.hostname
+    issuer_parts = None
+    if isinstance(issuer, str):
+        try:
+            issuer_parts = urlparse(issuer)
+            _ = issuer_parts.port
+        except ValueError:
+            issuer_parts = None
+    if (issuer_parts is None or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
+            or any(char.isspace() for char in issuer_parts.netloc) or issuer_parts.netloc.endswith(":")
             or issuer_parts.username is not None or issuer_parts.password is not None
             or issuer_parts.query or issuer_parts.fragment or claims.get("iss") != issuer):
         raise OIDCAssertionError("OIDC issuer mismatch")
