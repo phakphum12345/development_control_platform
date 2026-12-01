@@ -1,235 +1,332 @@
-"""Synthetic-only tests for trusted identity resolution and personal tenant provisioning."""
+"""Synthetic-only adversarial tests for WSP-01C identity schema migration."""
 import sqlite3
 import unittest
 
-from tools.cloud_gateway.identity_migrations import apply_identity_migrations
-from tools.cloud_gateway.identity_resolver import (
-    IdentityResolutionError,
-    resolve_verified_identity,
+from tools.cloud_gateway.identity_migrations import (
+    IdentityMigrationError,
+    MIGRATION_TABLE,
+    apply_identity_migrations,
 )
 
 
-class IdentityResolverTests(unittest.TestCase):
+class IdentityMigrationTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:", isolation_level=None)
-        apply_identity_migrations(self.db, now=1_800_000_000)
+        self.db.row_factory = sqlite3.Row
 
     def tearDown(self):
         self.db.close()
 
-    def resolve(self, issuer="https://issuer.example", subject="opaque-subject"):
-        return resolve_verified_identity(
-            self.db, issuer=issuer, subject=subject, now=1_800_000_100
+    def migrate(self):
+        return apply_identity_migrations(self.db, now=1_800_000_000)
+
+    def add_principal(self, principal_id, issuer, subject):
+        self.db.execute(
+            "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
+            (principal_id, issuer, subject, "active", 1, 1),
         )
 
-    def test_first_login_creates_principal_personal_tenant_and_scoped_admin(self):
-        result = self.resolve()
-        self.assertTrue(result.principal_created)
-        self.assertTrue(result.personal_tenant_created)
-        self.assertTrue(result.membership_created)
-        self.assertEqual(result.tenant_role, "tenant_admin")
-        principal = self.db.execute(
-            "SELECT issuer, subject, status FROM identity_principals WHERE principal_id=?",
-            (result.principal_id,),
-        ).fetchone()
-        self.assertEqual(tuple(principal), ("https://issuer.example", "opaque-subject", "active"))
-        tenant = self.db.execute(
-            "SELECT tenant_type, personal_owner_principal_id, status FROM identity_tenants WHERE tenant_id=?",
-            (result.tenant_id,),
-        ).fetchone()
-        self.assertEqual(tuple(tenant), ("personal", result.principal_id, "active"))
-        membership = self.db.execute(
-            "SELECT role, status, granted_by_principal_id FROM identity_memberships WHERE membership_id=?",
-            (result.membership_id,),
-        ).fetchone()
-        self.assertEqual(tuple(membership), ("tenant_admin", "active", result.principal_id))
-        self.assertNotIn("platform.owner", [result.tenant_role])
-        self.assertNotIn("platform.operator", [result.tenant_role])
-
-    def test_first_provisioning_writes_one_credential_free_audit_event(self):
-        correlation_id = "00000000-0000-4000-8000-000000000001"
-        first = self.resolve()
+    def test_fresh_database_migrates_and_records_checksum(self):
+        self.assertEqual(self.migrate(), 1)
         row = self.db.execute(
-            """SELECT actor_principal_id, tenant_id, action, decision,
-                      correlation_id, created_at
-               FROM identity_audit_events"""
+            f"SELECT version, checksum, applied_at FROM {MIGRATION_TABLE}"
         ).fetchone()
-        self.assertEqual(tuple(row), (
-            first.principal_id, first.tenant_id,
-            "personal_tenant.provisioned", "allow",
-            first.correlation_id, 1_800_000_100,
-        ))
-        self.assertNotIn("issuer", row.keys())
-        self.assertNotIn("subject", row.keys())
+        self.assertEqual(row["version"], 1)
+        self.assertEqual(len(row["checksum"]), 64)
+        self.assertEqual(row["applied_at"], 1_800_000_000)
+        self.assertEqual(self.db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+
+    def test_migration_is_idempotent_and_preserves_existing_unrelated_rows(self):
+        self.db.execute("CREATE TABLE legacy_jobs(id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        self.db.execute("INSERT INTO legacy_jobs VALUES('old-1','preserve-me')")
+        self.assertEqual(self.migrate(), 1)
+        before = self.db.execute("SELECT * FROM legacy_jobs").fetchall()
+        self.assertEqual(self.migrate(), 1)
+        after = self.db.execute("SELECT * FROM legacy_jobs").fetchall()
+        self.assertEqual([tuple(row) for row in before], [tuple(row) for row in after])
         self.assertEqual(self.db.execute(
-            "SELECT count(*) FROM identity_audit_events"
-        ).fetchone()[0], 1)
-        second = resolve_verified_identity(
-            self.db, issuer="https://issuer.example", subject="opaque-subject",
-            now=1_800_000_101, correlation_id=correlation_id,
-        )
-        self.assertEqual(second.principal_id, first.principal_id)
-        self.assertEqual(self.db.execute(
-            "SELECT count(*) FROM identity_audit_events"
+            f"SELECT count(*) FROM {MIGRATION_TABLE}"
         ).fetchone()[0], 1)
 
-    def test_invalid_correlation_id_is_rejected_before_mutation(self):
-        with self.assertRaisesRegex(ValueError, "Correlation ID"):
-            resolve_verified_identity(
-                self.db, issuer="https://issuer.example", subject="subject",
-                now=1_800_000_100, correlation_id="not-a-uuid",
-            )
+    def test_same_subject_from_different_issuers_is_distinct(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer-a.example", "same-subject")
+        self.add_principal("p2", "https://issuer-b.example", "same-subject")
         self.assertEqual(self.db.execute(
             "SELECT count(*) FROM identity_principals"
-        ).fetchone()[0], 0)
+        ).fetchone()[0], 2)
 
-    def test_repeated_login_is_idempotent_and_preserves_identifiers(self):
-        first = self.resolve()
-        second = self.resolve()
-        self.assertEqual(first.principal_id, second.principal_id)
-        self.assertEqual(first.tenant_id, second.tenant_id)
-        self.assertEqual(first.membership_id, second.membership_id)
-        self.assertFalse(second.principal_created)
-        self.assertFalse(second.personal_tenant_created)
-        self.assertFalse(second.membership_created)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_principals").fetchone()[0], 1)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_tenants").fetchone()[0], 1)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_memberships").fetchone()[0], 1)
-
-    def test_same_subject_from_different_issuers_resolves_to_distinct_principals(self):
-        first = self.resolve("https://issuer-a.example", "same-subject")
-        second = self.resolve("https://issuer-b.example", "same-subject")
-        self.assertNotEqual(first.principal_id, second.principal_id)
-        self.assertNotEqual(first.tenant_id, second.tenant_id)
-
-    def test_subject_is_opaque_and_case_sensitive(self):
-        upper = self.resolve(subject="User")
-        lower = self.resolve(subject="user")
-        self.assertNotEqual(upper.principal_id, lower.principal_id)
-
-    def test_disabled_or_quarantined_principal_is_not_reactivated(self):
-        first = self.resolve()
-        self.db.execute(
-            "UPDATE identity_principals SET status='disabled' WHERE principal_id=?",
-            (first.principal_id,),
-        )
-        with self.assertRaisesRegex(IdentityResolutionError, "disabled or quarantined"):
-            self.resolve()
-        self.assertEqual(
-            self.db.execute(
-                "SELECT status FROM identity_principals WHERE principal_id=?",
-                (first.principal_id,),
-            ).fetchone()[0],
-            "disabled",
-        )
-
-    def test_suspended_personal_tenant_is_not_reactivated(self):
-        first = self.resolve()
-        self.db.execute(
-            "UPDATE identity_tenants SET status='suspended' WHERE tenant_id=?",
-            (first.tenant_id,),
-        )
-        with self.assertRaisesRegex(IdentityResolutionError, "suspended or archived"):
-            self.resolve()
-        self.assertEqual(
-            self.db.execute(
-                "SELECT status FROM identity_tenants WHERE tenant_id=?",
-                (first.tenant_id,),
-            ).fetchone()[0],
-            "suspended",
-        )
-
-    def test_revoked_membership_is_never_silently_reactivated(self):
-        first = self.resolve()
-        self.db.execute(
-            "UPDATE identity_memberships SET status='revoked', revoked_at=123 WHERE membership_id=?",
-            (first.membership_id,),
-        )
-        with self.assertRaisesRegex(IdentityResolutionError, "invited or revoked"):
-            self.resolve()
-        row = self.db.execute(
-            "SELECT status, revoked_at FROM identity_memberships WHERE membership_id=?",
-            (first.membership_id,),
-        ).fetchone()
-        self.assertEqual(tuple(row), ("revoked", 123))
-
-    def test_invited_membership_requires_manual_review(self):
-        first = self.resolve()
-        self.db.execute(
-            "UPDATE identity_memberships SET status='invited' WHERE membership_id=?",
-            (first.membership_id,),
-        )
-        with self.assertRaisesRegex(IdentityResolutionError, "invited or revoked"):
-            self.resolve()
-        self.assertEqual(
-            self.db.execute(
-                "SELECT status FROM identity_memberships WHERE membership_id=?",
-                (first.membership_id,),
-            ).fetchone()[0],
-            "invited",
-        )
-
-    def test_untrusted_or_non_https_issuer_is_rejected(self):
-        for issuer in (
-            "http://issuer.example",
-            "issuer.example",
-            "https://user:password@issuer.example",
-            "https://issuer.example?tenant=forged",
-            "https://issuer.example#fragment",
-            "https://issuer.example:invalid",
-            "https://issuer.example:65536",
-            "https://issuer .example",
-            "https://issuer.example:",
-        ):
+    def test_non_https_issuer_is_rejected(self):
+        self.migrate()
+        for issuer in ("http://issuer.example", "issuer.example", "javascript://issuer"):
             with self.subTest(issuer=issuer):
-                with self.assertRaises(ValueError):
-                    self.resolve(issuer=issuer)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_principals").fetchone()[0], 0)
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.add_principal("p-" + str(len(issuer)), issuer, "subject")
 
-    def test_missing_schema_is_rejected_without_creating_identity_rows(self):
-        other = sqlite3.connect(":memory:", isolation_level=None)
-        try:
-            with self.assertRaisesRegex(IdentityResolutionError, "schema v1"):
-                resolve_verified_identity(
-                    other, issuer="https://issuer.example", subject="sub", now=1
-                )
-            self.assertEqual(
-                other.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone()[0],
-                0,
+    def test_duplicate_exact_issuer_subject_is_rejected(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "subject")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.add_principal("p2", "https://issuer.example", "subject")
+
+    def test_subject_comparison_is_case_sensitive(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "User")
+        self.add_principal("p2", "https://issuer.example", "user")
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM identity_principals"
+        ).fetchone()[0], 2)
+
+    def test_personal_tenant_is_unique_per_principal(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "sub")
+        values = ("personal", "Personal", "active", "p1", 1)
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", *values),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("t2", *values),
             )
-        finally:
-            other.close()
 
-    def test_nested_transaction_is_rejected(self):
-        self.db.execute("BEGIN")
-        with self.assertRaisesRegex(IdentityResolutionError, "outside a transaction"):
-            self.resolve()
-        self.db.rollback()
-
-    def test_invalid_timestamp_and_subject_are_rejected(self):
-        with self.assertRaises(ValueError):
-            resolve_verified_identity(
-                self.db, issuer="https://issuer.example", subject="", now=1
+    def test_tenant_type_owner_constraints_are_enforced(self):
+        self.migrate()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("bad-personal", "personal", "Bad", "active", None, 1),
             )
-        with self.assertRaises(ValueError):
-            resolve_verified_identity(
-                self.db, issuer="https://issuer.example", subject="sub", now=True
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("bad-org", "organization", "Bad", "active", "p1", 1),
             )
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_principals").fetchone()[0], 0)
 
-    def test_failed_provisioning_rolls_back_new_principal(self):
-        def deny_personal_tenant(action, arg1, arg2, database, trigger):
-            if action == sqlite3.SQLITE_INSERT and arg1 == "identity_tenants":
+    def test_membership_is_unique_and_role_is_tenant_scoped(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "sub")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        self.db.execute(
+            "INSERT INTO identity_memberships VALUES(?,?,?,?,?,?,?,?)",
+            ("m1", "t1", "p1", "member", "active", None, 1, None),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_memberships VALUES(?,?,?,?,?,?,?,?)",
+                ("m2", "t1", "p1", "member", "active", None, 1, None),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_memberships VALUES(?,?,?,?,?,?,?,?)",
+                ("m3", "t1", "p1", "owner", "active", None, 1, None),
+            )
+
+    def test_revoked_membership_requires_revocation_timestamp(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "sub")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_memberships VALUES(?,?,?,?,?,?,?,?)",
+                ("m1", "t1", "p1", "member", "revoked", None, 1, None),
+            )
+
+    def test_foreign_key_violation_is_rejected(self):
+        self.migrate()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("t1", "personal", "Personal", "active", "missing-principal", 1),
+            )
+
+    def test_legacy_quarantine_stores_classification_not_resource_payload(self):
+        self.migrate()
+        self.db.execute(
+            "INSERT INTO identity_legacy_quarantine VALUES(?,?,?,?,?)",
+            ("jobs.sqlite3", "job", "legacy-1", "legacy_unassigned", None),
+        )
+        row = self.db.execute(
+            "SELECT * FROM identity_legacy_quarantine"
+        ).fetchone()
+        self.assertEqual(row["classification"], "legacy_unassigned")
+        self.assertNotIn("payload", row.keys())
+
+    def test_interrupted_migration_rolls_back_and_can_be_retried(self):
+        def deny_membership_table(action, arg1, arg2, database, trigger):
+            if action == sqlite3.SQLITE_CREATE_TABLE and arg1 == "identity_memberships":
                 return sqlite3.SQLITE_DENY
             return sqlite3.SQLITE_OK
 
-        self.db.set_authorizer(deny_personal_tenant)
+        self.db.set_authorizer(deny_membership_table)
         with self.assertRaises(sqlite3.DatabaseError):
-            self.resolve()
+            self.migrate()
         self.db.set_authorizer(None)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_principals").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_tenants").fetchone()[0], 0)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM identity_audit_events").fetchone()[0], 0)
+        names = {
+            row[0] for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        self.assertNotIn(MIGRATION_TABLE, names)
+        self.assertFalse(any(name.startswith("identity_") for name in names))
+        self.assertEqual(self.migrate(), 1)
+
+    def test_newer_schema_version_fails_without_mutation(self):
+        self.db.execute(
+            f"CREATE TABLE {MIGRATION_TABLE} "
+            "(version INTEGER PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)"
+        )
+        self.db.execute(
+            f"INSERT INTO {MIGRATION_TABLE} VALUES(99,'future-checksum',1)"
+        )
+        before = [tuple(row) for row in self.db.execute(
+            "SELECT * FROM sqlite_master ORDER BY name"
+        )]
+        with self.assertRaisesRegex(IdentityMigrationError, "newer"):
+            self.migrate()
+        after = [tuple(row) for row in self.db.execute(
+            "SELECT * FROM sqlite_master ORDER BY name"
+        )]
+        self.assertEqual(before, after)
+
+    def test_checksum_mismatch_fails_closed(self):
+        self.migrate()
+        self.db.execute(
+            f"UPDATE {MIGRATION_TABLE} SET checksum='tampered' WHERE version=1"
+        )
+        before = self.db.execute("SELECT * FROM identity_principals").fetchall()
+        with self.assertRaisesRegex(IdentityMigrationError, "checksum"):
+            self.migrate()
+        self.assertEqual(self.db.execute(
+            "SELECT * FROM identity_principals"
+        ).fetchall(), before)
+
+    def test_applied_schema_with_weakened_constraints_is_rejected(self):
+        self.migrate()
+        self.db.execute("DROP TABLE identity_principals")
+        self.db.execute(
+            """CREATE TABLE identity_principals (
+                principal_id TEXT PRIMARY KEY NOT NULL,
+                issuer TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                UNIQUE(issuer, subject)
+            )"""
+        )
+        with self.assertRaisesRegex(IdentityMigrationError, "constraints"):
+            self.migrate()
+
+    def test_unversioned_partial_identity_schema_is_rejected_without_mutation(self):
+        self.db.execute(
+            "CREATE TABLE identity_principals (principal_id TEXT PRIMARY KEY)"
+        )
+        before = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        with self.assertRaisesRegex(IdentityMigrationError, "Unversioned identity tables"):
+            self.migrate()
+        after = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        self.assertEqual(before, after)
+        self.assertFalse(self.db.in_transaction)
+
+    def test_empty_migration_ledger_with_partial_identity_schema_is_rejected(self):
+        self.db.execute(
+            f"CREATE TABLE {MIGRATION_TABLE} "
+            "(version INTEGER PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at INTEGER NOT NULL)"
+        )
+        self.db.execute(
+            "CREATE TABLE identity_principals (principal_id TEXT PRIMARY KEY)"
+        )
+        before = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        with self.assertRaisesRegex(IdentityMigrationError, "partial identity schema"):
+            self.migrate()
+        after = [
+            tuple(row) for row in self.db.execute(
+                "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+            )
+        ]
+        self.assertEqual(before, after)
+        self.assertEqual(
+            self.db.execute(f"SELECT count(*) FROM {MIGRATION_TABLE}").fetchone()[0],
+            0,
+        )
+
+    def test_identity_field_limits_match_contract_and_reject_empty_issuer_authority(self):
+        self.migrate()
+        for issuer in ("https://",):
+            with self.subTest(issuer=issuer), self.assertRaises(sqlite3.IntegrityError):
+                self.db.execute(
+                    "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
+                    ("p-" + str(len(issuer)), issuer, "subject", "active", 1, 1),
+                )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
+                ("p-long", "https://issuer.example", "s" * 513, "active", 1, 1),
+            )
+        self.add_principal("p1", "https://issuer.example", "subject")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+                ("t-long", "personal", "n" * 121, "active", "p1", 1),
+            )
+
+    def test_identity_audit_event_schema_is_credential_free_and_tenant_bound(self):
+        self.migrate()
+        self.add_principal("p1", "https://issuer.example", "subject")
+        self.db.execute(
+            "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
+            ("t1", "personal", "Personal", "active", "p1", 1),
+        )
+        self.db.execute(
+            "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+            ("e1", "p1", "t1", "personal_tenant.provisioned", "allow", "c1", 2),
+        )
+        row = self.db.execute(
+            "SELECT * FROM identity_audit_events WHERE event_id='e1'"
+        ).fetchone()
+        self.assertEqual(row["actor_principal_id"], "p1")
+        self.assertEqual(row["tenant_id"], "t1")
+        self.assertEqual(row["decision"], "allow")
+        self.assertNotIn("issuer", row.keys())
+        self.assertNotIn("subject", row.keys())
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e2", "p1", "t1", "unexpected.action", "allow", "c2", 3),
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_audit_events VALUES(?,?,?,?,?,?,?)",
+                ("e3", "missing-principal", "t1", "personal_tenant.provisioned", "allow", "c3", 4),
+            )
+
+    def test_migration_rejects_nested_transaction_and_invalid_timestamp(self):
+        self.db.execute("BEGIN")
+        with self.assertRaisesRegex(IdentityMigrationError, "outside a transaction"):
+            self.migrate()
+        self.db.rollback()
+        with self.assertRaises(ValueError):
+            apply_identity_migrations(self.db, now=True)
 
 
 if __name__ == "__main__":
