@@ -61,7 +61,7 @@
 
 | Workstream | Current evidence | Remaining gate |
 |---|---|---|
-| WP-06 protected bootstrap | PR #210 exact-head Validate/native Windows/dynamic-port/Auth Proxy/Gateway/Linux emulator checks PASS. PR #212 has the same focused checks PASS; Validate still IN_PROGRESS. PR #213 latest head has native WP-06 PASS while other checks are queued/in progress. | Windows runner acceptance is SKIPPED; issue #165 requires target-host evidence against current code. |
+| WP-06 protected bootstrap | PR #210 exact-head Validate/native Windows/dynamic-port/Auth Proxy/Gateway/Linux emulator checks PASS; it is Ready for Review. PR #212 has the same focused checks PASS; Validate still IN_PROGRESS. PR #213 latest head has native WP-06 PASS while other checks are queued/in progress. | Windows runner acceptance is SKIPPED; issue #165 requires target-host evidence against current code. |
 | WP-PSEC trusted runtime | PR #173 standard CI PASS; hosted API probe workflow completed but reports BLOCKED capability state. | Issue #166; supported Windows host must prove every required PSEC capability. Terminal remains disabled. |
 | WSP / OIDC / tenancy | #192 identity schema, #202 resolver, #195 policy primitives, #196 issuer-bound sessions, #203 DB authorization remain open PR slices. | Independent review and ordered integration; #203 depends on #202. Gateway routes/resource stores are not yet tenant-scoped. |
 | RCEP | #197 protocol merged; #198 source mapping and #199 UI open; #204 host preflight is Draft and based on #199. | Authenticated host lifecycle and explicit authority acceptance; connect remains distinct from write/execute. |
