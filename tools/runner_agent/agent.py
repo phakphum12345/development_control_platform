@@ -192,9 +192,10 @@ def sanitize_preflight_report(report: dict) -> dict:
             )
         ):
             raise ValueError("Runner preflight tool entry is invalid")
+        version = info.get("version")
         item = {
             "installed": info["installed"],
-            "version": info.get("version"),
+            "version": version[:240] if isinstance(version, str) else None,
         }
         if name == "android_sdk":
             item["version"] = "present" if item["installed"] else None
@@ -499,10 +500,14 @@ def main(argv=None):
 
     safe_preflight = sanitize_preflight_report(report)
     if args.enroll_only:
-        result = client.enroll(current_host, caps)
-        runner = result.get("runner", {}) if isinstance(result, dict) else {}
-        reported = client.report_preflight(safe_preflight)
-        runner = reported.get("runner", runner) if isinstance(reported, dict) else runner
+        try:
+            result = client.enroll(current_host, caps)
+            runner = result.get("runner", {}) if isinstance(result, dict) else {}
+            reported = client.report_preflight(safe_preflight)
+            runner = reported.get("runner", runner) if isinstance(reported, dict) else runner
+        except GatewayError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
         print(json.dumps({
             "enrolled": True,
             "preflight_reported": True,
