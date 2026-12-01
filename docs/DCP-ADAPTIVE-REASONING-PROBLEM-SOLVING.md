@@ -127,7 +127,7 @@ ARPS design is ready for implementation only when:
 
 | Phase | Deliverable | Exit evidence |
 |---|---|---|
-| ARPS-0 | Source mapping and gap analysis | Initial source/test map recorded in `docs/DCP-ARPS-0-SOURCE-MAPPING.md`; targeted provider/UI/route mapping remains open |
+| ARPS-0 | Source mapping and gap analysis | Initial planner, discovery, retry/checkpoint, document approval, Dashboard/proxy, provider-routing and runner execution surfaces mapped to source/tests in `docs/DCP-ARPS-0-SOURCE-MAPPING.md` |
 | ARPS-1 | Task contract and strategy decision schema | Schema validation and goal/constraint preservation tests |
 | ARPS-2 | Multi-path reasoning and evaluation | Deterministic fixtures for alternative generation, scoring and rejection |
 | ARPS-3 | Bounded experiments and anti-loop recovery | Repeat-failure, budget, checkpoint and rollback tests |
@@ -140,6 +140,13 @@ Do not mark a phase complete from documentation, mock-only tests or UI presence 
 ### ARPS-0 source mapping result
 
 The initial source mapping is recorded in [DCP-ARPS-0-SOURCE-MAPPING.md](DCP-ARPS-0-SOURCE-MAPPING.md). Existing bounded project discovery, deterministic single-path planning, and durable job retry/checkpoint primitives are reusable foundations. Job retry is execution recovery, not adaptive strategy selection. The current planner does not yet generate/evaluate alternative strategies, preserve a typed goal contract across workarounds, or detect reasoning loops. Complete targeted provider/UI/route mapping before runtime implementation.
+
+
+### ARPS-0 exit review
+
+The targeted source mapping is complete for the existing project discovery/planner, durable job recovery, document proposal/approval, Dashboard, Local Auth Proxy, Gateway and infrastructure provider/runner boundaries. This is a static source-and-test mapping, not a live-host acceptance test. The principal integration gap is confirmed: DCP has a narrow human-approved document writer and an explicit job/runner execution plane, but no reviewed end-to-end AI workflow for diagnosis, alternative strategy selection, code patch proposal, approved code application and acceptance verification. ARPS must integrate across these existing boundaries without replacing them.
+
+**ARPS-1 next deliverable:** versioned Task Contract and JSON schemas for immutable goal, acceptance criteria, constraints, authority/scope, evidence, assumptions, dependencies, uncertainty and prohibited actions; add positive/negative schema tests before connecting any model or execution service.
 
 ## 12. Non-goals
 
