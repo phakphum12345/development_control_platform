@@ -40,7 +40,7 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 
 The next storage slice must use transactional constraints, not only API filtering. The implementation design must include:
 
-- `principals`: unique normalized `(issuer, subject)`, internal UUID, lifecycle state and timestamps.
+- `principals`: unique exact, case-sensitive `(issuer, subject)`, internal UUID, lifecycle state and timestamps.
 - `tenants`: UUID, type, lifecycle state, version and timestamps.
 - `tenant_memberships`: tenant/principal composite uniqueness, role, state, grantor, version and revocation metadata.
 - `workspaces`: UUID, tenant ID, type, name, state, creator, timestamps and optimistic version.
