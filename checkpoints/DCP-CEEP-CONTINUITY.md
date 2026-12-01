@@ -304,3 +304,14 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - No runtime source, schema, credentials, roles, provider configuration, cloud resources or deployments changed in this checkpoint.
 - No PR was merged, closed, force-pushed or deleted.
 - Next action: finish WP-00B/00C/00D traceability and reconcile PR #150 unique documents; then proceed to WP-06/#152 when the baseline checkpoint is complete.
+
+## 2026-12-01 — Runner Auto-Connect / RCEP planning checkpoint
+
+- Operating protocol remains DCP-CEEP v1.0; no parallel repository-wide protocol or backlog was created.
+- User authorized the DCP Master Backlog + Continuous Execution approach and conditionally authorized merge only when the applicable plan, exact-head required checks, review requirements, resolved threads, scope audit and safety gates all pass.
+- Created branch docs/runner-auto-connect-rcep-continuous-execution from main for a documentation-only planning slice.
+- Added planned CORE-07 Runner Auto-Connect & Execution Control and RUN-03 RCEP entries to the Master Feature Backlog.
+- Added the Runner-page-only RCEP design document and linked it from the Documentation Index.
+- RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
+- No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
+- Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
