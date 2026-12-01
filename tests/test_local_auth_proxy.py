@@ -1194,5 +1194,18 @@ class GatewayLocalSettingsTests(unittest.TestCase):
             read_state.assert_called_with(root)
 
 
+
+class LocalStackLauncherTests(unittest.TestCase):
+    def test_gateway_launcher_secures_state_directory_before_starting_auth_proxy(self):
+        launcher = Path(__file__).resolve().parents[1] / "Run-DCP-Gateway.ps1"
+        source = launcher.read_text(encoding="utf-8")
+        prepare = source.index(
+            "-m tools.protected_bootstrap_transaction prepare-directory --directory $dataDir"
+        )
+        start_proxy = source.index("-m tools.local_auth_proxy")
+        self.assertLess(prepare, start_proxy)
+        self.assertIn("if ($LASTEXITCODE -ne 0)", source[prepare:start_proxy])
+
+
 if __name__ == "__main__":
     unittest.main()
