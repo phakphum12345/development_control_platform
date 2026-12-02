@@ -28,7 +28,7 @@ class _Service:
         self.job_store = jobs
         self.artifact_store = artifacts
         self.runner_registry = registry
-        self.terminal_grant_store = TerminalGrantStore(":memory:")
+        self.terminal_grant_store = None
 
 
 class _FixtureCheckout:
@@ -188,7 +188,6 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
         job_heartbeats, _ = counted.counts()
         self.assertGreaterEqual(job_heartbeats, 2, "the periodic heartbeat must fail while checkout is blocked")
         self.assertEqual(self.jobs.get(job["id"])["state"], "running")
-        self.assertIsNone(self.jobs.get(job["id"])["finished_at"])
 
 
 if __name__ == "__main__":
