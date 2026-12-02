@@ -173,6 +173,7 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
             def run(self, *args, **kwargs):
                 raise AssertionError("build must not start after heartbeat ownership is lost")
 
+        host_os = "windows" if os.name == "nt" else "linux"
         pipeline = RunnerPipeline(
             counted,
             self.manager,
@@ -180,7 +181,8 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
             NeverRunExecutor(),
             heartbeat_interval_seconds=5,
             trusted_repositories={"owner/heartbeat-fixture"},
-            capabilities={"flutter", "linux", "android"},
+            worker_os=host_os,
+            capabilities={"flutter", host_os, "android"},
         )
         result = pipeline.run_once()
 
