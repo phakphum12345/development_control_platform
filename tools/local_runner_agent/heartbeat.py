@@ -84,7 +84,7 @@ class JobHeartbeat:
             timeout = getattr(getattr(self.client, "config", None), "timeout_seconds", 60)
             if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 60:
                 timeout = 60
-            self._thread.join(timeout=timeout + 1)
+            self._thread.join(timeout=(2 * timeout) + 1)
             if self._thread.is_alive():
                 raise JobHeartbeatError("Previous heartbeat request did not stop safely")
         with self._lock:
