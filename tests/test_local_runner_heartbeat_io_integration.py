@@ -41,9 +41,9 @@ class _FixtureCheckout:
             time.sleep(self.delay_seconds)
         source = self.manager.get(job_id, worker_id) / "source"
         source.mkdir()
-        (source / "pubspec.yaml").write_text("name: heartbeat_fixture\\n", encoding="utf-8")
+        (source / "pubspec.yaml").write_text("name: heartbeat_fixture\n", encoding="utf-8")
         (source / "lib").mkdir()
-        (source / "lib" / "main.dart").write_text("void main() {}\\n", encoding="utf-8")
+        (source / "lib" / "main.dart").write_text("void main() {}\n", encoding="utf-8")
         return source
 
 
@@ -126,10 +126,10 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
         counted = _CountingClient(self.client)
         old_path = os.environ.get("PATH", "")
         os.environ["PATH"] = self._fake_flutter(
-            "#!/bin/sh\\n"
-            "mkdir -p build/app/outputs/flutter-apk\\n"
-            "printf 'heartbeat-fixture-apk' > build/app/outputs/flutter-apk/app-release.apk\\n"
-            "exit 0\\n"
+            "#!/bin/sh\n"
+            "mkdir -p build/app/outputs/flutter-apk\n"
+            "printf 'heartbeat-fixture-apk' > build/app/outputs/flutter-apk/app-release.apk\n"
+            "exit 0\n"
         )
 
         class SlowUploadClient(_CountingClient):
