@@ -32,6 +32,7 @@ on:
       - "tests/test_cloud_gateway_job_control.py"
       - "tests/test_cloud_runner_user_api.py"
       - "tests/test_local_runner_pipeline_e2e.py"
+      - "tests/test_local_runner_heartbeat_io_integration.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
       - "Setup-DCP-Local-Runner.ps1"
