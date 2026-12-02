@@ -149,7 +149,11 @@ RCEP does not enable arbitrary terminal/PTY access, general untrusted-code execu
 
 RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v1.0 remains the sole repository-wide execution, evidence, continuity, reporting, and merge protocol. Every RCEP phase must be delivered through DCP-CEEP work packages and merge gates.
 
-## 12. RCEP-1 implementation checkpoint
+## 12. RCEP-0 source inventory
+
+The initial source-to-contract inventory is recorded in [RCEP-0 — Runner Source Mapping](DCP-RCEP-0-SOURCE-MAPPING.md). RCEP-0 is complete as a bounded inventory phase only. The mapping confirms existing Registry, enrollment, heartbeat, scheduling, Job lifecycle, Dashboard Local Runner Fleet, and narrow Terminal grant foundations, while recording the missing installation discovery, general project-write grant, general execution authorization, tenant-bound Runner authority, and target-host acceptance. These gaps remain closed gates for later phases.
+
+## 13. RCEP-1 implementation checkpoint
 
 The first RCEP-1 UI slice is recorded in [DCP-RCEP-1-UI-ACCEPTANCE.md](DCP-RCEP-1-UI-ACCEPTANCE.md).
 
@@ -163,7 +167,7 @@ The first RCEP-1 UI slice is recorded in [DCP-RCEP-1-UI-ACCEPTANCE.md](DCP-RCEP-
 This checkpoint does not complete RCEP-1 host discovery, RCEP-2 authorization, RCEP-3 writes, RCEP-4 execution, or RCEP-5 target-host acceptance.
 
 
-## 13. RCEP-2 authenticated host preflight reporting checkpoint
+## 14. RCEP-2 authenticated host preflight reporting checkpoint
 
 **Status:** Implemented as an opt-in, authenticated Agent report in PR #204; pending exact-head CI and independent review. This is not an independent attestation of host integrity.
 
