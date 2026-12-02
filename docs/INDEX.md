@@ -87,6 +87,7 @@
 
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
+- [Unified Execution Coordinator Architecture & Delivery Specification](architecture/unified-execution-coordinator.md) — Manual/Automatic dispatch, concurrency, leases, recovery, project orchestration and repository-wide dependency order.
 
 ## Terminal Studio and command execution
 - [Terminal Studio](DCP-TERMINAL-STUDIO.md)
