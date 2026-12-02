@@ -112,6 +112,18 @@ class IdentityResolverTests(unittest.TestCase):
             "SELECT status FROM identity_tenants"
         ).fetchone()[0], "suspended")
 
+    def test_existing_personal_tenant_without_membership_requires_manual_review(self):
+        self.add_principal()
+        self.add_personal_tenant()
+        with self.assertRaisesRegex(IdentityResolutionError, "no membership"):
+            resolve_verified_identity(
+                self.db, issuer="https://issuer.example", subject="subject", now=10
+            )
+        self.assertEqual(
+            self.db.execute("SELECT count(*) FROM identity_memberships").fetchone()[0],
+            0,
+        )
+
     def test_revoked_membership_is_not_silently_recreated_or_reactivated(self):
         self.add_principal()
         self.add_personal_tenant()
@@ -136,7 +148,7 @@ class IdentityResolverTests(unittest.TestCase):
                 resolve_verified_identity(
                     self.db, issuer=issuer, subject="subject", now=10
                 )
-        for subject in ("", "s" * 513):
+        for subject in ("", "s" * 256, "é"):
             with self.subTest(subject_length=len(subject)), self.assertRaises(ValueError):
                 resolve_verified_identity(
                     self.db, issuer="https://issuer.example", subject=subject, now=10
