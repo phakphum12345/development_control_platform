@@ -302,7 +302,7 @@ class RunnerPipeline:
                         "Playwright static preview tests " + browser_result["status"],
                         "system",
                     )
-                    if browser_result["status"] != "PASS":
+                    if browser_result["status"] != "PASS" and outcome != "cancelled":
                         outcome = "failed"
                         error_code = "WEB_BROWSER_TESTS_FAILED"
                 self.client.append_log(
