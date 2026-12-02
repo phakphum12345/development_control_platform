@@ -230,7 +230,13 @@ class RunnerPipeline:
             def cancellation_requested():
                 return heartbeat.check_cancelled()
 
-            if source_type == "terminal_script":
+            # A cancellation may arrive while checkout or snapshot materialization
+            # is running. Do not launch a build or Terminal process after that stage.
+            build_succeeded = False
+            if cancellation_requested():
+                outcome = "cancelled"
+                error_code = None
+            elif source_type == "terminal_script":
                 self.terminal_executor.log = lambda stream, message: self.client.append_log(job_id, message, stream)
                 terminal_result = self.terminal_executor.run(
                     job_id, worker_id, source,
