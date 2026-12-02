@@ -9,6 +9,7 @@ on:
       - "tests/test_cloud_gateway_job_control.py"
       - "tests/test_cloud_runner_user_api.py"
       - "tests/test_local_runner_pipeline_e2e.py"
+      - "tests/test_local_runner_heartbeat_io_integration.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
       - "Setup-DCP-Local-Runner.ps1"
@@ -32,6 +33,7 @@ on:
       - "tests/test_cloud_gateway_job_control.py"
       - "tests/test_cloud_runner_user_api.py"
       - "tests/test_local_runner_pipeline_e2e.py"
+      - "tests/test_local_runner_heartbeat_io_integration.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
       - "Setup-DCP-Local-Runner.ps1"
@@ -89,6 +91,9 @@ jobs:
 
       - name: Run Local Runner interruption and recovery pipeline tests
         run: python -m unittest tests.test_local_runner_pipeline_e2e -v
+
+      - name: Run Local Runner lifecycle heartbeat long-I/O integration tests
+        run: python -m unittest tests.test_local_runner_heartbeat_io_integration -v
 
       - name: Run Local Runner hardlink containment tests
         run: python -m unittest tests.test_local_runner_hardlink_containment -v
