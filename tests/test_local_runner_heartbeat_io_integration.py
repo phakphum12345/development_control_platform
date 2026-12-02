@@ -180,6 +180,7 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
             NeverRunExecutor(),
             heartbeat_interval_seconds=5,
             trusted_repositories={"owner/heartbeat-fixture"},
+            capabilities={"flutter", "linux", "android"},
         )
         result = pipeline.run_once()
 
