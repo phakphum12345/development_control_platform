@@ -16,6 +16,7 @@ from tools.cloud_gateway.terminal_execution_contract import parameters_digest
 from .workspace import WorkspaceError, WorkspaceManager
 from .web_build import WebBuildExecutor, WebArtifactPackager
 from .browser_test import BrowserTestError, StaticWebPlaywrightTester
+from .heartbeat import JobHeartbeat, JobHeartbeatError
 
 
 class CheckoutProvider(Protocol):
@@ -117,12 +118,21 @@ class RunnerPipeline:
             except Exception:
                 return {"job_id": job_id, "outcome": "unconfirmed",
                         "error": "CHECKPOINT_FINISH_NOT_CONFIRMED"}
+        heartbeat = JobHeartbeat(
+            self.client, job_id, self.heartbeat_interval_seconds
+        )
+        try:
+            heartbeat.start()
+        except JobHeartbeatError:
+            return {
+                "job_id": job_id, "outcome": "unconfirmed",
+                "error": "JOB_HEARTBEAT_NOT_CONFIRMED",
+            }
         allocated = False
         retained_for_preview = False
         outcome = "failed"
         error_code = "RUNNER_EXECUTION_FAILED"
         result = {}
-        last_heartbeat = 0.0
         browser_test_artifact_path = None
         try:
             job_payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
@@ -219,14 +229,7 @@ class RunnerPipeline:
             )
 
             def cancellation_requested():
-                nonlocal last_heartbeat
-                now = time.monotonic()
-                if now - last_heartbeat < self.heartbeat_interval_seconds:
-                    return False
-                current = self.client.heartbeat(job_id, lease_seconds=300)
-                self.client.heartbeat_worker()
-                last_heartbeat = now
-                return current.get("state") == "cancel_requested"
+                return heartbeat.check_cancelled()
 
             if source_type == "terminal_script":
                 self.terminal_executor.log = lambda stream, message: self.client.append_log(job_id, message, stream)
@@ -287,6 +290,10 @@ class RunnerPipeline:
                         raise BrowserTestError("Playwright test capability is not configured on this Runner")
                     browser_result = self.browser_test_executor.run(job_id, worker_id)
                     browser_test_artifact_path = browser_result.get("artifact_path")
+                    if heartbeat.check_cancelled():
+                        outcome = "cancelled"
+                        error_code = None
+                        build_succeeded = False
                     result["browser_test"] = {
                         key: value for key, value in browser_result.items()
                         if key not in ("artifact_path",)
@@ -306,6 +313,11 @@ class RunnerPipeline:
                     "system",
                 )
 
+            if build_succeeded and heartbeat.check_cancelled():
+                outcome = "cancelled"
+                error_code = None
+                build_succeeded = False
+
             if build_succeeded and source_type != "terminal_script":
                 packager = self.web_artifact_packager if build_target in ("build_static_web", "build_vite") else self.artifact_packager
                 artifact = packager.package(job_id, worker_id, build_target)
@@ -313,17 +325,23 @@ class RunnerPipeline:
                     artifact_path, artifact_name = artifact
                     metadata = self.client.upload_artifact(job_id, str(artifact_path), artifact_name)
                     result["artifact"] = metadata
+                    if heartbeat.check_cancelled():
+                        outcome = "cancelled"
+                        error_code = None
                     self.client.append_log(
                         job_id, f"Artifact stored: {artifact_name} ({metadata['size']} bytes)", "system"
                     )
-                if job["target"] == "test_static_web" and self.browser_test_executor is not None:
+                if outcome != "cancelled" and job["target"] == "test_static_web" and self.browser_test_executor is not None:
                     if browser_test_artifact_path is not None:
                         metadata = self.client.upload_artifact(job_id, str(browser_test_artifact_path), "web-test-results.zip")
                         result["test_artifact"] = metadata
+                        if heartbeat.check_cancelled():
+                            outcome = "cancelled"
+                            error_code = None
                         self.client.append_log(
                             job_id, f"Test evidence stored: web-test-results.zip ({metadata['size']} bytes)", "system"
                         )
-                if job["target"] in ("build_static_web", "build_vite", "test_static_web"):
+                if outcome != "cancelled" and job["target"] in ("build_static_web", "build_vite", "test_static_web"):
                     self.workspaces.retain_for_preview(job_id, worker_id, ttl_seconds=3600)
                     self.client.append_log(
                         job_id, "Successful web build workspace retained for a bounded local preview window", "system"
@@ -361,6 +379,12 @@ class RunnerPipeline:
                     error_code = "WORKSPACE_CLEANUP_FAILED"
                     result["workspace_cleanup"] = "failed"
         try:
+            if heartbeat.check_cancelled():
+                outcome = "cancelled"
+                error_code = None
+            if heartbeat.stop_and_final_heartbeat():
+                outcome = "cancelled"
+                error_code = None
             if (not retained_for_preview and result.get("workspace_cleanup") != "failed"
                     and outcome != "cancelled"):
                 checkpoint_seq = self._save_checkpoint(
