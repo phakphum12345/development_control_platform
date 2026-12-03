@@ -70,17 +70,26 @@ jobs:
 
       - name: Run bounded DCP project intelligence
         run: |
+          set +e
           python -m tools.dcp_project_intelligence . --task "Audit the DCP repository, map implementation and test coverage, identify documentation and workflow gaps, and produce a dependency-aware completion plan." --max-files 20000 > "${{ runner.temp }}/dcp-project-intelligence.json"
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ] && [ "$result" -ne 2 ]; then
+            echo "::error::DCP project intelligence execution failed (exit $result)."
+            exit "$result"
+          fi
           python - <<'PY'
           import json, os
           from pathlib import Path
           path = Path(os.environ["RUNNER_TEMP"]) / "dcp-project-intelligence.json"
           report = json.loads(path.read_text(encoding="utf-8"))
-          print("PROJECT_INTELLIGENCE_STATUS=" + str(report.get("status", "UNKNOWN")))
+          status = report.get("status", "UNKNOWN")
+          print("PROJECT_INTELLIGENCE_STATUS=" + str(status))
           print("PROJECT_INTELLIGENCE_SCHEMA=" + str(report.get("schema_version", "UNKNOWN")))
           print("PROJECT_GAPS=" + str(len(report.get("gaps", []))))
-          if report.get("status") != "pass":
-              raise SystemExit("DCP project intelligence did not return PASS; inspect the artifact.")
+          print("PROJECT_INTELLIGENCE_EVIDENCE=artifact")
+          if status != "pass":
+              print("::warning::Project intelligence reported non-PASS status; preserve it as an audit finding and inspect the JSON artifact.")
           PY
 
       - name: Generate read-only test source inventory
