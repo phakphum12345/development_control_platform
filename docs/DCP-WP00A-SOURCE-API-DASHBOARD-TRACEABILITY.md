@@ -192,7 +192,7 @@ The following edges were verified from test-module imports on the current main s
 | Document / artifact | Classification at this audit | Correct use |
 |---|---|---|
 | `docs/DCP-CEEP-PROTOCOL.md` | Current adopted operating protocol (v1.0) | Governs execution, evidence, checkpoints and merge gates |
-| `docs/DCP-CEEP-V2-PROPOSAL.md` (if present in repository) | Proposal only; not adopted | Do not replace v1.0 controls with proposal language |
+| `docs/DCP-CEEP-UNIVERSAL-v2.0.md` and `docs/DCP-CEEP-V2-MIGRATION.md` | Proposal only; not adopted | Do not replace v1.0 controls with proposal language |
 | `checkpoints/DCP-CEEP-CONTINUITY.md` | Historical checkpoint captured 2026-11-14 | Useful for old WP-18 history only; must be refreshed before use as live continuity state |
 | `docs/DCP-CURRENT-MAIN-AUDIT-2026-12-04.md` in PR #247 | Current audit snapshot, IN_PROGRESS | Live PR/issue metadata must be re-fetched; not final acceptance |
 | `docs/DCP-MASTER-WBS-DEPENDENCY-GRAPH.md` in PR #247 | Active delivery register | Dependency and exit-evidence planning, not implementation proof |
