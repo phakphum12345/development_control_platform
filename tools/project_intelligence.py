@@ -308,8 +308,9 @@ def discover_project(root: str | os.PathLike[str], task_description: str = "",
             if len(samples) < 80:
                 samples.append(relative)
             kind = MANIFESTS.get(filename)
-            if filename == "requirements.txt" or (
-                filename.startswith("requirements-") and filename.endswith(".txt")
+            if len(Path(relative).parts) == 1 and (
+                filename == "requirements.txt"
+                or (filename.startswith("requirements-") and filename.endswith(".txt"))
             ):
                 kind = "python"
             if filename.endswith((".sln", ".csproj")):
