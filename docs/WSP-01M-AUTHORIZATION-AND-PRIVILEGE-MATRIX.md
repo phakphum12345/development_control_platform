@@ -53,19 +53,19 @@ If identity, membership, policy, storage, lease or audit dependencies are unavai
 
 ## 5. Capability matrix
 
-| Capability | member | viewer | operator | tenant_admin | owner / platform_admin | worker | service |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Read own permitted project/job | Yes | Shared only | Assigned | Tenant policy | Explicit scope | Leased job only | Explicit API scope |
-| Create tenant job | Granted | No | Assigned | Tenant policy | Explicit scope | No | Explicit API scope |
-| Cancel/retry job | Own + policy | No | Assigned | Tenant policy | Explicit scope | No (only report completion) | Explicit API scope |
-| Read job logs/events | Own/shared | Shared only | Assigned | Tenant policy | Explicit scope | Leased job only | Explicit API scope |
-| Download artifact | Owner/shared grant | Shared grant | Assigned | Tenant policy | Explicit scope | Lease-scoped upload/read only | Explicit API scope |
-| Manage membership | No | No | No | Own tenant only | Explicit global policy | No | No unless dedicated API |
-| Assign tenant roles | No | No | No | Limited tenant roles; cannot grant global roles | Explicit audited scope | No | No |
-| Enroll/revoke runner | No | No | Assigned operations only | Tenant policy | Explicit platform authority | Self-attestation only | Explicit API scope |
-| Provision infrastructure | No by default | No | No by default | No by default | Separate approval + gates | No | Explicit disabled-by-default grant |
-| Change global security policy | No | No | No | No | Separate owner/break-glass process | No | No |
-| Read audit events | Own permitted scope | No by default | Assigned scope | Own tenant | Explicit scope | Own execution trace only | Explicit API scope |
+| Capability | member | viewer | contributor | maintainer | tenant_admin | platform authority | worker | service |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Read own permitted project/job | Yes | Shared only | Granted workspace | Assigned workspace | Tenant policy | Explicit platform scope | Leased job only | Explicit API scope |
+| Create tenant job | Granted | No | Granted workspace | Assigned workspace | Tenant policy | Explicit platform scope | No | Explicit API scope |
+| Cancel/retry job | Own + policy | No | Own + policy | Assigned scope | Tenant policy | Explicit platform scope | No (only report completion) | Explicit API scope |
+| Read job logs/events | Own/shared | Shared only | Granted workspace | Assigned workspace | Tenant policy | Explicit platform scope | Leased job only | Explicit API scope |
+| Download artifact | Own/shared grant | Shared grant | Granted workspace | Assigned workspace | Tenant policy | Explicit platform scope | Lease-scoped upload/read only | Explicit API scope |
+| Manage membership | No | No | No | No | Own tenant only | Explicit platform policy | No | No |
+| Assign tenant roles | No | No | No | No | Limited tenant roles; cannot grant platform authority | Explicit audited scope | No | No |
+| Enroll/revoke runner | No | No | No | Assigned workspace scope only | Tenant policy | Explicit platform authority | Self-attestation only | Explicit API scope |
+| Provision infrastructure | No by default | No | No | No | No by default | Separate approval + gates | No | Explicit disabled-by-default grant |
+| Change global security policy | No | No | No | No | No | Separate owner/break-glass process | No | No |
+| Read audit events | Own permitted scope | No by default | Granted scope | Assigned scope | Own tenant | Explicit platform scope | Own execution trace only | Explicit API scope |
 
 “Tenant policy” and “explicit scope” require concrete capabilities and server-side enforcement; they are not blanket permissions.
 
