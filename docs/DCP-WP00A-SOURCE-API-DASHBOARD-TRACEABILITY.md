@@ -128,3 +128,33 @@ The nine workflow files below were read from the current main baseline. The inve
 - Several Actions use major-version tags (for example `actions/checkout@v7`, `actions/setup-python@v6`, `actions/upload-artifact@v4`) rather than immutable commit SHAs. Track pinning/provenance hardening under #244; do not alter action pins without compatibility review.
 - The recovery workflow's path-filter/required-check mismatch is a real CI orchestration gap. The proposed #263 correction is an execution-gate repair, not a test bypass.
 
+
+
+## 8. Prior WP00B/WP00C evidence and current CEEP test inventory
+
+### Historical mapping documents
+
+- `docs/DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md` (blob `fdab2cac6f67e8d639380d8486f71c1dd0e5d4ea`) records 23 navigation tabs, 23 Code Navigator mappings, 18/18 Project Import DOM IDs, 25/25 Document Generator DOM IDs, and 57 declared test references across 14 test files. It explicitly leaves the full Dashboard event → handler → service trace open.
+- `docs/DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md` (blob `fe262af7d3617b32789d5f28365eaca3ed12f74b`) is an older snapshot at `875b7fd575b60cbfb3fea6d21343915ebf2a2633`: 110 Python `test_*.py` modules, 1,034 source test definitions, 27 skip decorators and 26 runtime skip calls. Its own status is PARTIAL and it must not be used as the current count.
+
+### Newer CEEP run evidence
+
+DCP CEEP audit workflow from PR #262 ran against head `75a74f097d2cf345a5cad3943d950041189237a5` (the only source/workflow change in that PR is the CEEP workflow file; application source corresponds to audited main baseline `b805b4acad967116d124ed0b8b4ef49e451c4d6a`).
+
+- Workflow run: [47195845320](https://github.com/phakphum12345/development_control_platform/actions/runs/47195845320).
+- Audit job: `144573584082` — SUCCESS.
+- Artifact: `dcp-ceep-audit-evidence`, artifact ID `15770348707`.
+- Full unittest discovery: **1,134 tests**, completed in 113.610 seconds; job conclusion SUCCESS.
+- AST source inventory: 117 modules; 1,112 declared test definitions; 0 parse errors; 111 lifecycle hooks; 30 skip decorators; 29 runtime skip call sites; 0 pytest fixture decorators; 0 parametrize decorators; 19 subprocess call sites.
+- Local Mode Doctor: PASS.
+- Project Intelligence: UNKNOWN at that head because root-level split `requirements-*.txt` manifests were not recognized. This is the defect corrected by PR #263; do not count the older UNKNOWN as a successful detection.
+
+These are distinct measures: 1,134 runtime test executions vs 1,112 AST declarations. The mismatch is not necessarily a defect because unittest discovery and AST method-name counting have different semantics. The AST inventory is a source declaration census, not a collection report.
+
+### Remaining WP00-C closure work
+
+- Re-run the CEEP inventory after PR #263 is integrated and compare exact outputs.
+- Classify all 30 skip decorators and 29 runtime skip sites by condition, platform, reason and required acceptance alternative.
+- Inspect the 19 subprocess call sites for process ownership, timeout, cleanup and test isolation semantics.
+- Record unittest collection/runtime counts separately for each workflow job; matrix jobs execute different subsets.
+- Map every test module and requirement to source modules, API route families, workflow jobs and acceptance evidence. Do not infer this from filename similarity alone.
