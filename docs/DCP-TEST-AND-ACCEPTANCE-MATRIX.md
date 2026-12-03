@@ -45,3 +45,18 @@ PR #170 head: `060b7bccfe020c52a4d6ccb94922a0cdccb5a99f`
 - GitHub-hosted PSEC probe can complete as an informational workflow while the underlying evidence state is BLOCKED. Record the internal state, not just the job conclusion.
 - WP-06 handle-relative Windows reparse/path-race proof is not yet complete.
 - No production Terminal enablement, cloud provisioning or production VERIFIED transition is claimed.
+
+
+## 2026-12-04 exact-main and PR acceptance snapshot
+
+Main SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`.
+
+- Main Validate run 47020447591: PASS.
+- Main Local-first Minimal Emulator run 47020447845: PASS.
+- Main Cross-platform Recovery run 47020447715: PASS.
+- Active ruleset #27894637 requires seven contexts: validate; Linux Minimal Emulator; Windows 11 Local Auth Proxy + Gateway E2E; Ubuntu Recovery; Windows Recovery; WP-06 native Windows handle-relative operations; Windows dynamic-port launcher integration. Strict checks are active; no bypass actors.
+- PR #222 (951cf438...) and #223 (606ec881...) and #224 (fe065d8...) had all seven required contexts observed successful on their respective heads, but their stacked bases are stale relative to the latest predecessor integration. Rebase/update and rerun before acceptance.
+- PR #218 (147a602...) and #219 (b6f1628...) checks were queued/in progress at snapshot time. PR #225–#229 also had pending/in-progress required contexts. No review approvals or inline review comments were returned for #218–#229 at snapshot time.
+- Optional self-hosted Windows runner acceptance was SKIPPED in hosted workflows and is not target-host evidence.
+
+The detailed per-PR SHA, context and dependency snapshot is in [DCP Current-Main Audit 2026-12-04](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md). Re-fetch every PR before merge.
