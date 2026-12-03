@@ -37,6 +37,53 @@ class ProjectIntelligenceTests(unittest.TestCase):
             result = discover_project(root)
         self.assertNotIn("javascript", result["inventory"]["languages"])
 
+    def test_detects_split_python_requirements_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "requirements-cloud-gateway.txt").write_text(
+                "cryptography==50.0.2\n", encoding="utf-8"
+            )
+            (root / "requirements-mcp.txt").write_text(
+                "mcp==1.30.0\n", encoding="utf-8"
+            )
+            (root / "requirements-windows-psec.txt").write_text(
+                "flatbuffers==24.3.25\n", encoding="utf-8"
+            )
+            nested = root / "services" / "worker"
+            nested.mkdir(parents=True)
+            (nested / "requirements-worker.txt").write_text(
+                "requests==2.32.5\n", encoding="utf-8"
+            )
+            result = discover_project(root)
+
+        self.assertEqual(result["status"], "pass")
+        manifests = result["inventory"]["manifests"]
+        self.assertEqual(
+            manifests,
+            [
+                {"path": "requirements-cloud-gateway.txt", "kind": "python"},
+                {"path": "requirements-mcp.txt", "kind": "python"},
+                {"path": "requirements-windows-psec.txt", "kind": "python"},
+            ],
+        )
+        detected = result["inventory"]["framework_detection"]
+        self.assertEqual(detected["framework"], "Python")
+        self.assertEqual(detected["language"], "Python")
+        self.assertEqual(detected["package_manager"], "pip")
+        self.assertEqual(
+            detected["evidence"],
+            [
+                "requirements-cloud-gateway.txt",
+                "requirements-mcp.txt",
+                "requirements-windows-psec.txt",
+            ],
+        )
+        self.assertIn("python", result["runner_profile"]["required_tools"])
+        self.assertIn(
+            ["python", "-m", "unittest", "discover", "-s", "tests", "-v"],
+            result["runner_profile"]["test_commands"],
+        )
+
     def test_scan_limit_is_unknown_not_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
