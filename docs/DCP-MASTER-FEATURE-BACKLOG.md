@@ -154,3 +154,8 @@ All above status statements refer to merged code on main and the corresponding C
 - WP-18A now has a Linux-only bubblewrap command builder and seccomp network-deny policy on PR #116. The builder is not yet integrated into TerminalScriptExecutor. No real host acceptance is claimed.
 - Windows AppContainer/LPAC remains BLOCKED; macOS remains BLOCKED. All seven built-in Terminal templates remain disabled.
 - User-host Windows acceptance, independent process cleanup, workspace cleanup after interruption, complete browser visual/accessibility evidence and full operations/upgrade/rollback acceptance remain open.
+
+
+## 2026-12-04 delivery reconciliation
+
+The capability table above is a prior planning snapshot. Current implementation status and acceptance are governed by exact main SHA `b805b4acad967116d124ed0b8b4ef49e451c4d6a` and the issue-backed WBS #230–#246. In particular, all-account tenancy remains unaccepted; route-level tenant authorization, store ownership, revocation races, worker lease fencing, target-host OS isolation, production operations and release provenance remain separate acceptance items. Do not mark UI or design-only slices as complete. Use [current-main audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) and [WBS dependency graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) as the current task register.
