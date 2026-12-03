@@ -26,3 +26,29 @@
 ## Evidence rules
 
 Every PASS must identify the exact commit SHA, workflow run, job, test count and artifact where applicable. A skipped self-hosted job is not target-host acceptance. Static AST declarations are not runtime test executions. Architecture documentation is not implementation evidence.
+
+
+## 2026-12-04 traceability update
+
+Current audit SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. The preceding table is a historical snapshot and must not be read as a current PR register.
+
+| Requirement family | Current task | Source / candidate | Acceptance state |
+|---|---|---|---|
+| Exact source/API/Dashboard/test/workflow inventory | #231 | WP00-A; current recursive tree and 9 workflows | IN_PROGRESS |
+| Canonical identity and tenant membership | #232 | PR #218/#219/#222; older #183–#203 candidates | IN_PROGRESS; integration/review pending |
+| Tenant ownership in every store | #233 | PR #224 inventory; PR #229 migration/ownership plans | NOT ACCEPTED; runtime work required |
+| Gateway/Proxy route authorization | #234 | Existing route crosswalk + PR #229 WSP-01F/G | NOT ACCEPTED; route-by-route enforcement required |
+| Cross-tenant HTTP denial | #235 | PR #229 WSP-01H | NOT RUN as full route matrix |
+| Revocation/lease race safety | #236 | PR #229 WSP-01I | NOT RUN |
+| Windows protected bootstrap host proof | #237 | Issue #165; PR #210/#212/#213 history | OPEN / target-host evidence required |
+| Windows PSEC target-host proof | #238 | Issue #166; PR #173/#217 candidates | BLOCKED until supported-host evidence |
+| Runner authority and leases | #239 | RCEP, worker trust and lease contracts | NOT ACCEPTED end-to-end |
+| Terminal OS isolation | #240 | DCP-TERMINAL-OS-ISOLATION and WP-18 work | BLOCKED; templates disabled |
+| Import/build/preview/test | #241 | Roadmap IMP/BUILD/RUN/TEST paths | PARTIAL; target-host acceptance open |
+| Dashboard authorization trace | #242 | dashboard/index.html and Code Navigator | PARTIAL; server enforcement is prerequisite |
+| Operations and recovery | #243 | PR #228 design docs and current stores | DESIGN/PARTIAL; drills not accepted |
+| Supply chain and release security | #244 | PR #228 WSP-02C / release workflow | DESIGN/PARTIAL; signing/provenance evidence required |
+| Cross-repository service contracts | #245 | Architecture boundary in current ADR | DESIGN; adapter acceptance required |
+| Final release audit | #246 | All workstreams | NOT STARTED |
+
+Do not promote any row to PASS without exact source SHA, test/run evidence and applicable target-host or operational proof.
