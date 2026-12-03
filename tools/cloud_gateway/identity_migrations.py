@@ -29,7 +29,8 @@ _MIGRATION_001_STATEMENTS = (
         principal_id TEXT PRIMARY KEY NOT NULL,
         issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 9 AND 2048)
             CHECK(lower(substr(issuer, 1, 8)) = 'https://'),
-        subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 255),
+        subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 255)
+            CHECK(length(CAST(subject AS BLOB)) = length(subject)),
         status TEXT NOT NULL CHECK(status IN ('active','disabled','quarantined')),
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
