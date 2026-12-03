@@ -34,3 +34,16 @@ PR #170 merged documentation-only at `0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`;
 - Do not enable Terminal or production VERIFIED until issue #166 has genuine PSEC target-host PASS evidence.
 - Do not claim multi-account readiness until issue #174's tenant/principal negative matrix passes.
 - Do not claim the backend is deployed based on GitHub Pages publication.
+
+
+## 2026-12-04 exact-main reconciliation
+
+The preceding status snapshot is historical and was based on `0cf72f116fe7deb23561ff6fd6b95e0be94a30b2`. Current audited main is `b805b4acad967116d124ed0b8b4ef49e451c4d6a` (recursive tree complete; 376 files, 92 docs, 124 tests, 106 tools, 9 workflows).
+
+- Main CI on this SHA: Validate run 47020447591 PASS; Local-first Emulator run 47020447845 PASS; Cross-platform Recovery run 47020447715 PASS.
+- All-account tenancy remains NOT ACCEPTED on main. Identity/migration/resolver/authorization candidates #218/#219/#222/#223 and ownership inventory #224 are open PRs, not merged runtime proof.
+- PR #222–#224 are stacked and must be refreshed after predecessors; #218/#219 latest exact-head checks were still pending/in progress at audit snapshot.
+- Governance/design docs #225–#229 are Draft and not on main. They do not prove implementation or operational acceptance.
+- Program WBS is #230; atomic tasks #231–#246. See [current audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) and [dependency graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md).
+- WP-06 target-host issue #165 has been reopened because its prior closed state conflicted with its own outstanding acceptance requirements. PSEC target-host issue #166 remains open.
+- Keep Terminal execution disabled, cloud provisioning OFF and production database/credential changes unauthorized until their specific gates pass.
