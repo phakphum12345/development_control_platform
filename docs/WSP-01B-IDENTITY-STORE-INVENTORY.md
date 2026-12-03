@@ -14,7 +14,7 @@
 
 ## 2. Contract alignment
 
-The WSP-01A identity context contract permits an opaque subject up to 255 ASCII characters. The SQLite migration enforces the same upper bound. Issuer + subject is the unique external identity key; subject comparison remains case-sensitive and issuer must be HTTPS.
+The WSP-01A identity context contract permits an opaque subject up to 255 printable ASCII characters. The SQLite migration enforces the same upper bound and rejects control/non-ASCII characters. Issuer + subject is the unique external identity key; subject comparison remains case-sensitive and issuer must be HTTPS.
 
 ## 3. Migration guarantees in this candidate
 
