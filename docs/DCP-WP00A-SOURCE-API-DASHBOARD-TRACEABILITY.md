@@ -185,3 +185,32 @@ The following edges were verified from test-module imports on the current main s
 - Terminal test imports do not prove OS isolation; #238/#240 remain hard gates and templates stay disabled.
 - Production modules outside this core slice (provider adapters, Azure/Orka, GitHub App, network policy, safe HTTP, local project lifecycle, recovery, packaging, etc.) still need explicit test and workflow mapping.
 
+
+
+## 10. Documentation freshness and evidence classification
+
+| Document / artifact | Classification at this audit | Correct use |
+|---|---|---|
+| `docs/DCP-CEEP-PROTOCOL.md` | Current adopted operating protocol (v1.0) | Governs execution, evidence, checkpoints and merge gates |
+| `docs/DCP-CEEP-V2-PROPOSAL.md` (if present in repository) | Proposal only; not adopted | Do not replace v1.0 controls with proposal language |
+| `checkpoints/DCP-CEEP-CONTINUITY.md` | Historical checkpoint captured 2026-11-14 | Useful for old WP-18 history only; must be refreshed before use as live continuity state |
+| `docs/DCP-CURRENT-MAIN-AUDIT-2026-12-04.md` in PR #247 | Current audit snapshot, IN_PROGRESS | Live PR/issue metadata must be re-fetched; not final acceptance |
+| `docs/DCP-MASTER-WBS-DEPENDENCY-GRAPH.md` in PR #247 | Active delivery register | Dependency and exit-evidence planning, not implementation proof |
+| `docs/DCP-IMPLEMENTATION-STATUS.md` | Historical baseline plus current-main reconciliation appended in PR #247 | Read the latest reconciliation section; earlier baseline is not current-main proof |
+| `docs/DCP-REQUIREMENTS-TRACEABILITY.md` | Historical baseline plus current-main task mapping appended in PR #247 | Use exact source/test/evidence references; several workstreams remain IN_PROGRESS/UNKNOWN |
+| `docs/DCP-TEST-AND-ACCEPTANCE-MATRIX.md` | Historical baseline plus 2026-12-04 exact-main snapshot | Historical test counts are not current; re-fetch exact-head CI |
+| `docs/DCP-REPOSITORY-INVENTORY.md` | 2026-11-30 historical snapshot plus 2026-12-04 reconciliation | Use latest reconciliation only for present state |
+| `docs/DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md` | Historical WP00-B source mapping | Confirms 23-view registry/reference checks; full event/service trace remains open |
+| `docs/DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md` | Historical WP00-C inventory, PARTIAL | Do not use its 1,034 test-definition count as current |
+| `docs/DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md` | Current WP00-A first slice, IN_PROGRESS (this PR) | Source-backed route-family and test crosswalk; remaining gaps listed explicitly |
+| PRs #225–#229 | Design/governance proposals until merged and reconciled | Contracts and runbooks are not runtime enforcement or acceptance |
+| `docs/DCP-WINDOWS-PSEC-ISOLATION.md` and PSEC filesystem authorization design | Architecture/acceptance plan | Does not prove target-host PSEC capability or enforced isolation |
+| `docs/DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md` | Target-host acceptance procedure | Requires supported Windows NTFS host evidence; hosted CI is not equivalent |
+
+### Stale-document rules
+
+- Preserve old snapshots as historical evidence; do not rewrite them to pretend they were authored on the current baseline.
+- Current status belongs in the dated reconciliation section and in the active WBS register.
+- A design, ADR, architecture diagram, checklist or target-host procedure is not implementation evidence.
+- A CI workflow conclusion is not sufficient if the required internal artifact says BLOCKED/UNKNOWN or if a target-host run was skipped.
+- Reconcile duplicated identity, tenant, persistence, runner and Application Control documents against the canonical workstream before merging older PRs #180–#229.
