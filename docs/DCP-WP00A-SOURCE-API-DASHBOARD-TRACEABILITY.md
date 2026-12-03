@@ -256,3 +256,63 @@ The following counts come from the AST artifact in run [47195845320](https://git
 - The highest host-gated areas are Linux sandbox/Terminal, Windows native NTFS/PSEC/AppContainer, browser engines and POSIX-vs-Windows Runner fixtures.
 - The 19 subprocess call sites are concentrated in sandbox/Terminal, bootstrap, Runner and browser-related test modules; each needs an explicit timeout, process-tree and cleanup review.
 - Runtime skip call sites frequently guard symlink/hardlink/junction fixture setup. A skip caused by missing host capability must be recorded against the relevant OS job; it is not a passing security test.
+
+
+## 12. Exact Gateway dispatch patterns and Proxy exposure (main source line anchors)
+
+Source files are unchanged on the baseline SHA recorded above. Line anchors below are for `tools/cloud_gateway/server.py` blob `91849151083f66ed2b611270f18ce5a34869c98a` and `tools/local_auth_proxy.py` blob `23fd3e72c197a36b48bd9d103c968978af770358`.
+
+### Gateway GET dispatch
+
+| Exact path / pattern | Handler lines | Role / trust boundary observed in source |
+|---|---:|---|
+| `/healthz` | server.py:348–351 | Public health response; no user session check in this branch |
+| `/api/document-workflow/grants`, `/api/document-workflow/target`, `/api/document-workflow/proposals/{36-char-id}` | 353–377 | Authenticated Owner only |
+| `/api/local-projects`, `/api/local-projects/roots`, `/api/local-projects/{36-char-id}` | 380–414 | Authenticated Owner only |
+| `/api/terminal/templates/{custom-id}/events`, `/api/terminal/templates` | 415–444 | Owner or Operator |
+| `/api/jobs`, `/api/jobs/{36-char-id}`, `/logs`, `/artifacts`, `/events` | 446–541 | Owner or Operator; child resources resolve through JobStore; artifact list through ArtifactStore |
+| `/api/jobs/{36-char-id}/previews`, `/api/jobs/{36-char-id}/previews/{36-char-id}[/content/{path}]` | 480–513 | Owner only; preview content resolved from job/runtime identity |
+| `/api/runners` | 542–549 | Owner or Operator |
+| `/api/infrastructure/gates`, `/api/infrastructure`, `/api/infrastructure/{id}`, `/api/infrastructure/{id}/events` | 550–591 | Owner or Operator |
+| `/api/artifacts/{artifact-id}/download` | 592–620 | Owner or Operator; artifact lookup and stream path |
+| `/v1/runner/{job-id}/{action}` | 622–659 | Runner credential identity; job/action path validated |
+| `/api/auth/session`, `/api/github/repositories`, `/api/github/repositories/{owner}/{repo}/refs`, `/commits/{40-hex-sha}`, `/projects/{40-hex-sha}` | 661–719 | Authenticated session; repository authorization callback applies to private repo/commit inspection |
+| `/api/cloud-runners/status`, `/api/cloud-runners`, `/api/cloud-runners/{id}` | 720–740 | Authenticated Gateway API branch; role and provider-state details need separate negative-test crosswalk |
+
+### Gateway POST dispatch
+
+| Exact path / pattern | Handler lines | Role / trust boundary observed in source |
+|---|---:|---|
+| `/api/terminal/jobs` | 875–972 | Owner + same-origin + CSRF; execution fails closed while Terminal templates are disabled; idempotency key required |
+| `/api/terminal/grants/{36-char-id}/revoke`, `/api/terminal/authorize` | 973–1021 | Owner + same-origin + CSRF |
+| `/api/document-workflow/grants`, `/api/document-workflow/grants/{id}/revoke`, `/api/document-workflow/proposals`, `/api/document-workflow/proposals/{id}/approve` | 1022–1089 | Owner + same-origin + CSRF; exact body-key sets and explicit confirmation enforced |
+| `/api/infrastructure/gates/{[a-z_]+}` | 1090–1115 | Owner + same-origin + CSRF |
+| `/api/terminal/templates/{custom-id}/review`, `/api/terminal/templates/import` | 1116–1172 | Owner + same-origin + CSRF |
+| `/api/terminal/commands/preview` | 1173–1212 | Owner or Operator + same-origin + CSRF; preview only, not execution |
+| `/api/infrastructure`, `/api/infrastructure/{id}/(start|stop|restart)` | 1213–1260 | Owner or Operator + same-origin + CSRF; VM Creation gate and provider readiness must pass |
+| `/api/jobs/{36-char-id}/previews` | 1275–1314 | Owner + same-origin + CSRF; job state and runtime target validated |
+| `/api/jobs` | 1315–1381 | Owner for Local Folder jobs; repository job path uses repository authorization and project fingerprint checks |
+| `/api/jobs/{36-char-id}/resume`, `/api/jobs/{36-char-id}/cancel` | 1382–1410 | Owner; resume requires explicit confirmation for UNKNOWN jobs |
+| `/v1/runner/register`, `/v1/runner/enroll`, `/ping`, `/claim` | 1411–1461 | Runner credential identity; register/enroll deliberately offline; claim requires registered, eligible worker and scheduler |
+| `/v1/runner/{job-id}/terminal-grant`, `/artifacts`, `/heartbeat`, `/checkpoint`, `/logs`, `/finish` | 1462–1550 | Runner credential identity plus current running job/worker lease checks; artifact upload binds job and worker |
+| `/api/runners/{worker-id}/drain`, `/enable` | 1561–1578 | Owner + same-origin + CSRF |
+| `/api/cloud-runners` and `/v1/runners` | 1580–1625 | Owner session + explicit Cloud Provisioning/provider budget gates for API path; token authorization for v1 path |
+
+### Gateway DELETE dispatch
+
+| Exact path / pattern | Handler lines | Role / trust boundary observed in source |
+|---|---:|---|
+| `/api/jobs/{36-char-id}/previews/{36-char-id}` | 1629–1647 | Owner + same-origin + CSRF |
+| `/api/infrastructure/{36-char-id}` | 1648–1670 | Owner + same-origin + CSRF |
+| `/api/cloud-runners/{id}` | 1671–1688 | Owner + same-origin + CSRF |
+| `/v1/runners/{id}` | 1689 onward | Runner/provider token authorization; separate from browser session |
+
+### Local Auth Proxy allowlist
+
+- `ALLOWED_GET` is declared at `tools/local_auth_proxy.py:37`; it includes cloud-runner status/list, local-project collection/roots, GitHub repository catalog, infrastructure gates/catalog, Runner collection and Terminal template catalog.
+- Additional exact GET allowlist regexes at lines 629–685 cover GitHub refs/commit/project reads, Job list/detail/logs/artifacts/events, artifact downloads, Terminal template events, infrastructure resource/events, one local-project UUID route, cloud-runner item reads and recon reads. Query strings are restricted to explicit bounded patterns (lines 658–677).
+- POST forwarding at lines 719–903 covers login/logout, Job create/resume/cancel, preview start, infrastructure gates, cloud-runner collection only, Terminal import/command-preview/review, infrastructure create/start/stop/restart and Runner drain/enable. Every mutation requires a session and CSRF; login requires a pre-auth CSRF session.
+- DELETE forwarding at lines 916–941 covers preview stop, infrastructure delete and cloud-runner item termination; session and CSRF are required.
+- Proxy returns 405 for OPTIONS (line 944). Gateway dispatch is implemented for GET/POST/DELETE; unsupported methods are not a supported API surface.
+
+**Important distinction:** Proxy allowlisting is not the authorization authority. The Gateway performs role/resource/provider checks. The route table above records observed source branches; the next WP00-A step must tie every path to exact tests and assert both denial and no-side-effect behavior, including cross-tenant cases after WSP-02/03 integration.
