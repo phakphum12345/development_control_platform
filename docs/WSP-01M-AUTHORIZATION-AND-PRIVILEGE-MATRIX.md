@@ -18,15 +18,25 @@ Define a least-privilege authorization vocabulary for all-account, multi-tenant 
 
 ## 3. Role definitions
 
-| Role | Tenant scope | Allowed | Explicitly not allowed |
+### Tenant membership roles
+
+| Role | Scope | Allowed | Explicitly not allowed |
 |---|---|---|---|
-| `member` | Own personal tenant and explicitly joined organization tenants | Use granted tenant capabilities; manage own permitted resources | Grant roles, administer other tenants, global operations |
-| `viewer` | Explicitly shared tenant/workspace/resource scope | Read explicitly shared resources | Mutations, membership changes, worker control |
-| `contributor` | Tenant/workspace membership | Create and update resources within granted workspace scope | Membership administration or global operations |
-| `maintainer` | Tenant/workspace membership | Manage assigned workspace resources and collaborators within policy | DCP-global administration or cross-tenant access |
+| `member` | Own personal tenant and explicitly joined organization tenants | Use capabilities granted by that tenant; manage own permitted resources | Grant roles, administer other tenants, global operations |
 | `tenant_admin` | One organization tenant | Manage that tenant's membership and settings within policy | DCP-global administration, other-tenant access, self-escalation |
 
-Platform authorities (`platform.owner`, `platform.operator`, `platform.audit.read`) are separate from tenant membership roles and must be explicitly granted in the trusted platform context. They are not membership roles and must never be inferred from ordinary login or tenant role. A tenant operator capability, if required, must be a separately scoped capability grant rather than a new global role.
+### Workspace membership roles
+
+The WSP-01A `workspace-membership.schema.json` contract defines `viewer`, `contributor`, `maintainer` and `tenant_admin` as workspace-scoped role values. These grants are constrained to the referenced workspace and its tenant; they do not create or imply a platform authority.
+
+| Role | Scope | Allowed | Explicitly not allowed |
+|---|---|---|---|
+| `viewer` | Explicitly shared workspace/resource scope | Read explicitly shared resources | Mutations, membership changes, worker control |
+| `contributor` | One granted workspace | Create and update resources within that workspace | Membership administration or global operations |
+| `maintainer` | Assigned workspace | Manage workspace resources and collaborators within policy | DCP-global administration or cross-tenant access |
+| `tenant_admin` | Workspace inside the admin's own tenant | Apply tenant-admin policy to that tenant's workspace | Any authority over another tenant or DCP-global controls |
+
+Platform authorities (`platform.owner`, `platform.operator`, `platform.audit.read`) are separate from both tenant and workspace membership roles and must be explicitly granted in the trusted platform context. They are never inferred from ordinary login or tenant/workspace role. A tenant operator capability, if required, must be a separately scoped capability grant rather than a new global role.
 
 Worker and service are actor kinds, not human membership roles:
 - `worker`: active lease only; may operate on one leased job and its authorized evidence.
