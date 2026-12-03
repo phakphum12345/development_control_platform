@@ -69,6 +69,10 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
         self.assertEqual(len(list(identity_validator.iter_errors(identity))), 0)
         identity["principal"]["subject"] = "é"
         self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
+        identity["principal"]["subject"] = "subject\nwith-control"
+        self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
+        identity["principal"]["subject"] = "subject\x00with-nul"
+        self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
         identity["principal"]["subject"] = "s" * 256
         self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
 
