@@ -20,16 +20,19 @@ Define a least-privilege authorization vocabulary for all-account, multi-tenant 
 
 | Role | Tenant scope | Allowed | Explicitly not allowed |
 |---|---|---|---|
-| `member` | Own personal tenant and explicitly joined organization tenants | Use capabilities granted to that tenant; manage own permitted resources | Grant roles, administer other tenants, global operations |
-| `viewer` | One explicitly shared tenant/resource scope | Read explicitly shared resources | Mutations, membership changes, worker control |
-| `operator` | Explicit tenant/application assignment | Operate assigned jobs/resources under policy | Global ownership, role grants, billing/security control |
-| `tenant_admin` | One organization tenant | Manage that tenant's membership and settings | DCP-global administration, other-tenant access, self-escalation |
-| `owner` | Explicitly authorized DCP deployment scope | Approved global control-plane operations | Bypass audit, branch protection, or safety gates |
-| `platform_admin` | Break-glass platform scope | Narrow emergency operations with additional approval and audit | Default account role or routine tenant data browsing |
-| `worker` | Active lease only | Claim/heartbeat/execute/complete one leased job and append its authorized evidence | Enumerate tenants/jobs, select arbitrary tenant, access unrelated artifacts |
-| `service` | Explicit service grant | Call named versioned APIs within audience/scope | Human login, ambient authority, unrestricted database access |
+| `member` | Own personal tenant and explicitly joined organization tenants | Use granted tenant capabilities; manage own permitted resources | Grant roles, administer other tenants, global operations |
+| `viewer` | Explicitly shared tenant/workspace/resource scope | Read explicitly shared resources | Mutations, membership changes, worker control |
+| `contributor` | Tenant/workspace membership | Create and update resources within granted workspace scope | Membership administration or global operations |
+| `maintainer` | Tenant/workspace membership | Manage assigned workspace resources and collaborators within policy | DCP-global administration or cross-tenant access |
+| `tenant_admin` | One organization tenant | Manage that tenant's membership and settings within policy | DCP-global administration, other-tenant access, self-escalation |
 
-Roles are not interchangeable with identity-provider group names. A normal verified account receives only the least-privilege admission path and explicit grants. No ordinary login is automatically an owner/operator.
+Platform authorities (`platform.owner`, `platform.operator`, `platform.audit.read`) are separate from tenant membership roles and must be explicitly granted in the trusted platform context. They are not membership roles and must never be inferred from ordinary login or tenant role. A tenant operator capability, if required, must be a separately scoped capability grant rather than a new global role.
+
+Worker and service are actor kinds, not human membership roles:
+- `worker`: active lease only; may operate on one leased job and its authorized evidence.
+- `service`: explicit audience/scope grant; may call named versioned APIs only.
+
+Roles are not interchangeable with identity-provider group names. A normal verified account receives only the least-privilege `member` admission path and explicit grants. No ordinary login is automatically a platform owner or operator.
 
 ## 4. Authorization decision sequence
 
