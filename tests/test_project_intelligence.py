@@ -41,13 +41,18 @@ class ProjectIntelligenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "requirements-cloud-gateway.txt").write_text(
-                "cryptography==50.0.2\\n", encoding="utf-8"
+                "cryptography==50.0.2\n", encoding="utf-8"
             )
             (root / "requirements-mcp.txt").write_text(
-                "mcp==1.30.0\\n", encoding="utf-8"
+                "mcp==1.30.0\n", encoding="utf-8"
             )
             (root / "requirements-windows-psec.txt").write_text(
-                "flatbuffers==24.3.25\\n", encoding="utf-8"
+                "flatbuffers==24.3.25\n", encoding="utf-8"
+            )
+            nested = root / "services" / "worker"
+            nested.mkdir(parents=True)
+            (nested / "requirements-worker.txt").write_text(
+                "requests==2.32.5\n", encoding="utf-8"
             )
             result = discover_project(root)
 
