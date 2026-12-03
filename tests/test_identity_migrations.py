@@ -281,10 +281,10 @@ class IdentityMigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO identity_principals VALUES(?,?,?,?,?,?)",
-                ("p-long", "https://issuer.example", "s" * 513, "active", 1, 1),
+                ("p-long", "https://issuer.example", "s" * 256, "active", 1, 1),
             )
         self.add_principal("p1", "https://issuer.example", "subject")
-        self.add_principal("p-max-subject", "https://issuer.example", "s" * 512)
+        self.add_principal("p-max-subject", "https://issuer.example", "s" * 255)
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
