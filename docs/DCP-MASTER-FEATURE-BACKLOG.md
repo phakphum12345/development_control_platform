@@ -159,3 +159,25 @@ All above status statements refer to merged code on main and the corresponding C
 ## 2026-12-04 delivery reconciliation
 
 The capability table above is a prior planning snapshot. Current implementation status and acceptance are governed by exact main SHA `b805b4acad967116d124ed0b8b4ef49e451c4d6a` and the issue-backed WBS #230–#246. In particular, all-account tenancy remains unaccepted; route-level tenant authorization, store ownership, revocation races, worker lease fencing, target-host OS isolation, production operations and release provenance remain separate acceptance items. Do not mark UI or design-only slices as complete. Use [current-main audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) and [WBS dependency graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) as the current task register.
+
+
+## 2026-12-04 issue-backed backlog extension
+
+The feature backlog's earlier capability table is a planning snapshot. The active issue-backed WBS in `DCP-MASTER-WBS-DEPENDENCY-GRAPH.md` and parent #230 now also tracks:
+
+- #248 WSP-01L — OIDC issuer/audience-bound identity and session integration.
+- #249 APPCTRL — Application Control Center lifecycle and E2E acceptance.
+- #250 ARPS — adaptive reasoning, evidence-based strategies and bounded experiments.
+- #251 RCEP-UI — runner discovery, host preflight and explicit connection-mode acceptance.
+- #252 UXQA — browser, accessibility, responsive and visual-regression acceptance.
+- #253 DEVX — project-scoped File Explorer, Code Editor and visual Git workspace.
+- #254 FLOW — typed visual workflow builder using existing governed jobs.
+- #255 DATA — isolated test database and environment studio; production endpoints denied.
+- #256 OPS-UPGRADE — DCP self-test, safe upgrade, rollback and recovery point.
+- #257 EXT — signed, permission-scoped plugin and adapter system.
+- #258 TERM-AUTHORING — inert command-pack import and visual command builder.
+- #259 QA-API-PERF — API contract, performance and bounded load testing.
+- #260 COLLAB — explicit GO/DEFER scope decision before any Phase B implementation.
+- #261 SCALE — local/mock multi-runner scheduling; cloud remains OFF.
+
+These issue registrations do not change the feature status vocabulary above and are not implementation evidence. Their dependencies and exclusions are defined in the WBS and issue bodies. No work may bypass canonical identity, tenant-scoped stores, Gateway authorization, Runner authority or OS isolation prerequisites.
