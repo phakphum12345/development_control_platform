@@ -214,3 +214,45 @@ The following edges were verified from test-module imports on the current main s
 - A design, ADR, architecture diagram, checklist or target-host procedure is not implementation evidence.
 - A CI workflow conclusion is not sufficient if the required internal artifact says BLOCKED/UNKNOWN or if a target-host run was skipped.
 - Reconcile duplicated identity, tenant, persistence, runner and Application Control documents against the canonical workstream before merging older PRs #180–#229.
+
+
+## 11. Per-module skip and subprocess source inventory
+
+The following counts come from the AST artifact in run [47195845320](https://github.com/phakphum12345/development_control_platform/actions/runs/47195845320), artifact ID `15770348707`. They count source call sites, not actual skips or subprocess executions at runtime.
+
+| Test module | Skip decorators | Runtime skip call sites | Subprocess call sites |
+|---|---:|---:|---:|
+| `tests/test_browser_test.py` | 0 | 3 | 0 |
+| `tests/test_cloud_gateway_orka_bootstrap.py` | 0 | 0 | 1 |
+| `tests/test_cloud_gateway_runner_bootstrap.py` | 0 | 0 | 1 |
+| `tests/test_document_workflow_writer.py` | 0 | 1 | 0 |
+| `tests/test_linux_sandbox.py` | 4 | 0 | 3 |
+| `tests/test_local_auth_proxy.py` | 3 | 2 | 2 |
+| `tests/test_local_browser_testing.py` | 1 | 0 | 0 |
+| `tests/test_local_project_registry.py` | 0 | 2 | 0 |
+| `tests/test_local_project_snapshot.py` | 0 | 2 | 0 |
+| `tests/test_local_runner_artifacts.py` | 0 | 1 | 0 |
+| `tests/test_local_runner_execution.py` | 3 | 0 | 0 |
+| `tests/test_local_runner_hardlink_containment.py` | 0 | 1 | 0 |
+| `tests/test_local_runner_heartbeat_io_integration.py` | 1 | 0 | 0 |
+| `tests/test_local_runner_pipeline_e2e.py` | 5 | 0 | 0 |
+| `tests/test_local_runner_workspace.py` | 0 | 3 | 1 |
+| `tests/test_local_runtime.py` | 1 | 2 | 0 |
+| `tests/test_local_web_build.py` | 2 | 1 | 0 |
+| `tests/test_protected_bootstrap_transaction.py` | 0 | 2 | 4 |
+| `tests/test_runner_agent.py` | 1 | 1 | 0 |
+| `tests/test_sqlite_security.py` | 1 | 0 | 0 |
+| `tests/test_terminal_executor.py` | 3 | 3 | 2 |
+| `tests/test_windows_handle_relative_file_ops.py` | 2 | 1 | 2 |
+| `tests/test_windows_psec_acl_handles.py` | 1 | 1 | 0 |
+| `tests/test_windows_psec_acl_real_host.py` | 1 | 0 | 0 |
+| `tests/test_windows_psec_appcontainer_effective_access.py` | 1 | 0 | 3 |
+| `tests/test_windows_psec_host_acceptance.py` | 0 | 1 | 0 |
+| `tests/test_windows_psec_launcher.py` | 0 | 1 | 0 |
+| `tests/test_windows_psec_projection.py` | 0 | 1 | 0 |
+
+### Interpretation
+
+- The highest host-gated areas are Linux sandbox/Terminal, Windows native NTFS/PSEC/AppContainer, browser engines and POSIX-vs-Windows Runner fixtures.
+- The 19 subprocess call sites are concentrated in sandbox/Terminal, bootstrap, Runner and browser-related test modules; each needs an explicit timeout, process-tree and cleanup review.
+- Runtime skip call sites frequently guard symlink/hardlink/junction fixture setup. A skip caused by missing host capability must be recorded against the relevant OS job; it is not a passing security test.
