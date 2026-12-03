@@ -135,3 +135,30 @@ Issue bodies #232–#246 were corrected to use actual issue numbers and avoid th
 ## 9. Current review gate
 
 As refreshed on 2026-12-04 03:12 ICT, PRs #247, #218, #219 and #225–#229 have all seven required contexts SUCCESS on their observed heads, but remain Draft with no reviews returned. PRs #222–#224 have green observed checks but are stacked and must be refreshed in order. Re-fetch before any merge; user authorization is still required.
+
+
+## 8. Expanded WBS — additional backlog issues #253–#261
+
+These issues are in the same parent program but are downstream capabilities, not prerequisites for the first identity/tenant integration chain. Their scope must not be promoted to implementation acceptance merely because the issue is registered.
+
+| ID | GitHub task | Scope | Depends on | Exit evidence |
+|---|---|---|---|---|
+| DEVX | #253 | Project-scoped File Explorer, Code Editor, visual Git workspace | #231, #232–#234, #242; #239 for Runner/remote Git mutations; #252 | Path-safe read/write, reviewable diffs, scoped Git actions, audit and UI acceptance |
+| FLOW | #254 | Typed visual workflow authoring over existing DCP jobs/policies | #231, #232–#234, #239–#242, #252 | Versioned typed graph, static safety validation, bounded execution, durable recovery and adversarial tests |
+| DATA | #255 | Isolated test database/environment studio | #231–#234, #241, #243, #244 | Disposable per-tenant DBs, production-target denial, secret redaction, restore and teardown evidence |
+| OPS-UPGRADE | #256 | DCP self-test, safe upgrade, rollback and recovery point | #231, #243, #244; final verification #246 | Source-bound package, recoverable checkpoint, interrupted-upgrade and rollback drills |
+| EXT | #257 | Signed, least-privilege plugin/adapter registry | #231–#234, #239, #240, #244, #245 | Signature/provenance validation, revocable tenant grants, isolated execution and adversarial tests |
+| TERM-AUTHORING | #258 | Inert command-pack import and typed command builder | #231–#234, #239, #240, #242, #252 | Strict schema, disabled imported proposals, structured argv preview and no execution enablement |
+| QA-API-PERF | #259 | API contract, performance and bounded load testing | #231, #234, #235, #241, #243, #252 | Route contract matrix, reproducible bounded load results and tenant fairness evidence |
+| COLLAB | #260 | Collaboration, bug tracking and release coordination scope decision | #231–#234, #242, #243, #252 | Explicit Phase A GO/DEFER decision; Phase B remains blocked until GO |
+| SCALE | #261 | Multi-runner scheduling and provider adapter readiness (cloud disabled) | #231–#234, #236, #239, #243–#245 | Local/mock multi-runner fairness, lease fencing and provider-denial evidence; cloud remains OFF |
+
+### Additional dependency constraints
+
+- #253–#261 all depend on the WP00-A inventory and must reuse canonical identity, scoped stores and Gateway authorization; none may create parallel tenant or permission models.
+- #254, #257 and #258 must use existing governed job/Runner paths; no arbitrary shell or privileged in-process plugin loading.
+- #255 is test-only and must deny production/private DB endpoints by default.
+- #256 is separate from application publishing in #244; no automatic self-upgrade or production mutation.
+- #260 is a scope-decision task. Do not start Phase B implementation unless Phase A explicitly records GO.
+- #261 may implement local/mock scheduling and typed provider adapters only. Cloud/VM/deployment and provider activation remain disabled.
+- #246 remains the final acceptance parent for all applicable workstreams, including #253–#261 only if the parent program explicitly includes those capabilities in release scope.
