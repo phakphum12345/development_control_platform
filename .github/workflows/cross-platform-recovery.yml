@@ -12,13 +12,7 @@ on:
       - "tests/test_local_runner_heartbeat_io_integration.py"
       - "tests/test_local_runner_hardlink_containment.py"
       - "tests/test_local_auth_proxy.py"
-      - "Setup-DCP-Local-Runner.ps1"
-      - "Start-DCP-Local-Runner.ps1"
-      - "Start-DCP-Gateway-Runner.ps1"
-      - "tests/test_local_runner_bootstrap.ps1"
-      - "tests/test_local_runner_legacy_launcher_contract.py"
-      - "tools/protected_bootstrap_transaction.py"
-      - "tools/windows_protected_state.py"
+      - "tests/test_local_auth_proxy_workflow_contract.py"
       - "tests/test_local_runner_execution.py"
       - "tests/test_linux_sandbox.py"
       - "tests/test_windows_handle_relative_file_ops.py"
@@ -99,7 +93,7 @@ jobs:
         run: python -m unittest tests.test_local_runner_hardlink_containment -v
 
       - name: Run Local Auth Proxy authentication and recovery integration tests
-        run: python -m unittest tests.test_local_auth_proxy -v
+        run: python -m unittest tests.test_local_auth_proxy tests.test_local_auth_proxy_workflow_contract -v
 
       - name: Run Flutter executor policy and platform acceptance tests
         run: python -m unittest tests.test_local_runner_execution -v
