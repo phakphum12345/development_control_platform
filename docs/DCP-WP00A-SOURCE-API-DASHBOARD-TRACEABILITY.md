@@ -359,3 +359,50 @@ Runtime skip call sites additionally guard symlink, hardlink and junction fixtur
 | `test_windows_psec_appcontainer_effective_access.py:258,404,418` | C# compiler, PowerShell ACL and icacls evidence | No explicit subprocess timeout; native AppContainer process has separate WaitForSingleObject/TerminateProcess cleanup | Add bounded timeout to helper commands; preserve native process cleanup |
 
 **Audit result:** all 19 subprocess call sites are located. Several have explicit bounds and cleanup; several short helper commands still lack an explicit timeout. This is a test-harness hardening finding, not a reported CI failure. Track a focused follow-up rather than silently changing unrelated tests in this inventory PR.
+
+
+## 14. Dashboard action → API call crosswalk (source-observed)
+
+The following maps concrete Dashboard action groups to the browser API helpers and Gateway endpoints observed in `dashboard/index.html`. View IDs are those in `CODE_NAV_MAPPINGS`. This table identifies the request path and contract-test family; it does not assert that every response branch, permission denial or side effect is covered.
+
+| Dashboard view / DOM action | Browser helper and method | Gateway path(s) | Relevant tests / boundary |
+|---|---|---|---|
+| Password Login: session refresh | session check; GET | `/api/auth/session` | `tests/test_local_auth_proxy.py`; session/CSRF contract |
+| Password Login: sign in / sign out | direct same-origin fetch; POST | `/api/auth/login`, `/api/auth/logout` | `tests/test_local_auth_proxy.py`; login throttling, pre-auth CSRF and cookie revocation |
+| Project Import: refresh session | `projectImportApi`; GET | `/api/auth/session` | `tests/test_dashboard_contract.py` Project Import contract |
+| Project Import: GitHub catalog | `projectImportApi`; GET | `/api/github/repositories` | `tests/test_dashboard_contract.py`; read-only repository catalog |
+| Project Import: load refs | `projectImportApi`; GET | `/api/github/repositories/{owner}/{repo}/refs?kind=branches|tags` | `tests/test_cloud_runner_openapi.py`; Proxy query allowlist |
+| Project Import: verify commit / inspect project | `projectImportApi`; GET | `/api/github/repositories/{owner}/{repo}/commits/{40-hex-sha}`, `/projects/{40-hex-sha}` | `tests/test_dashboard_contract.py`, `tests/test_cloud_runner_openapi.py`; repository allowlist and exact SHA |
+| Project Import: local folder catalog | `projectImportApi`; GET | `/api/local-projects/roots`, `/api/local-projects`, `/api/local-projects/{uuid}` | `tests/test_local_auth_proxy_project_routes.py`; owner-only and path-free |
+| Document Generator: inspect target/grants/proposal | `docWorkflowGet`; GET | `/api/document-workflow/grants`, `/target`, `/proposals/{uuid}` | `tests/test_dashboard_document_lifecycle_contract.py`, `tests/test_document_workflow_gateway.py` |
+| Document Generator: grant/revoke/propose/approve | `docWorkflowPost`; POST | `/api/document-workflow/grants`, `/grants/{uuid}/revoke`, `/proposals`, `/proposals/{uuid}/approve` | Same document workflow tests; Owner + CSRF + exact body + explicit confirmation/read-back |
+| Terminal Studio: load catalogs | `terminalStudioRequest`; GET | `/api/local-projects`, `/api/runners`, `/api/jobs?limit=50`, `/api/terminal/templates` | `tests/test_dashboard_contract.py`, `tests/test_cloud_gateway_runner_terminal_grant.py` |
+| Terminal Studio: preview command | `terminalStudioRequest`; POST | `/api/terminal/commands/preview` | `tests/test_cloud_gateway_infrastructure_api.py`, `tests/test_terminal_command_pack_schema.py`; inert preview only |
+| Terminal Studio: authorize / submit / revoke grant | `terminalStudioRequest`; POST | `/api/terminal/authorize`, `/api/terminal/jobs`, `/api/terminal/grants/{uuid}/revoke` | `tests/test_cloud_gateway_runner_terminal_grant.py`, `tests/test_terminal_grants.py`; execution disabled until OS isolation acceptance |
+| Terminal Studio: inspect job/logs/events | `terminalStudioRequest`; GET | `/api/jobs/{uuid}`, `/api/jobs/{uuid}/logs`, `/api/terminal/templates/{custom-id}/events` | `tests/test_cloud_gateway_job_control.py`, `tests/test_cloud_gateway_terminal_templates.py` |
+| Terminal Studio: cancel job / review / import pack | `terminalStudioRequest`; POST | `/api/jobs/{uuid}/cancel`, `/api/terminal/templates/{custom-id}/review`, `/api/terminal/templates/import` | `tests/test_cloud_gateway_infrastructure_api.py`, `tests/test_cloud_gateway_runner_terminal_grant.py`; Owner/CSRF and inert import |
+| Cloud Runner Control: session/status/catalog | `runnerJson`; GET | `/api/auth/session`, `/api/cloud-runners/status`, `/api/github/repositories`, `/api/cloud-runners` | `tests/test_cloud_runner_dashboard_contract.py`; provider readiness and Cloud Provisioning OFF |
+| Cloud Runner Control: verify repository/project | `runnerJson`; GET | `/api/github/repositories/{owner}/{repo}/projects/{sha}`, `/commits/{sha}` | `tests/test_cloud_runner_openapi.py`; exact commit and repository allowlist |
+| Cloud Runner Control: local runners / drain / enable | `runnerJson`; GET/POST | `/api/runners`, `/api/runners/{worker}/drain`, `/enable` | `tests/test_cloud_gateway_runner_registry.py`, `tests/test_local_auth_proxy_project_routes.py`; Owner/CSRF for mutations |
+| Cloud Runner Control: jobs/artifacts/previews | `runnerJson`; GET | `/api/jobs?limit=25`, `/api/jobs/{uuid}/artifacts`, `/api/jobs/{uuid}/previews` | `tests/test_cloud_gateway_job_control.py`, `tests/test_cloud_gateway_artifact_download.py` |
+| Cloud Runner Control: job cancel/resume/preview | `runnerJson`; POST/DELETE | `/api/jobs/{uuid}/cancel`, `/resume`, `/previews`, `/previews/{runtime-id}` | `tests/test_cloud_gateway_job_control.py`, `tests/test_local_auth_proxy_project_routes.py`; Owner/CSRF and explicit confirmation |
+| Cloud Runner Control: create local build/test job | `runnerJson`; POST | `/api/jobs` | `tests/test_local_runner_pipeline_e2e.py`, `tests/test_cloud_gateway_local_projects.py`; source fingerprint and allowlisted target |
+| Cloud Runner Control: cloud create/terminate | `runnerJson`; POST/DELETE | `/api/cloud-runners`, `/api/cloud-runners/{id}` | `tests/test_cloud_runner_dashboard_contract.py`; provider budget, Owner approval and gate; must remain OFF in this project run |
+| Infrastructure Manager: session/catalog/resources/gates | `infraRequest`; GET | `/api/auth/session`, `/api/infrastructure?view=catalog`, `/api/infrastructure`, `/api/infrastructure/gates` | `tests/test_cloud_gateway_infrastructure_api.py`; simulation/catalog only |
+| Infrastructure Manager: gate toggles | `infraRequest`; POST | `/api/infrastructure/gates/{cloud_provisioning|vm_creation}` | `tests/test_cloud_gateway_infrastructure_api.py`; Owner-only and provider readiness |
+| Infrastructure Manager: create/start/stop/restart/delete | `infraRequest`; POST/DELETE | `/api/infrastructure`, `/api/infrastructure/{uuid}/(start|stop|restart)`, `/api/infrastructure/{uuid}` | `tests/test_cloud_gateway_infrastructure_api.py`; gates must remain OFF; no provisioning performed |
+
+### Browser-only / external integration views
+
+- Overview, Developer Tools, UI Route Manager, UI Simulator, Route Color Manager, Evidence, Quality Gate Planner, Checkpoint Builder, Audit & Safety, Workspace, Repository Explorer, Pull Request Review, Account & Repo selector, User Explorer and Code Navigator primarily operate on local DOM state or public GitHub metadata. They must not be described as server-authorized DCP control actions unless a concrete Gateway API call exists.
+- Public GitHub research uses direct unauthenticated `https://api.github.com` fetches for public metadata; private repository import is a separate authenticated GitHub App → Gateway flow.
+- Research OS API view calls its own `/v1/auth/*` and `/v1/github/dashboard` endpoints. This does not transfer Research OS Friend's AI provider authority to DCP.
+- UI visibility, button disablement and Code Navigator metadata are not authorization controls. Gateway role/tenant/resource checks remain authoritative.
+
+### Remaining Dashboard acceptance gaps
+
+1. Expand every dynamic action in the 23 views into individual DOM ID → event callback → helper → exact method/path → auth capability → server handler → store operation → audit event → test.
+2. Verify every dynamic route parameter and query string against Gateway and Proxy allowlists, including malformed IDs, encoded path segments and pagination bounds.
+3. For each mutation, assert no DB or external side effect on unauthenticated, wrong-role, cross-tenant, revoked-membership, stale-lease and disabled-provider requests.
+4. Include browser state transitions for sign-in/out, tenant switching, session revocation, denied actions and stale evidence.
+5. Keep public GitHub metadata, private GitHub App access and Research OS integration as separate trust domains.
