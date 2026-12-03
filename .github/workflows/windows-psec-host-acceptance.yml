@@ -39,10 +39,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Parse trusted-runtime preparation PowerShell
-        shell: pwsh
+      - name: Parse trusted-runtime preparation PowerShell (Windows PowerShell 5.1)
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
+          if ($PSVersionTable.PSVersion.Major -ne 5) {
+            throw "This compatibility check must run under Windows PowerShell 5.1; found $($PSVersionTable.PSVersion)."
+          }
           $scriptPath = Join-Path $PWD "scripts/Prepare-DCP-Windows-PSEC-TrustedRuntime.ps1"
           $tokens = $null
           $errors = $null
@@ -62,8 +65,8 @@ jobs:
             throw "Trusted Python installer must be staged under the verified Program Files DCP root, signature-checked there, and executed from that exact staged path."
           }
 
-      - name: Audit machine Program Files ACL without mutation
-        shell: pwsh
+      - name: Audit machine Program Files ACL without mutation (Windows PowerShell 5.1)
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           & .\scripts\Prepare-DCP-Windows-PSEC-TrustedRuntime.ps1 -AuditProgramFilesAclOnly
