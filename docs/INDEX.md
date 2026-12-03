@@ -44,11 +44,6 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
-- [WSP-01O Secrets and Key Management](WSP-01O-SECRETS-AND-KEY-MANAGEMENT.md) — credential classes, storage, use, redaction, rotation, revocation and recovery.
-- [WSP-01P Data Classification and Retention](WSP-01P-DATA-CLASSIFICATION-RETENTION.md) — data sensitivity, tenant ownership, retention, deletion, backup expiry and restore.
-- [WSP-01Q Worker Trust and Isolation](WSP-01Q-WORKER-TRUST-AND-ISOLATION.md) — worker enrollment/trust states, job-scoped access, OS isolation and revocation.
-- [WSP-01R Job Lifecycle and Lease Protocol](WSP-01R-JOB-LIFECYCLE-AND-LEASE-PROTOCOL.md) — job state machine, lease fencing, idempotency, cancellation and concurrency.
-
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
