@@ -286,6 +286,8 @@ class IdentityMigrationTests(unittest.TestCase):
         self.add_principal("p1", "https://issuer.example", "subject")
         self.add_principal("p-max-subject", "https://issuer.example", "s" * 255)
         with self.assertRaises(sqlite3.IntegrityError):
+            self.add_principal("p-nonascii", "https://issuer.example", "é")
+        with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute(
                 "INSERT INTO identity_tenants VALUES(?,?,?,?,?,?)",
                 ("t-long", "personal", "n" * 121, "active", "p1", 1),
