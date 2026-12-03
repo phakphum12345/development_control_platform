@@ -101,3 +101,30 @@ The in-page `CODE_NAV_MAPPINGS` registry in `dashboard/index.html` declares 23 v
 - Reconcile stale PR candidates #180–#229 without duplicate identity, runner or application-control implementations.
 
 **Current WP00-A status remains IN_PROGRESS.** This document is a source-backed first slice; it is not final acceptance and does not authorize any runtime, cloud, database, secret or runner mutation.
+
+
+## 7. Workflow inventory
+
+The nine workflow files below were read from the current main baseline. The inventory records triggers and operational boundaries; it does not claim that every job ran for every PR.
+
+| Workflow | Trigger / runner / timeout | Main purpose and evidence | Boundary / WP00-A note |
+|---|---|---|---|
+| `.github/workflows/validate-control-plane.yml` | `pull_request`, push to main, manual dispatch; Ubuntu validation plus Windows launcher and WP-06 jobs; optional self-hosted Windows job; no explicit job-level `timeout-minutes` found | Python unittest suite, dependency audit, dashboard JS syntax, AST test inventory artifact, Chromium/Firefox/WebKit browser checks, schema validation, Windows launcher and WP-06 tests | Primary required checks include `validate`, Windows dynamic-port and WP-06. Optional self-hosted acceptance requires explicit dispatch input and is not an automatic target-host PASS. |
+| `.github/workflows/local-first-emulator.yml` | `pull_request`, push to main, manual dispatch; Ubuntu and Windows; no explicit job-level timeout found | Linux minimal Gateway health/auth/safe-default emulator; Windows local stack and browser-to-Gateway authentication E2E | Supplies Linux Minimal Emulator and Windows Auth Proxy + Gateway contexts. |
+| `.github/workflows/cross-platform-recovery.yml` | Current main: PR/push path filters plus manual dispatch; Ubuntu + Windows matrix; 20-minute job timeout | JobStore recovery, authenticated Runner checkpoint, Local Runner interruption/heartbeat/hardlink, Proxy recovery, Flutter executor and Linux sandbox/Terminal recovery tests | Supplies two branch-protection-required contexts. Main's path filters omit unrelated source/test paths (including Project Intelligence), so those required contexts can be absent. PR #263 removes those filters so this required workflow runs for every PR and main push; verify its exact-head CI before merging. |
+| `.github/workflows/cloud-gateway-live-smoke.yml` | Manual dispatch only; Ubuntu; 5-minute timeout; opt-in input defaults false | GET-only live Gateway health and bearer-authentication preflight | Uses configured live URL/token secrets. Not run during this audit; no live environment or secret access authorized. |
+| `.github/workflows/deploy-pages.yml` | Push to main for Dashboard/workflow paths, or manual dispatch; Ubuntu | Publishes static `dashboard/` artifact to GitHub Pages | Deploy job has `pages: write` and `id-token: write`; this is a deployment workflow and was not invoked. Static publication does not deploy Gateway/Runner. |
+| `.github/workflows/macos-cloud-runner.yml` | Manual dispatch only; Ubuntu; 5-minute timeout; explicit opt-in plus two repository safety variables | Validates and dispatches a cloud runner provider request | Provisioning remains OFF and must not be dispatched; no cloud spend or enrollment authorized. |
+| `.github/workflows/package-release.yml` | PR path filter for Dashboard/packaging/workflow; manual version dispatch; published release event; Windows | Builds PWA/portable ZIP/Windows installer and uploads artifacts | Packaging is not release acceptance or signing proof. No release/publish action performed. |
+| `.github/workflows/static.yml` | Manual dispatch only; Ubuntu | Prints notice directing use of `deploy-pages.yml` | Duplicate Pages workflow is intentionally disabled; no deployment. |
+| `.github/workflows/windows-psec-host-acceptance.yml` | PR/push path filters for PSEC source/tests/workflow; manual dispatch; GitHub-hosted Windows; 15-minute timeout | NTFS handle-relative ACL and AppContainer effective-access tests plus PSEC API availability artifact | Workflow labels itself a GitHub-hosted API availability probe, not supported user-host acceptance. It cannot close #237/#238 by itself. |
+
+### Workflow permission and trigger observations
+
+- The core validation/emulator/recovery and PSEC workflows declare `contents: read`; the static Pages deployment elevates only the deploy job with `pages: write` and `id-token: write`.
+- The live smoke workflow is opt-in and references configured secrets; it was not dispatched.
+- Cloud runner provisioning is doubly gated by explicit dispatch input and repository variables; it was not dispatched.
+- The self-hosted Windows acceptance job in the validation workflow is opt-in and may remain SKIPPED on normal PR runs.
+- Several Actions use major-version tags (for example `actions/checkout@v7`, `actions/setup-python@v6`, `actions/upload-artifact@v4`) rather than immutable commit SHAs. Track pinning/provenance hardening under #244; do not alter action pins without compatibility review.
+- The recovery workflow's path-filter/required-check mismatch is a real CI orchestration gap. The proposed #263 correction is an execution-gate repair, not a test bypass.
+
