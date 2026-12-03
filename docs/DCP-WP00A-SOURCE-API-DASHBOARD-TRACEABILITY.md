@@ -158,3 +158,32 @@ These are distinct measures: 1,134 runtime test executions vs 1,112 AST declarat
 - Inspect the 19 subprocess call sites for process ownership, timeout, cleanup and test isolation semantics.
 - Record unittest collection/runtime counts separately for each workflow job; matrix jobs execute different subsets.
 - Map every test module and requirement to source modules, API route families, workflow jobs and acceptance evidence. Do not infer this from filename similarity alone.
+
+
+## 9. Verified production-module → test-module import crosswalk (core slice)
+
+The following edges were verified from test-module imports on the current main source baseline. This is stronger than filename similarity, but still not a complete proof of every function, branch or requirement being exercised.
+
+| Production module(s) | Importing test module(s) | Test responsibility |
+|---|---|---|
+| `tools/cloud_gateway/server.py`, `service.py`, `policy.py`, `store.py` | `tests/test_cloud_gateway.py`; `tests/test_cloud_gateway_artifact_download.py`; `tests/test_cloud_gateway_infrastructure_api.py` | HTTP dispatch, service integration, policy defaults, runner store lifecycle, artifact download and infrastructure routes |
+| `tools/cloud_gateway/job_control.py` | `tests/test_cloud_gateway_job_control.py`; `tests/test_cloud_gateway_artifacts.py`; `tests/test_cloud_gateway_artifact_download.py`; `tests/test_cloud_gateway_scheduler_integration.py`; `tests/test_local_runner_pipeline_e2e.py` | Durable job state, checkpoint/replay, artifact association, scheduler integration and end-to-end Runner pipeline |
+| `tools/cloud_gateway/artifacts.py` | `tests/test_cloud_gateway_artifacts.py`; `tests/test_cloud_gateway_artifact_download.py`; `tests/test_local_runner_pipeline_e2e.py` | Artifact store, digest/metadata and download/provenance path |
+| `tools/cloud_gateway/scheduler.py`, `runner_registry.py`, `infrastructure.py` | `tests/test_cloud_gateway_scheduler_integration.py`; `tests/test_cloud_gateway_runner_registry.py`; `tests/test_cloud_gateway_infrastructure_api.py` | Capability-aware scheduling, worker registration/heartbeat and infrastructure lifecycle |
+| `tools/cloud_gateway/oidc_auth_service.py`, `oidc_client.py`, `oidc_config.py`, `oidc_session_store.py` | `tests/test_cloud_gateway_oidc_auth_service.py`; `tests/test_cloud_gateway_oidc_session_store.py` | OIDC provider/auth service and persistent session-store behavior |
+| `tools/cloud_gateway.infrastructure_gates.py`, `terminal_templates.py` | `tests/test_cloud_gateway_infrastructure_api.py` | Infrastructure gate state and terminal catalog/import/review behavior |
+| `tools/document_workflow/gateway.py`, `tools/local_runner_agent/local_project.py` | `tests/test_document_workflow_gateway.py`; `tests/test_cloud_gateway.py` | Document grant/proposal/approval/readback and local project scope |
+| `tools/local_auth_proxy.py` | `tests/test_local_auth_proxy.py`; `tests/test_local_auth_proxy_project_routes.py` | Session, CSRF, same-origin routing, route allowlist, artifacts, runner/job/Terminal/infrastructure proxy behavior |
+| `tools/local_runner_agent.client`, `execution`, `pipeline`, `service`, `workspace`, `local_project`, `checkout`, `terminal_executor`, `terminal_isolation` | `tests/test_local_runner_pipeline_e2e.py`; `tests/test_local_runner_agent.py`; `tests/test_runner_preflight.py` | Runner agent, source checkout, workspace, build/test pipeline, terminal execution and isolation assessment |
+| `tools/project_intelligence.py`, `tools/universal_runner_factory.py` | `tests/test_project_intelligence.py` | Bounded project discovery, manifest/framework classification and runner-profile generation |
+
+**Correction to path naming:** module names in Python imports use dotted package syntax. The implementation paths are `tools/cloud_gateway/infrastructure_gates.py` and `tools/cloud_gateway/terminal_templates.py` (not a dotted filename).
+
+### Core source/test edges not yet closed
+
+- The import crosswalk does not prove route-by-route authorization, full branch coverage, correct tenant scope or absence of unauthorized side effects.
+- The OIDC crosswalk does not complete issuer/audience-bound session acceptance; #248 remains the integration gate.
+- The Runner import crosswalk does not complete lease fencing, enrollment/revocation or supported-host execution authority; #236/#239 remain open.
+- Terminal test imports do not prove OS isolation; #238/#240 remain hard gates and templates stay disabled.
+- Production modules outside this core slice (provider adapters, Azure/Orka, GitHub App, network policy, safe HTTP, local project lifecycle, recovery, packaging, etc.) still need explicit test and workflow mapping.
+
