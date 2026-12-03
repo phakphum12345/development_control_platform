@@ -183,3 +183,26 @@ The earlier 22-WP grouping is not a complete atomic task count and is retained a
 - #241 import/build/preview/test; #242 Dashboard mapping; #243 operations/DR/observability/capacity; #244 supply chain/release/signing; #245 cross-repository integration; #246 final audit.
 
 See [DCP Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md). Task dependency references are recorded in each GitHub issue. No total atomic task count is claimed until #231 completes full source/API/test mapping.
+
+
+## 2026-12-04 expanded issue register reconciliation
+
+The earlier WP-19–WP-31 grouping is historical planning and is not the complete current atomic task register. The current parent is #230; the active issue-backed WBS includes #231–#246 and additional capability workstreams #248–#261.
+
+Additional issue-backed scope:
+- #248 OIDC issuer/audience-bound sessions.
+- #249 Application Control Center lifecycle.
+- #250 Adaptive reasoning/problem-solving workflow.
+- #251 Runner discovery and authenticated host preflight UI.
+- #252 Browser/accessibility/responsive/visual regression.
+- #253 File Explorer, Code Editor and visual Git workspace.
+- #254 Typed visual workflow builder.
+- #255 Isolated test database/environment studio.
+- #256 DCP self-test, safe upgrade and rollback.
+- #257 Signed permission-scoped plugins/adapters.
+- #258 Inert command-pack authoring.
+- #259 API contract/performance/bounded load testing.
+- #260 Collaboration scope decision (GO/DEFER required before implementation).
+- #261 Multi-runner scheduling/provider readiness using local/mock paths only; cloud stays OFF.
+
+Every item remains OPEN until its own source, tests, security audit, integration and acceptance evidence are recorded. Do not treat issue creation or roadmap text as implementation. Use the WBS dependency graph and each issue's body as the authoritative dependency/exit criteria.
