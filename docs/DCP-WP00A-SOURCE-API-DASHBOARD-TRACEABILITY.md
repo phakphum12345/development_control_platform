@@ -406,3 +406,17 @@ The following maps concrete Dashboard action groups to the browser API helpers a
 3. For each mutation, assert no DB or external side effect on unauthenticated, wrong-role, cross-tenant, revoked-membership, stale-lease and disabled-provider requests.
 4. Include browser state transitions for sign-in/out, tenant switching, session revocation, denied actions and stale evidence.
 5. Keep public GitHub metadata, private GitHub App access and Research OS integration as separate trust domains.
+
+
+## 15. OpenAPI ↔ live dispatch parity findings
+
+The current OpenAPI document `schemas/cloud-runner-gateway.openapi.yaml` (blob `0ac5c35fdc91fab8a92f085489b420ed4ce66faf`) declares 13 paths covering the cloud Runner lifecycle, GitHub repository reads, session, cloud runners and local projects. It is a subset of the Gateway surface, not a complete API catalog.
+
+<badge color="warning">Open mismatch — Issue #266</badge>
+
+- OpenAPI declares `GET /v1/runners/{id}` as `getRunner`, Bearer-authenticated, returning a Runner lifecycle object.
+- Live `tools/cloud_gateway/server.py::do_GET` does not dispatch `/v1/runners/{id}`. It has the distinct singular `/v1/runner/{job-id}/workspace-cleanup-status` endpoint, which is not the same operation.
+- Live `do_POST` supports `POST /v1/runners`; `do_DELETE` supports `DELETE /v1/runners/{id}` with Gateway bearer authorization.
+- `tests/test_cloud_runner_openapi.py::test_lifecycle_requires_bearer_auth` currently checks that the schema contains GET and DELETE, but does not exercise GET against the HTTP server.
+
+This is a concrete contract/runtime mismatch, not an inferred gap. Issue #266 tracks the decision to implement the read-only GET handler with runtime tests or remove the unsupported OpenAPI operation. It depends on WP00-A #231 and Gateway authorization #234. Until resolved, mark the operation UNKNOWN/NOT IMPLEMENTED; do not claim OpenAPI parity.
