@@ -44,8 +44,29 @@ jobs:
       - name: Checkout exact source revision
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Record exact audit revision
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          metadata = {
+              "event": os.environ.get("GITHUB_EVENT_NAME", ""),
+              "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "pr_head_sha": os.environ.get("PR_HEAD_SHA", ""),
+              "pr_base_sha": os.environ.get("PR_BASE_SHA", ""),
+          }
+          output = Path(os.environ["RUNNER_TEMP"]) / "dcp-audit-metadata.json"
+          output.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          print("DCP_AUDIT_REVISION=" + metadata["checkout_sha"])
+          print("DCP_PR_HEAD_SHA=" + metadata["pr_head_sha"])
+          print("DCP_PR_BASE_SHA=" + metadata["pr_base_sha"])
+          PY
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -84,12 +105,37 @@ jobs:
           path = Path(os.environ["RUNNER_TEMP"]) / "dcp-project-intelligence.json"
           report = json.loads(path.read_text(encoding="utf-8"))
           status = report.get("status", "UNKNOWN")
+          inventory = report.get("inventory", {})
+          detection = inventory.get("framework_detection", {})
+          manifests = {
+              item.get("path") for item in inventory.get("manifests", [])
+              if isinstance(item, dict)
+          }
+          expected_manifests = {
+              "requirements-cloud-gateway.txt",
+              "requirements-mcp.txt",
+              "requirements-windows-psec.txt",
+          }
+          required_tools = report.get("runner_profile", {}).get("required_tools", [])
           print("PROJECT_INTELLIGENCE_STATUS=" + str(status))
           print("PROJECT_INTELLIGENCE_SCHEMA=" + str(report.get("schema_version", "UNKNOWN")))
+          print("PROJECT_FRAMEWORK=" + str(detection.get("framework", "UNKNOWN")))
+          print("PROJECT_LANGUAGE=" + str(detection.get("language", "UNKNOWN")))
+          print("PROJECT_PACKAGE_MANAGER=" + str(detection.get("package_manager", "UNKNOWN")))
+          print("PROJECT_MANIFESTS=" + ",".join(sorted(manifests)))
           print("PROJECT_GAPS=" + str(len(report.get("gaps", []))))
           print("PROJECT_INTELLIGENCE_EVIDENCE=artifact")
           if status != "pass":
-              print("::warning::Project intelligence reported non-PASS status; preserve it as an audit finding and inspect the JSON artifact.")
+              raise SystemExit(f"Project Intelligence must PASS for this Python repository; got {status!r}")
+          if detection.get("framework") != "Python" or detection.get("language") != "Python":
+              raise SystemExit("Project Intelligence did not classify the repository as Python")
+          if detection.get("package_manager") != "pip":
+              raise SystemExit("Project Intelligence did not identify pip as the package manager")
+          missing = expected_manifests - manifests
+          if missing:
+              raise SystemExit("Project Intelligence missed root manifests: " + ", ".join(sorted(missing)))
+          if "python" not in required_tools:
+              raise SystemExit("Project Intelligence did not include Python in required runner tools")
           PY
 
       - name: Generate read-only test source inventory
@@ -121,6 +167,7 @@ jobs:
         with:
           name: dcp-ceep-audit-evidence-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
+            ${{ runner.temp }}/dcp-audit-metadata.json
             ${{ runner.temp }}/dcp-project-intelligence.json
             ${{ runner.temp }}/dcp-test-inventory.json
           if-no-files-found: warn
