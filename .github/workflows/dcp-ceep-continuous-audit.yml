@@ -62,7 +62,7 @@ jobs:
               "pr_base_sha": os.environ.get("PR_BASE_SHA", ""),
           }
           output = Path(os.environ["RUNNER_TEMP"]) / "dcp-audit-metadata.json"
-          output.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          output.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
           print("DCP_AUDIT_REVISION=" + metadata["checkout_sha"])
           print("DCP_PR_HEAD_SHA=" + metadata["pr_head_sha"])
           print("DCP_PR_BASE_SHA=" + metadata["pr_base_sha"])
