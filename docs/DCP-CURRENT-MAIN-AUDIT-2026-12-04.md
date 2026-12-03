@@ -272,3 +272,69 @@ Existing issue dependency references were corrected for #232–#246. The graph r
 - #246 is the final gate after all applicable workstreams #231–#252.
 
 No PR was merged and no production database, secrets, cloud resources, deployment or Terminal execution settings were changed.
+
+
+## 10. Live work-register refresh — 2026-12-04 execution
+
+This section supersedes the earlier partial PR/issue snapshot above for the live register only. The source baseline remains `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`; the recursive tree API returned 405 entries (376 files + 29 directories, `truncated=false`). Directory-entry counts must not be confused with file counts.
+
+### Open issue register
+
+34 open issues were observed: #165, #166, #174, and #230–#246, #248–#261. The parent delivery program is #230. WP00-A #231 is the first active execution issue. #247 is a prerequisite audit/documentation PR; #263 is a corrective subtask for project discovery. New backlog issues #253–#261 are now represented in the WBS graph (see the expanded WBS section). No issue is marked complete by this inventory.
+
+### Complete open PR metadata snapshot
+
+The following table records exact base/head refs from the live API snapshot. It is a routing register, not a statement that checks passed. Re-fetch exact-head check runs, reviews and review threads immediately before any PR action.
+
+| PR | Base ref (base SHA prefix) | Head ref (head SHA prefix) | Draft | Classification / next action |
+|---|---|---|---|---|
+| #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (6a05a26) | yes | WP00-A corrective code + regression test; validate check was still running at last check. |
+| #262 | main (b805b4a) | automation/dcp-ceep-workflow-20261204 (75a74f0) | yes | CEEP audit workflow candidate; retain draft until workflow and artifact evidence reviewed. |
+| #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (cacd580) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; rerun exact-head checks and re-audit. |
+| #229 | main (b805b4a) | docs/wsp-01e-01k-tenant-acceptance (7554c8f) | yes | Identity/tenant design docs; reconcile with source and #225–#228. |
+| #228 | main (b805b4a) | docs/wsp-01y-02c-operations-governance (1d1b0c6) | yes | Operations/release design docs; not operational acceptance. |
+| #227 | main (b805b4a) | docs/wsp-01s-01x-integration-contracts (20ef903) | yes | Runner/provider/API contracts; design candidate. |
+| #226 | main (b805b4a) | docs/wsp-01o-01r-execution-security (2ed2031) | yes | Secrets/data/worker trust docs; design candidate. |
+| #225 | main (b805b4a) | docs/dcp-master-engineering-governance (0ab770e) | yes | Governance/threat/audit docs; design candidate. |
+| #224 | #223 (606ec88) | work/wsp-01d-resource-ownership-inventory (fe065d8) | yes | Stacked ownership inventory; wait for #223 refresh/integration. |
+| #223 | #222 (951cf43) | work/wsp-01c-tenant-authorization-after-resolver-v2 (606ec88) | yes | Stacked tenant authorization; wait for #222 refresh/integration. |
+| #222 | #219 (3c6c1ae) | work/wsp-01c-identity-resolver-after-01b-v2 (951cf43) | yes | Stacked resolver; base SHA differs from current #219 head and must be refreshed. |
+| #219 | main (b805b4a) | work/wsp-01b-identity-migrations-b805b4 (6997d6e) | yes | Identity migration candidate; prerequisite to #222. |
+| #218 | main (b805b4a) | work/wsp-identity-integration-b805b4 (147a602) | yes | Canonical identity contract candidate; prerequisite to #219. |
+| #217 | main (b805b4a) | integration/wp-psec-trusted-runtime-main-b805b4 (ee62976) | yes | PSEC integration candidate; security review and host acceptance remain. |
+| #214 | old main (249560f) | docs/unified-execution-coordinator-plan (ab8becb) | yes | Stale-base architecture docs; reconcile unique content. |
+| #211 | old main (249560f) | docs/current-main-remediation-status-20261201 (1087fe3) | yes | Stale audit docs; reconcile unique content with #247. |
+| #209 | #208 (eaa0a7a) | feat/arps-4-bounded-experiment-anti-loop (771c01f) | no | ARPS stacked child; wait for #208. |
+| #208 | #207 (ec049de) | feat/arps-3-evidence-based-strategy-evaluation (eaa0a7a) | no | ARPS stacked child; wait for #207. |
+| #207 | #206 (c2989f2) | feat/arps-2-diagnosis-strategy-proposals (ec049de) | no | ARPS stacked child; wait for #206. |
+| #206 | old main (b7276bc) | feat/arps-1-task-contract-schema (209a7cc) | no | ARPS foundation; base is stale relative to current main, refresh after source audit. |
+| #205 | old main (b7276bc) | docs/apdcs-arps-adaptive-reasoning-design (50722d9) | no | ARPS design docs; reconcile with #206–#209 and #250. |
+| #204 | #199 (dddc5ad) | feat/rcep-2-authenticated-host-preflight-report-20261201 (3606a39) | yes | Stacked Runner UI/preflight; reconcile with #251 and #199. |
+| #203 | old resolver branch (2e1adcd) | feat/wsp-01c-tenant-auth-fresh-membership-20261201 (70e8f86) | yes | Older duplicate authorization candidate; compare with #223 before reuse. |
+| #202 | old migration branch (9d1cfc0) | feat/wsp-01c-identity-resolver-dependent-20261201b (e2d0d71) | no | Older resolver candidate; compare with #222 before reuse. |
+| #200 | main at old SHA (b7276bc) | docs/dcp-master-product-spec-20261201 (6919b0a) | no | Product-spec docs; reconcile with current master backlog. |
+| #199 | main at old SHA (b7276bc) | feat/rcep-1-runner-status-selector (3fd75b8) | no | Runner mode selector; reconcile with #251/#239. |
+| #198 | old main (249560f) | docs/rcep-0-runner-source-mapping (353bbd5) | no | Runner source-mapping docs; reconcile with #251. |
+| #196 | main at old SHA (b7276bc) | feat/wsp-01b-oidc-issuer-bound-sessions (2e3a643) | no | Older OIDC candidate; compare with #188 and #248. |
+| #195 | old main (249560f) | feat/wsp-01c-tenant-scoped-authorization-main (aa05a10) | no | Older tenant auth candidate; compare with #223. |
+| #192 | old main (249560f) | feat/wsp-01c-synthetic-identity-migrations-main (9d1cfc0) | no | Older synthetic identity migration; compare with #219/#222. |
+| #190 | main at old SHA (b7276bc) | docs/wsp-01c-identity-persistence-migration (a04b58a) | no | Persistence design docs; reconcile with #229. |
+| #188 | old main (249560f) | feat/oidc-assertion-v2-issuer-bound-pr (025d68a) | no | OIDC assertion candidate; reconcile with #196/#248. |
+| #187 | #185 (6346f84) | feat/wsp-01b-sqlite-backup-rehearsal (c4627d1) | no | Stacked backup rehearsal; prerequisite relation to #243, disposable data only. |
+| #186 | #184 (815591c) | docs/wsp-01b-identity-authority-decision (472ae11) | no | Stacked identity ADR; reconcile with #218/#219. |
+| #185 | #184 (815591c) | feat/wsp-01b-readonly-store-diagnostics (6346f84) | no | Stacked read-only store inventory; reconcile before reuse. |
+| #184 | #183 (69591ff) | feat/wsp-01b-storage-inventory (815591c) | no | Stacked store inventory; reconcile with #224. |
+| #183 | old main (249560f) | feat/wsp-01a-identity-tenant-contract (6ca829c) | no | Older identity contract; compare with #218. |
+| #181 | main at old SHA (b7276bc) | feature/appctrl-domain-contract-20261130 (2ab68b9) | no | App Control contract; reconcile with #249. |
+| #180 | old main (249560f) | feature/application-control-foundation-20261130 (31c74fc) | no | App Control foundation; reconcile with #181/#249. |
+
+### Current execution sequence
+
+1. Finish the PR #263 source fix gate; do not merge while any required context is pending. Windows runner acceptance is optional/skipped and is not host acceptance.
+2. Re-review and refresh PR #247 against this complete register; it is a documentation-only audit and cannot claim runtime acceptance.
+3. Complete WP00-A #231 route/source/test/workflow and Dashboard crosswalk, then close only when every acceptance item has evidence or explicit UNKNOWN.
+4. Start #232 canonical identity/tenant contract integration; resolve duplicate/older PRs #183–#203 against #218/#219/#222/#223/#224 before any merge.
+5. Continue strictly by dependency: #233 → #234 → (#235, #236) → #239; handle #237/#238 target-host gates separately; then #240 → #241 → #242/#252 and downstream operational/release/integration tasks.
+6. Treat #248–#261 as explicit additional workstreams; honor their individual prerequisites and exclusions. #260 requires a Phase A GO decision before Phase B.
+
+**Audit status remains IN_PROGRESS.** This register does not contain fresh exact-head check-run results for all 39 PRs, nor does it prove source-to-test completeness or target-host acceptance. Those are outstanding WP00-A deliverables.
