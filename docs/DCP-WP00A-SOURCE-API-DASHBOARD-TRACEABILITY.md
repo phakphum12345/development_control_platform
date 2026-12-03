@@ -412,7 +412,7 @@ The following maps concrete Dashboard action groups to the browser API helpers a
 
 The current OpenAPI document `schemas/cloud-runner-gateway.openapi.yaml` (blob `0ac5c35fdc91fab8a92f085489b420ed4ce66faf`) declares 13 paths covering the cloud Runner lifecycle, GitHub repository reads, session, cloud runners and local projects. It is a subset of the Gateway surface, not a complete API catalog.
 
-<badge color="warning">Open mismatch — Issue #266</badge>
+**Open mismatch — Issue #266**
 
 - OpenAPI declares `GET /v1/runners/{id}` as `getRunner`, Bearer-authenticated, returning a Runner lifecycle object.
 - Live `tools/cloud_gateway/server.py::do_GET` does not dispatch `/v1/runners/{id}`. It has the distinct singular `/v1/runner/{job-id}/workspace-cleanup-status` endpoint, which is not the same operation.
