@@ -1,0 +1,210 @@
+# DCP Current-Main Repository Audit — 2026-12-04
+
+**Audit state:** IN_PROGRESS — source and GitHub metadata snapshot, not final acceptance  
+**Repository:** `phakphum12345/development_control_platform`  
+**Default branch:** `main`  
+**Exact audited main SHA:** `b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Tree API:** complete, `truncated=false`
+
+## 1. Executive result
+
+The repository has a substantial implementation and test base, but the project-level documentation and work tracking are not fully synchronized with current source and the active PR stack. The largest delivery gap remains all-account tenant isolation: identity schemas, migration/resolver and authorization building blocks exist in open PRs, but the current main branch does not yet prove tenant ownership enforcement across every store and HTTP route.
+
+This audit intentionally separates:
+- **Current-main implementation** — code already present on the audited SHA.
+- **Open PR candidate** — code/docs not yet merged and requiring exact-head CI/review.
+- **Design contract** — documented requirement, not runtime enforcement.
+- **Acceptance evidence** — a test or target-host result tied to exact source SHA.
+- **Operational deployment** — separate from CI and static Pages publication.
+
+No production database migration, credential change, cloud provisioning, deployment or Terminal enablement is authorized by this audit.
+
+## 2. Repository inventory
+
+Recursive Git tree at the exact SHA:
+- 376 files, 29 directories; response not truncated.
+- 92 documentation files under `docs/`.
+- 124 test files under `tests/`.
+- 106 source files under `tools/`.
+- 9 GitHub Actions workflows under `.github/workflows/`.
+
+These are path counts, not test collection counts or proof of runtime coverage.
+
+Core workflows:
+1. `.github/workflows/validate-control-plane.yml`
+2. `.github/workflows/local-first-emulator.yml`
+3. `.github/workflows/cross-platform-recovery.yml`
+4. `.github/workflows/cloud-gateway-live-smoke.yml`
+5. `.github/workflows/deploy-pages.yml`
+6. `.github/workflows/macos-cloud-runner.yml`
+7. `.github/workflows/package-release.yml`
+8. `.github/workflows/static.yml`
+9. `.github/workflows/windows-psec-host-acceptance.yml`
+
+## 3. Main-branch CI and protection
+
+The latest observed runs on `b805b4acad967116d124ed0b8b4ef49e451c4d6a`:
+- Validate Control Plane — run `47020447591` — SUCCESS.
+- Local-first Minimal Emulator — run `47020447845` — SUCCESS.
+- Cross-platform Recovery Acceptance — run `47020447715` — SUCCESS.
+
+Active ruleset `protect-main-required-ci`, ID `27894637`:
+- Targets `refs/heads/main`; enforcement active.
+- No bypass actors.
+- Deletion and non-fast-forward are prohibited.
+- Strict required status checks are enabled.
+- Required contexts: `validate`, `Linux Minimal Emulator (Gateway + health + safe defaults)`, `Windows 11 local Auth Proxy + Gateway end-to-end`, `Recovery tests (ubuntu-latest)`, `Recovery tests (windows-latest)`, `WP-06 native Windows handle-relative file operations`, and `Windows dynamic-port launcher integration`.
+- Required approving review count is zero, but required review-thread resolution is enabled. Any project/user review requirements still apply.
+
+A green workflow is not a substitute for a passing required context on the exact PR head. Skipped optional self-hosted or target-host jobs are not PASS evidence.
+
+## 4. Active PR register — observed snapshot
+
+| PR | Scope | Base | Exact head | Observed status / action |
+|---|---|---|---|---|
+| #218 | WSP-01A identity contracts | main | `147a602387e243551f7ac82e3b389538b3a02a34` | Draft; checks queued/in progress; no reviews. |
+| #219 | WSP-01B SQLite identity migration | main | `b6f16287aa4f7bcb4d8f9700a2aeca26c9082a61` | Draft; checks queued/in progress; no reviews. |
+| #222 | WSP-01C identity resolver | #219 predecessor branch | `951cf438ef34924bae684e60124f145bb2d76581` | All seven required contexts observed successful on its head; base points to an older #219 SHA. Rebase/update after #219 integration and rerun. |
+| #223 | Tenant authorization | #222 branch | `606ec8815e592b452d78944611a5977b2119bae1` | All seven required contexts observed successful on its head; stacked on #222. Refresh after predecessor integration. |
+| #224 | Resource ownership inventory | #223 branch | `fe065d8aa0721a8389935e75900ceba59b352504` | All seven required contexts observed successful on its head; documentation only and stacked on #223. Retarget/rebase after dependency chain. |
+| #225 | Master engineering governance, threat/role/audit docs | main | `93054d1170af218231ede942b5c68bbc27d67b9a` | Draft; some checks pending/queued; no reviews. |
+| #226 | Secrets, data lifecycle, worker trust, job leases | main | `2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12` | Draft; Windows recovery and dynamic-port checks still pending at snapshot. |
+| #227 | Runner, provider, Gateway API, service trust, events, artifacts | main | `20ef90338169a58ea04a8e863cb8e7ec75ac1580` | Draft; recovery/dynamic-port/WP-06 checks pending. |
+| #228 | Deployment, DR, SLO, capacity, supply chain and governance | main | `1d1b0c67b21433ed4d3c2675f38f11a5d457f299` | Draft; Windows recovery still in progress. |
+| #229 | Tenant migration, Gateway auth, ownership, adversarial/race plans | main | `7554c8f10a3bbbe6b0640baab0c820aa145fa4a6` | Draft; validation, Windows recovery and emulator checks in progress/queued. |
+
+At this snapshot, no reviews or inline comments were returned for PRs #218–#229. Re-fetch before any merge decision. PRs #211, #214 and #217 are older open candidates with older base SHAs and must be reconciled against current main before being treated as deliverable.
+
+### PR dependency corrections
+
+- The required integration order is #218 → #219 → #222 → #223 → #224.
+- #222's base SHA is older than the latest #219 head; passing checks on #222 do not prove compatibility with the latest #219 changes.
+- #223 and #224 are stacked descendants and must be refreshed after their parents are accepted.
+- #225–#229 are independent documentation PRs targeting main. Their contents are not on main yet. Avoid parallel edits to `docs/INDEX.md`; consolidate the index after the document PR decisions.
+- A docs-only PR is not a runtime implementation or security acceptance.
+
+## 5. Current-main architecture and capability gaps
+
+### Identity and tenancy
+- Main contains OIDC/authentication and resource-store code, but the all-account tenant model is not fully implemented.
+- Issue #174 remains the umbrella for tenant/principal ownership, membership, cross-tenant isolation and domain separation.
+- PRs #218/#219/#222/#223 provide candidate identity contract, migration, resolver and authorization building blocks; they require integration, review and exact-head checks.
+- #224 inventories ownership gaps; it does not enforce them.
+- Required runtime stores include RunnerStore, JobStore, events/logs, ArtifactStore, RunnerRegistry, Scheduler/leases, InfrastructureStore, OIDCSessionStore, Document Workflow and Local Project Registry.
+- No ambiguous legacy row may be assigned a default tenant. Unresolved ownership must remain quarantined.
+
+### Gateway and Local Auth Proxy
+- The current repository has multiple protected route families and a distinct Proxy surface.
+- Parser hardening and existing owner/session checks do not prove complete per-route authorization.
+- Every route/method needs a verified actor, current membership, tenant scope, resource owner, action capability, scoped store method, transaction boundary and audit behavior.
+- UI visibility is not an authorization boundary.
+
+### Runner, job and artifact execution
+- Existing job lifecycle, scheduler, runner registry, artifact hashing and cleanup primitives require tenant ownership, lease fencing and cross-tenant negative acceptance.
+- Workers must be execution principals restricted to a current, unexpired, fenced job lease.
+- Artifact metadata, upload, preview, range and download need the same tenant/job/lease checks.
+- Runner enrollment/revocation, collaboration and backend execution permissions must remain distinct.
+
+### Terminal and OS isolation
+- Keep Terminal templates disabled until platform-specific OS isolation and supported-host acceptance pass.
+- Hosted CI, a policy probe, a command builder or a Job Object facade alone does not prove OS-level filesystem/network/process isolation.
+- Linux, Windows and macOS acceptance must be explicit; unsupported platform behavior must fail closed.
+
+### Product workflow
+- Import/build/preview/test is partially implemented. Remaining acceptance includes real supported Windows-host flow, dependency-managed project policy, authenticated preview, artifact provenance and interruption recovery.
+- Framework detection must not be confused with installed toolchain readiness.
+- Arbitrary project code and package lifecycle scripts require explicit, scoped execution approval and isolation.
+
+### Operations and release
+- Design candidates exist for deployment/rollback, DR, SLO/observability, capacity and supply-chain controls in #228.
+- Operational targets such as RTO/RPO and SLO thresholds must be approved and measured, not fabricated.
+- SBOM, provenance, signing, release and rollback need source-bound evidence. No self-signed certificate is public trust.
+- No production deployment, cloud provisioning, paid resource or secret mutation is authorized.
+
+## 6. Documentation gaps on main
+
+The following current-main documents still identify an older baseline (`0cf72f...`) or contain older PR/issue registers:
+- `docs/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md`
+- `docs/DCP-TEST-AND-ACCEPTANCE-MATRIX.md`
+- `docs/DCP-REQUIREMENTS-TRACEABILITY.md`
+- `docs/DCP-IMPLEMENTATION-STATUS.md`
+- `docs/DCP-REPOSITORY-INVENTORY.md`
+- `docs/DCP-REMAINING-WORK-INVENTORY.md`
+- `docs/DCP-MASTER-FEATURE-BACKLOG.md`
+- `docs/DCP-MASTER-PROJECT-PLAN.md`
+- `docs/INDEX.md` lacks links to the current WSP-01A–WSP-02C design package because those files remain in open PRs.
+
+Historical audit documents must remain historical. Append a dated, exact-SHA reconciliation rather than rewriting their prior claims.
+
+## 7. GitHub work tracking created
+
+Program parent: [#230](https://github.com/phakphum12345/development_control_platform/issues/230).
+
+| Issue | Workstream |
+|---|---|
+| #231 | WP00-A current-main inventory and source-to-test traceability |
+| #232 | WSP-01 identity and tenant contract integration |
+| #233 | WSP-02 tenant-scoped store migrations and ownership |
+| #234 | WSP-03 Gateway/Proxy authorization coverage |
+| #235 | WSP-04 adversarial HTTP and cross-tenant negative tests |
+| #236 | WSP-05 membership revocation and lease concurrency |
+| #237 | WP-06 Windows protected bootstrap target-host acceptance |
+| #238 | WP-PSEC Windows trusted runtime target-host acceptance |
+| #239 | RCEP Runner enrollment and execution authority |
+| #240 | WP-18 cross-platform Terminal OS isolation and cleanup |
+| #241 | Import/build/preview/test end-to-end acceptance |
+| #242 | Dashboard route/handler/permission/evidence mapping |
+| #243 | Backup/restore, DR, observability, SLO and capacity |
+| #244 | Supply-chain, SBOM, signing, release and rollback |
+| #245 | Research OS, Virtual Cloud Control Center and Calendar integration |
+| #246 | WP31 final integration, release readiness and post-merge verification |
+
+Existing issues retained:
+- #174 — all-account tenancy umbrella.
+- #165 — reopened because closure conflicted with outstanding target-host acceptance text.
+- #166 — Windows PSEC target-host acceptance remains open.
+
+## 8. Dependency graph and execution order
+
+```text
+#230 Program
+  └─ #231 Baseline/source/test/document traceability
+       ├─ #232 Identity contracts + migration + resolver integration
+       │    └─ #233 Tenant-scoped stores and ownership
+       │         └─ #234 Gateway/Proxy authorization
+       │              ├─ #235 Adversarial HTTP matrix
+       │              └─ #236 Revocation/lease concurrency races
+       ├─ #237 WP-06 Windows protected-state host acceptance
+       └─ #238 Windows PSEC host acceptance
+            └─ #239 RCEP Runner authority / enrollment / lease enforcement
+                 └─ #240 OS isolation and process cleanup acceptance
+                      └─ #241 Import/build/preview/test execution acceptance
+                           └─ #242 Dashboard end-to-end permission/evidence mapping
+
+#233 + #234 → #243 Operations and recovery controls
+#231 + #243 → #244 Supply chain / release / signing / rollback
+#232 + #234 + #243 → #245 Cross-repository identity/service adapters
+#231–#245 (as applicable) → #246 Final audit and release gate
+```
+
+The issue descriptions record explicit `Blocked by` references. GitHub native dependency relationships are not asserted unless independently created and verified; the graph above is the program's explicit tracked dependency contract.
+
+## 9. Merge and completion rules
+
+- Re-fetch PR base/head, reviews, unresolved threads, required contexts and workflow jobs before each merge.
+- Re-run checks whenever head or base changes.
+- No branch-protection bypass, force-push or stale-base merge.
+- Do not merge PRs solely because all visible workflows are green if a required context is missing, skipped or belongs to a different SHA.
+- Post-merge verify the merge commit on main.
+- Close a task only when source, tests, documentation and acceptance evidence meet its stated criteria.
+- PASS, FAIL, SKIPPED, UNKNOWN and IN_PROGRESS remain distinct.
+
+## 10. Next actions
+
+1. Complete #231 by mapping all source/API/Dashboard/test/workflow paths.
+2. Resolve #218/#219 exact-head CI, schema/migration parity and reviews.
+3. Refresh #222 → #223 → #224 only after each predecessor is integrated.
+4. Review #225–#229, then consolidate the documentation index and status pages.
+5. Implement WSP-02 through WSP-05 in dependency order.
+6. Keep #165/#166 and Terminal execution gates open until genuine host evidence is accepted.
+7. Close with #246 only after exact-SHA CI, security review, operational recovery and post-merge evidence.
