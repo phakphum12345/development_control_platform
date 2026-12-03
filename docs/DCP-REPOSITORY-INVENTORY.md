@@ -68,3 +68,10 @@ GitHub Pages deployment succeeded for the static `dashboard/` directory at:
 `https://phakphum12345.github.io/development_control_platform/`
 
 This is a static Dashboard publication only. It does not deploy the Gateway, Runner, cloud control plane or domain databases.
+
+
+## 2026-12-04 exact-main inventory refresh
+
+The earlier inventory snapshot at `0cf72f...` is historical. Current audited main is `b805b4acad967116d124ed0b8b4ef49e451c4d6a`; recursive tree API returned `truncated=false`: 376 files and 29 directories, including 92 docs, 124 test files, 106 tool files and 9 workflows. These are path counts, not runtime test counts.
+
+Current open PRs include #218–#229, plus older candidates #211, #214 and #217. Current work-tracking parent is #230 with tasks #231–#246. Existing issues #174 and #166 remain open; #165 was reopened because its target-host acceptance text was unresolved. See the [2026-12-04 current-main audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) for exact PR heads, checks, base relationships and WBS mapping.
