@@ -30,3 +30,12 @@ GitHub Pages publishes only static `dashboard/` assets. It does not publish Gate
 - PSEC target-host native API and isolation evidence: issue #166.
 - Multi-account admission, membership, resource ownership and cross-tenant isolation: issue #174.
 - Current repository inventory and requirements traceability are refreshed in this document set; implementation status must be updated only from new exact-head evidence.
+
+
+## 2026-12-04 dependency reconciliation
+
+Current exact main SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. The previous map baseline is historical. The current program dependency graph is maintained in [DCP Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md).
+
+Critical order: source inventory (#231) → identity contract integration (#232) → tenant-scoped stores (#233) → Gateway/Proxy authorization (#234) → adversarial HTTP (#235) and concurrency (#236). Windows protected bootstrap (#237) and PSEC (#238) are independent host gates; Runner authority (#239) and OS isolation (#240) depend on the relevant security foundations. Import/build/test (#241) and Dashboard acceptance (#242) depend on server-side auth and Runner/isolation. Operations (#243), release security (#244), and cross-repository adapters (#245) feed final audit (#246).
+
+Open PR candidates are not dependency completion. In particular #222–#224 must be refreshed after predecessor integration. Historical PR #211/#214/#217 and prior identity PRs #183–#203 must be reconciled rather than merged wholesale.
