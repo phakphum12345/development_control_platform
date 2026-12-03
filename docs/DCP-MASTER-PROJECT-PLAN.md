@@ -59,3 +59,8 @@ Do not promise Next.js, Angular, Flutter device execution, arbitrary Python apps
 ## Governance
 Feature status vocabulary: EXISTING, PARTIAL, ENHANCE, MISSING, VERIFY, BLOCKED.
 Every feature record includes owner/module, priority, dependencies, risk, acceptance tests, evidence and release phase.
+
+
+## 2026-12-04 delivery dependency update
+
+This plan is reconciled to current main `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. The active issue-backed WBS and dependency graph is [DCP-MASTER-WBS-DEPENDENCY-GRAPH.md](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md), parent issue #230. Do not advance to execution, Terminal enablement, provider provisioning or production deployment based only on documentation or hosted CI. Tenant stores and Gateway authorization precede multi-tenant route acceptance; worker lease/revocation and OS isolation precede execution; operations and supply-chain controls precede release readiness.
