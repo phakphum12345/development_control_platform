@@ -171,13 +171,11 @@ The following edges were verified from test-module imports on the current main s
 | `tools/cloud_gateway/artifacts.py` | `tests/test_cloud_gateway_artifacts.py`; `tests/test_cloud_gateway_artifact_download.py`; `tests/test_local_runner_pipeline_e2e.py` | Artifact store, digest/metadata and download/provenance path |
 | `tools/cloud_gateway/scheduler.py`, `runner_registry.py`, `infrastructure.py` | `tests/test_cloud_gateway_scheduler_integration.py`; `tests/test_cloud_gateway_runner_registry.py`; `tests/test_cloud_gateway_infrastructure_api.py` | Capability-aware scheduling, worker registration/heartbeat and infrastructure lifecycle |
 | `tools/cloud_gateway/oidc_auth_service.py`, `oidc_client.py`, `oidc_config.py`, `oidc_session_store.py` | `tests/test_cloud_gateway_oidc_auth_service.py`; `tests/test_cloud_gateway_oidc_session_store.py` | OIDC provider/auth service and persistent session-store behavior |
-| `tools/cloud_gateway.infrastructure_gates.py`, `terminal_templates.py` | `tests/test_cloud_gateway_infrastructure_api.py` | Infrastructure gate state and terminal catalog/import/review behavior |
+| `tools/cloud_gateway/infrastructure_gates.py`, `tools/cloud_gateway/terminal_templates.py` | `tests/test_cloud_gateway_infrastructure_api.py` | Infrastructure gate state and terminal catalog/import/review behavior |
 | `tools/document_workflow/gateway.py`, `tools/local_runner_agent/local_project.py` | `tests/test_document_workflow_gateway.py`; `tests/test_cloud_gateway.py` | Document grant/proposal/approval/readback and local project scope |
 | `tools/local_auth_proxy.py` | `tests/test_local_auth_proxy.py`; `tests/test_local_auth_proxy_project_routes.py` | Session, CSRF, same-origin routing, route allowlist, artifacts, runner/job/Terminal/infrastructure proxy behavior |
 | `tools/local_runner_agent.client`, `execution`, `pipeline`, `service`, `workspace`, `local_project`, `checkout`, `terminal_executor`, `terminal_isolation` | `tests/test_local_runner_pipeline_e2e.py`; `tests/test_local_runner_agent.py`; `tests/test_runner_preflight.py` | Runner agent, source checkout, workspace, build/test pipeline, terminal execution and isolation assessment |
 | `tools/project_intelligence.py`, `tools/universal_runner_factory.py` | `tests/test_project_intelligence.py` | Bounded project discovery, manifest/framework classification and runner-profile generation |
-
-**Correction to path naming:** module names in Python imports use dotted package syntax. The implementation paths are `tools/cloud_gateway/infrastructure_gates.py` and `tools/cloud_gateway/terminal_templates.py` (not a dotted filename).
 
 ### Core source/test edges not yet closed
 
