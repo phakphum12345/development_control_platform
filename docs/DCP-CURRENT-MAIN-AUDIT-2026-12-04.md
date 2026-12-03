@@ -221,3 +221,54 @@ After the initial snapshot above, the following exact-head observations were col
 - PR #247: exact head `a17603fc06b1523008d0e60395e28084f3e15e8e`; validation, Windows recovery and Linux emulator were still in progress, with other required contexts successful. No review approvals/comments observed.
 
 These observations are time-bounded. Re-fetch the current head and required contexts immediately before review or merge.
+
+
+## 12. Corrected live refresh — 2026-12-04 03:12 ICT
+
+This addendum supersedes only the time-sensitive PR/check observations above; the original snapshot remains historical.
+
+### Exact-head PR checks
+
+| PR | Current observed head | Base | Required contexts | Review state | Decision |
+|---|---|---|---|---|---|
+| #247 | cbf200826b9692799ea2ded45598831b4e71dc34 | main @ b805b4a... | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; content review still required |
+| #218 | 147a602387e243551f7ac82e3b389538b3a02a34 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #219 | 6997d6e9490583eea075aa0bba9aeba6e6faa522 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #222 | 951cf438ef34924bae684e60124f145bb2d76581 | #219 branch at older base SHA | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Stacked; refresh after #219 |
+| #223 | 606ec8815e592b452d78944611a5977b2119bae1 | #222 branch | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Stacked; refresh after #222 |
+| #224 | fe065d8aa0721a8389935e75900ceba59b352504 | #223 branch | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Stacked; refresh after #223 |
+| #225 | 0ab770e87196825a4c3a938ba88d0e89fd3a7ac3 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #226 | 2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #227 | 20ef90338169a58ea04a8e863cb8e7ec75ac1580 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #228 | 1d1b0c67b21433ed4d3c2675f38f11a5d457f299 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+| #229 | 7554c8f10a3bbbe6b0640baab0c820aa145fa4a6 | main | All 7 SUCCESS; optional self-hosted Windows runner acceptance SKIPPED | No reviews returned | Draft; review required |
+
+Checks above are the seven required contexts in the active main ruleset. The skipped optional self-hosted Windows acceptance is not a PASS and none of these PRs is approved/merged by this observation.
+
+### Main documentation freshness findings
+
+At main SHA b805b4acad967116d124ed0b8b4ef49e451c4d6a, the following current documents still carry baseline 0cf72f116fe7deb23561ff6fd6b95e0be94a30b2 dated 2026-11-30: DCP-IMPLEMENTATION-STATUS.md, DCP-REQUIREMENTS-TRACEABILITY.md, and DCP-TEST-AND-ACCEPTANCE-MATRIX.md. The remaining-work inventory's newest append-only checkpoint is 2026-11-25. The roadmap/backlog contain older historical checkpoints and must be source-reconciled, not relabelled wholesale. Task #231 now owns the full append-only refresh and per-requirement evidence mapping.
+
+### Expanded WBS tasks
+
+The program parent #230 now includes additional issues:
+- #248 — OIDC issuer/audience-bound identity and session integration (reconcile PRs #188/#196).
+- #249 — Application Control Center lifecycle and end-to-end acceptance (reconcile PRs #180/#181).
+- #250 — ARPS adaptive reasoning/problem-solving integration (reconcile PRs #205–#209).
+- #251 — Runner discovery, host preflight and explicit connection-mode acceptance (reconcile PRs #198/#199/#204).
+- #252 — Browser, accessibility, responsive and visual-regression acceptance.
+
+Existing issue dependency references were corrected for #232–#246. The graph remains a textual dependency contract; native GitHub dependency edges are not claimed.
+
+### Corrected dependency summary
+
+- #231 → #232 → #233 → #234 → #235; #236 depends on #233/#234/#235.
+- #248 depends on #232 and feeds trusted OIDC principal/session context into #234.
+- #237 and #238 are host gates; #251 covers Runner UI/preflight and is a prerequisite to final #239 acceptance.
+- #232–#236, #237/#238 and #251 feed #239; #239 feeds #240; #240 and #239 feed executable project acceptance #241.
+- #241/#242/#251 feed product UX acceptance #252.
+- #233/#234 feed #243; #243 feeds #244; #232/#234/#243 feed #245.
+- #249 depends on #232/#233/#234/#241/#242/#244; #250 depends on #231/#232/#234/#239/#241.
+- #246 is the final gate after all applicable workstreams #231–#252.
+
+No PR was merged and no production database, secrets, cloud resources, deployment or Terminal execution settings were changed.
