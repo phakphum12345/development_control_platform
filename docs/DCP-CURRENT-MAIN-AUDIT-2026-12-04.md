@@ -208,3 +208,16 @@ The issue descriptions record explicit `Blocked by` references. GitHub native de
 5. Implement WSP-02 through WSP-05 in dependency order.
 6. Keep #165/#166 and Terminal execution gates open until genuine host evidence is accepted.
 7. Close with #246 only after exact-SHA CI, security review, operational recovery and post-merge evidence.
+
+
+## 11. Follow-up check refresh — 2026-12-04
+
+After the initial snapshot above, the following exact-head observations were collected:
+
+- PR #218 head `147a602387e243551f7ac82e3b389538b3a02a34`: all seven required contexts SUCCESS. The optional Windows runner acceptance job was SKIPPED. No review approvals/comments observed.
+- PR #219 received a corrective test commit because its first control-character test fixture contained literal backslash sequences rather than actual newline/NUL characters. The fixture now uses actual Python control-character escapes on head `6997d6e9490583eea075aa0bba9aeba6e6faa522`. The required checks on this corrected head were queued/in progress at refresh time; do not treat the previous head's results as current.
+- PR #225 role matrix was clarified to distinguish tenant membership roles from workspace membership roles, matching the WSP-01A workspace-membership schema. Its refreshed checks were queued/in progress.
+- PRs #226, #227, #228 and #229: all seven required contexts observed SUCCESS on their exact heads; optional Windows runner acceptance remained SKIPPED. No review approvals/comments observed. They remain Draft and are not merged.
+- PR #247: exact head `a17603fc06b1523008d0e60395e28084f3e15e8e`; validation, Windows recovery and Linux emulator were still in progress, with other required contexts successful. No review approvals/comments observed.
+
+These observations are time-bounded. Re-fetch the current head and required contexts immediately before review or merge.
