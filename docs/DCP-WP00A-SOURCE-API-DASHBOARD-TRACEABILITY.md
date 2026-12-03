@@ -420,3 +420,16 @@ The current OpenAPI document `schemas/cloud-runner-gateway.openapi.yaml` (blob `
 - `tests/test_cloud_runner_openapi.py::test_lifecycle_requires_bearer_auth` currently checks that the schema contains GET and DELETE, but does not exercise GET against the HTTP server.
 
 This is a concrete contract/runtime mismatch, not an inferred gap. Issue #266 tracks the decision to implement the read-only GET handler with runtime tests or remove the unsupported OpenAPI operation. It depends on WP00-A #231 and Gateway authorization #234. Until resolved, mark the operation UNKNOWN/NOT IMPLEMENTED; do not claim OpenAPI parity.
+
+
+## 16. Identity-chain preflight findings for WP00-A → WP00-B
+
+The current candidate identity chain (#218 → #219 → #222 → #223 → #224) is still draft/stacked and not integrated into Gateway runtime. Source review found the following contract points that must be reconciled before #232 accepts the chain:
+
+1. **Role taxonomy separation:** `schemas/workspace-membership.schema.json` defines workspace roles `viewer`, `contributor`, `maintainer`, `tenant_admin`. PR #219's tenant-level `identity_memberships.role` CHECK and PR #223's `TENANT_ROLES` reuse `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`. The #232 acceptance explicitly requires tenant membership roles and workspace roles to remain distinct. The canonical contract must define separate enums and ensure resolver, authorization service, migrations, schemas and docs agree.
+2. **Runtime integration boundary:** PR #219 explicitly says migrations are not wired into Gateway startup; PR #222 says verified identity resolution is not wired into Gateway request handling; PR #223 says tenant authorization primitives are not wired into Gateway routes. They are foundations, not end-to-end identity acceptance.
+3. **Issuer/audience trust:** PR #222 accepts only a verified issuer/subject pair from a trusted server-side caller, but the actual OIDC issuer/audience-bound session integration is separate workstream #248. Do not treat caller-provided strings as proof that issuer/audience verification exists.
+4. **Workspace persistence:** PR #218 defines workspace and workspace-membership JSON Schemas, while PR #219's first migration creates principal, tenant, tenant membership, legacy quarantine and audit tables. Confirm the staged boundary and later workspace migration dependency; do not silently imply the workspace schema is persisted by migration v1.
+5. **Revocation and races:** PR #223 requires authorization to execute inside the protected resource transaction; race/fencing acceptance remains #236. Unit authorization tests alone do not prove revocation serialization or lease fencing.
+
+This preflight is not a rejection of the candidate implementations. It records explicit reconciliation requirements for #232 and is why the stacked identity PRs remain drafts until canonical role scopes, OIDC trust and store migrations are accepted.
