@@ -67,6 +67,8 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
         identity["principal"]["issuer"] = "https://identity.example.test/"
         identity["principal"]["subject"] = "s" * 255
         self.assertEqual(len(list(identity_validator.iter_errors(identity))), 0)
+        identity["principal"]["subject"] = "é"
+        self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
         identity["principal"]["subject"] = "s" * 256
         self.assertGreater(len(list(identity_validator.iter_errors(identity))), 0)
 
