@@ -316,3 +316,46 @@ Source files are unchanged on the baseline SHA recorded above. Line anchors belo
 - Proxy returns 405 for OPTIONS (line 944). Gateway dispatch is implemented for GET/POST/DELETE; unsupported methods are not a supported API surface.
 
 **Important distinction:** Proxy allowlisting is not the authorization authority. The Gateway performs role/resource/provider checks. The route table above records observed source branches; the next WP00-A step must tie every path to exact tests and assert both denial and no-side-effect behavior, including cross-tenant cases after WSP-02/03 integration.
+
+
+## 13. Skip conditions and subprocess execution review
+
+### Skip decorator source conditions
+
+| Module | Source condition | Coverage interpretation |
+|---|---|---|
+| `test_linux_sandbox.py` | Linux-only; real bwrap tests additionally require `/usr/bin/bwrap` | Must run on Linux host with bubblewrap installed; otherwise host isolation remains UNKNOWN |
+| `test_local_auth_proxy.py` | Chromium, Firefox and WebKit each require Python Playwright plus the respective browser engine | Each engine result must be reported separately |
+| `test_local_browser_testing.py` | Python Playwright and Chromium availability | Optional browser prerequisite; not a substitute for the real browser workflow |
+| `test_local_runner_execution.py` | POSIX fixture tests skipped on Windows; Windows batch shim requires real Windows `cmd.exe` | Linux and Windows matrix jobs provide complementary, not interchangeable, coverage |
+| `test_local_runner_heartbeat_io_integration.py` | POSIX fixture executable skipped on Windows | Requires a matching POSIX test host |
+| `test_local_runner_pipeline_e2e.py` | POSIX fixture tests skipped on Windows; Windows pipeline suite requires `cmd.exe` | Both OS suites are needed for cross-platform pipeline claims |
+| `test_local_runtime.py`, `test_local_web_build.py` | POSIX fake Node launchers skipped on Windows | Platform fixture limitation, not evidence that Windows runtime is accepted |
+| `test_runner_agent.py` | Legacy Runner batch tests require Windows `cmd.exe` | Windows-only launcher path |
+| `test_sqlite_security.py` | POSIX file mode assertions do not apply to Windows ACL semantics | Must pair with Windows ACL evidence; not equivalent coverage |
+| `test_terminal_executor.py` | Linux-only; selected Git hook tests require Git 2.36+ | Linux sandbox and Terminal host gates remain separate |
+| `test_windows_handle_relative_file_ops.py` | Native handle and race tests require Windows NTFS | Hosted Windows job is useful but user target-host acceptance remains separate |
+| `test_windows_psec_acl_handles.py` | Real host test requires Windows and `DCP_PSEC_HANDLE_ACL_TEST=1` | Explicitly opt-in host evidence |
+| `test_windows_psec_acl_real_host.py` | Real host test requires the configured Windows host acceptance flag | Explicitly opt-in host evidence |
+| `test_windows_psec_appcontainer_effective_access.py` | Windows plus `DCP_PSEC_APPCONTAINER_ACL_TEST=1` | Explicitly opt-in AppContainer effective-access evidence |
+
+Runtime skip call sites additionally guard symlink, hardlink and junction fixture creation. These are host capability checks. A skipped reparse-point security test must be reported as SKIPPED/UNKNOWN for that host, not PASS.
+
+### Subprocess call-site audit
+
+| Module / line | Operation | Bound / cleanup observed | Follow-up |
+|---|---|---|---|
+| `test_cloud_gateway_orka_bootstrap.py:68` | `bash -n` syntax check | No explicit timeout; short parser invocation | Consider a small timeout for uniform process bounds |
+| `test_cloud_gateway_runner_bootstrap.py:91` | `bash -n` syntax check | No explicit timeout; short parser invocation | Consider a small timeout for uniform process bounds |
+| `test_linux_sandbox.py:138,210,251` | Real bwrap execution | Explicit 15-second timeout; sandbox FD passed; cleanup in test fixture | Bounded |
+| `test_local_auth_proxy.py:135` | Gateway `Popen` for E2E | 60 × 0.2-second readiness loop with 1-second HTTP timeout; class teardown calls shared cleanup | Verify cleanup's process wait/kill timeout as part of E2E review |
+| `test_local_auth_proxy.py:521` | OpenSSL certificate generation | No explicit subprocess timeout | Add bounded timeout if this path remains in CI |
+| `test_local_runner_workspace.py:42` | PowerShell ACL query | No explicit subprocess timeout | Add bounded timeout for Windows host |
+| `test_protected_bootstrap_transaction.py:338` | Lock-holder child process | Readiness event bounded to 15 seconds; wait bounded to 15 seconds; failure path kill + wait(5); finally releases/joins/closes streams | Bounded with explicit cleanup |
+| `test_protected_bootstrap_transaction.py:412,422` | Concurrent writer child processes | `communicate(timeout=30)`; streams closed afterward | Bounded; ensure timeout failure path terminates both writers (review required) |
+| `test_protected_bootstrap_transaction.py:451` | Bootstrap transaction CLI | No explicit timeout | Add bounded timeout if retained in cross-platform CI |
+| `test_terminal_executor.py:133,141` | Git version and fixture commands | No explicit subprocess timeout; multiple sequential git invocations | Add per-command timeout to avoid hanging hooks |
+| `test_windows_handle_relative_file_ops.py:404,416` | `cmd.exe mklink /J` and `rmdir` | No explicit subprocess timeout; junction fixture cleanup in `finally` | Add bounded timeout for Windows host |
+| `test_windows_psec_appcontainer_effective_access.py:258,404,418` | C# compiler, PowerShell ACL and icacls evidence | No explicit subprocess timeout; native AppContainer process has separate WaitForSingleObject/TerminateProcess cleanup | Add bounded timeout to helper commands; preserve native process cleanup |
+
+**Audit result:** all 19 subprocess call sites are located. Several have explicit bounds and cleanup; several short helper commands still lack an explicit timeout. This is a test-harness hardening finding, not a reported CI failure. Track a focused follow-up rather than silently changing unrelated tests in this inventory PR.
