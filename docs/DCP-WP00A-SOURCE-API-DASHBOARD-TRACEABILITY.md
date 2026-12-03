@@ -433,3 +433,23 @@ The current candidate identity chain (#218 → #219 → #222 → #223 → #224) 
 5. **Revocation and races:** PR #223 requires authorization to execute inside the protected resource transaction; race/fencing acceptance remains #236. Unit authorization tests alone do not prove revocation serialization or lease fencing.
 
 This preflight is not a rejection of the candidate implementations. It records explicit reconciliation requirements for #232 and is why the stacked identity PRs remain drafts until canonical role scopes, OIDC trust and store migrations are accepted.
+
+
+## 17. Identity candidate test evidence and branch readiness preflight
+
+| PR | Candidate scope | Test inventory observed | Branch/acceptance observation |
+|---|---|---|---|
+| #218 | Identity, tenant, workspace and membership JSON Schemas | 7 schema contract tests: Draft 2020-12 validation, no implicit platform authority, field limits, forged role rejection, explicit tenant scope and workspace-role restrictions | Draft; main-based contract/schema proposal. Does not create persisted identity state |
+| #219 | Additive SQLite identity migration v1 | 27 migration tests: fresh/idempotent apply, issuer/subject uniqueness, tenant ownership constraints, membership revocation timestamps, FK enforcement, quarantine classification, interrupted rollback/retry, newer schema, checksum tamper and append-only audit | Draft; migration explicitly not wired to Gateway startup and does not migrate existing job/runner/artifact stores |
+| #222 | Verified identity resolver and personal tenant provisioning | 12 resolver tests: first-login provisioning, idempotency, issuer separation, disabled/quarantined principal, suspended tenant, missing/invited/revoked membership, invalid inputs, outer transaction rejection, audit rollback and schema tampering | Draft and stacked on an older #219 base SHA; resolver explicitly not wired to Gateway request handling |
+| #223 | Tenant authorization primitives and DB-backed membership lookup | 13 policy tests plus 13 database service tests: explicit role actions, unknown role/action denial, tenant/resource match, inactive/revoked/invited membership denial, private-owner restriction, caller transaction and DB failure fail-closed | Draft and stacked on #222; authorization explicitly not wired to Gateway routes |
+| #224 | Resource ownership inventory and tenant-scoped migration plan | Documentation-only; no implementation tests | Draft and stacked on #223; design states every current store lacks canonical tenant owner in inspected schema and calls for additive migration/quarantine |
+
+### Candidate branch readiness
+
+- #218 and #219 target main but are behind the post-#263 main commit; their exact-head checks from the prior base do not prove the current merge candidate.
+- #222 base SHA `951cf43...` does not match current #219 head `6997d6e...`; it must be refreshed after #219 is accepted.
+- #223 correctly stacks on #222's recorded head; #224 stacks on #223. Do not retarget these to main independently or their dependency chain will be lost.
+- Review records and unresolved-thread lists were empty at the last snapshot, but every PR must be re-fetched before action.
+- Passing unit tests do not make these modules runtime integrated. The issue #232 integration gate must prove the canonical contract is consumed by actual Gateway/Proxy protected routes and backed by the scoped stores.
+
