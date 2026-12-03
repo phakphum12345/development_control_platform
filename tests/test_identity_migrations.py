@@ -79,7 +79,7 @@ class IdentityMigrationTests(unittest.TestCase):
 
     def test_subject_rejects_control_and_non_ascii_characters(self):
         self.migrate()
-        for subject in ("subject\\nwith-control", "subject\\x00with-nul", "non-ascii-é"):
+        for subject in ("subject\nwith-control", "subject\x00with-nul", "non-ascii-é"):
             with self.subTest(subject=repr(subject)):
                 with self.assertRaises(sqlite3.IntegrityError):
                     self.add_principal("p-" + str(len(subject)), "https://issuer.example", subject)
