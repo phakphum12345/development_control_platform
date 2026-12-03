@@ -288,9 +288,10 @@ The following table records exact base/head refs from the live API snapshot. It 
 
 | PR | Base ref (base SHA prefix) | Head ref (head SHA prefix) | Draft | Classification / next action |
 |---|---|---|---|---|
-| #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (6a05a26) | yes | WP00-A corrective code + regression test; validate check was still running at last check. |
+| #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (589d3ff) | yes | WP00-A corrective code, realistic root-only manifest regression, and required Recovery trigger repair; seven contexts were created and queued at last check. |
 | #262 | main (b805b4a) | automation/dcp-ceep-workflow-20261204 (75a74f0) | yes | CEEP audit workflow candidate; retain draft until workflow and artifact evidence reviewed. |
-| #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (cacd580) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; rerun exact-head checks and re-audit. |
+| #264 | #247 (previous head 0236615) | docs/wp00a-source-api-dashboard-traceability-20261204 (7c893cb) | yes | WP00-A source/API/Dashboard/workflow/test traceability first slice; stacked on #247; exact-head checks had not yet appeared at snapshot. |
+| #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (self-referential; re-fetch live PR head) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; re-fetch exact head before merge. |
 | #229 | main (b805b4a) | docs/wsp-01e-01k-tenant-acceptance (7554c8f) | yes | Identity/tenant design docs; reconcile with source and #225–#228. |
 | #228 | main (b805b4a) | docs/wsp-01y-02c-operations-governance (1d1b0c6) | yes | Operations/release design docs; not operational acceptance. |
 | #227 | main (b805b4a) | docs/wsp-01s-01x-integration-contracts (20ef903) | yes | Runner/provider/API contracts; design candidate. |
@@ -338,3 +339,8 @@ The following table records exact base/head refs from the live API snapshot. It 
 6. Treat #248–#261 as explicit additional workstreams; honor their individual prerequisites and exclusions. #260 requires a Phase A GO decision before Phase B.
 
 **Audit status remains IN_PROGRESS.** This register does not contain fresh exact-head check-run results for all 39 PRs, nor does it prove source-to-test completeness or target-host acceptance. Those are outstanding WP00-A deliverables.
+
+
+### Post-snapshot PR head note
+
+PR #263 head advanced from `6a05a26` to `589d3ffbabbc5f8103d4ee3168ce88894d84e289` after correcting fixture realism, root-only manifest classification and Recovery required-check trigger behavior. PR #264 head is `7c893cbbd67733e51c24e62a058d18413902cfa5`, based on the then-current #247 head `02366153f2f8baa0f577e51ed8bee2317f974ad8`. Both require live exact-head re-fetch before acceptance. The #247 row is deliberately self-referential; its exact current head must always be read from the live PR metadata because any update to this audit changes its own head SHA.
