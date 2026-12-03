@@ -1,0 +1,103 @@
+# WP00-A Source, API, Dashboard and Test Traceability — 2026-12-04
+
+**State:** IN_PROGRESS — first source-to-test mapping slice; not complete acceptance.  
+**Repository baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`.  
+**Stacked on:** PR #247 audit/WBS branch head `02366153f2f8baa0f577e51ed8bee2317f974ad8`.  
+**Issue:** #231, child of #230.
+
+## 1. Inventory boundary
+
+The recursive Git tree for the baseline returned 405 entries, comprising 376 files and 29 directories, with `truncated=false`. It includes 94 docs directory entries, 124 test files, 114 tools directory entries (106 files), and 10 `.github` directory entries (9 workflow files). These counts are structural only; they do not prove imports, runtime test collection, route coverage or acceptance.
+
+Relevant source snapshots:
+- `tools/cloud_gateway/server.py` blob `91849151083f66ed2b611270f18ce5a34869c98a` — HTTP Gateway method/path dispatch.
+- `tools/local_auth_proxy.py` blob `23fd3e72c197a36b48bd9d103c968978af770358` — same-origin session/CSRF proxy and route allowlist.
+- `dashboard/index.html` blob `1a72ca2096cb5aa377746cb9c5c8a686dab445fb` — Dashboard views, DOM IDs, handler registry and browser API calls.
+- `schemas/cloud-runner-gateway.openapi.yaml` blob `0ac5c35fdc91fab8a92f085489b420ed4ce66faf` — documented OpenAPI subset.
+- `tools/cloud_gateway/service.py` blob `6140e4433f4ea9f4b6dce24f87fac489844cba74` — service façade; method/path dispatch is in `server.py`.
+
+## 2. Gateway route-family inventory
+
+This table records route families observed in the method dispatch. Parameterized patterns are abbreviated; exact regex and validation remain in the source. Test references identify relevant existing coverage, not a claim that every method/route permutation is covered.
+
+| Method | Route family / operation | Primary implementation | Existing test evidence | Mapping state |
+|---|---|---|---|---|
+| GET | `/healthz`, `/api/auth/session` | Gateway `server.py::do_GET`; Proxy `local_auth_proxy.py::do_GET` | `tests/test_cloud_gateway.py::HTTPTests.test_auth_and_health`; `tests/test_local_auth_proxy.py::LocalAuthProxyEndToEndTests.test_full_login_gateway_session_logout_flow` | Source/test mapped; session trust integration remains open |
+| POST | `/api/auth/login`, `/api/auth/logout` | Local Auth Proxy `do_POST` | `tests/test_local_auth_proxy.py::test_full_login_gateway_session_logout_flow`; `test_origin_and_csrf_protections_fail_closed` | Source/test mapped |
+| GET | `/api/github/repositories`, repository refs, commit and project inspection | Gateway `do_GET`; Proxy allowlisted read routes | `tests/test_cloud_runner_openapi.py::test_repository_catalog_refs_and_commit_routes_are_documented`; `tests/test_dashboard_contract.py::test_project_import_is_authenticated_read_only_and_local_path_free` | OpenAPI + source + tests mapped; full authorization matrix pending |
+| GET | `/api/local-projects`, `/roots`, `/{project_id}` | Gateway `do_GET`; Proxy exact allowlist | `tests/test_local_auth_proxy_project_routes.py::test_allows_only_project_collection_root_and_uuid_reads`; `tests/test_cloud_runner_openapi.py::test_local_project_api_is_owner_only_read_only_and_path_free` | Source/test mapped; tenant ownership gate pending |
+| GET/POST | `/api/document-workflow/grants`, `target`, `proposals`, `proposals/{id}`, `approve`, `revoke` | Gateway `do_GET`/`do_POST` | `tests/test_document_workflow_gateway.py`; `tests/test_cloud_gateway.py::DocumentWorkflowHTTPTests`; `tests/test_dashboard_document_lifecycle_contract.py` | Lifecycle mapped; per-route tenant matrix pending |
+| GET/POST | `/api/jobs`, `/{id}`, `logs`, `events`, `artifacts`, `resume`, `cancel` | Gateway `do_GET`/`do_POST`; Proxy read/mutation routes | `tests/test_local_auth_proxy_project_routes.py::test_dashboard_job_reads_require_authenticated_session`; `test_forwards_owner_resume_unknown_job_through_authenticated_proxy`; `test_forwards_owner_job_cancellation_through_authenticated_proxy`; `tests/test_local_auth_proxy.py::test_job_creation_proxy_forwards_idempotency_key_and_owner_csrf` | Partial; all child-resource ownership and denial side effects need matrix |
+| GET/POST/DELETE | `/api/jobs/{id}/previews`, `/{runtime_id}`, content and stop | Gateway `do_GET`/`do_POST`/`do_DELETE`; Proxy preview routes | `tests/test_local_auth_proxy.py::test_preview_proxy_requires_session_and_sandboxes_preview_documents`; browser engine E2E tests in same module | Partial; cross-tenant and revoked-session streaming cases pending |
+| GET | `/api/runners`, `/api/runners/{worker}` | Gateway `do_GET`; Proxy bounded read allowlist | `tests/test_cloud_gateway_runner_registry.py`; `tests/test_local_auth_proxy_project_routes.py::test_allows_bounded_dashboard_job_artifact_runner_and_terminal_reads` | Source/test mapped; worker tenant binding and role matrix pending |
+| POST/DELETE | `/api/runners/{worker}/drain`, `enable` | Gateway `do_POST`/`do_DELETE`; Proxy CSRF forwarding | `tests/test_local_auth_proxy_project_routes.py::test_forwards_only_csrf_protected_local_runner_drain_and_enable`; `test_local_runner_controls_require_session_csrf_and_empty_payload` | Partial; lease/tenant authorization gate pending |
+| GET/POST | `/api/terminal/templates`, template events/review/import, command preview, authorize, jobs, grants revoke | Gateway `do_GET`/`do_POST`; Proxy allowlist and CSRF forwarding | `tests/test_cloud_gateway_infrastructure_api.py` terminal catalog/import/review cases; `tests/test_cloud_gateway_runner_terminal_grant.py`; `tests/test_local_auth_proxy_project_routes.py::test_forwards_csrf_protected_terminal_studio_actions` | Source/test mapped; OS isolation and target-host acceptance remain BLOCKED |
+| GET/POST/DELETE | `/api/infrastructure/gates`, inventory, resource lifecycle and delete | Gateway `do_GET`/`do_POST`/`do_DELETE`; Proxy CSRF routes | `tests/test_cloud_gateway_infrastructure_api.py`; `tests/test_local_auth_proxy_project_routes.py::test_forwards_fake_infrastructure_create_lifecycle_and_delete` | Simulation path covered; live provisioning must remain disabled |
+| GET/POST/DELETE | `/api/cloud-runners/status`, collection and resource lifecycle | Gateway `do_GET`/`do_POST`/`do_DELETE`; Proxy restricted collection forwarding | `tests/test_cloud_runner_dashboard_contract.py`; `tests/test_cloud_gateway.py::LifecycleTests` | Partial; provider remains disabled and no cloud provisioning authorized |
+| GET | `/api/artifacts/{id}/download` | Gateway `do_GET`; Proxy authenticated streaming route | `tests/test_local_auth_proxy_project_routes.py::test_artifact_download_streams_binary_bytes_and_sha256_headers`; `test_artifact_download_requires_authenticated_session` | Source/test mapped; tenant/job/lease provenance matrix pending |
+| GET/POST | `/v1/runner/register`, `enroll`, `ping`, `claim` and job-bound runner operations | Gateway `do_GET`/`do_POST` under `/v1/runner/` | `tests/test_cloud_gateway_runner_registry.py`; `tests/test_cloud_gateway_runner_terminal_grant.py`; `tests/test_runner_agent_gateway_e2e.py` | Partial; enrollment/connection/execution authority issue #239 remains open |
+| GET | `/api/recon/*` | Gateway `do_GET`; Proxy requires owner session | `tests/test_local_auth_proxy.py::test_recon_reads_require_owner_session_and_use_gateway_proxy` | Source/test mapped; route-by-route scope pending |
+
+**Method boundary:** Gateway exposes `do_GET`, `do_POST` and `do_DELETE` dispatch in the inspected source. Proxy exposes the same method families and explicit unsupported-method behavior. The source includes an explicit test that unsupported HTTP methods are not dispatched (`tests/test_cloud_gateway_proxy_authorization.py::test_unsupported_http_methods_are_not_dispatched`). Do not infer PUT/PATCH support from OpenAPI or UI declarations without a handler.
+
+## 3. Dashboard view-to-handler crosswalk
+
+The in-page `CODE_NAV_MAPPINGS` registry in `dashboard/index.html` declares 23 views. It is a static source map, not a runtime call-graph engine or proof of server authorization.
+
+| View ID | UI label | Main handler / behavior | Relevant test |
+|---|---|---|---|
+| contact | Contact | `initContactUI`; local mailto draft | `test_dashboard_contract.py::test_contact_form_prepares_mailto_without_claiming_delivery` |
+| home | Overview | DOM and browser-local registry | `test_all_tool_views_exist` |
+| project-import | Project Import | `initProjectImport`; authenticated read-only repository/local catalogs | `test_project_import_is_authenticated_read_only_and_local_path_free` |
+| dev-tools | Emulators & VS Code | Copy local commands; browser does not execute them | `DevEnvironmentDashboardContractTests` |
+| ui-routes | UI Route Manager | Browser-local route registry | `test_ui_route_manager_and_sandbox_simulator_contract`; route validation tests |
+| ui-simulator | UI Simulator | Sandboxed iframe preview | `test_ui_route_manager_and_sandbox_simulator_contract` |
+| route-colors | Route Color Manager | Browser-local presentation palette | `test_shared_route_color_manager_is_centralized_and_safe` |
+| repo | Repository Explorer | Public GitHub metadata | `test_public_research_and_private_github_app_import_are_separate` |
+| pr | Pull Request Review | Public PR/check metadata; no approval authority | `test_public_research_and_private_github_app_import_are_separate` |
+| workspace | GitHub Workspace | Public repository/branch metadata | `test_all_tool_views_exist` |
+| evidence | SHA & Evidence | Local structural evidence form | `test_evidence_requires_full_sha_and_url_for_pass` |
+| gates | Quality Gate Planner | Local checklist; UNKNOWN default | `test_unknown_is_default_for_gate_results` |
+| checkpoint | Checkpoint Builder | Local Markdown generation | `test_exports_and_checkpoint_tools_exist` |
+| document-generator | Document Generator | Browser-local generation + owner-approved Document Workflow API | `tests/test_dashboard_document_lifecycle_contract.py` |
+| audit | Audit & Safety | Local checklist only, not persistent audit log | `test_exports_and_checkpoint_tools_exist` |
+| github-api | Research OS API | Staged read-only integration | `test_public_research_and_private_github_app_import_are_separate` |
+| account | Password Login | Same-origin Proxy session/login/logout | `tests/test_local_auth_proxy.py::test_full_login_gateway_session_logout_flow` |
+| code-navigator | Code Navigator | Static `CODE_NAV_MAPPINGS` and DOM inspection | `test_code_navigator_mapping_is_explicit_safe_and_route_aware`; mapping references resolve |
+| cloud-runners | Cloud Runner Control | Proxy → Gateway runner/job APIs | `tests/test_cloud_runner_dashboard_contract.py` |
+| infrastructure | Infrastructure Manager | Proxy → simulation-only infrastructure APIs and gates | `tests/test_cloud_gateway_infrastructure_api.py` |
+| repo-selector | Account & Repo | Public GitHub user/repository selection | `test_shared_github_account_and_repository_selector_contract` |
+| user | User Explorer | Public GitHub profile metadata | `test_public_research_and_private_github_app_import_are_separate` |
+| terminal-studio | Terminal Studio | Proxy → terminal catalog/grant/job APIs | `tests/test_dashboard_contract.py::test_terminal_studio_dashboard_uses_app_authorized_fixed_template_execution`; terminal grant tests |
+
+## 4. Test modules mapped to route families
+
+- Gateway dispatch/policy/lifecycle: `tests/test_cloud_gateway.py`.
+- Proxy mutation role boundary: `tests/test_cloud_gateway_proxy_authorization.py`.
+- Login/session/CSRF/recon and preview browser E2E: `tests/test_local_auth_proxy.py`.
+- Proxy route allowlist, artifacts, runner actions, job actions, Terminal and infrastructure mutations: `tests/test_local_auth_proxy_project_routes.py`.
+- Dashboard views, DOM, navigator, browser control and accessibility contracts: `tests/test_dashboard_contract.py`.
+- Document write lifecycle and exact-content approval: `tests/test_dashboard_document_lifecycle_contract.py`, `tests/test_document_workflow_gateway.py`.
+- Runner OpenAPI and dashboard contracts: `tests/test_cloud_runner_openapi.py`, `tests/test_cloud_runner_dashboard_contract.py`.
+- Infrastructure, command-pack import and terminal preview: `tests/test_cloud_gateway_infrastructure_api.py`.
+- Runner registry, lease and terminal grants: `tests/test_cloud_gateway_runner_registry.py`, `tests/test_cloud_gateway_runner_terminal_grant.py`.
+
+## 5. Confirmed gaps / acceptance not yet met
+
+1. This first mapping is route-family level. It does not enumerate every concrete regex path, method, auth predicate, role, tenant selector, resource-owner lookup, scoped store method, transaction boundary, audit event and negative test for each handler.
+2. The OpenAPI schema currently documents a subset of the live Gateway/Proxy dispatch surface. Schema completeness must be measured against actual handlers, not inferred from the schema alone.
+3. The Dashboard navigator records view/handler/service/test references but explicitly does not provide a runtime call graph or CI fetch. Each interactive DOM action still needs direct mapping to the exact API call and authorization capability.
+4. Existing tests include role/CSRF and selected negative cases; there is not yet a complete route-by-route two-tenant matrix proving no unauthorized read, write, streaming or side effect.
+5. Test-file path counts and AST declarations do not establish runtime collection or execution. Exact workflow/job evidence and skip/fixture conditions must be catalogued separately.
+6. Production module-to-test mapping outside the Gateway, Proxy, Dashboard and OpenAPI slice is not complete.
+
+## 6. Next WP00-A actions
+
+- Expand the route table into one row per exact route/method/regex and record auth class, tenant scope, parent-resource owner resolution, scoped store call, audit event and positive/negative tests.
+- Diff all OpenAPI paths against the live handlers and document missing/extra endpoints.
+- Expand Dashboard mapping from 23 view records to every interactive DOM action and concrete API path.
+- Inventory all 9 workflows and their path filters, permissions, runners, test commands, artifacts, skip conditions and target-host distinctions.
+- Complete module → test → workflow mapping for every production package under `tools/`, then classify historical/current/proposal/acceptance documents.
+- Reconcile stale PR candidates #180–#229 without duplicate identity, runner or application-control implementations.
+
+**Current WP00-A status remains IN_PROGRESS.** This document is a source-backed first slice; it is not final acceptance and does not authorize any runtime, cloud, database, secret or runner mutation.
