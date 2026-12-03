@@ -52,6 +52,7 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
