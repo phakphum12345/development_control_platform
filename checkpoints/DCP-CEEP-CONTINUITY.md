@@ -315,3 +315,20 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
 - No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
 - Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
+
+
+
+## 2026-12-03 — WP-06 closure and WP-PSEC exact-head reconciliation
+
+- Canonical repository: `phakphum12345/development_control_platform`; protected main baseline: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`.
+- WP-06 / Issue #165: COMPLETED and CLOSED after target-host acceptance evidence for the defined handle-relative protection scope; PRs #210, #212 and #213 merged. No Runner/Terminal execution was enabled.
+- Current Work Package: WP-PSEC / Issue #166 — OPEN, target-host acceptance BLOCKED.
+- Superseded PR #173 was closed without merge. Replacement PR #217 is OPEN / DRAFT on branch `integration/wp-psec-trusted-runtime-main-b805b4`.
+- PR #217 code head before this ledger-only update: `e5db178994a5512e09c28d59f80e6b0286a12a43`; base `b805b4acad967116d124ed0b8b4ef49e451c4d6a`; 2 commits ahead / 0 behind; 11 changed paths, none overlapping the intervening WP-06 source paths.
+- Exact-head PSEC workflow on `e5db178...`: PASS as a workflow. 112 regression tests ran with 0 failures and 5 opt-in/platform skips; explicit NTFS handle-relative ACL round-trip PASS; explicit AppContainer effective workspace/scratch access PASS; trusted-runtime PowerShell 5.1 parser and audit-only Program Files ACL check PASS. The GitHub-hosted API probe is `BLOCKED`: no `processmodel.dll`, and `filesystem_deny`, `filesystem_enumerate`, `network_ingress_policy` are missing. This is not target-host PSEC acceptance.
+- At checkpoint time, the other exact-head workflows were still running: Validate Control Plane, Local-first Minimal Emulator, Cross-platform Recovery Acceptance (Windows job), and the WP-06/dynamic-port suite. Windows runner acceptance was SKIPPED (no eligible self-hosted acceptance runner); skipped is not PASS.
+- The initial reconciliation commit `7a7df494a7294e3c476b6e7304d66bd20207d7d6` was created through the GitHub API and is unsigned (`verification=false, reason=unsigned)); no signing key or credential was accessed. Confirm whether signed commits are a mandatory policy before treating cryptographic commit verification as satisfied.
+- Review approval for PR #217 is pending; reviewer `phakphumwiri-boop` was requested. No unresolved review threads are present at this checkpoint.
+- Previous target-host PSEC evidence remains FAIL for `workspace_read` and `scratch_write` PermissionError; host-profile denial, loopback denial and Job Object descendant checks passed. Do not weaken deny rules or change host TEMP to force a pass.
+- Safety boundary: no trusted-runtime installation was run; no live ACL changes, privilege escalation, secrets/configuration changes, Runner execution enablement, Terminal enablement, deployment or production activation occurred.
+- Next exact action: verify exact-head CI after this ledger commit; fix any failures; obtain independent review and explicit target-host preparation authorization; rerun the complete PSEC host acceptance on a supported Windows host. Keep Issue #166 open and PR #217 Draft/HOLD until gates pass.
