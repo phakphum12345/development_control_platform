@@ -109,6 +109,8 @@
 - [Native MCP Engine](native-mcp-engine.md)
 - [Native MCP Engine Test Plan](native-mcp-engine-test-plan.md)
 
+- [WP00-A Source, API, Dashboard and Test Traceability](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — 2026-12-04 first route-family and Dashboard crosswalk; IN_PROGRESS, not final acceptance.
+
 ## Maintenance rule
 
 Every Work Package must update the relevant implementation, requirements, test and acceptance documentation. Preserve historical audit records; append dated, exact-SHA checkpoints rather than rewriting old evidence. If a document conflicts with source code or a newer exact-SHA checkpoint, mark the older statement stale and reconcile it through a reviewed change.
