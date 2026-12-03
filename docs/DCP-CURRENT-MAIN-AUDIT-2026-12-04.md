@@ -348,7 +348,7 @@ PR #263 head advanced from `6a05a26` to `589d3ffbabbc5f8103d4ee3168ce88894d84e28
 
 ### Documentation index audit
 
-At the latest audit head, all 90 relative Markdown links in `docs/INDEX.md` resolve to tracked paths. One duplicate link to `DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md` was removed; the canonical descriptive entry remains. The relative `../checkpoints/DCP-CEEP-CONTINUITY.md` link resolves correctly. Re-run link validation if the index changes again.
+At the latest audit head, all 89 relative Markdown links in `docs/INDEX.md` resolve to tracked paths. One duplicate link to `DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md` was removed; the canonical descriptive entry remains. The relative `../checkpoints/DCP-CEEP-CONTINUITY.md` link resolves correctly. Re-run link validation if the index changes again.
 
 
 ### Backlog document reconciliation
