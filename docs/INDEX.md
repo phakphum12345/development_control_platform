@@ -44,13 +44,6 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
-- [WSP-01S Runner Enrollment and Revocation](WSP-01S-RUNNER-ENROLLMENT-AND-REVOCATION.md) — worker enrollment, trust states, capability evidence, revocation and re-enrollment.
-- [WSP-01T Provider Routing and Failover](WSP-01T-PROVIDER-ROUTING-AND-FAILOVER.md) — provider eligibility, data policy, cost gates and no-implicit-failover rules.
-- [WSP-01U Gateway API Contracts](WSP-01U-GATEWAY-API-CONTRACTS.md) — versioning, route contracts, validation, pagination, errors and compatibility.
-- [WSP-01V Service-to-Service Trust](WSP-01V-SERVICE-TO-SERVICE-TRUST.md) — service identity, audience/scope, delegated actor context and cross-repository boundaries.
-- [WSP-01W Event and Message Contracts](WSP-01W-EVENT-AND-MESSAGE-CONTRACTS.md) — versioned event envelopes, delivery semantics, replay and tenant-scoped subscriptions.
-- [WSP-01X Artifact Security and Provenance](WSP-01X-ARTIFACT-SECURITY-AND-PROVENANCE.md) — artifact ownership, upload/download authorization, integrity and provenance.
-
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
