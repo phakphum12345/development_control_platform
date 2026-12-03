@@ -44,15 +44,6 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
-- [WSP-01Y Deployment and Rollback](WSP-01Y-DEPLOYMENT-AND-ROLLBACK.md) — release inputs, staged rollout, stop conditions and rollback boundaries.
-- [WSP-01Z Disaster Recovery](WSP-01Z-DISASTER-RECOVERY.md) — recovery objectives, backup/restore sequence and recovery drills.
-- [WSP-02A Observability and SLO](WSP-02A-OBSERVABILITY-AND-SLO.md) — metrics/logs/traces, SLIs, SLO governance, privacy and alerts.
-- [WSP-02B Capacity and Scalability](WSP-02B-CAPACITY-AND-SCALABILITY.md) — quotas, fairness, capacity dimensions and scale-out prerequisites.
-- [WSP-02C Supply Chain and Release Security](WSP-02C-SUPPLY-CHAIN-AND-RELEASE-SECURITY.md) — dependency/workflow controls, SBOM, provenance and signing trust.
-- [DCP Cross-Repository Integration Governance](DCP-CROSS-REPOSITORY-INTEGRATION.md) — service boundaries and ownership across DCP and domain applications.
-- [DCP Change Management Policy](DCP-CHANGE-MANAGEMENT-POLICY.md) — change classes, approvals, evidence and exceptions.
-- [DCP Incident Response and Postmortem Policy](DCP-INCIDENT-AND-POSTMORTEM-POLICY.md) — containment, evidence preservation, recovery and exercises.
-
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
