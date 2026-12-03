@@ -15,6 +15,7 @@ on:
       - "tests/test_local_auth_proxy_workflow_contract.py"
       - "tests/test_local_runner_execution.py"
       - "tests/test_linux_sandbox.py"
+      - "tests/test_windows_handle_relative_file_ops.py"
       - "docs/**"
       - "checkpoints/**"
   push:
@@ -38,6 +39,7 @@ on:
       - "tools/windows_protected_state.py"
       - "tests/test_local_runner_execution.py"
       - "tests/test_linux_sandbox.py"
+      - "tests/test_windows_handle_relative_file_ops.py"
       - "docs/**"
       - "checkpoints/**"
   workflow_dispatch:
