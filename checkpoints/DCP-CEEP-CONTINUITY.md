@@ -315,3 +315,72 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
 - No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
 - Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
+
+
+## 2026-12-04 — WP00-A ordered issue execution checkpoint
+
+**Protocol:** DCP-CEEP v1.0 (adopted). The v2.0 command reference remains draft/proposal and is not treated as an executable tool contract.
+
+### Repository baseline and live work state
+
+- Repository: `phakphum12345/development_control_platform`.
+- Main baseline: `b805b4acad967116d124ed0b8b4ef49e451c4d6a` (re-fetch before every merge or branch refresh).
+- Live register at capture: 34 open issues and 39 open PRs.
+- Active parent: Issue #230.
+- First active issue: #231 WP00-A, state IN_PROGRESS.
+- Additional issues #253–#261 are registered in the WBS; they remain downstream and subject to their stated dependencies.
+- Main branch has not been changed by this execution checkpoint.
+
+### Active PRs and evidence
+
+| PR | Role | Exact head at capture | State |
+|---|---|---|---|
+| #247 | Current-main audit/WBS and complete issue/PR metadata register | `3f2a88a1f761742aae3d710409fccfebb2646c58` | Open, non-draft; all required checks queued at capture; no reviews/threads reported |
+| #263 | Project Intelligence root requirements detection, regression test and Recovery required-check trigger repair | `589d3ffbabbc5f8103d4ee3168ce88894d84e289` | Draft; seven required contexts emitted and queued; self-hosted Windows acceptance SKIPPED |
+| #264 | WP00-A route/API/Dashboard/workflow/test traceability first slice | `bb91b247a4a334a4d9fc4161fbc27e6872fa4626` | Draft, stacked on #247's earlier base head; required checks queued; rebase/retarget after #247 merges |
+
+PR #263 corrects a real CI orchestration defect: the Recovery workflow's previous path filters could omit two branch-protection-required contexts for otherwise valid PRs. The proposed change makes Recovery run for every PR and main push; it does not disable or bypass tests.
+
+### CEEP audit evidence
+
+- Workflow run #47195845320, audit job #144573584082, artifact #15770348707.
+- Local Mode Doctor: PASS.
+- Full unittest discovery: 1,134 tests in 113.610 seconds; audit job SUCCESS.
+- AST source inventory: 117 modules, 1,112 test declarations, 0 parse errors, 111 lifecycle hooks, 30 skip decorators, 29 runtime skip call sites, 19 subprocess call sites.
+- Project Intelligence was UNKNOWN because split root `requirements-*.txt` manifests were not recognized. PR #263 contains the correction; new exact-head validation is still pending.
+
+### WP00-A progress
+
+- Added route-family mapping for Gateway and Local Auth Proxy.
+- Mapped all 23 Dashboard navigator views to handlers/services and test references.
+- Verified core production-module → test-module import edges.
+- Inventoried all nine workflows, triggers, runners, timeouts, permissions and acceptance boundaries.
+- Reconciled historical WP00B/WP00C docs and current CEEP test evidence.
+- Added per-module skip/subprocess site counts and document freshness classification.
+- Validated 90 relative links in the audit PR's docs/INDEX.md and removed one duplicate entry.
+
+Remaining WP00-A acceptance:
+1. One row per exact route/method/regex with auth class, tenant scope, resource owner, scoped store call, transaction boundary, audit event and positive/negative tests.
+2. Every Dashboard DOM action mapped to its exact API call and authorization capability.
+3. Complete production module → test module → workflow → requirement mapping.
+4. Per-job/OS test collection and execution evidence; classify all skip conditions and inspect all 19 subprocess call sites.
+5. Reconcile all older PRs #180–#229 as current, stacked, stale, duplicate, superseded or blocked, with fresh exact-head check evidence.
+
+### Ordered next actions
+
+1. Wait for exact-head checks on #263 and #247; inspect logs for every failure. Do not merge while any required check is pending or absent.
+2. If #263 passes all seven required contexts and its diff/security review remains clean, mark Ready and merge normally with expected head SHA; then verify main/post-merge CI.
+3. Re-run CEEP on the integrated Project Intelligence code and confirm Python classification is PASS without claiming toolchain readiness.
+4. Complete #247 audit review and merge only after all seven required contexts pass on its exact final head.
+5. Retarget/rebase #264 to updated main and rerun all checks; continue WP00-A until every acceptance item has evidence or explicit UNKNOWN.
+6. Start #232 only after WP00-A and canonical identity predecessor reconciliation are accepted.
+
+### Safety and authority
+
+- No secrets/credentials changed.
+- No production DB mutation, cloud provisioning, VM creation, deployment or publish performed.
+- No Runner enrollment or credential provisioning performed.
+- Terminal templates remain disabled until OS isolation #240 and relevant target-host gates pass.
+- No branch-protection bypass, force push or merge of pending/stale checks.
+
+**Checkpoint capture note:** This section was authored on WP00-A branch `docs/wp00a-source-api-dashboard-traceability-20261204`; adding this checkpoint changes that branch's head. Re-fetch the live PR #264 head SHA before resuming or validating.
