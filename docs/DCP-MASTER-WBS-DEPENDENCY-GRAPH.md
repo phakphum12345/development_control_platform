@@ -85,3 +85,53 @@ Each issue must carry:
 - post-merge verification SHA.
 
 A dependent task may be developed in parallel only when it does not consume unaccepted interfaces or weaken the gate. It cannot be closed until its blockers are accepted.
+
+
+## 6. Expanded WBS — 2026-12-04
+
+The following tasks extend the original 16-workstream register; they are not evidence of implementation completion.
+
+| ID | GitHub task | Scope | Depends on | Exit evidence |
+|---|---|---|---|---|
+| WSP-01L | #248 | OIDC issuer/audience-bound identity and session integration; reconcile #188/#196 | #232 | Issuer/client/tenant-bound sessions, key rotation/revocation tests |
+| APPCTRL | #249 | Application Control Center lifecycle; reconcile #180/#181 | #232/#233/#234/#241/#242/#244 | Versioned state machine, tenant-scoped API, provenance and E2E |
+| ARPS | #250 | Adaptive reasoning, evidence-based proposals, bounded experiments; reconcile #205–#209 | #231/#232/#234/#239/#241 | Bounded task contract, anti-loop, approval and audit evidence |
+| RCEP-UI | #251 | Runner discovery, authenticated host preflight and explicit mode UI; reconcile #198/#199/#204 | #231/#232/#234; prerequisite to final #239 acceptance | Read-only preflight, freshness, authorized mode transition and E2E |
+| UXQA | #252 | Browser matrix, accessibility, responsive and visual regression | #241/#242/#251 | Playwright artifacts, accessibility evidence and reviewed visual baselines |
+
+## 7. Corrected dependency graph
+
+#230 Program
+  └─ #231 Source/API/Dashboard/test/workflow/docs inventory
+       └─ #232 Canonical identity + membership integration
+            ├─ #248 OIDC issuer/audience-bound sessions
+            └─ #233 Tenant-scoped stores and ownership
+                 └─ #234 Gateway/Proxy authorization (consumes #248 trust context)
+                      ├─ #235 Adversarial HTTP tests
+                      └─ #236 Revocation/lease concurrency (depends on #233/#234/#235)
+#237 WP-06 Windows host gate ─┐
+#238 PSEC Windows host gate ──┼─ #239 Runner execution authority
+#251 Runner UI/preflight ─────┘        │
+                                      ▼
+                                  #240 OS isolation
+                                      │
+                                      ▼
+                                  #241 Import/build/preview/test
+                                      │
+                           ┌──────────┴─────────┐
+                           ▼                    ▼
+                       #242 Dashboard        #252 UXQA
+
+#233 + #234 → #243 Operations/DR → #244 Supply chain/release
+#232 + #234 + #243 → #245 Cross-repository integration
+#232 + #233 + #234 + #241 + #242 + #244 → #249 Application Control Center
+#231 + #232 + #234 + #239 + #241 → #250 ARPS
+#231–#252 (applicable predecessors) → #246 Final audit/release gate
+
+## 8. Dependency integrity and GitHub relationship limitations
+
+Issue bodies #232–#246 were corrected to use actual issue numbers and avoid the previous off-by-one references and #245 self-dependency. New issues #248–#252 include explicit prerequisites. This is a textual graph only: no native GitHub blocked-by relationship was created or verified through the available repository actions.
+
+## 9. Current review gate
+
+As refreshed on 2026-12-04 03:12 ICT, PRs #247, #218, #219 and #225–#229 have all seven required contexts SUCCESS on their observed heads, but remain Draft with no reviews returned. PRs #222–#224 have green observed checks but are stacked and must be refreshed in order. Re-fetch before any merge; user authorization is still required.
