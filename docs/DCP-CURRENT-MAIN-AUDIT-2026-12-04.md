@@ -290,7 +290,7 @@ The following table records exact base/head refs from the live API snapshot. It 
 |---|---|---|---|---|
 | #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (589d3ff) | yes | WP00-A corrective code, realistic root-only manifest regression, and required Recovery trigger repair; seven contexts were created and queued at last check. |
 | #262 | main (b805b4a) | automation/dcp-ceep-workflow-20261204 (75a74f0) | yes | CEEP audit workflow candidate; retain draft until workflow and artifact evidence reviewed. |
-| #264 | #247 (previous head 0236615) | docs/wp00a-source-api-dashboard-traceability-20261204 (15374ba) | yes | WP00-A source/API/Dashboard/workflow/test traceability first slice; stacked on #247; exact-head checks had not yet appeared at snapshot. |
+| #264 | #247 (previous head 0236615) | docs/wp00a-source-api-dashboard-traceability-20261204 (314e58d) | yes | WP00-A source/API/Dashboard/workflow/test traceability first slice; stacked on #247; exact-head checks had not yet appeared at snapshot. |
 | #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (self-referential; re-fetch live PR head) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; re-fetch exact head before merge. |
 | #229 | main (b805b4a) | docs/wsp-01e-01k-tenant-acceptance (7554c8f) | yes | Identity/tenant design docs; reconcile with source and #225–#228. |
 | #228 | main (b805b4a) | docs/wsp-01y-02c-operations-governance (1d1b0c6) | yes | Operations/release design docs; not operational acceptance. |
@@ -349,3 +349,8 @@ PR #263 head advanced from `6a05a26` to `589d3ffbabbc5f8103d4ee3168ce88894d84e28
 ### Documentation index audit
 
 At the latest audit head, all 90 relative Markdown links in `docs/INDEX.md` resolve to tracked paths. One duplicate link to `DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md` was removed; the canonical descriptive entry remains. The relative `../checkpoints/DCP-CEEP-CONTINUITY.md` link resolves correctly. Re-run link validation if the index changes again.
+
+
+### Backlog document reconciliation
+
+The expanded #248–#261 issue-backed scope is now referenced in both `DCP-MASTER-FEATURE-BACKLOG.md` and `DCP-REMAINING-WORK-INVENTORY.md`, while the WBS graph remains the authoritative dependency register. These additions register work only; they do not promote any capability to implemented or accepted.
