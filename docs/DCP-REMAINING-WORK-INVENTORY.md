@@ -172,3 +172,14 @@ The historical 2026-11-14 inventory above remains tied to its original SHA and c
 Current recursive tree: 371 entries / 343 blobs. Current path counts: 101 `tools/`, 116 `tests/`, 73 `docs/`, 9 GitHub workflows. Exact main CI and open-PR head evidence are recorded in [DCP Live Repository Audit 2026-11-25](DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md).
 
 WP-00A is PASS for path enumeration only. WP-00B/00C/00D remain PARTIAL; WP-00E is IN_PROGRESS. PR #150 contains useful unique audit artifacts but is based on a historical SHA and must be reconciled rather than merged wholesale. WP-06/#152, Dashboard/#151, PSEC/#149 and UB-00/#155 remain subject to their independently recorded gates.
+
+
+## 2026-12-04 current-main WBS reconciliation
+
+The earlier 22-WP grouping is not a complete atomic task count and is retained as historical grouping only. The active, issue-backed WBS is #230–#246:
+- #231 source/API/Dashboard/test/workflow inventory;
+- #232 identity contract integration; #233 tenant-scoped stores; #234 Gateway/Proxy authorization; #235 adversarial HTTP; #236 revocation/lease races;
+- #237 Windows protected bootstrap host acceptance; #238 Windows PSEC host acceptance; #239 Runner authority; #240 OS isolation;
+- #241 import/build/preview/test; #242 Dashboard mapping; #243 operations/DR/observability/capacity; #244 supply chain/release/signing; #245 cross-repository integration; #246 final audit.
+
+See [DCP Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md). Task dependency references are recorded in each GitHub issue. No total atomic task count is claimed until #231 completes full source/API/test mapping.
