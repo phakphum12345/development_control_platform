@@ -77,6 +77,13 @@ class IdentityMigrationTests(unittest.TestCase):
             "SELECT count(*) FROM identity_principals"
         ).fetchone()[0], 2)
 
+    def test_subject_rejects_control_and_non_ascii_characters(self):
+        self.migrate()
+        for subject in ("subject\\nwith-control", "subject\\x00with-nul", "non-ascii-é"):
+            with self.subTest(subject=repr(subject)):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.add_principal("p-" + str(len(subject)), "https://issuer.example", subject)
+
     def test_personal_tenant_is_unique_per_principal(self):
         self.migrate()
         self.add_principal("p1", "https://issuer.example", "sub")
