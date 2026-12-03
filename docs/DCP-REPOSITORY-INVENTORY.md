@@ -75,3 +75,16 @@ This is a static Dashboard publication only. It does not deploy the Gateway, Run
 The earlier inventory snapshot at `0cf72f...` is historical. Current audited main is `b805b4acad967116d124ed0b8b4ef49e451c4d6a`; recursive tree API returned `truncated=false`: 376 files and 29 directories, including 92 docs, 124 test files, 106 tool files and 9 workflows. These are path counts, not runtime test counts.
 
 Current open PRs include #218–#229, plus older candidates #211, #214 and #217. Current work-tracking parent is #230 with tasks #231–#246. Existing issues #174 and #166 remain open; #165 was reopened because its target-host acceptance text was unresolved. See the [2026-12-04 current-main audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) for exact PR heads, checks, base relationships and WBS mapping.
+
+
+## 2026-12-04 live work-register addendum
+
+The earlier open-PR paragraph above is a partial historical observation. The live API snapshot used by the current-main audit records 34 open issues and 39 open PRs. The full exact base/head register and classification is maintained in [DCP Current-Main Audit 2026-12-04](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md); re-fetch live state before any PR action.
+
+Current delivery tracking:
+- Parent #230; first active issue #231 WP00-A.
+- PR #247 is the current-main audit/WBS predecessor.
+- PR #263 is the Project Intelligence and Recovery required-check corrective candidate.
+- PR #264 is the first WP00-A source/API/Dashboard/workflow/test traceability slice, stacked on #247.
+- Additional issue-backed workstreams #248–#261 are registered in the WBS graph.
+- Older PRs #180–#229 remain subject to duplicate/stale/stacked-base reconciliation; do not treat the 2026-12-04 metadata table as proof that their checks are still current.
