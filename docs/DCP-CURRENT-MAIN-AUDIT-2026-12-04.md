@@ -3,7 +3,7 @@
 **Audit state:** IN_PROGRESS — source and GitHub metadata snapshot, not final acceptance  
 **Repository:** `phakphum12345/development_control_platform`  
 **Default branch:** `main`  
-**Latest audited main SHA:** `a2213b3d6bb4ee23abe19040c7b00fddd3447127`  
+**Latest audited main SHA:** `a9d5896aadb5650add72238f8befe89aff09c3ad`  
 **Tree API:** complete, `truncated=false`
 
 ## 1. Executive result
@@ -368,3 +368,15 @@ The expanded #248–#261 issue-backed scope is now referenced in both `DCP-MASTE
 - WP00-A #231 remains the active first execution issue. PR #264 remains a partial, stacked traceability slice; it is not acceptance. Continue the exact route/method/auth/tenant/store/audit/test crosswalk and reconcile the issue #266 correction.
 - Issue #266 was corrected after source re-verification: Gateway `do_GET` already implements Bearer-protected `GET /v1/runners/{id}`; the remaining gap is runtime HTTP coverage for existing/unknown/malformed IDs, redaction and no provider mutation. This is a test gap, not a missing handler.
 - Execution order remains #231 → #232 → #233 → #234 → (#235, #236), with #237/#238 host gates feeding #239 → #240 → #241 → #242; #243/#244/#245 and final #246 follow the master WBS. No Terminal execution, cloud provisioning, production DB mutation, secrets changes, deployment or runner enrollment is authorized.
+
+
+## Post-PR #268 current-main refresh — 2026-12-04
+
+- Latest `main` SHA: `a9d5896aadb5650add72238f8befe89aff09c3ad`.
+- Recursive tree remains complete: 408 entries = 379 files + 29 directories; 92 docs, 125 test files, 107 tools files and 10 workflows.
+- Open register at this checkpoint: 35 issues and 39 PRs (re-fetch before decisions).
+- PR #268 merged the Linux Bubblewrap process cleanup fix. The workload is configured as PID 1 in its isolated PID namespace, and the real forked-descendant timeout regression passes. PR checks passed all seven required contexts; Ubuntu host acceptance passed 5/5. This fixes the specific CI regression only; WP-18 #240 remains open for complete Linux/Windows/macOS isolation, crash/lease-loss cleanup and target-host evidence. Terminal templates remain disabled.
+- Post-merge main runs on this exact SHA all passed: Validate Control Plane `47315459765`, Local-first Minimal Emulator `47315459691`, and Cross-platform Recovery Acceptance `47315460025`. Optional self-hosted Windows runner acceptance was SKIPPED.
+- PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
+- PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
+- WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
