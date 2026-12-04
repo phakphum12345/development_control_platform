@@ -3,7 +3,7 @@
 **Audit state:** IN_PROGRESS — source and GitHub metadata snapshot, not final acceptance  
 **Repository:** `phakphum12345/development_control_platform`  
 **Default branch:** `main`  
-**Exact audited main SHA:** `b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Latest audited main SHA:** `a9d5896aadb5650add72238f8befe89aff09c3ad`  
 **Tree API:** complete, `truncated=false`
 
 ## 1. Executive result
@@ -22,11 +22,11 @@ No production database migration, credential change, cloud provisioning, deploym
 ## 2. Repository inventory
 
 Recursive Git tree at the exact SHA:
-- 376 files, 29 directories; response not truncated.
+- 379 files, 29 directories; response not truncated.
 - 92 documentation files under `docs/`.
-- 124 test files under `tests/`.
-- 106 source files under `tools/`.
-- 9 GitHub Actions workflows under `.github/workflows/`.
+- 125 test files under `tests/`.
+- 107 source files under `tools/`.
+- 10 GitHub Actions workflows under `.github/workflows/`.
 
 These are path counts, not test collection counts or proof of runtime coverage.
 
@@ -288,9 +288,10 @@ The following table records exact base/head refs from the live API snapshot. It 
 
 | PR | Base ref (base SHA prefix) | Head ref (head SHA prefix) | Draft | Classification / next action |
 |---|---|---|---|---|
-| #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (6a05a26) | yes | WP00-A corrective code + regression test; validate check was still running at last check. |
+| #263 | main (b805b4a) | fix/project-intelligence-split-python-requirements-20261204 (589d3ff) | yes | WP00-A corrective code, realistic root-only manifest regression, and required Recovery trigger repair; seven contexts were created and queued at last check. |
 | #262 | main (b805b4a) | automation/dcp-ceep-workflow-20261204 (75a74f0) | yes | CEEP audit workflow candidate; retain draft until workflow and artifact evidence reviewed. |
-| #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (cacd580) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; rerun exact-head checks and re-audit. |
+| #264 | #247 (previous head 0236615) | docs/wp00a-source-api-dashboard-traceability-20261204 (314e58d) | yes | WP00-A source/API/Dashboard/workflow/test traceability first slice; stacked on #247; exact-head checks had not yet appeared at snapshot. |
+| #247 | main (b805b4a) | docs/current-main-audit-wbs-20261204 (self-referential; re-fetch live PR head) | no | Current audit/WBS docs; newly refreshed for #253–#261 and live PR metadata; re-fetch exact head before merge. |
 | #229 | main (b805b4a) | docs/wsp-01e-01k-tenant-acceptance (7554c8f) | yes | Identity/tenant design docs; reconcile with source and #225–#228. |
 | #228 | main (b805b4a) | docs/wsp-01y-02c-operations-governance (1d1b0c6) | yes | Operations/release design docs; not operational acceptance. |
 | #227 | main (b805b4a) | docs/wsp-01s-01x-integration-contracts (20ef903) | yes | Runner/provider/API contracts; design candidate. |
@@ -338,3 +339,44 @@ The following table records exact base/head refs from the live API snapshot. It 
 6. Treat #248–#261 as explicit additional workstreams; honor their individual prerequisites and exclusions. #260 requires a Phase A GO decision before Phase B.
 
 **Audit status remains IN_PROGRESS.** This register does not contain fresh exact-head check-run results for all 39 PRs, nor does it prove source-to-test completeness or target-host acceptance. Those are outstanding WP00-A deliverables.
+
+
+### Post-snapshot PR head note
+
+PR #263 head advanced from `6a05a26` to `589d3ffbabbc5f8103d4ee3168ce88894d84e289` after correcting fixture realism, root-only manifest classification and Recovery required-check trigger behavior. PR #264 head is `7c893cbbd67733e51c24e62a058d18413902cfa5`, based on the then-current #247 head `02366153f2f8baa0f577e51ed8bee2317f974ad8`. Both require live exact-head re-fetch before acceptance. The #247 row is deliberately self-referential; its exact current head must always be read from the live PR metadata because any update to this audit changes its own head SHA.
+
+
+### Documentation index audit
+
+At the latest audit head, all 89 relative Markdown links in `docs/INDEX.md` resolve to tracked paths. One duplicate link to `DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md` was removed; the canonical descriptive entry remains. The relative `../checkpoints/DCP-CEEP-CONTINUITY.md` link resolves correctly. Re-run link validation if the index changes again.
+
+
+### Backlog document reconciliation
+
+The expanded #248–#261 issue-backed scope is now referenced in both `DCP-MASTER-FEATURE-BACKLOG.md` and `DCP-REMAINING-WORK-INVENTORY.md`, while the WBS graph remains the authoritative dependency register. These additions register work only; they do not promote any capability to implemented or accepted.
+
+
+## Current-main refresh — 2026-12-04 (after PR #267)
+
+- Canonical `main` SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`.
+- Recursive tree: 408 entries = 379 files + 29 directories; `truncated=false`. Current path counts: 92 files under `docs/`, 125 under `tests/`, 107 under `tools/`, and 10 GitHub Actions workflows.
+- Open GitHub register at this checkpoint: 35 issues and 39 pull requests. The register is live metadata and must be re-fetched before subsequent decisions.
+- PR #267 merged normally to main at `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. It adds the scheduled/manual DCP Automation Controller, focused unit tests and a dependency-aware read-only queue artifact.
+- Post-merge main push runs on the exact merge SHA: Validate Control Plane run `47312744140`, Local-first Minimal Emulator run `47312744080`, and Cross-platform Recovery Acceptance run `47312744453` all completed SUCCESS. The optional self-hosted Windows runner acceptance job was SKIPPED and is not counted as host acceptance.
+- Automation Controller PR validation on the same SHA completed successfully (run `47312754110`). Artifact `15828194693` records `open_issues=35`, `ready_candidates=0`, `blocked_ready_issues=0`, `untriaged_open_issues=35`. No issue currently carries the explicit `dcp:automation-ready` label. The controller performs planning only: repository mutations, code execution and merges are disabled.
+- PR #265 merged the current main ancestry into the audit branch normally at `f6b0bea1a35131fb155d148e521661548e0fcd79`; PR #247 is now based on main `a2213b3d6bb4ee23abe19040c7b00fddd3447127` and must pass fresh exact-head checks before merge.
+- WP00-A #231 remains the active first execution issue. PR #264 remains a partial, stacked traceability slice; it is not acceptance. Continue the exact route/method/auth/tenant/store/audit/test crosswalk and reconcile the issue #266 correction.
+- Issue #266 was corrected after source re-verification: Gateway `do_GET` already implements Bearer-protected `GET /v1/runners/{id}`; the remaining gap is runtime HTTP coverage for existing/unknown/malformed IDs, redaction and no provider mutation. This is a test gap, not a missing handler.
+- Execution order remains #231 → #232 → #233 → #234 → (#235, #236), with #237/#238 host gates feeding #239 → #240 → #241 → #242; #243/#244/#245 and final #246 follow the master WBS. No Terminal execution, cloud provisioning, production DB mutation, secrets changes, deployment or runner enrollment is authorized.
+
+
+## Post-PR #268 current-main refresh — 2026-12-04
+
+- Latest `main` SHA: `a9d5896aadb5650add72238f8befe89aff09c3ad`.
+- Recursive tree remains complete: 408 entries = 379 files + 29 directories; 92 docs, 125 test files, 107 tools files and 10 workflows.
+- Open register at this checkpoint: 35 issues and 39 PRs (re-fetch before decisions).
+- PR #268 merged the Linux Bubblewrap process cleanup fix. The workload is configured as PID 1 in its isolated PID namespace, and the real forked-descendant timeout regression passes. PR checks passed all seven required contexts; Ubuntu host acceptance passed 5/5. This fixes the specific CI regression only; WP-18 #240 remains open for complete Linux/Windows/macOS isolation, crash/lease-loss cleanup and target-host evidence. Terminal templates remain disabled.
+- Post-merge main runs on this exact SHA all passed: Validate Control Plane `47315459765`, Local-first Minimal Emulator `47315459691`, and Cross-platform Recovery Acceptance `47315460025`. Optional self-hosted Windows runner acceptance was SKIPPED.
+- PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
+- PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
+- WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
