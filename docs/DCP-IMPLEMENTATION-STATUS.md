@@ -47,3 +47,8 @@ The preceding status snapshot is historical and was based on `0cf72f116fe7deb235
 - Program WBS is #230; atomic tasks #231–#246. See [current audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) and [dependency graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md).
 - WP-06 target-host issue #165 has been reopened because its prior closed state conflicted with its own outstanding acceptance requirements. PSEC target-host issue #166 remains open.
 - Keep Terminal execution disabled, cloud provisioning OFF and production database/credential changes unauthorized until their specific gates pass.
+
+
+## Current-main checkpoint — 2026-12-04
+
+Current main is `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; recursive tree is complete (379 files, 92 docs, 125 tests, 107 tools, 10 workflows). PR #267's read-only DCP Automation Controller is merged. It reports 35 open issues, zero explicitly automation-ready candidates and 35 untriaged issues; it does not execute code or mutate repository state. WP00-A #231 remains IN_PROGRESS; #232 is next only after #231 acceptance. See the current-main audit and WBS for exact evidence and order.
