@@ -1,7 +1,7 @@
 # WP00-A Source, API, Dashboard and Test Traceability — 2026-12-04
 
 **State:** IN_PROGRESS — first source-to-test mapping slice; not complete acceptance.  
-**Repository baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`.  
+**Latest repository baseline:** `main@a2213b3d6bb4ee23abe19040c7b00fddd3447127`. Earlier b805 audit snapshots remain historical.  
 **Stacked on:** PR #247 audit/WBS branch head `02366153f2f8baa0f577e51ed8bee2317f974ad8`.  
 **Issue:** #231, child of #230.
 
@@ -412,14 +412,14 @@ The following maps concrete Dashboard action groups to the browser API helpers a
 
 The current OpenAPI document `schemas/cloud-runner-gateway.openapi.yaml` (blob `0ac5c35fdc91fab8a92f085489b420ed4ce66faf`) declares 13 paths covering the cloud Runner lifecycle, GitHub repository reads, session, cloud runners and local projects. It is a subset of the Gateway surface, not a complete API catalog.
 
-**Open mismatch — Issue #266**
+**Corrected runtime finding — Issue #266**
 
 - OpenAPI declares `GET /v1/runners/{id}` as `getRunner`, Bearer-authenticated, returning a Runner lifecycle object.
-- Live `tools/cloud_gateway/server.py::do_GET` does not dispatch `/v1/runners/{id}`. It has the distinct singular `/v1/runner/{job-id}/workspace-cleanup-status` endpoint, which is not the same operation.
-- Live `do_POST` supports `POST /v1/runners`; `do_DELETE` supports `DELETE /v1/runners/{id}` with Gateway bearer authorization.
-- `tests/test_cloud_runner_openapi.py::test_lifecycle_requires_bearer_auth` currently checks that the schema contains GET and DELETE, but does not exercise GET against the HTTP server.
+- Re-verification of current `main@a2213b3d6bb4ee23abe19040c7b00fddd3447127` confirms `tools/cloud_gateway/server.py::do_GET` handles the `/v1/runners/` prefix, requires `self.authorized()`, validates a single opaque ID, calls `service.get(rid)`, and returns 200 or 404. A malformed ID with an extra path segment returns 400.
+- `tools/cloud_gateway/service.py::GatewayService.public` allowlists only public lifecycle fields (`id`, `state`, `target_os`, timestamps, `runner_name`, and `labels`); credentials and token fields are not returned.
+- Existing `tests/test_cloud_gateway.py` exercises unauthenticated GET/health and authenticated POST/replay, but does not yet exercise GET for an existing runner, unknown ID, malformed ID, redaction, or provider mutation invariants.
 
-This is a concrete contract/runtime mismatch, not an inferred gap. Issue #266 tracks the decision to implement the read-only GET handler with runtime tests or remove the unsupported OpenAPI operation. It depends on WP00-A #231 and Gateway authorization #234. Until resolved, mark the operation UNKNOWN/NOT IMPLEMENTED; do not claim OpenAPI parity.
+The original Issue #266 claim that the GET handler was absent was incorrect. Issue #266 has been corrected to track the remaining runtime HTTP test coverage. Do not add a duplicate handler or remove the valid OpenAPI operation. Final test acceptance remains gated by #234's canonical protected-route authorization contract.
 
 
 ## 16. Identity-chain preflight findings for WP00-A → WP00-B
@@ -453,3 +453,12 @@ This preflight is not a rejection of the candidate implementations. It records e
 - Review records and unresolved-thread lists were empty at the last snapshot, but every PR must be re-fetched before action.
 - Passing unit tests do not make these modules runtime integrated. The issue #232 integration gate must prove the canonical contract is consumed by actual Gateway/Proxy protected routes and backed by the scoped stores.
 
+
+
+## 18. Current-main reconciliation — 2026-12-04
+
+- Main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; complete tree: 408 entries (379 files, 29 directories), 92 docs, 125 test files, 107 tools files and 10 workflows.
+- PR #267 adds a read-only DCP Automation Controller. Its artifact for this SHA reports 35 open issues, 0 ready candidates, 0 blocked-ready issues and 35 untriaged issues. It does not mutate issues, execute code or merge.
+- PR #267 post-merge main CI: Validate run `47312744140`, Local-first Emulator run `47312744080`, and Cross-platform Recovery run `47312744453` all SUCCESS. Optional self-hosted Windows acceptance remained SKIPPED.
+- The WP00-A inventory remains IN_PROGRESS. The route-family and 23-view crosswalk above is not a complete per-method authorization/tenant/store/audit/test matrix. Complete every route, DOM action and production module mapping before closing #231.
+- Issue #266 is now a runtime test-coverage follow-up, not an absent-handler implementation.
