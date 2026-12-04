@@ -33,7 +33,7 @@ The 10 workflow files at this baseline are:
 
 ## 2. Exact-main CI evidence
 
-PR #267 (read-only DCP Automation Controller) merged as `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`.
+PR #267 (read-only DCP Automation Controller) merged as `a2213b3d6bb4ee23abe19040c7b00fddd3447127`.
 
 PR #267 merged as `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; PR #268 then added the Linux Bubblewrap PID-1 descendant-cleanup correction, and PR #247 merged the refreshed audit/WBS. The verified current main SHA is `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`. Post-merge push runs for this exact current SHA:
 - Validate Control Plane — run `47317755522` — SUCCESS.
