@@ -33,14 +33,14 @@ def dependency_numbers(body: str) -> list[int]:
     # Parse explicit dependency sections, but do not mistake the parent program
     # reference for a prerequisite of every child work package.
     section_pattern = re.compile(
-        r"(?ims)^#{1,6}\\s*dependencies\\s*$([\\s\\S]*?)(?=^#{1,6}\\s|\\Z)"
+        r"(?ims)^#{1,6}\s*dependencies\s*$([\s\S]*?)(?=^#{1,6}\s|\Z)"
     )
     for section in section_pattern.finditer(text):
         for line in section.group(1).splitlines():
             stripped = line.strip()
-            if re.match(r"(?i)^[-*]\\s*parent\\b", stripped):
+            if re.match(r"(?i)^[-*]\s*parent\b", stripped):
                 continue
-            if re.match(r"^[-*]\\s*(?:issue\\s+)?#\\d+", stripped):
+            if re.match(r"^[-*]\s*(?:issue\s+)?#\d+", stripped):
                 found.update(int(value) for value in ISSUE_REF.findall(stripped))
     return sorted(found)
 
