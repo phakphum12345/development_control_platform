@@ -122,3 +122,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 
 - [WP00-A Live Inventory (2026-12-04)](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) — exact-main tree, open Issue/PR snapshot, CI evidence and PR reconciliation gaps.
 - [WP00-A Source/API/Dashboard/Test Traceability (2026-12-04)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — first source-backed Gateway/Proxy route-family, Dashboard view, test and workflow mapping; explicitly records incomplete acceptance.
+
+- [WP00-A Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — inspected Gateway route branches with explicit authentication, role, store, tenant, audit and test evidence boundaries; partial, not acceptance.
