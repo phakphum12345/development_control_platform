@@ -181,3 +181,8 @@ The feature backlog's earlier capability table is a planning snapshot. The activ
 - #261 SCALE — local/mock multi-runner scheduling; cloud remains OFF.
 
 These issue registrations do not change the feature status vocabulary above and are not implementation evidence. Their dependencies and exclusions are defined in the WBS and issue bodies. No work may bypass canonical identity, tenant-scoped stores, Gateway authorization, Runner authority or OS isolation prerequisites.
+
+
+## Current delivery checkpoint — 2026-12-04
+
+The current source baseline is main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. The DCP Automation Controller is a read-only queue planner and must not be counted as completion of feature backlog work. No issues are explicitly marked automation-ready. WP00-A #231 remains the active first work package; downstream implementation follows the dependency graph and its acceptance gates.
