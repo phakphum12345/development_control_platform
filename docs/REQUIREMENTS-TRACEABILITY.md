@@ -222,3 +222,12 @@ Do not change any RQ or requirement status to PASS based only on source presence
 - Existing 24 first-pass requirement groups remain in force. Their mapping is not yet exhaustive at the level of every source handler, Dashboard interaction, test function/fixture/skip, workflow job and target-host acceptance.
 - WP-00B, WP-00C and WP-00D remain PARTIAL. Do not mark any requirement PASS solely because source or a test file exists.
 - Current-main required CI is PASS on the exact SHA, but optional Windows runner acceptance is SKIPPED; target-host PSEC and OS-isolation claims remain separate.
+
+
+## 2026-12-04 current-main checkpoint — main SHA e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4
+
+- Current source/API/Dashboard/test mapping is maintained in [WP00-A Source/API/Dashboard/Test Traceability](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md); exact tree and open-work register are maintained in [WP00-A Live Inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md).
+- The current mapping covers Gateway and Proxy route families and 23 Dashboard view declarations. It does not yet prove every concrete route/method's auth predicate, tenant selector, resource-owner resolution, scoped store, transaction boundary, audit event and positive/negative test. Every unmapped edge remains OPEN/UNKNOWN, not PASS.
+- The current workflow baseline contains 10 workflows. Hosted required workflow runs on this exact main SHA are Validate 47317755522, Local-first Emulator 47317755502 and Recovery 47317755552; all completed successfully. Optional self-hosted Windows acceptance and other target-host acceptance remain separate.
+- PR #272 is a Draft documentation candidate with exact head 0773ca3a58eff40ca326f2aaea6c76edcfa020c4; all three repository workflows completed successfully on that head. This does not close WP00-A.
+- The older baseline sections above remain historical. Do not silently update their counts or infer that all 24 RQ groups have passed. Atomic route, test-function, workflow-job and host-acceptance links remain IN_PROGRESS/UNKNOWN.
