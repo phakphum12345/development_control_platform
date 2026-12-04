@@ -18,9 +18,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 DEPENDENCY_LINE = re.compile(
-    r"(?im)^\\s*(?:depends on|dependencies|blocked by)\\s*:\\s*(.+?)\\s*$"
+    r"(?im)^\s*(?:depends on|dependencies|blocked by)\s*:\s*(.+?)\s*$"
 )
-ISSUE_REF = re.compile(r"#(\\d+)")
+ISSUE_REF = re.compile(r"#(\d+)")
 READY_LABEL = "dcp:automation-ready"
 
 
@@ -144,7 +144,7 @@ def main() -> int:
         return 1
     with open(args.output, "w", encoding="utf-8") as stream:
         json.dump(queue, stream, indent=2, ensure_ascii=False)
-        stream.write("\\n")
+        stream.write("\n")
     summary = queue["summary"]
     print(
         "DCP read-only queue: "
@@ -155,12 +155,12 @@ def main() -> int:
     github_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if github_summary:
         with open(github_summary, "a", encoding="utf-8") as stream:
-            stream.write("## DCP Automation Controller (read-only)\\n\\n")
-            stream.write(f"- Open issues: {summary['open_issues']}\\n")
-            stream.write(f"- Ready candidates: {summary['ready_candidates']}\\n")
-            stream.write(f"- Blocked ready issues: {summary['blocked_ready_issues']}\\n")
-            stream.write(f"- Untriaged issues: {summary['untriaged_open_issues']}\\n")
-            stream.write("- No repository mutations, code execution, or merges were performed.\\n")
+            stream.write("## DCP Automation Controller (read-only)\n\n")
+            stream.write(f"- Open issues: {summary['open_issues']}\n")
+            stream.write(f"- Ready candidates: {summary['ready_candidates']}\n")
+            stream.write(f"- Blocked ready issues: {summary['blocked_ready_issues']}\n")
+            stream.write(f"- Untriaged issues: {summary['untriaged_open_issues']}\n")
+            stream.write("- No repository mutations, code execution, or merges were performed.\n")
     return 0
 
 
