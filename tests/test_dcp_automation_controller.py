@@ -16,7 +16,7 @@ def issue(number, labels=(), body="", title=None):
 class AutomationQueueTests(unittest.TestCase):
     def test_dependency_parser_only_reads_explicit_dependency_lines(self):
         self.assertEqual(
-            dependency_numbers("Related: #7\\nDepends on: #2, #3\\nblocked by: #9"),
+            dependency_numbers("Related: #7\nDepends on: #2, #3\nblocked by: #9"),
             [2, 3, 9],
         )
 
