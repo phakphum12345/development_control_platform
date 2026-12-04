@@ -466,3 +466,77 @@ This preflight is not a rejection of the candidate implementations. It records e
 - The current open register is 35 issues and 38 PRs at the snapshot used by WP00-A; refresh before decisions.
 - The WP00-A inventory remains IN_PROGRESS. The route-family and 23-view crosswalk above is not a complete per-method authorization/tenant/store/audit/test matrix. Complete every route, DOM action, module-to-test/workflow edge and per-PR review/check classification before closing #231.
 - Issue #266 is a runtime test-coverage follow-up, not an absent-handler implementation.
+
+
+## 19. Exact HTTP dispatch anchors — current main source
+
+**Source baseline:** `main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`. The line numbers below refer to the immutable source blobs listed in §1. They are navigation anchors, not a substitute for reviewing the complete branch body or proving runtime authorization.
+
+### Gateway dispatch index — `tools/cloud_gateway/server.py`
+
+| Handler | Source line | Dispatch condition / route family |
+|---|---:|---|
+| `do_GET` | 333–748 | Entry point; query is normalized with `urlparse(self.path).path`. |
+| GET | 335 | `/api/recon/*` |
+| GET | 348 | `/healthz` |
+| GET | 356, 366, 370 | Document Workflow grants, target inspection and proposal lookup (proposal ID matched separately). |
+| GET | 380, 391, 398 | Local Project collection, roots and UUID detail. |
+| GET | 430 | Terminal template catalog. |
+| GET | 446, 455 | Job collection and job child-resource dispatch (detail/logs/events/artifacts/previews are selected within this block). |
+| GET | 542 | Local Runner collection. |
+| GET | 550 | Infrastructure gate status. |
+| GET | 560, 570 | Infrastructure catalog/resource collection and resource detail/events. |
+| GET | 592 | Artifact download suffix route. |
+| GET | 622 | Runner-agent `/v1/runner/*` operations. |
+| GET | 661, 665 | Authenticated API fallback and `/api/auth/session`. |
+| GET | 671, 678 | GitHub repository catalog and repository refs/commit/project subroutes. |
+| GET | 720, 722, 725 | Cloud Runner status, collection and ID-prefixed status. |
+| `do_POST` | 873 onward | Mutation/creation entry point. |
+| POST | 875 | Terminal job submission. |
+| POST | 996 | Terminal authorization grant. |
+| POST | 1152 | Terminal template import/review operations. |
+| POST | 1173 | Terminal command preview. |
+| POST | 1213, 1227 | Infrastructure gate and resource lifecycle operations. |
+| POST | 1261, 1315 | Job mutation/creation and child actions. |
+| POST | 1411, 1419, 1434, 1443 | Runner register/enroll, ping and claim. |
+| `do_DELETE` | 1551 onward | API deletion/control entry point. |
+| DELETE | 1551, 1561, 1571, 1573 | API fallback, local Runner drain/enable controls. |
+| DELETE | 1580 | Cloud Runner collection guard. |
+| DELETE | 1611 | Runner collection guard. |
+| DELETE | 1648 | Infrastructure resource deletion. |
+| DELETE | 1671 | Cloud Runner resource deletion. |
+
+### Local Auth Proxy dispatch index — `tools/local_auth_proxy.py`
+
+| Handler | Source line | Dispatch condition / route family |
+|---|---:|---|
+| `do_GET` | 547–709 | Entry point; health/session/preview/API allowlist/static dashboard routing. |
+| GET | 550 | `/healthz` loopback health response. |
+| GET | 553 | `/api/auth/session` session view. |
+| GET | 583, 591 | Preview read routing and query restrictions. |
+| GET | 625 | `/api/*` authenticated API gate. |
+| GET | 661, 663 | Infrastructure catalog and bounded job-list query handling. |
+| GET | 679 | Exact `ALLOWED_GET` and bounded dynamic read allowlist enforcement. |
+| `do_POST` | 711–905 | Login/logout, job, preview, cloud-runner, infrastructure and Runner mutation routing. |
+| POST | 719, 747 | `/api/auth/login` and `/api/auth/logout`. |
+| POST | 758 | Job creation. |
+| POST | 839, 842 | Cloud Runner collection and path restriction. |
+| POST | 874 | Infrastructure collection/lifecycle action. |
+| `do_DELETE` | 906–942 | Authenticated deletion/control forwarding. |
+| `do_OPTIONS` | 943 | Explicit 405 method-not-allowed response. |
+
+### Method and trust-boundary notes
+
+- Gateway exposes `do_GET`, `do_POST` and `do_DELETE` in this source snapshot. The Proxy exposes GET/POST/DELETE and an explicit OPTIONS rejection path. Unsupported methods must not be inferred from OpenAPI or browser code.
+- The Proxy's `ALLOWED_GET` constant is at line 37. Dynamic job-list and preview reads are separately constrained in the GET handler; the allowlist is not a tenant-ownership check.
+- The Gateway has multiple trust classes: server-to-server Bearer auth (`authorized()`), per-runner Bearer identity (`runner_identity()`), signed proxy identity (`proxy_identity()`), role checks, same-origin checks and CSRF checks. The correct predicate varies by route branch; this index intentionally does not claim one global auth rule.
+- Several GET routes are authenticated but are not yet proven tenant-scoped. Current code and test evidence do not establish a complete canonical tenant resolver/store ownership path across every resource family. Record tenant ownership as UNKNOWN until #232/#233/#234 implement and test it.
+- Some mutation families are intentionally disabled or gated (notably Terminal execution and cloud provisioning). A visible route or a passing simulation test does not authorize enabling those capabilities.
+
+### Remaining work after this dispatch index
+
+1. Split every child-resource branch within the Gateway job, Runner, infrastructure, Terminal and document-workflow blocks into exact regex/path + method rows, including malformed and encoded path behavior.
+2. For every row, capture the actual auth predicate and role, identity/tenant resolution, parent resource lookup, store method, transaction boundary, audit event and matching positive/negative test.
+3. Cross-check every Proxy path/query allowlist entry against the corresponding Gateway path and method; identify unreachable, over-broad and undocumented paths.
+4. Convert the Dashboard action table in §14 into a per-control DOM ID → callback → helper → method/path matrix, then trace through Proxy → Gateway → service/store and test.
+5. Keep this section as a source-navigation aid only. **WP00-A remains IN_PROGRESS and must not be closed on the basis of line anchors.**
