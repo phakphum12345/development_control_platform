@@ -162,3 +162,10 @@ These issues are in the same parent program but are downstream capabilities, not
 - #260 is a scope-decision task. Do not start Phase B implementation unless Phase A explicitly records GO.
 - #261 may implement local/mock scheduling and typed provider adapters only. Cloud/VM/deployment and provider activation remain disabled.
 - #246 remains the final acceptance parent for all applicable workstreams, including #253–#261 only if the parent program explicitly includes those capabilities in release scope.
+
+
+## Execution checkpoint — 2026-12-04
+
+Current main: `a2213b3d6bb4ee23abe19040c7b00fddd3447127` (379 files; 92 docs; 125 tests; 107 tools; 10 workflows). PR #267 merged and the read-only controller is active on schedule/manual dispatch; its queue currently has 0 ready candidates because no issue is explicitly labeled `dcp:automation-ready`. It is not an autonomous code executor.
+
+The authoritative next task is WP00-A #231. Do not start #232 until #231's full inventory, exact route/method mapping, Dashboard action map, module/test/workflow traceability, stale-document reconciliation and current PR register meet acceptance. The corrected #266 follow-up is runtime GET test coverage, not missing Gateway handler implementation.
