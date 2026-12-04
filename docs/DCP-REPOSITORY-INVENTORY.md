@@ -88,3 +88,8 @@ Current delivery tracking:
 - PR #264 is the first WP00-A source/API/Dashboard/workflow/test traceability slice, stacked on #247.
 - Additional issue-backed workstreams #248–#261 are registered in the WBS graph.
 - Older PRs #180–#229 remain subject to duplicate/stale/stacked-base reconciliation; do not treat the 2026-12-04 metadata table as proof that their checks are still current.
+
+
+## Current-main inventory refresh — 2026-12-04
+
+Latest main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. Recursive tree: 408 entries (379 files, 29 directories), complete. Current directories contain 92 docs, 125 tests, 107 tools and 10 workflows. PR #267 adds the DCP Automation Controller workflow, planner and tests. Its artifact shows 35 open issues, zero ready-labelled candidates and 35 untriaged. This is read-only planning, not code execution.
