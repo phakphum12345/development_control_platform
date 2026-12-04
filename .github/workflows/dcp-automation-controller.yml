@@ -1,0 +1,46 @@
+name: DCP Automation Controller
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: dcp-automation-controller-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan-work-queue:
+    name: Build read-only dependency-aware work queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build work queue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python tools/dcp_automation_controller.py --output dcp-automation-queue.json
+
+      - name: Upload queue evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: dcp-automation-queue-${{ github.run_id }}
+          path: dcp-automation-queue.json
+          if-no-files-found: error
+          retention-days: 14
