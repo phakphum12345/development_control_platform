@@ -3,7 +3,7 @@
 **Audit state:** IN_PROGRESS — source and GitHub metadata snapshot, not final acceptance  
 **Repository:** `phakphum12345/development_control_platform`  
 **Default branch:** `main`  
-**Exact audited main SHA:** `b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Latest audited main SHA:** `a2213b3d6bb4ee23abe19040c7b00fddd3447127`  
 **Tree API:** complete, `truncated=false`
 
 ## 1. Executive result
@@ -22,11 +22,11 @@ No production database migration, credential change, cloud provisioning, deploym
 ## 2. Repository inventory
 
 Recursive Git tree at the exact SHA:
-- 376 files, 29 directories; response not truncated.
+- 379 files, 29 directories; response not truncated.
 - 92 documentation files under `docs/`.
-- 124 test files under `tests/`.
-- 106 source files under `tools/`.
-- 9 GitHub Actions workflows under `.github/workflows/`.
+- 125 test files under `tests/`.
+- 107 source files under `tools/`.
+- 10 GitHub Actions workflows under `.github/workflows/`.
 
 These are path counts, not test collection counts or proof of runtime coverage.
 
@@ -354,3 +354,17 @@ At the latest audit head, all 89 relative Markdown links in `docs/INDEX.md` reso
 ### Backlog document reconciliation
 
 The expanded #248–#261 issue-backed scope is now referenced in both `DCP-MASTER-FEATURE-BACKLOG.md` and `DCP-REMAINING-WORK-INVENTORY.md`, while the WBS graph remains the authoritative dependency register. These additions register work only; they do not promote any capability to implemented or accepted.
+
+
+## Current-main refresh — 2026-12-04 (after PR #267)
+
+- Canonical `main` SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`.
+- Recursive tree: 408 entries = 379 files + 29 directories; `truncated=false`. Current path counts: 92 files under `docs/`, 125 under `tests/`, 107 under `tools/`, and 10 GitHub Actions workflows.
+- Open GitHub register at this checkpoint: 35 issues and 39 pull requests. The register is live metadata and must be re-fetched before subsequent decisions.
+- PR #267 merged normally to main at `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. It adds the scheduled/manual DCP Automation Controller, focused unit tests and a dependency-aware read-only queue artifact.
+- Post-merge main push runs on the exact merge SHA: Validate Control Plane run `47312744140`, Local-first Minimal Emulator run `47312744080`, and Cross-platform Recovery Acceptance run `47312744453` all completed SUCCESS. The optional self-hosted Windows runner acceptance job was SKIPPED and is not counted as host acceptance.
+- Automation Controller PR validation on the same SHA completed successfully (run `47312754110`). Artifact `15828194693` records `open_issues=35`, `ready_candidates=0`, `blocked_ready_issues=0`, `untriaged_open_issues=35`. No issue currently carries the explicit `dcp:automation-ready` label. The controller performs planning only: repository mutations, code execution and merges are disabled.
+- PR #265 merged the current main ancestry into the audit branch normally at `f6b0bea1a35131fb155d148e521661548e0fcd79`; PR #247 is now based on main `a2213b3d6bb4ee23abe19040c7b00fddd3447127` and must pass fresh exact-head checks before merge.
+- WP00-A #231 remains the active first execution issue. PR #264 remains a partial, stacked traceability slice; it is not acceptance. Continue the exact route/method/auth/tenant/store/audit/test crosswalk and reconcile the issue #266 correction.
+- Issue #266 was corrected after source re-verification: Gateway `do_GET` already implements Bearer-protected `GET /v1/runners/{id}`; the remaining gap is runtime HTTP coverage for existing/unknown/malformed IDs, redaction and no provider mutation. This is a test gap, not a missing handler.
+- Execution order remains #231 → #232 → #233 → #234 → (#235, #236), with #237/#238 host gates feeding #239 → #240 → #241 → #242; #243/#244/#245 and final #246 follow the master WBS. No Terminal execution, cloud provisioning, production DB mutation, secrets changes, deployment or runner enrollment is authorized.
