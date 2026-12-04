@@ -181,3 +181,58 @@ These are static source counts, not proof every DOM action has an end-to-end rou
 Issue #266 is correct: `GET /v1/runners/{id}` is implemented in Gateway `do_GET` under the `/v1/runners/` prefix (source around lines 739 onward in the dispatch path; inspect the full branch for exact validation and response behavior). `GatewayService.public()` allowlists public lifecycle fields. The missing evidence is live HTTP coverage for unauthenticated, existing, unknown, malformed, redaction and no-mutation cases; do not add a duplicate handler or alter OpenAPI solely to address the earlier mistaken finding.
 
 **Remaining:** exact branch-level route table with line anchors for every method/path variant; complete handler-to-fetch crosswalk; per-route authorization/tenant/store/audit mapping; runtime test collection and per-route coverage; source-to-workflow evidence.
+
+
+## 9. PR-by-PR lineage refresh — 2026-12-04
+
+All 39 currently open PRs were re-fetched individually after PR #272 was opened. Base/head SHAs below are the live PR metadata at this observation. “Mergeable” is GitHub's mergeability calculation only; it does not mean checks/reviews are satisfied or that the PR is authorized to merge.
+
+| PR | Base ref | Base SHA | Head ref | Head SHA | Draft | GitHub mergeable | Initial disposition |
+|---:|---|---|---|---|---|---|---|
+| #180 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | feature/application-control-foundation-20261130 | 31c74fc06bf1c7398c1722b9dd55cc630f654ab6 | no | yes | stale main base; APPCTRL candidate |
+| #181 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | feature/appctrl-domain-contract-20261130 | 2ab68b9422acc667d96625b7f9f319a8c27a9adb | no | yes | stale main base; APPCTRL contract candidate |
+| #183 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | feat/wsp-01a-identity-tenant-contract | 6ca829c60b7e29be24fbd21e8c7f4d6ee2512b44 | no | no | stale main base; identity predecessor candidate; mergeability false |
+| #184 | #183 branch | 69591ffa42f1c0d55dea1e31441ace27297d2893 | feat/wsp-01b-storage-inventory | 815591cbe254b960d91ca4a4c978c659f073fd06 | no | yes | stacked on #183 |
+| #185 | #184 branch | 815591cbe254b960d91ca4a4c978c659f073fd06 | feat/wsp-01b-readonly-store-diagnostics | 6346f8435471f078f7b855a8f7b5e6dd3c894be0 | no | yes | stacked on #184 |
+| #186 | #184 branch | 815591cbe254b960d91ca4a4c978c659f073fd06 | docs/wsp-01b-identity-authority-decision | 472ae117bfbd5e57d88617f1594c95efa827e7fa | no | yes | sibling stack on #184 |
+| #187 | #185 branch | 6346f8435471f078f7b855a8f7b5e6dd3c894be0 | feat/wsp-01b-sqlite-backup-rehearsal | c4627d182e1dba8f9e68f152955cc9f4bc46ba57 | no | yes | stacked on #185 |
+| #188 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | feat/oidc-assertion-v2-issuer-bound-pr | 025d68a980c8e4dc005e9831dcf1f6ba6c82346d | no | yes | stale main base; OIDC candidate |
+| #190 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | docs/wsp-01c-identity-persistence-migration | a04b58a32f49b9433f3245cee22586d59a75a24b | no | yes | stale main base; identity migration docs |
+| #192 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | feat/wsp-01c-synthetic-identity-migrations-main | 9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4 | no | yes | stale main base; migration candidate |
+| #195 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | feat/wsp-01c-tenant-scoped-authorization-main | aa05a10b73fc5aced675c36efb6f0a4cc4c0b515 | no | yes | stale main base; authorization candidate |
+| #196 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | feat/wsp-01b-oidc-issuer-bound-sessions | 2e3a64380597eabba4a0707bd3bd48e79c438093 | no | yes | stale main base; OIDC session candidate |
+| #198 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | docs/rcep-0-runner-source-mapping | 353bbd5adde83a2ece8ba276533974e637b0b2d5 | no | yes | stale main base; RCEP source mapping |
+| #199 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | feat/rcep-1-runner-status-selector | 3fd75b8f5306734b46aba1aca785e35363d189ac | no | yes | stale main base; RCEP selector |
+| #200 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | docs/dcp-master-product-spec-20261201 | 6919b0ac41a8cca72d8242f743a461c700ce895f | no | no | stale main base; product spec; mergeability false |
+| #202 | #192 branch | 9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4 | feat/wsp-01c-identity-resolver-dependent-20261201b | e2d0d71dafe3f84d5b355629164cb042fa51db61 | no | yes | stacked on #192 |
+| #203 | predecessor identity branch | 2e1adcde7327c9e4403aa6a30631d74dbe054f6a | feat/wsp-01c-tenant-auth-fresh-membership-20261201 | 70e8f86686002013d3b3edd6bae3f2ee55ad9556 | yes | yes | stacked identity authorization candidate; reconcile predecessor ref |
+| #204 | #199 branch | dddc5add5869556822071b4b5f880fa71868fed9 | feat/rcep-2-authenticated-host-preflight-report-20261201 | 3606a395381123512455dfda17ad9d394ffd643f | yes | yes | stacked on #199 |
+| #205 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | docs/apdcs-arps-adaptive-reasoning-design | 50722d9635b976ccbcfe7ea66f96850d7e5455de | no | yes | stale main base; ARPS design |
+| #206 | main | b7276bcf01558539b35d9159ee45bbabf83b075a | feat/arps-1-task-contract-schema | 209a7cc57f530fb2971e54e538d0511c87d3fb84 | no | no | stale main base; ARPS chain root; mergeability false |
+| #207 | #206 branch | c2989f2b85b985a6c0f6637f89a442cac340041d | feat/arps-2-diagnosis-strategy-proposals | ec049de12ccd89a3601f81b51d199b77b32415db | no | yes | stacked on #206 |
+| #208 | #207 branch | ec049de12ccd89a3601f81b51d199b77b32415db | feat/arps-3-evidence-based-strategy-evaluation | eaa0a7a16b474b7ee199d0c14d6672c521d03e2b | no | yes | stacked on #207 |
+| #209 | #208 branch | eaa0a7a16b474b7ee199d0c14d6672c521d03e2b | feat/arps-4-bounded-experiment-anti-loop | 771c01f40d34f1c40c99bcdc6e4bd9e5998ceb9a | no | yes | stacked on #208 |
+| #211 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | docs/current-main-remediation-status-20261201 | 1087fe319882de20e24befe0e8d07d19bd6e700e | yes | no | stale main base; audit docs; mergeability false |
+| #214 | main | 249560f1b8a63c1c7f50609149898453afe43eb5 | docs/unified-execution-coordinator-plan | ab8becbabc2bda74b51b8950b4941967002910d2 | yes | no | stale main base; coordinator proposal; mergeability false |
+| #217 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | integration/wp-psec-trusted-runtime-main-b805b4 | ee62976a3866ecb3c586ab18ff33709d84e0fc8e | yes | no | stale main base; PSEC candidate; mergeability false |
+| #218 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | work/wsp-identity-integration-b805b4 | 147a602387e243551f7ac82e3b389538b3a02a34 | yes | no | stale main base; WSP-01A candidate; mergeability false |
+| #219 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | work/wsp-01b-identity-migrations-b805b4 | 6997d6e9490583eea075aa0bba9aeba6e6faa522 | yes | no | stale main base; WSP-01B candidate; mergeability false |
+| #222 | #219 branch | 3c6c1ae961401d3516ef910e3d44b82747f98b92 | work/wsp-01c-identity-resolver-after-01b-v2 | 951cf438ef34924bae684e60124f145bb2d76581 | yes | yes | stacked on #219 |
+| #223 | #222 branch | 951cf438ef34924bae684e60124f145bb2d76581 | work/wsp-01c-tenant-authorization-after-resolver-v2 | 606ec8815e592b452d78944611a5977b2119bae1 | yes | yes | stacked on #222 |
+| #224 | #223 branch | 606ec8815e592b452d78944611a5977b2119bae1 | work/wsp-01d-resource-ownership-inventory | fe065d8aa0721a8389935e75900ceba59b352504 | yes | yes | stacked on #223 |
+| #225 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/dcp-master-engineering-governance | 0ab770e87196825a4c3a938ba88d0e89fd3a7ac3 | yes | no | stale main base; governance docs; mergeability false |
+| #226 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01o-01r-execution-security | 2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12 | yes | no | stale main base; security docs; mergeability false |
+| #227 | main | b805b4acad967116d0cf2c2a10c621e1155ae1cf3d1e4 | docs/wsp-01s-01x-integration-contracts | 20ef90338169a58ea04a8e863cb8e7ec75ac1580 | yes | no | stale main base; platform contracts; mergeability false |
+| #228 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01y-02c-operations-governance | 1d1b0c67b21433ed4d3c2675f38f11a5d457f299 | yes | no | stale main base; operations docs; mergeability false |
+| #229 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01e-01k-tenant-acceptance | 7554c8f10a3bbbe6b0640baab0c820aa145fa4a6 | yes | no | stale main base; identity/security plan; mergeability false |
+| #262 | main | 5e5ffc9f6d8546551dd557d70b25446135ff8b2f | automation/dcp-ceep-workflow-20261204 | d6da12f2b4166399a6030e83b7b1c5309643842e | yes | yes | stale main base; CEEP workflow candidate |
+| #264 | docs/current-main-audit-wbs-20261204 | 8099281286823ffa0d46b64c50a5bd993c9fe775 | docs/wp00a-source-api-dashboard-traceability-20261204 | 452847849d5b0261deecab07db331b1c3e15ec05 | yes | yes | stacked WP00-A; historical base, not a main-ready PR |
+| #272 | main | e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | docs/wp00a-live-inventory-current-main-e12 | 26a84ab747ff0e3ab7a4107aeebcb0dedef6217a | yes | yes | current-main WP00-A candidate; latest CI pending at capture |
+
+### PR lineage conclusions and remaining evidence
+
+- 39/39 open PR metadata records were fetched individually. This is a live metadata/lineage inventory, not a full review/check acceptance audit.
+- Main-based PRs with base SHA older than e12f007 must be reconciled before merge. Stacked PRs must preserve predecessor order; do not retarget a child directly to main and accidentally include its entire stack.
+- GitHub reports mergeable=false for #183, #200, #206, #211, #214, #217, #218, #219, #225–#229. Investigate conflict/base state before any merge action.
+- Reviews, review requests, unresolved threads and exact-head required contexts still need per-PR verification. Do not interpret the table's mergeable=true as a pass.
+- PR #272 itself has no submitted reviews and no review threads at this capture. Its latest exact-head CI was pending; re-fetch before any status decision.
