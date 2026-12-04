@@ -140,3 +140,44 @@ Issue #266 corrects an earlier route finding: `GET /v1/runners/{id}` already exi
 - No arbitrary code execution or automatic merge is enabled.
 - Terminal templates remain disabled until #240 platform isolation acceptance.
 - This snapshot is not the completion of #231. Continue with source-backed route/DOM/test/workflow mapping and per-PR check/review audits; only then close #231 and start #232.
+
+
+## 8. Source-dispatch and Dashboard structure anchors (first mapping pass)
+
+Exact source blobs on the audited baseline:
+- Gateway HTTP dispatch: `tools/cloud_gateway/server.py`, blob `91849151083f66ed2b611270f18ce5a34869c98a`, 1,898 lines.
+- Local Auth Proxy dispatch: `tools/local_auth_proxy.py`, blob `23fd3e72c197a36b48bd9d103c968978af770358`, 1,003 lines.
+- Dashboard: `dashboard/index.html`, blob `1a72ca2096cb5aa377746cb9c5c8a686dab445fb`, 2,641 lines.
+- Gateway service façade: `tools/cloud_gateway/service.py`, blob `6140e4433f4ea9f4b6dce24f87fac489844cba74`, 248 lines.
+
+### Gateway dispatch anchors
+
+| HTTP method | Source range / representative dispatch | Authorization boundary to trace |
+|---|---|---|
+| GET | `server.py::do_GET`, lines 334–739; includes `/healthz`, document workflow, local projects, terminal templates, jobs/logs/previews, runners, infrastructure, artifacts, `/v1/runner/*`, GitHub repository reads, cloud-runner reads and `/api/auth/session`. | `proxy_identity()` is used by protected `/api/*` families; `runner_identity()` is used by `/v1/runner/*`. Individual role, resource ownership, tenant and child-resource rules still need per-route proof. |
+| POST | `server.py::do_POST`, lines 874–1620; includes terminal jobs/grants, infrastructure gates/actions, terminal template review/import, command preview, jobs/create/resume, runner register/enroll/ping/claim and local runner drain/enable. | Identity checks and role checks vary by operation. Trace each branch to service/store mutation, audit and denial side effects; do not infer that a common prefix check is sufficient. |
+| DELETE | `server.py::do_DELETE`, lines 1628–1700; includes preview stop, infrastructure deletion and cloud-runner termination. | Protected identity and lifecycle-specific policy need operation-level ownership and no-side-effect negative tests. |
+
+### Local Auth Proxy dispatch anchors
+
+| HTTP method | Source range / representative dispatch | Proxy boundary to trace |
+|---|---|---|
+| GET | `local_auth_proxy.py::do_GET`, lines 548–696; health/session, preview content, GitHub repository/refs/commit/project reads, jobs/logs/events/artifacts, terminal events, infrastructure reads and static Dashboard fallback. | Session checks are applied to `/api/*` allowlisted routes; preview content uses a separate preview-cookie/session path. Static Dashboard fallback is not a protected API. |
+| POST | `local_auth_proxy.py::do_POST`, lines 712–907; login/logout, job create, infrastructure gates/actions and cloud-runner operations. | Authenticated session + CSRF checks guard mutating paths; verify exact allowlist, origin, payload, idempotency and Gateway forwarding for every operation. |
+| DELETE | `local_auth_proxy.py::do_DELETE`, lines 907–940; cloud-runner deletion path. | Authenticated session + CSRF before forwarding; confirm server-side authorization remains authoritative in Gateway. |
+
+### Dashboard DOM inventory
+
+Static parsing of `dashboard/index.html` on the exact baseline found:
+- 23 `.view` sections and 23 matching `data-tab` navigation entries.
+- 332 distinct DOM IDs.
+- 105 distinct element IDs referenced by direct `onclick`, `onchange` or `addEventListener` assignments.
+- Navigator includes `contact`, `home`, `account`, `project-import`, `terminal-studio`, `code-navigator`, `cloud-runners`, `infrastructure`, `dev-tools`, `ui-routes`, `ui-simulator`, `route-colors`, `github-api`, `repo-selector`, `repo`, `pr`, `user`, `workspace`, `evidence`, `gates`, `checkpoint`, `document-generator` and `audit`.
+
+These are static source counts, not proof every DOM action has an end-to-end route, authorization or test. The complete handler → fetch/API → Proxy → Gateway → service/store → test/evidence crosswalk remains open under #231/#242. The browser-local UI Route Manager explicitly describes its Access values as metadata, not server-side authorization.
+
+### Important route correction
+
+Issue #266 is correct: `GET /v1/runners/{id}` is implemented in Gateway `do_GET` under the `/v1/runners/` prefix (source around lines 739 onward in the dispatch path; inspect the full branch for exact validation and response behavior). `GatewayService.public()` allowlists public lifecycle fields. The missing evidence is live HTTP coverage for unauthenticated, existing, unknown, malformed, redaction and no-mutation cases; do not add a duplicate handler or alter OpenAPI solely to address the earlier mistaken finding.
+
+**Remaining:** exact branch-level route table with line anchors for every method/path variant; complete handler-to-fetch crosswalk; per-route authorization/tenant/store/audit mapping; runtime test collection and per-route coverage; source-to-workflow evidence.
