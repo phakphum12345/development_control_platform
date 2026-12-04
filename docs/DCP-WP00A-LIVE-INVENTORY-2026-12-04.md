@@ -222,7 +222,7 @@ All 39 currently open PRs were re-fetched individually after PR #272 was opened.
 | #224 | #223 branch | 606ec8815e592b452d78944611a5977b2119bae1 | work/wsp-01d-resource-ownership-inventory | fe065d8aa0721a8389935e75900ceba59b352504 | yes | yes | stacked on #223 |
 | #225 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/dcp-master-engineering-governance | 0ab770e87196825a4c3a938ba88d0e89fd3a7ac3 | yes | no | stale main base; governance docs; mergeability false |
 | #226 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01o-01r-execution-security | 2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12 | yes | no | stale main base; security docs; mergeability false |
-| #227 | main | b805b4acad967116d0cf2c2a10c621e1155ae1cf3d1e4 | docs/wsp-01s-01x-integration-contracts | 20ef90338169a58ea04a8e863cb8e7ec75ac1580 | yes | no | stale main base; platform contracts; mergeability false |
+| #227 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01s-01x-integration-contracts | 20ef90338169a58ea04a8e863cb8e7ec75ac1580 | yes | no | stale main base; platform contracts; mergeability false |
 | #228 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01y-02c-operations-governance | 1d1b0c67b21433ed4d3c2675f38f11a5d457f299 | yes | no | stale main base; operations docs; mergeability false |
 | #229 | main | b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01e-01k-tenant-acceptance | 7554c8f10a3bbbe6b0640baab0c820aa145fa4a6 | yes | no | stale main base; identity/security plan; mergeability false |
 | #262 | main | 5e5ffc9f6d8546551dd557d70b25446135ff8b2f | automation/dcp-ceep-workflow-20261204 | d6da12f2b4166399a6030e83b7b1c5309643842e | yes | yes | stale main base; CEEP workflow candidate |
