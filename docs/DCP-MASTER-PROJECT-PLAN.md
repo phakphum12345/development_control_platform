@@ -64,3 +64,8 @@ Every feature record includes owner/module, priority, dependencies, risk, accept
 ## 2026-12-04 delivery dependency update
 
 This plan is reconciled to current main `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. The active issue-backed WBS and dependency graph is [DCP-MASTER-WBS-DEPENDENCY-GRAPH.md](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md), parent issue #230. Do not advance to execution, Terminal enablement, provider provisioning or production deployment based only on documentation or hosted CI. Tenant stores and Gateway authorization precede multi-tenant route acceptance; worker lease/revocation and OS isolation precede execution; operations and supply-chain controls precede release readiness.
+
+
+## Current execution order — 2026-12-04
+
+Use the live Issue #230 dependency graph, beginning with WP00-A #231. The automation controller merged at main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127` only builds a read-only queue; no issue is ready-labelled, so actual delivery remains gated by explicit work-package acceptance and the normal READ → ANALYZE → MODIFY → TEST → AUDIT → MERGE → VERIFY → FOLLOW-UP protocol.
