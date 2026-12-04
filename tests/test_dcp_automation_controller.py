@@ -10,6 +10,7 @@ def issue(number, labels=(), body="", title=None):
         "html_url": f"https://github.com/example/repo/issues/{number}",
         "labels": [{"name": label} for label in labels],
         "body": body,
+        "state": "open",
     }
 
 
@@ -34,6 +35,17 @@ class AutomationQueueTests(unittest.TestCase):
             [1, 3],
         )
         self.assertEqual(result["summary"]["untriaged_open_issues"], 1)
+
+    def test_closed_dependencies_are_satisfied_but_missing_dependencies_block(self):
+        issues = [
+            issue(10, ["dcp:automation-ready"], "Depends on: #11"),
+            {**issue(11), "state": "closed"},
+            issue(12, ["dcp:automation-ready"], "Depends on: #404"),
+        ]
+        result = build_queue(issues)
+        self.assertEqual([item["number"] for item in result["ready_queue"]], [10])
+        self.assertEqual([item["number"] for item in result["blocked_queue"]], [12])
+        self.assertEqual(result["blocked_queue"][0]["missing_dependencies"], [404])
 
     def test_pull_request_objects_are_not_required_by_planner(self):
         result = build_queue([issue(5, ["dcp:automation-ready"])])
