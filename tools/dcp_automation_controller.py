@@ -45,9 +45,9 @@ def _request_json(url: str, token: str) -> Any:
         return json.loads(response.read().decode("utf-8"))
 
 
-def fetch_open_issues(repo: str, token: str, api_base: str = "https://api.github.com") -> list[dict[str, Any]]:
+def fetch_issues(repo: str, token: str, api_base: str = "https://api.github.com") -> list[dict[str, Any]]:
     encoded_repo = urllib.parse.quote(repo, safe="/")
-    url = f"{api_base}/repos/{encoded_repo}/issues?state=open&per_page=100"
+    url = f"{api_base}/repos/{encoded_repo}/issues?state=all&per_page=100"
     items: list[dict[str, Any]] = []
     while url:
         request = urllib.request.Request(
@@ -74,11 +74,12 @@ def fetch_open_issues(repo: str, token: str, api_base: str = "https://api.github
 
 def build_queue(issues: list[dict[str, Any]]) -> dict[str, Any]:
     by_number = {int(item["number"]): item for item in issues}
+    open_issues = [item for item in issues if item.get("state", "open") == "open"]
     candidates: list[dict[str, Any]] = []
     blocked: list[dict[str, Any]] = []
     untriaged = 0
 
-    for issue in sorted(issues, key=lambda item: int(item["number"])):
+    for issue in sorted(open_issues, key=lambda item: int(item["number"])):
         labels = {
             label.get("name", "") if isinstance(label, dict) else str(label)
             for label in issue.get("labels", [])
@@ -90,7 +91,7 @@ def build_queue(issues: list[dict[str, Any]]) -> dict[str, Any]:
         dependencies = dependency_numbers(issue.get("body") or "")
         unresolved = [
             number for number in dependencies
-            if number in by_number
+            if number in by_number and by_number[number].get("state", "open") == "open"
         ]
         missing = [number for number in dependencies if number not in by_number]
         record = {
@@ -102,7 +103,7 @@ def build_queue(issues: list[dict[str, Any]]) -> dict[str, Any]:
         }
         if unresolved or missing:
             record["blocking_open_dependencies"] = unresolved
-            record["missing_or_closed_dependencies"] = missing
+            record["missing_dependencies"] = missing
             blocked.append(record)
         else:
             candidates.append(record)
@@ -118,7 +119,7 @@ def build_queue(issues: list[dict[str, Any]]) -> dict[str, Any]:
             "merge_enabled": False,
         },
         "summary": {
-            "open_issues": len(issues),
+            "open_issues": len(open_issues),
             "ready_candidates": len(candidates),
             "blocked_ready_issues": len(blocked),
             "untriaged_open_issues": untriaged,
@@ -138,7 +139,7 @@ def main() -> int:
         print("GITHUB_REPOSITORY/--repo and GITHUB_TOKEN are required", file=sys.stderr)
         return 2
     try:
-        queue = build_queue(fetch_open_issues(args.repo, token))
+        queue = build_queue(fetch_issues(args.repo, token))
     except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as exc:
         print(f"Controller failed closed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
