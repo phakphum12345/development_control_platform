@@ -1,6 +1,11 @@
 name: DCP Automation Controller
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/dcp-automation-controller.yml"
+      - "tools/dcp_automation_controller.py"
+      - "tests/test_dcp_automation_controller.py"
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -30,6 +35,9 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
+      - name: Test queue planner
+        run: python -m unittest tests.test_dcp_automation_controller -v
 
       - name: Build work queue
         env:
