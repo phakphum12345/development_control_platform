@@ -206,3 +206,8 @@ Additional issue-backed scope:
 - #261 Multi-runner scheduling/provider readiness using local/mock paths only; cloud stays OFF.
 
 Every item remains OPEN until its own source, tests, security audit, integration and acceptance evidence are recorded. Do not treat issue creation or roadmap text as implementation. Use the WBS dependency graph and each issue's body as the authoritative dependency/exit criteria.
+
+
+## Current-main and automation checkpoint — 2026-12-04
+
+Current main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; tree is complete with 379 files, 92 docs, 125 tests, 107 tools and 10 workflows. PR #267 merged a read-only dependency-aware issue queue. Its current artifact has 0 ready-labelled candidates and 35 untriaged open issues; this does not automate code changes. WP00-A #231 remains first in the execution sequence.
