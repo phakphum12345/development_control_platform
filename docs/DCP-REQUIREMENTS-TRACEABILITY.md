@@ -52,3 +52,8 @@ Current audit SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. The preceding tab
 | Final release audit | #246 | All workstreams | NOT STARTED |
 
 Do not promote any row to PASS without exact source SHA, test/run evidence and applicable target-host or operational proof.
+
+
+## Latest traceability checkpoint — 2026-12-04
+
+Main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127` includes PR #267's read-only Automation Controller. The controller is a planning artifact and does not satisfy implementation or runtime acceptance for any work package. WP00-A #231 remains IN_PROGRESS. Its corrected API finding #266 records an existing Bearer-protected GET handler with missing runtime HTTP test coverage. All requirement rows remain subject to exact source, test and workflow evidence; design/CI alone is not runtime acceptance.
