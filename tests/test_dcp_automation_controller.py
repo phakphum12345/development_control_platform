@@ -36,6 +36,16 @@ class AutomationQueueTests(unittest.TestCase):
         )
         self.assertEqual(result["summary"]["untriaged_open_issues"], 1)
 
+    def test_dependency_section_ignores_parent_but_reads_explicit_issue_bullets(self):
+        body = (
+            "## Dependencies\\n"
+            "- Parent #230\\n"
+            "- #218 → #219 → #222\\n"
+            "## Safety\\n"
+            "- Do not block on #999 here\\n"
+        )
+        self.assertEqual(dependency_numbers(body), [218, 219, 222])
+
     def test_closed_dependencies_are_satisfied_but_missing_dependencies_block(self):
         issues = [
             issue(10, ["dcp:automation-ready"], "Depends on: #11"),
