@@ -236,3 +236,16 @@ All 39 currently open PRs were re-fetched individually after PR #272 was opened.
 - GitHub reports mergeable=false for #183, #200, #206, #211, #214, #217, #218, #219, #225–#229. Investigate conflict/base state before any merge action.
 - Reviews, review requests, unresolved threads and exact-head required contexts still need per-PR verification. Do not interpret the table's mergeable=true as a pass.
 - PR #272 itself has no submitted reviews and no review threads at this capture. Its latest exact-head CI was pending; re-fetch before any status decision.
+
+
+## Exact-head CI refresh — PR #272 head 03cae544d54e210b12f575aaba76d17aa1cd3400
+
+Refreshed after the earlier pending snapshot above. These three workflow runs completed successfully on the exact PR head:
+
+| Workflow | Run | Overall result | Job-level notes |
+|---|---:|---|---|
+| Validate Control Plane | 47334936227 | SUCCESS | `validate`, Windows dynamic-port launcher integration and WP-06 native Windows handle-relative operations succeeded. Optional self-hosted Windows acceptance was SKIPPED. |
+| Local-first Minimal Emulator | 47334936134 | SUCCESS | Linux Minimal Emulator and Windows 11 Local Auth Proxy + Gateway E2E both succeeded. |
+| Cross-platform Recovery Acceptance | 47334936156 | SUCCESS | Ubuntu and Windows recovery jobs succeeded. Windows-only-inapplicable Bubblewrap/Terminal host steps were SKIPPED; Ubuntu executed the Linux Bubblewrap, Terminal executor and ephemeral Linux host acceptance steps successfully. |
+
+This updates only the CI observation for head `03cae544...`; it does not complete Issue #231. PR #272 remains Draft, has no submitted reviews and no review threads at this observation. The optional self-hosted Windows job was not run, so no user-host Windows target acceptance is claimed. The outstanding route/method authorization and tenant matrix, per-DOM-action API mapping, full production-module/test/workflow crosswalk, PR-by-PR review/check audit and document freshness reconciliation remain open. Do not merge this partial inventory.
