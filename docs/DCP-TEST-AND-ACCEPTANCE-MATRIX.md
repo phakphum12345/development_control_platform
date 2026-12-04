@@ -60,3 +60,8 @@ Main SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`.
 - Optional self-hosted Windows runner acceptance was SKIPPED in hosted workflows and is not target-host evidence.
 
 The detailed per-PR SHA, context and dependency snapshot is in [DCP Current-Main Audit 2026-12-04](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md). Re-fetch every PR before merge.
+
+
+## Latest CI and automation checkpoint — 2026-12-04
+
+At main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127`, post-merge runs Validate `47312744140`, Local-first Emulator `47312744080`, and Cross-platform Recovery `47312744453` all completed SUCCESS. Optional self-hosted Windows runner acceptance was SKIPPED and is not host acceptance. Automation Controller PR run `47312754110` passed and produced artifact `15828194693`: 35 open issues, 0 ready, 0 blocked-ready, 35 untriaged. These results validate the read-only planner only; no issue implementation was executed.
