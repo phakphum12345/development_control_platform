@@ -7,6 +7,7 @@ The browser control API is part of the Cloud Runner Gateway. It must be deployed
 Required environment:
 - `DCP_GATEWAY_API_TOKEN`: private service-to-service bearer credential for the existing `/v1/runners` API.
 - `DCP_TRUSTED_PROXY_HMAC_SECRET`: random secret of at least 32 characters, shared only between the trusted ingress and Gateway.
+- `DCP_TRUSTED_PROXY_MODE=oidc`, `DCP_OIDC_ISSUER`, and `DCP_OIDC_AUDIENCE`: exact v2 verifier mode, issuer and API audience.
 - `DCP_PUBLIC_ORIGIN`: exact public HTTPS origin, e.g. `https://dcp.example.com`; no path or trailing slash.
 - Existing Azure budget configuration is required before provisioning can ever be authorized.
 
@@ -16,7 +17,9 @@ The Gateway should bind to loopback/private networking. Never expose its listene
 
 The proxy injects these headers:
 - `X-DCP-User`: immutable OIDC subject identifier (not a user-editable display name).
-- `X-DCP-Role`: exactly `owner` or `operator`.
+- `X-DCP-Identity-Version`: exactly `2` for the OIDC assertion protocol.
+- `X-DCP-Issuer` and `X-DCP-Audience`: exact verified issuer and API audience.
+- `X-DCP-Role`: `owner`, `operator`, or least-privilege `member`.
 - `X-DCP-Session`: opaque session identifier, 16–128 URL-safe characters.
 - `X-DCP-Auth-Timestamp`: current Unix timestamp in seconds.
 - `X-DCP-Auth-Nonce`: fresh random 16–128 URL-safe characters for every request.
@@ -25,6 +28,9 @@ The proxy injects these headers:
 The signature is calculated over UTF-8 bytes of the following fields joined with one newline, in this exact order:
 
 ```text
+IDENTITY_VERSION (2)
+OIDC_ISSUER
+API_AUDIENCE
 HTTP_METHOD
 URL_PATH_WITHOUT_QUERY
 OIDC_SUBJECT
@@ -47,7 +53,7 @@ All responses use `Cache-Control: no-store`. CORS is not enabled. Mutating reque
 - `POST /api/cloud-runners`: requires signed identity, exact Origin, CSRF token, and idempotency key.
 - `DELETE /api/cloud-runners/{id}`: requires signed identity, exact Origin, and CSRF token.
 
-The current browser API role gate permits owner/operator. Runner creation checks the selected platform's own budget gate (Azure for Linux/Windows, Orka for macOS); an Azure budget PASS is never used as Orka budget evidence. The Gateway also independently enforces repository allowlist, owner approval, provisioning flag, the global safety ceiling, provider-specific budget authorization, concurrency, runtime, idempotency and provider readiness. A browser role is not a substitute for those policy checks.
+The current browser API role gate permits owner/operator for protected Cloud Runner operations. A verified account without a privileged group may authenticate as `member` and obtain its session status, but it receives no Cloud Runner control authority. Runner creation checks the selected platform's own budget gate (Azure for Linux/Windows, Orka for macOS); an Azure budget PASS is never used as Orka budget evidence. The Gateway also independently enforces repository allowlist, owner approval, provisioning flag, the global safety ceiling, provider-specific budget authorization, concurrency, runtime, idempotency and provider readiness. A browser role is not a substitute for those policy checks.
 
 ## Readiness and current limits
 
@@ -65,3 +71,6 @@ This PR does not configure an OIDC tenant, deploy a reverse proxy, set productio
 - [ ] Provider readiness remains false until bootstrap and runner-online checks pass.
 - [ ] Browser and service-worker caches contain no private API responses or credentials.
 - [ ] iPhone Safari and desktop browser tests pass against the exact deployed commit.
+
+
+OIDC Gateway mode accepts only assertion v2 with issuer and audience bound into the HMAC. It rejects missing version fields, mismatched issuer/audience, duplicate identity headers and legacy v1 downgrade. Local Owner mode is separate, loopback-only, and accepts only the local Owner v1 envelope. The reverse proxy disables implicit request-header forwarding and forwards only explicitly allowed browser API headers plus signer-generated identity headers.
