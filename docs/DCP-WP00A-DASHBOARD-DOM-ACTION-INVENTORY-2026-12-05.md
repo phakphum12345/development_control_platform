@@ -114,3 +114,34 @@ The line ranges below anchor event binding and generated-action registration in 
 ## 6. Safety / non-claims
 
 This is documentation-only. It does not change runtime code, database state, credentials, secrets, cloud resources, Runner enrollment, Terminal execution, deployment, publish or repository policy. No action is declared secure from UI state or a source handler name alone. #231 remains open until each acceptance item is backed by exact-source and test/evidence references or explicitly marked UNKNOWN.
+
+
+## 7. Literal Dashboard API path → Proxy / Gateway dispatch crosswalk
+
+The following paths were extracted from the exact Dashboard source blob above. The line numbers are 1-based source anchors on `main@7fce61318e62593371de888e08b5b676e17ee12a`; they identify dispatch locations, not proof of complete authorization or tenant ownership.
+
+| Dashboard API path family | Dashboard helper / source anchor | Local Auth Proxy anchor | Gateway anchor | Boundary / remaining acceptance |
+|---|---|---:|---:|---|
+| `/api/auth/session` | Shared session reads across Account, Import, Document Workflow, Terminal, Runner, Jobs and Infrastructure (e.g. 760, 1156, 1319, 2060, 2502) | GET 553 | GET 665 | Session + CSRF token source. Must test session expiry/revocation and role transitions at each privileged flow. |
+| `/api/document-workflow/grants`, `/target`, `/proposals[/{id}]` | `docWorkflowGet` / `docWorkflowPost`; 790–838 | Generic authenticated `/api/*` forwarding 625 | GET 366–378; POST 1021–1151 | Project/path grant, actor event trail and content-hash/idempotency checks exist in the store; HTTP cross-principal/project substitution and tenant owner binding remain explicit gaps. |
+| `/api/local-projects`, `/roots` | Document Workflow and Project Import refresh; 773, 1427–1428 | Generic authenticated `/api/*` forwarding 625 | GET 380–405 | Local registry is currently local JSON-backed and has no explicit principal/tenant owner field in inspected record; classify single-user-local boundary or add explicit binding before shared mode. |
+| `/api/github/repositories[/{owner}/{repo}/...]` | `projectImportApi` / Runner repository readers; 1339, 1367, 1390, 1407, 2090, 2124, 2381, 2413 | Authenticated forwarding / repository policy path 625–634 | GET 671–719 | Public GitHub REST reads and private GitHub App installation reads are distinct. Require role/installation checks and negative tests for private repository boundary. |
+| `/api/jobs[/{id}/...]` | `runnerJson`, `buildJobsRefresh`, preview/resume/cancel controls; 1607, 2183–2277 | GET allowlist and authenticated forwarding 625–660; POST jobs 758 | GET 446–541; POST 1261–1410; DELETE preview 1627–1647 | Role/CSRF and lease checks exist. JobStore remains globally keyed in this baseline; caller-to-job/tenant ownership and child-resource authorization are downstream #233–#235. |
+| `/api/runners`, `/api/runners/{id}` | Runner status/list and lifecycle controls; 1596, 2157, 2174 | Authenticated forwarding / runner lifecycle policy 625–660; POST path 889 | GET 542; POST/runner admin 1551–1626 | Registry identity and role boundaries must be checked separately from runner credential endpoints. Per-runner owner/tenant binding remains to prove. |
+| `/api/terminal/templates[/{id}/...]` | `terminalStudioRequest`; 1622, 1934, 1947, 1963 | Generic authenticated forwarding 625; template import/preview policy 853–874 | GET 430–445; POST review/import 1117–1172 | Template actor/source-SHA audit and non-executable approval state exist; verify tenant visibility and gateway denial tests for cross-principal template IDs. |
+| `/api/terminal/commands/preview` | Typed preview builder; 1699 | Preview policy 854 | POST 1173–1212 | Preview-only boundary; test no execution side effect and reject stale/edited parameters. |
+| `/api/terminal/authorize`, `/api/terminal/grants/{id}`, `/api/terminal/jobs` | Authorization, grant revoke, job start/history; 1747, 1790, 1823 | Generic authenticated forwarding 625 | POST jobs 875–995; authorize 996–1020; grant revoke 974–995 | Grant subject/session/project/workspace binding and single-consumer/revocation tests exist; verify HTTP identity cannot substitute another principal's grant or job. |
+| `/api/infrastructure[/{id}]` and `/api/cloud-runners...` | `infraRequest` / Runner helpers; paths are assembled by helper functions rather than all appearing as one literal string | Infrastructure and cloud-runner policy branches 661–695, 839–905, 938–953 | GET 550–591, cloud runner status/list/detail 720–738; POST 1213–1260; DELETE 1648–1691 | Owner/Operator, CSRF, provisioning gates and resource ownership are distinct checks. Existing review findings #188/#190 must be resolved and re-tested before these routes are accepted. |
+
+### Non-Gateway origins that must not be conflated with DCP routes
+
+| Dashboard path / helper | Actual boundary | Evidence / non-claim |
+|---|---|---|
+| `api(path)` | Public `https://api.github.com` REST client | Repository/user/PR metadata reads; not Local Auth Proxy, not private GitHub App installation authority, and no DCP tenant session. |
+| `/v1/auth/google/start`, `/v1/auth/google/handoff`, `/v1/auth/signout`, `/v1/github/dashboard?repository=...` | Research OS API adapter, configured separate origin | Must be evaluated against Research OS Friend/API session handoff and OAuth trust contract; these paths are not DCP Gateway routes. |
+| `/health` via `rosApiBase()` | Configured Research OS API origin | Health response does not prove OAuth, session handoff, repository allowlisting or Owner authorization. |
+| Browser-local Evidence, Gate planner, Checkpoint, Audit, UI Route Manager, UI Simulator, Route Colors and Code Navigator | Browser state / local rendering / download | No server-side authorization or durable audit is implied by local PASS state. |
+
+### Crosswalk completion boundary
+
+This path-family crosswalk closes the literal endpoint-to-dispatch index for the inspected Dashboard source. It does **not** close the individual DOM action → exact request method/body → Proxy allowlist predicate → Gateway branch → resource-owner predicate → store transaction → audit record → exact positive/negative test chain. That remaining per-action evidence is still tracked by #231/#242 and the security implementation owners #233–#235. Dynamic helper-built paths, generated controls and runtime state combinations must remain separately enumerated and tested.
