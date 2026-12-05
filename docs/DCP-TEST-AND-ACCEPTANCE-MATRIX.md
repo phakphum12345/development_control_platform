@@ -45,3 +45,35 @@ PR #170 head: `060b7bccfe020c52a4d6ccb94922a0cdccb5a99f`
 - GitHub-hosted PSEC probe can complete as an informational workflow while the underlying evidence state is BLOCKED. Record the internal state, not just the job conclusion.
 - WP-06 handle-relative Windows reparse/path-race proof is not yet complete.
 - No production Terminal enablement, cloud provisioning or production VERIFIED transition is claimed.
+
+
+## 2026-12-04 exact-main and PR acceptance snapshot
+
+Main SHA: `b805b4acad967116d124ed0b8b4ef49e451c4d6a`.
+
+- Main Validate run 47020447591: PASS.
+- Main Local-first Minimal Emulator run 47020447845: PASS.
+- Main Cross-platform Recovery run 47020447715: PASS.
+- Active ruleset #27894637 requires seven contexts: validate; Linux Minimal Emulator; Windows 11 Local Auth Proxy + Gateway E2E; Ubuntu Recovery; Windows Recovery; WP-06 native Windows handle-relative operations; Windows dynamic-port launcher integration. Strict checks are active; no bypass actors.
+- PR #222 (951cf438...) and #223 (606ec881...) and #224 (fe065d8...) had all seven required contexts observed successful on their respective heads, but their stacked bases are stale relative to the latest predecessor integration. Rebase/update and rerun before acceptance.
+- PR #218 (147a602...) and #219 (b6f1628...) checks were queued/in progress at snapshot time. PR #225–#229 also had pending/in-progress required contexts. No review approvals or inline review comments were returned for #218–#229 at snapshot time.
+- Optional self-hosted Windows runner acceptance was SKIPPED in hosted workflows and is not target-host evidence.
+
+The detailed per-PR SHA, context and dependency snapshot is in [DCP Current-Main Audit 2026-12-04](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md). Re-fetch every PR before merge.
+
+
+## Latest CI and automation checkpoint — 2026-12-04
+
+At main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127`, post-merge runs Validate `47312744140`, Local-first Emulator `47312744080`, and Cross-platform Recovery `47312744453` all completed SUCCESS. Optional self-hosted Windows runner acceptance was SKIPPED and is not host acceptance. Automation Controller PR run `47312754110` passed and produced artifact `15828194693`: 35 open issues, 0 ready, 0 blocked-ready, 35 untriaged. These results validate the read-only planner only; no issue implementation was executed.
+
+
+## Post-PR #268 current-main refresh — 2026-12-04
+
+- Latest `main` SHA: `a9d5896aadb5650add72238f8befe89aff09c3ad`.
+- Recursive tree remains complete: 408 entries = 379 files + 29 directories; 92 docs, 125 test files, 107 tools files and 10 workflows.
+- Open register at this checkpoint: 35 issues and 39 PRs (re-fetch before decisions).
+- PR #268 merged the Linux Bubblewrap process cleanup fix. The workload is configured as PID 1 in its isolated PID namespace, and the real forked-descendant timeout regression passes. PR checks passed all seven required contexts; Ubuntu host acceptance passed 5/5. This fixes the specific CI regression only; WP-18 #240 remains open for complete Linux/Windows/macOS isolation, crash/lease-loss cleanup and target-host evidence. Terminal templates remain disabled.
+- Post-merge main runs on this exact SHA all passed: Validate Control Plane `47315459765`, Local-first Minimal Emulator `47315459691`, and Cross-platform Recovery Acceptance `47315460025`. Optional self-hosted Windows runner acceptance was SKIPPED.
+- PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
+- PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
+- WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.

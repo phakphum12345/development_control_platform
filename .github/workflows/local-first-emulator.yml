@@ -127,7 +127,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $env:DCP_LOCAL_AUTH_CREDENTIAL_FILE = Join-Path $env:RUNNER_TEMP 'dcp-owner-auth.json'
+          $env:DCP_LOCAL_AUTH_CREDENTIAL_FILE = Join-Path (Join-Path $env:LOCALAPPDATA 'DCP') 'owner-auth.json'
           $env:DCP_SKIP_OPEN_BROWSER = '1'
           @'
           import json, os
