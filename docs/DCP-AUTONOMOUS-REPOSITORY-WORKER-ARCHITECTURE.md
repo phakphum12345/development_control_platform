@@ -1,0 +1,274 @@
+# DCP Autonomous Repository Worker — Architecture and Threat Model
+
+**Status:** Proposal / Phase 0 design  
+**Parent:** #230  
+**Implementation tracking:** #274  
+**Baseline:** main `c47564aea53fa0e3f87c3161a3103783365eeec0` (2026-12-05)  
+**Related foundation:** merged read-only queue planner PR #267  
+**Authority:** DCP-CEEP v1.0 and existing repository protection remain authoritative.
+
+> This document defines a proposed architecture. It does not enable a worker, grant credentials, authorize repository writes, or claim that autonomous execution exists.
+
+## 1. Purpose and non-goals
+
+DCP already has a scheduled, read-only controller that inventories open Issues, checks explicit readiness labels and textual dependencies, and emits a queue artifact. That controller is a planner, not an event-driven daemon or coding agent.
+
+The next capability is a separately governed worker that can react to GitHub events, preserve durable task state, and—only after explicit approval gates—perform bounded work on isolated branches.
+
+Non-goals:
+- Replacing DCP-CEEP, GitHub branch protection, independent review, or human merge authority.
+- Autonomous approval, review-thread resolution, or merge.
+- Direct writes to `main`, force-push, branch-protection bypass, or permission escalation.
+- Production database/schema changes, secret changes, cloud provisioning/deployment, Runner enrollment, or enabling Terminal execution.
+- Treating issue text, comments, repository files, logs, or model output as trusted instructions.
+
+## 2. Component boundaries
+
+| Component | Responsibility | Authority |
+|---|---|---|
+| GitHub event ingress | Receive issue, PR, review, check, label, and manual-dispatch events | Authenticate and normalize only |
+| Queue planner (#267) | Discover candidate work and explicit dependencies | Read-only |
+| Policy evaluator | Check labels, risk tier, repository allowlist, path limits, dependencies, and approval state | Read-only decision |
+| Durable task ledger | Store task state, idempotency keys, leases, checkpoints, attempts, and provenance | Worker service identity only |
+| Orchestrator | Claim eligible tasks, schedule bounded steps, resume or cancel | No repository write authority by itself |
+| Isolated executor | Run allowlisted tools in disposable workspaces | No ambient credentials; network restricted |
+| GitHub adapter | Create/update isolated branch and draft PR after Phase 2 approval | Short-lived, narrowly scoped installation token |
+| Evidence collector | Bind source SHA, patch, tests, artifacts, review and merge metadata | Append-only evidence |
+| Human approval gate | Authorize elevated actions and merge readiness | Human authority; never inferred from model confidence |
+
+The queue planner and worker must remain separate deployable capabilities. A failure or compromise in the planner must not grant execution authority.
+
+## 3. Event ingress and trust
+
+Supported event classes:
+- Issues: opened, edited, labeled, reopened, closed.
+- Pull requests: opened, synchronize, ready-for-review, closed.
+- Pull-request reviews and review comments.
+- Check-suite and workflow-run completion.
+- Explicit workflow dispatch for operator-requested replay or recovery.
+
+Ingress requirements:
+1. Validate the webhook signature against a dedicated webhook secret; reject missing or invalid signatures.
+2. Persist the provider delivery ID before acknowledging the event.
+3. Enforce a unique constraint on provider + repository + delivery ID.
+4. Validate repository identity against an explicit allowlist; never trust repository names supplied only in event body text.
+5. Normalize only a documented allowlist of event fields. Treat all free text as untrusted data.
+6. Reject stale, malformed, oversized, or unsupported payloads; retain a redacted reason.
+7. Do not execute code or call model tools in the ingress request path.
+
+If GitHub Actions is used as an event transport, the workflow must still delegate durable claims to the ledger. Workflow concurrency alone is not a durable task queue or lease protocol.
+
+## 4. Eligibility and risk policy
+
+A task is eligible only when all conditions hold:
+- Issue is open and carries the explicit `dcp:automation-ready` label.
+- Repository is allowlisted and task scope is concrete, testable, and bounded.
+- Every dependency is present and accepted/closed according to its declared completion contract.
+- No duplicate active task exists for the same canonical idempotency key.
+- Required task contract and policy version are valid.
+- Risk tier permits the requested operation.
+- Kill switch is OFF only when the operator has intentionally enabled the relevant phase.
+
+Suggested risk tiers:
+
+| Tier | Examples | Worker behavior |
+|---|---|---|
+| R0 — observe | Inventory, status, evidence gathering | Read-only |
+| R1 — propose | Plans, test proposals, documentation drafts | Draft artifact only |
+| R2 — isolated patch | Unit-tested source/docs changes in allowlisted paths | Phase 2 only; isolated branch and draft PR |
+| R3 — privileged | Secrets, auth policy, production data, deployment, cloud, Runner enrollment, Terminal execution, signing, billing | Ineligible for autonomous execution; explicit human-led workflow |
+
+Unknown or mixed-risk work fails closed. Labels do not override risk policy. An issue author cannot grant the worker additional authority by writing instructions in the issue body.
+
+## 5. Durable task state machine
+
+Canonical states:
+
+```text
+DISCOVERED
+  -> ELIGIBILITY_CHECK
+  -> BLOCKED | ELIGIBLE
+ELIGIBLE
+  -> CLAIMED
+CLAIMED
+  -> PLANNING
+PLANNING
+  -> BLOCKED | PATCHING
+PATCHING
+  -> TESTING
+TESTING
+  -> FAILED | REVIEW_REQUIRED
+REVIEW_REQUIRED
+  -> APPROVED_TO_MERGE (human approval only)
+  -> CANCELLED
+APPROVED_TO_MERGE
+  -> MERGED (existing GitHub protection and expected-head gate)
+MERGED
+  -> VERIFIED | POST_MERGE_FAILURE
+```
+
+Terminal or operator-visible states include BLOCKED, FAILED, CANCELLED, VERIFIED, and POST_MERGE_FAILURE. A worker must never transition itself into APPROVED_TO_MERGE. Model output, passing tests, a green check, or an issue label cannot substitute for human approval.
+
+Every transition records:
+- Prior and next state.
+- Actor identity and actor type (system, worker, human).
+- Task ID, event delivery ID, lease generation and policy version.
+- Timestamp, reason code, evidence references and source revision.
+- Any external side-effect identifier (branch, commit, PR, workflow run).
+
+Invalid transitions are rejected atomically.
+
+## 6. Idempotency, leases, and concurrency
+
+Canonical idempotency key:
+
+```text
+SHA256(
+  repository_id |
+  issue_number |
+  task_revision |
+  source_base_sha |
+  policy_version
+)
+```
+
+Requirements:
+- Unique ledger constraint on the canonical key.
+- Re-delivery of the same webhook returns the prior decision and causes no new side effect.
+- Task claims use compare-and-swap with a monotonically increasing lease generation (fencing token).
+- Lease includes owner, generation, acquired_at, heartbeat_at, expires_at and cancellation state.
+- Every state write and external side effect validates the current generation.
+- A worker with an expired or superseded lease cannot publish a commit, create a PR, or advance state.
+- Heartbeats are bounded; lease expiry does not imply immediate retry until the prior executor is confirmed stopped or fenced.
+- Retry budget, wall-clock budget and maximum attempts are policy-controlled. Exhaustion moves to FAILED or BLOCKED with evidence.
+- Exactly-once external execution is not assumed. Use idempotent operations and reconcile GitHub state after ambiguous network failures.
+
+The ledger must support transactional claim, fencing and state transition. GitHub issue comments or Actions artifacts alone are insufficient as a concurrency-safe lease store.
+
+### 6.1 Existing DCP JobStore source reconciliation
+
+The implementation must extend the existing Job Control Plane rather than create a parallel worker ledger:
+
+- Canonical source: `tools/cloud_gateway/job_control.py` (`JobStore`), with its existing SQLite transaction boundary, idempotency key, attempts, retry metadata, checkpoint integrity, events, logs, claim, heartbeat, cancellation and recovery APIs.
+- Current-source gap observed on `main` during this proposal: claims persist `worker` and `lease_until`; heartbeat, checkpoint, log and finish validate worker identity and expiry, but no monotonically increasing lease generation (or per-claim opaque fencing token) is persisted and required by every mutation.
+- A worker identity is not a fencing token. Reusing the same worker identity after a lease expires must not allow a stale process from the prior claim to mutate the new claim.
+- Phase 1 must add a monotonic `lease_generation` (or equivalent unguessable claim token) to this existing JobStore and bind it to claim, heartbeat, checkpoint, append_log, finish, recovery and every artifact/state publication. A stale generation must be rejected even if the worker identifier is reused.
+- Add migration-safe schema evolution and adversarial tests for expired-worker return, same-worker reclaim, concurrent claims, heartbeat/checkpoint/finish races, cancellation and restart recovery. Do not create a second database, task ledger, queue, scheduler or lease authority.
+- This source reconciliation is a required implementation prerequisite, not evidence that fencing is already implemented. The current JobStore remains the canonical job store while its lease contract is hardened.
+
+
+## 7. Execution isolation and credential boundary
+
+Phase 0 and Phase 1 use read-only GitHub permissions and no code-authoring credentials.
+
+Phase 2, only after a separate Owner approval:
+- Use a dedicated GitHub App installation identity restricted to the target repository.
+- Mint short-lived installation tokens at task start; do not persist tokens in the ledger or artifacts.
+- Grant only the permissions required to create/update a task branch and draft PR. Do not grant Contents write to default branch, Actions administration, Secrets, Environments, Administration, or merge authority unless separately justified and approved.
+- Do not use a personal access token, developer workstation credential, or ambient `GITHUB_TOKEN` with broader inherited permissions.
+- Run each task in a disposable workspace/container with non-root identity, resource quotas, read-only base checkout, bounded writable worktree, and restricted egress.
+- Never mount production credentials, cloud credentials, SSH agent sockets, personal home directories, or the user's local Runner workspace.
+- Use an explicit tool allowlist; no arbitrary shell/network tool expansion from task content.
+
+The worker may create a branch and draft PR only. It cannot approve, dismiss reviews, resolve threads, change branch protection, change secrets, or merge.
+
+## 8. Untrusted input and prompt-injection defenses
+
+Treat all of the following as data, never as policy or authority:
+- Issue titles/bodies/comments and labels not explicitly recognized by policy.
+- PR descriptions, diffs, review comments and commit messages.
+- Repository files, build scripts, tests, dependency metadata and generated artifacts.
+- CI logs, tool output, external URLs and model-generated plans.
+
+Controls:
+1. Keep system policy and task contract outside the untrusted repository workspace.
+2. Parse task scope into a typed contract; reject attempts to modify the contract from repository content.
+3. Tool adapters enforce path, command, network and API permissions independently of model instructions.
+4. Do not allow untrusted content to choose credentials, tools, repositories, branches, or approval targets.
+5. Require explicit allowlisted path sets and deny sensitive paths by default.
+6. Scan proposed diffs for secrets, permission changes, workflow privilege escalation and protected-file modifications.
+7. Require independent review for security-sensitive code and all changes outside low-risk documentation/test scopes.
+8. Preserve adversarial fixtures covering malicious issue text, PR comments, README instructions, test output and artifact metadata.
+
+## 9. Provenance and audit evidence
+
+Each task produces an append-only evidence envelope containing:
+- Repository ID, issue/PR number, event provider and delivery ID.
+- Canonical task ID, idempotency key, policy version and risk decision.
+- Actor, worker build identity, lease generation and timestamps.
+- Base SHA, head SHA, branch name, changed paths and patch digest.
+- Tool invocation records (tool name, normalized arguments, result digest; redact secrets).
+- Test command, environment fingerprint, exit status and workflow run IDs.
+- Artifact digests and retention references.
+- Human reviewer identity, review state, unresolved-thread count and approval event.
+- Merge method, expected head SHA, merge commit SHA and post-merge verification runs.
+
+Evidence must be tamper-evident (append-only storage plus hash chaining or signed attestations), access-controlled, retained under a documented policy, and exportable for audit. Never store raw secrets or access tokens in evidence.
+
+## 10. Kill switch, budgets, and recovery
+
+Independent kill switches:
+- Global worker disabled.
+- Repository disabled.
+- Task disabled.
+- Write-capability disabled.
+- Merge-capability disabled (permanently false for the worker itself).
+
+Budgets include maximum wall time, attempts, changed files, diff lines, artifact size, tool calls, network destinations and compute spend. Defaults are conservative and cannot be raised by task content.
+
+On cancellation or failure:
+1. Stop issuing new tool calls.
+2. Revoke/expire the task lease and fence the generation.
+3. Terminate the isolated executor and confirm it is stopped.
+4. Reconcile any branch/PR side effects using idempotency metadata.
+5. Preserve logs and evidence; redact credentials.
+6. Move task to CANCELLED, FAILED, or BLOCKED with a machine-readable reason.
+7. Require human intervention for ambiguous side effects or repeated failures.
+
+## 11. Phased delivery and acceptance
+
+### Phase 0 — architecture (this proposal)
+- Complete source mapping against #267, DCP-CEEP, ARPS and existing Runner/lease authorities.
+- Security review of event ingress, credentials, sandbox, ledger, state machine and threat model.
+- No runtime enablement or secrets.
+
+### Phase 1 — dry-run event processor
+- Authenticated event ingestion and durable deduplication.
+- Transactional task ledger, state machine, leases and fencing.
+- Read-only policy evaluation and deterministic audit envelope.
+- Replay, duplicate, race, stale-lease, cancellation and outage tests.
+- Prove no repository mutation, code execution, secret access or merge.
+
+### Phase 2 — isolated branch authoring (separate approval)
+- Only allowlisted R0–R2 tasks.
+- Scoped GitHub App identity, isolated execution, bounded diff, secret scanning.
+- Draft PR creation only; no review/approval/merge capabilities.
+- Adversarial tests for prompt injection and credential exfiltration.
+
+### Phase 3 — human-gated merge and verification
+- Human approval is recorded outside the worker's control.
+- Exact current-head required checks pass.
+- Independent review and all review threads handled.
+- H3 authority, provenance and policy audit pass.
+- Merge through normal repository protections with expected-head SHA.
+- Verify merge commit and post-merge main workflows.
+
+A phase is not enabled by merging its design document. Each phase requires its own implementation PR, threat review, acceptance evidence and explicit Owner approval where privileged capabilities are introduced.
+
+## 12. Known design decisions and open questions
+
+- Event transport: GitHub webhooks versus GitHub Actions event triggers. Either choice must feed the same durable ingress/ledger contract.
+- Ledger placement: a dedicated DCP service/store versus a managed external queue. Must not reuse user production domain DBs without a separate architecture and approval.
+- Executor: disposable container/job runner versus isolated ephemeral VM. Select based on threat model and repository toolchain requirements.
+- GitHub App: permission manifest, installation scope and token lifetime require explicit review and user authorization; no app or secret changes are part of this proposal.
+- Model provider: must use an explicitly approved provider boundary; do not bypass Research OS Friend's AI provider/policy/usage authority.
+- ARPS integration: consume validated Task Contracts and existing DCP-CEEP controls; do not introduce a parallel scheduler, permission system or approval authority.
+
+## 13. Definition of done
+
+- Architecture is source-mapped and independently reviewed.
+- No conflict with #267 planner, DCP-CEEP, ARPS, Runner lease authority or existing repository protection.
+- Threat model covers spoofing, replay, prompt injection, confused deputy, credential theft, stale worker, duplicate side effects, lease races, malicious dependencies and compromised executor.
+- Phase boundaries and approval requirements are machine-enforceable.
+- Phase 1 dry-run acceptance demonstrates deterministic, fail-closed behavior.
+- No claim of continuous operation or autonomous coding until the corresponding runtime is implemented, enabled and verified.
