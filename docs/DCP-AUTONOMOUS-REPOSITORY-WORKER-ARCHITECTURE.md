@@ -145,6 +145,18 @@ Requirements:
 
 The ledger must support transactional claim, fencing and state transition. GitHub issue comments or Actions artifacts alone are insufficient as a concurrency-safe lease store.
 
+### 6.1 Existing DCP JobStore source reconciliation
+
+The implementation must extend the existing Job Control Plane rather than create a parallel worker ledger:
+
+- Canonical source: `tools/cloud_gateway/job_control.py` (`JobStore`), with its existing SQLite transaction boundary, idempotency key, attempts, retry metadata, checkpoint integrity, events, logs, claim, heartbeat, cancellation and recovery APIs.
+- Current-source gap observed on `main` during this proposal: claims persist `worker` and `lease_until`; heartbeat, checkpoint, log and finish validate worker identity and expiry, but no monotonically increasing lease generation (or per-claim opaque fencing token) is persisted and required by every mutation.
+- A worker identity is not a fencing token. Reusing the same worker identity after a lease expires must not allow a stale process from the prior claim to mutate the new claim.
+- Phase 1 must add a monotonic `lease_generation` (or equivalent unguessable claim token) to this existing JobStore and bind it to claim, heartbeat, checkpoint, append_log, finish, recovery and every artifact/state publication. A stale generation must be rejected even if the worker identifier is reused.
+- Add migration-safe schema evolution and adversarial tests for expired-worker return, same-worker reclaim, concurrent claims, heartbeat/checkpoint/finish races, cancellation and restart recovery. Do not create a second database, task ledger, queue, scheduler or lease authority.
+- This source reconciliation is a required implementation prerequisite, not evidence that fencing is already implemented. The current JobStore remains the canonical job store while its lease contract is hardened.
+
+
 ## 7. Execution isolation and credential boundary
 
 Phase 0 and Phase 1 use read-only GitHub permissions and no code-authoring credentials.
