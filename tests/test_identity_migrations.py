@@ -63,6 +63,18 @@ class IdentityMigrationTests(unittest.TestCase):
                 with self.assertRaises(sqlite3.IntegrityError):
                     self.add_principal("p-" + str(len(issuer)), issuer, "subject")
 
+    def test_issuer_rejects_whitespace_control_and_non_ascii_characters(self):
+        self.migrate()
+        for issuer in (
+            "https://issuer.example ",
+            "https://issuer.example\\n",
+            "https://issuer.example\\t",
+            "https://issuer-é.example",
+        ):
+            with self.subTest(issuer=repr(issuer)):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.add_principal("p-" + str(len(issuer)), issuer, "subject")
+
     def test_duplicate_exact_issuer_subject_is_rejected(self):
         self.migrate()
         self.add_principal("p1", "https://issuer.example", "subject")
@@ -76,6 +88,13 @@ class IdentityMigrationTests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT count(*) FROM identity_principals"
         ).fetchone()[0], 2)
+
+    def test_subject_rejects_control_and_non_ascii_characters(self):
+        self.migrate()
+        for subject in ("subject\nwith-control", "subject\x00with-nul", "non-ascii-é"):
+            with self.subTest(subject=repr(subject)):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.add_principal("p-" + str(len(subject)), "https://issuer.example", subject)
 
     def test_personal_tenant_is_unique_per_principal(self):
         self.migrate()
@@ -158,6 +177,14 @@ class IdentityMigrationTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row["classification"], "legacy_unassigned")
         self.assertNotIn("payload", row.keys())
+
+    def test_legacy_quarantine_rejects_unverified_owner_classification(self):
+        self.migrate()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute(
+                "INSERT INTO identity_legacy_quarantine VALUES(?,?,?,?,?)",
+                ("jobs.sqlite3", "job", "legacy-2", "verified_owner", None),
+            )
 
     def test_interrupted_migration_rolls_back_and_can_be_retried(self):
         def deny_membership_table(action, arg1, arg2, database, trigger):
