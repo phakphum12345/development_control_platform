@@ -28,7 +28,7 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_stores_hash_and_returns_immutable_metadata(self):
         payload = b"flutter-build-output"
         metadata = self.artifacts.store(
-            self.jobs, self.job["id"], "runner-artifact", "app-release.apk",
+            self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"], "app-release.apk",
             io.BytesIO(payload), len(payload),
         )
         self.assertEqual(metadata["sha256"], hashlib.sha256(payload).hexdigest())
@@ -42,18 +42,18 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_rejects_path_names_oversize_and_non_owner(self):
         payload = b"payload"
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "../escape.apk", io.BytesIO(payload), len(payload))
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "other-runner",
+            self.artifacts.store(self.jobs, self.job["id"], "other-runner", self.claimed["lease_generation"],
                                  "app.apk", io.BytesIO(payload), len(payload))
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "huge.bin", io.BytesIO(b"x" * 2049), 2049)
 
     def test_rejects_truncated_upload_and_does_not_leave_blob(self):
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "partial.zip", io.BytesIO(b"x"), 10)
         self.assertEqual(self.artifacts.list_for_job(self.job["id"]), [])
 
@@ -65,7 +65,7 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_download_rejects_blob_tampering(self):
         payload = b"original-build-output"
         metadata = self.artifacts.store(
-            self.jobs, self.job["id"], "runner-artifact", "bundle.zip",
+            self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"], "bundle.zip",
             io.BytesIO(payload), len(payload),
         )
         _, path = self.artifacts.get(metadata["id"])

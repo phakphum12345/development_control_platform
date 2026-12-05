@@ -1,6 +1,7 @@
 """Runner-authenticated Terminal grant verification API tests."""
 import json
 import tempfile
+from contextlib import contextmanager
 import threading
 import time
 import unittest
@@ -22,6 +23,13 @@ class _Jobs:
 
     def get(self, job_id):
         return self.row if self.row and self.row["id"] == job_id else None
+
+    @contextmanager
+    def lease_guard(self, job_id, worker, lease_generation):
+        if (not self.row or self.row["id"] != job_id or self.row.get("worker") != worker
+                or self.row.get("lease_generation") != lease_generation):
+            raise RuntimeError("stale lease")
+        yield self.row
 
 
 class TerminalGrantRunnerAPITests(unittest.TestCase):
@@ -53,7 +61,7 @@ class TerminalGrantRunnerAPITests(unittest.TestCase):
         )
         self.jobs = _Jobs({
             "id": self.job_id, "target": "terminal_script", "state": "running",
-            "worker": self.worker,
+            "worker": self.worker, "lease_generation": 1,
             "lease_until": (datetime.now(timezone.utc) + timedelta(seconds=60)).isoformat(),
             "payload": {
                 "source_type": "terminal_script",

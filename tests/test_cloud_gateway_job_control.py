@@ -155,9 +155,9 @@ class JobStoreTests(unittest.TestCase):
         job, _ = self.create()
         claimed = self.store.claim("local-worker-1")
         self.assertEqual(claimed["id"], job["id"])
-        self.store.heartbeat(job["id"], "local-worker-1")
-        self.store.append_log(job["id"], "local-worker-1", "tests started")
-        done = self.store.finish(job["id"], "local-worker-1", "succeeded", {"exit_code": 0})
+        self.store.heartbeat(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"])
+        self.store.append_log(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"], "tests started")
+        done = self.store.finish(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"], "succeeded", {"exit_code": 0})
         self.assertEqual(done["state"], "succeeded")
         self.assertIsNone(done["worker"], "terminal jobs must release their active lease owner")
         self.assertEqual(done["last_worker"], "local-worker-1")
@@ -182,6 +182,13 @@ class JobStoreTests(unittest.TestCase):
                         result TEXT, error_code TEXT
                     )
                 """)
+                db.execute(
+                    "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    ("legacy-job", "legacy-idem", "legacy-fingerprint", "owner/repo", "a" * 40,
+                     "test", "queued", '{"repository":"owner/repo"}', "2026-01-01T00:00:00+00:00",
+                     "2026-01-01T00:00:00+00:00"),
+                )
             migrated = JobStore(str(path))
             with migrated.db() as db:
                 columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
@@ -192,6 +199,13 @@ class JobStoreTests(unittest.TestCase):
             self.assertIn("checkpoint_seq", columns)
             self.assertIn("checkpoint_sha256", columns)
             self.assertIn("retry_after", columns)
+            self.assertIn("lease_generation", columns)
+            with migrated.db() as db:
+                legacy = db.execute("SELECT id,state,payload,lease_generation FROM jobs WHERE id='legacy-job'").fetchone()
+            self.assertEqual(legacy["id"], "legacy-job")
+            self.assertEqual(legacy["state"], "queued")
+            self.assertEqual(legacy["payload"], '{"repository":"owner/repo"}')
+            self.assertEqual(legacy["lease_generation"], 0)
 
     def test_cancel_queued_and_running(self):
         queued, _ = self.create()
@@ -200,8 +214,8 @@ class JobStoreTests(unittest.TestCase):
         self.store.claim("local-worker-1")
         self.assertEqual(self.store.cancel(running["id"])["state"], "cancel_requested")
         with self.assertRaises(JobConflict):
-            self.store.finish(running["id"], "local-worker-1", "succeeded")
-        self.assertEqual(self.store.finish(running["id"], "local-worker-1", "cancelled")["state"], "cancelled")
+            self.store.finish(running["id"], "local-worker-1", self.store.get(running["id"])["lease_generation"], "succeeded")
+        self.assertEqual(self.store.finish(running["id"], "local-worker-1", self.store.get(running["id"])["lease_generation"], "cancelled")["state"], "cancelled")
 
     def test_expired_lease_is_requeued_and_old_worker_is_fenced(self):
         job, _ = self.create()
@@ -213,7 +227,7 @@ class JobStoreTests(unittest.TestCase):
                 ("2000-01-01T00:00:00+00:00", job["id"]),
             )
         with self.assertRaises(JobConflict):
-            self.store.heartbeat(job["id"], "local-worker-1")
+            self.store.heartbeat(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"])
         recovered = self.store.recover_expired_leases()
         self.assertEqual(recovered, [{"id": job["id"], "state": "unknown", "retry_after": None}])
         self.assertEqual(self.store.get(job["id"])["state"], "unknown")
@@ -223,7 +237,7 @@ class JobStoreTests(unittest.TestCase):
         reclaimed = self.store.claim("local-worker-2")
         self.assertEqual(reclaimed["worker"], "local-worker-2")
         with self.assertRaises(JobConflict):
-            self.store.finish(job["id"], "local-worker-1", "succeeded")
+            self.store.finish(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"], "succeeded")
 
     def test_expired_worker_lease_retries_are_bounded(self):
         job, _ = self.create("job-retry-limit-01")
@@ -238,7 +252,7 @@ class JobStoreTests(unittest.TestCase):
                 "safe_to_resume": True,
                 "data": {"outcome": "succeeded", "result": {"completed_units": attempt}},
             }
-            self.store.checkpoint(job["id"], "retry-worker-" + str(attempt), attempt, checkpoint)
+            self.store.checkpoint(job["id"], "retry-worker-" + str(attempt), self.store.get(job["id"])["lease_generation"], attempt, checkpoint)
             with self.store.db() as db:
                 db.execute(
                     "UPDATE jobs SET lease_until=? WHERE id=?",
@@ -259,7 +273,7 @@ class JobStoreTests(unittest.TestCase):
             self.assertEqual(claimed["checkpoint"]["step"], "ready-to-finish")
 
         self.store.checkpoint(
-            job["id"], "retry-worker-3", 3,
+            job["id"], "retry-worker-3", self.store.get(job["id"])["lease_generation"], 3,
             {"version": 1, "step": "ready-to-finish", "safe_to_resume": True,
              "data": {"outcome": "succeeded", "result": {"done": False}}},
         )
@@ -295,22 +309,22 @@ class JobStoreTests(unittest.TestCase):
             "version": 1, "step": "inventory-complete",
             "safe_to_resume": True, "data": {"files_seen": 12},
         }
-        saved = self.store.checkpoint(job["id"], "checkpoint-worker", 1, checkpoint)
+        saved = self.store.checkpoint(job["id"], "checkpoint-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         self.assertEqual(saved["checkpoint_seq"], 1)
         self.assertEqual(saved["checkpoint"], checkpoint)
         self.assertEqual(saved["checkpoint_integrity"], "verified")
-        replay = self.store.checkpoint(job["id"], "checkpoint-worker", 1, checkpoint)
+        replay = self.store.checkpoint(job["id"], "checkpoint-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         self.assertEqual(replay["checkpoint_sha256"], saved["checkpoint_sha256"])
         with self.assertRaises(JobConflict):
             self.store.checkpoint(
-                job["id"], "checkpoint-worker", 1,
+                job["id"], "checkpoint-worker", self.store.get(job["id"])["lease_generation"], 1,
                 {**checkpoint, "data": {"files_seen": 13}},
             )
         with self.assertRaises(JobConflict):
-            self.store.checkpoint(job["id"], "checkpoint-worker", 3, checkpoint)
+            self.store.checkpoint(job["id"], "checkpoint-worker", self.store.get(job["id"])["lease_generation"], 3, checkpoint)
         with self.assertRaises(ValueError):
             self.store.checkpoint(
-                job["id"], "checkpoint-worker", 2,
+                job["id"], "checkpoint-worker", self.store.get(job["id"])["lease_generation"], 2,
                 {"version": 1, "step": "bad", "safe_to_resume": True,
                  "data": {"api_token": "must-not-be-stored"}},
             )
@@ -320,7 +334,7 @@ class JobStoreTests(unittest.TestCase):
         job, _ = self.create("job-unsafe-checkpoint-01")
         self.store.claim("unsafe-worker")
         self.store.checkpoint(
-            job["id"], "unsafe-worker", 1,
+            job["id"], "unsafe-worker", self.store.get(job["id"])["lease_generation"], 1,
             {"version": 1, "step": "external-side-effect", "safe_to_resume": False, "data": {}},
         )
         with self.store.db() as db:
@@ -340,7 +354,7 @@ class JobStoreTests(unittest.TestCase):
             "safe_to_resume": True,
             "data": {"outcome": "succeeded", "result": {"verified": True}},
         }
-        self.store.checkpoint(job["id"], "tamper-worker", 1, checkpoint)
+        self.store.checkpoint(job["id"], "tamper-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         tampered = {
             "version": 1, "step": "ready-to-finish",
             "safe_to_resume": True,
@@ -367,7 +381,7 @@ class JobStoreTests(unittest.TestCase):
             "safe_to_resume": True,
             "data": {"outcome": "succeeded", "result": {}},
         }
-        self.store.checkpoint(job["id"], "corrupt-worker", 1, checkpoint)
+        self.store.checkpoint(job["id"], "corrupt-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         with self.store.db() as db:
             db.execute(
                 "UPDATE jobs SET checkpoint_json=?,checkpoint_sha256=?,lease_until=? WHERE id=?",
@@ -406,7 +420,7 @@ class JobStoreTests(unittest.TestCase):
             "safe_to_resume": True,
             "data": {"outcome": "succeeded", "result": {}},
         }
-        self.store.checkpoint(job["id"], "malformed-digest-worker", 1, checkpoint)
+        self.store.checkpoint(job["id"], "malformed-digest-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         with self.store.db() as db:
             db.execute(
                 "UPDATE jobs SET checkpoint_sha256=?,lease_until=? WHERE id=?",
@@ -427,7 +441,7 @@ class JobStoreTests(unittest.TestCase):
             "safe_to_resume": True,
             "data": {"outcome": "succeeded", "result": {}},
         }
-        self.store.checkpoint(job["id"], "digest-worker", 1, checkpoint)
+        self.store.checkpoint(job["id"], "digest-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         with self.store.db() as db:
             db.execute(
                 "UPDATE jobs SET checkpoint_sha256=NULL,lease_until=? WHERE id=?",
@@ -444,7 +458,7 @@ class JobStoreTests(unittest.TestCase):
         job, _ = self.create("job-nonterminal-checkpoint-01")
         self.store.claim("nonterminal-worker")
         self.store.checkpoint(
-            job["id"], "nonterminal-worker", 1,
+            job["id"], "nonterminal-worker", self.store.get(job["id"])["lease_generation"], 1,
             {"version": 1, "step": "source-materialized", "safe_to_resume": True,
              "data": {"source_sha256": "a" * 64}},
         )
@@ -460,12 +474,12 @@ class JobStoreTests(unittest.TestCase):
         self.store.claim("right-worker")
         checkpoint = {"version": 1, "step": "safe", "safe_to_resume": True, "data": {}}
         with self.assertRaises(JobConflict):
-            self.store.checkpoint(job["id"], "wrong-worker", 1, checkpoint)
+            self.store.checkpoint(job["id"], "wrong-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
         with self.store.db() as db:
             db.execute("UPDATE jobs SET lease_until=? WHERE id=?",
                        ("2000-01-01T00:00:00+00:00", job["id"]))
         with self.assertRaises(JobConflict):
-            self.store.checkpoint(job["id"], "right-worker", 1, checkpoint)
+            self.store.checkpoint(job["id"], "right-worker", self.store.get(job["id"])["lease_generation"], 1, checkpoint)
 
     def test_resume_unknown_requires_state_and_attempt_budget(self):
         job, _ = self.create("job-resume-unknown-01")
@@ -530,7 +544,7 @@ class JobStoreTests(unittest.TestCase):
         job, _ = self.create("job-cancel-retry-wait-01")
         self.store.claim("retry-wait-worker")
         self.store.checkpoint(
-            job["id"], "retry-wait-worker", 1,
+            job["id"], "retry-wait-worker", self.store.get(job["id"])["lease_generation"], 1,
             {"version": 1, "step": "ready-to-finish", "safe_to_resume": True,
              "data": {"outcome": "succeeded", "result": {}}},
         )
@@ -547,9 +561,44 @@ class JobStoreTests(unittest.TestCase):
         job, _ = self.create()
         self.store.claim("local-worker-1")
         with self.assertRaises(JobConflict):
-            self.store.append_log(job["id"], "other-worker", "forged")
+            self.store.append_log(job["id"], "other-worker", self.store.get(job["id"])["lease_generation"], "forged")
         with self.assertRaises(JobNotFound):
             self.store.cancel("missing")
+
+
+    def test_same_worker_stale_generation_cannot_mutate_reclaimed_job(self):
+        job, _ = self.create("job-same-worker-fencing-01")
+        first = self.store.claim("same-worker")
+        first_generation = first["lease_generation"]
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish", "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {"version": 1}},
+        }
+        self.store.checkpoint(job["id"], "same-worker", first_generation, 1, checkpoint)
+        with self.store.db() as db:
+            db.execute("UPDATE jobs SET lease_until=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", job["id"]))
+        self.assertEqual(self.store.recover_expired_leases()[0]["state"], "retry_wait")
+        with self.store.db() as db:
+            db.execute("UPDATE jobs SET retry_after=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", job["id"]))
+        second = self.store.claim("same-worker")
+        second_generation = second["lease_generation"]
+        self.assertGreater(second_generation, first_generation)
+        with self.assertRaises(JobConflict):
+            self.store.heartbeat(job["id"], "same-worker", first_generation)
+        with self.assertRaises(JobConflict):
+            self.store.checkpoint(job["id"], "same-worker", first_generation, 2,
+                                  {"version": 1, "step": "stale", "safe_to_resume": False, "data": {}})
+        with self.assertRaises(JobConflict):
+            self.store.append_log(job["id"], "same-worker", first_generation, "stale log")
+        with self.assertRaises(JobConflict):
+            self.store.finish(job["id"], "same-worker", first_generation, "succeeded", {"stale": True})
+        current = self.store.get(job["id"])
+        self.assertEqual(current["state"], "running")
+        self.assertEqual(current["lease_generation"], second_generation)
+        self.assertEqual(current["checkpoint"]["data"]["result"]["version"], 1)
+        self.assertEqual(self.store.logs(job["id"]), [])
 
 if __name__ == "__main__":
     unittest.main()

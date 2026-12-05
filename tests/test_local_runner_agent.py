@@ -146,6 +146,7 @@ class RunnerAgentTests(unittest.TestCase):
             self.assertEqual(request[2], "Bearer " + TOKEN)
 
     def test_runner_client_verifies_terminal_grant_using_runner_credential(self):
+        self.client.claim(lease_seconds=30)
         grant_id = "223e4567-e89b-42d3-a456-426614174000"
         result = self.client.verify_terminal_grant(JOB_ID, grant_id)
         self.assertTrue(result["authorized"])

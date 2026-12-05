@@ -332,3 +332,28 @@ restores the caller's process environment after exit.
 - Local Runner requires the selected project ID in `DCP_RUNNER_TRUSTED_LOCAL_PROJECTS`, verifies the queued SHA-256, materializes the snapshot and dispatches only supported fixed build/test targets.
 - Focused coverage: `tests/test_cloud_gateway_local_projects.py`, `tests/test_local_project_snapshot.py`, `tests/test_local_runner_pipeline_e2e.py`, and `tests/test_dashboard_contract.py`.
 - Acceptance still required: live authenticated Dashboard-to-Gateway workflow on Windows, real Windows Runner build/artifact/download verification, and workspace cleanup/reconciliation after forced Runner interruption.
+
+
+## Monotonic lease fencing generations
+
+The existing `jobs` table is extended additively with
+`lease_generation INTEGER NOT NULL DEFAULT 0`. Existing rows and their payload,
+checkpoint, log, event, retry and provenance data are preserved. No migration
+resets or rewrites existing job work.
+
+Each successful claim increments `lease_generation` inside the existing
+`BEGIN IMMEDIATE` transaction. The authenticated Runner claim response returns
+the generation to that Runner process. Heartbeat, checkpoint, log append,
+finish, artifact finalization and Terminal grant consumption must present the
+same generation as the active claim. Worker ID remains audit provenance and is
+not sufficient proof of current ownership.
+
+A later claim by the same worker ID receives a strictly greater generation.
+Every request from an earlier process is rejected even if its worker ID matches.
+Artifact publication and one-time Terminal grant consumption hold the JobStore
+write transaction across their final lease check and side effect commit, so a
+reclaim cannot race between validation and publication.
+
+The generation is returned only in the authenticated Runner claim response; it
+is not included in ordinary Dashboard job responses. Legacy rows begin at
+generation zero and receive generation one on their first post-migration claim.
