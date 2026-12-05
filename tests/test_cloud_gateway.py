@@ -118,6 +118,78 @@ class HTTPTests(unittest.TestCase):
   with urlopen(req) as r: self.assertEqual(r.status,200); second=json.loads(r.read())
   self.assertEqual(first["id"],second["id"])
 
+class RunnerPreflightHTTPTests(unittest.TestCase):
+ def setUp(self):
+  from tools.cloud_gateway.runner_registry import RunnerRegistry
+  self.tmp=tempfile.TemporaryDirectory()
+  self.service=GatewayService(settings(),RunnerStore(str(Path(self.tmp.name)/"gateway.sqlite3")),FakeProvider())
+  from tools.cloud_gateway.job_control import JobStore
+  self.service.job_store=JobStore(str(Path(self.tmp.name)/"jobs.sqlite3"))
+  self.service.runner_registry=RunnerRegistry(Path(self.tmp.name)/"runners.sqlite3")
+  self.runner_token="runner-preflight-secret-which-is-at-least-32"
+  self.server=ThreadingHTTPServer(
+   ("127.0.0.1",0),
+   make_handler(self.service,"test-secret",runner_tokens={"runner-test":self.runner_token}),
+  )
+  self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
+  self.url=f"http://127.0.0.1:{self.server.server_port}"
+ def tearDown(self):
+  self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
+ def request(self,path,payload=None,token=None):
+  headers={"Accept":"application/json"}
+  if token: headers["Authorization"]="Bearer "+token
+  data=json.dumps(payload).encode() if payload is not None else None
+  if data is not None: headers["Content-Type"]="application/json"
+  req=Request(self.url+path,data=data,method="POST",headers=headers)
+  try:
+   with urlopen(req) as response: return response.status,json.loads(response.read())
+  except HTTPError as error:
+   try: return error.code,json.loads(error.read())
+   finally: error.close()
+ def report(self):
+  return {
+   "schema_version":1,"host_os":"linux",
+   "tools":{
+    "git":{"installed":True,"version":"git version 2.0"},
+    "flutter":{"installed":True,"version":"Flutter 3.50.1"},
+    "android_sdk":{"installed":True,"version":"/home/private-user/Android/Sdk"},
+   },
+   "detected_capabilities":["flutter","web","android"],
+   "missing_required_tools":[],"minimum_agent_prerequisites_met":True,
+   "execution_enabled":False,"gateway_contacted":False,
+  }
+ def test_preflight_requires_runner_credential_and_prior_enrollment(self):
+  status,_=self.request("/v1/runner/preflight",{"report":self.report()})
+  self.assertEqual(status,401)
+  status,_=self.request("/v1/runner/preflight",{"report":self.report()},self.runner_token)
+  self.assertEqual(status,409)
+ def test_enroll_then_authenticated_preflight_reports_inventory_without_authorizing(self):
+  status,data=self.request(
+   "/v1/runner/enroll",
+   {"host_os":"linux","capabilities":["flutter","web"]},
+   self.runner_token,
+  )
+  self.assertEqual(status,200); self.assertEqual(data["runner"]["state"],"offline")
+  status,data=self.request("/v1/runner/preflight",{"report":self.report()},self.runner_token)
+  self.assertEqual(status,200)
+  runner=data["runner"]
+  self.assertIsNotNone(runner["preflight_reported_at"])
+  self.assertEqual(runner["preflight_report"]["tools"]["android_sdk"]["version"],"present")
+  self.assertNotIn("/home/private-user",json.dumps(runner))
+  self.assertEqual(runner["state"],"offline")
+  self.assertEqual(runner["connection_state"],"disconnected")
+  self.assertNotIn("authorization",runner)
+ def test_preflight_rejects_execution_enabled_claim(self):
+  self.request(
+   "/v1/runner/enroll",
+   {"host_os":"linux","capabilities":["flutter","web"]},
+   self.runner_token,
+  )
+  report=self.report(); report["execution_enabled"]=True
+  status,_=self.request("/v1/runner/preflight",{"report":report},self.runner_token)
+  self.assertEqual(status,400)
+
+
 class DocumentWorkflowHTTPTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.base=Path(self.tmp.name)

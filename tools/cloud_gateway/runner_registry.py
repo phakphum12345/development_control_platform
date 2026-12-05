@@ -17,6 +17,27 @@ _OS = {"linux", "windows", "macos"}
 _CAPABILITIES = {"flutter", "android", "web", "linux", "windows", "macos", "ios", "playwright", "terminal"}
 
 
+_PREFLIGHT_TOOLS = frozenset({
+    "python", "git", "flutter", "node", "playwright", "java", "android_sdk",
+    "adb", "visual_studio", "xcodebuild", "xcrun", "cocoapods",
+    "clang", "cmake", "ninja",
+})
+
+
+def _safe_preflight_version(value: str | None, installed: bool) -> str | None:
+    """Keep version-like text only; never persist host paths or path-bearing output."""
+    if not isinstance(value, str) or not value:
+        return None
+    safe = (
+        len(value) <= 120
+        and value[0].isascii()
+        and value[0].isalnum()
+        and value.isascii()
+        and all(char.isalnum() or char in " ._+()-" for char in value)
+    )
+    return value if safe else ("present" if installed else None)
+
+
 class WorkerNotFound(KeyError):
     pass
 
@@ -47,9 +68,16 @@ class RunnerRegistry:
                     capabilities TEXT NOT NULL,
                     state TEXT NOT NULL,
                     registered_at TEXT NOT NULL,
-                    last_seen TEXT NOT NULL
+                    last_seen TEXT NOT NULL,
+                    preflight_json TEXT,
+                    preflight_reported_at TEXT
                 )
             """)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(local_runners)")}
+            if "preflight_json" not in columns:
+                conn.execute("ALTER TABLE local_runners ADD COLUMN preflight_json TEXT")
+            if "preflight_reported_at" not in columns:
+                conn.execute("ALTER TABLE local_runners ADD COLUMN preflight_reported_at TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS local_runners_seen_idx ON local_runners(last_seen)")
 
     @contextmanager
@@ -88,8 +116,17 @@ class RunnerRegistry:
             return None
         item = dict(row)
         item["capabilities"] = json.loads(item["capabilities"])
+        item["preflight_report"] = (
+            json.loads(item["preflight_json"]) if item.get("preflight_json") else None
+        )
+        item.pop("preflight_json", None)
         last_seen = datetime.fromisoformat(item["last_seen"])
-        if item["state"] != "draining" and last_seen < _now() - timedelta(seconds=self.stale_after_seconds):
+        fresh = last_seen >= _now() - timedelta(seconds=self.stale_after_seconds)
+        item["connection_state"] = (
+            "connected" if fresh and item["state"] in ("online", "draining")
+            else "disconnected"
+        )
+        if item["state"] != "draining" and not fresh:
             item["state"] = "offline"
         return item
 
@@ -115,6 +152,94 @@ class RunnerRegistry:
                     host_os=excluded.host_os, capabilities=excluded.capabilities,
                     state=excluded.state, last_seen=excluded.last_seen
             """, (worker_id, host_os, json.dumps(sorted(capabilities)), state, registered_at, now))
+        return self.get(worker_id)
+
+    def record_preflight(self, worker_id: str, report: dict) -> dict:
+        """Persist a bounded, credential-free host report from an authenticated agent."""
+        expected_report_keys = {
+            "schema_version", "host_os", "tools", "detected_capabilities",
+            "missing_required_tools", "minimum_agent_prerequisites_met",
+            "execution_enabled", "gateway_contacted",
+        }
+        if (
+            not isinstance(worker_id, str) or not _WORKER.fullmatch(worker_id)
+            or not isinstance(report, dict)
+            or set(report) != expected_report_keys
+            or isinstance(report.get("schema_version"), bool)
+            or report.get("schema_version") != 1
+        ):
+            raise ValueError("unsupported Runner preflight report")
+        if report.get("execution_enabled") is not False or report.get("gateway_contacted") is not False:
+            raise ValueError("preflight report must describe the read-only, non-executing check")
+        host_os = report.get("host_os")
+        tools = report.get("tools")
+        capabilities = report.get("detected_capabilities")
+        missing = report.get("missing_required_tools")
+        prerequisites = report.get("minimum_agent_prerequisites_met")
+        if (
+            not isinstance(host_os, str) or host_os not in _OS
+            or not isinstance(tools, dict) or len(tools) > 24
+            or not isinstance(capabilities, list) or len(capabilities) > 16
+            or any(not isinstance(value, str) or value not in _CAPABILITIES for value in capabilities)
+            or len(set(capabilities)) != len(capabilities)
+            or not isinstance(missing, list) or len(missing) > 16
+            or any(not isinstance(value, str) or value not in _PREFLIGHT_TOOLS for value in missing)
+            or len(set(missing)) != len(missing)
+            or not isinstance(prerequisites, bool)
+        ):
+            raise ValueError("Runner preflight report fields are invalid")
+
+        sanitized_tools = {}
+        for name, value in tools.items():
+            if (
+                not isinstance(name, str) or name not in _PREFLIGHT_TOOLS
+                or not isinstance(value, dict)
+                or not set(value).issubset({
+                    "installed", "version", "browser_installed", "websocket_routing"
+                })
+            ):
+                raise ValueError("Runner preflight contains an unsupported tool")
+            installed = value.get("installed")
+            version = value.get("version")
+            if not isinstance(installed, bool) or (
+                version is not None and (not isinstance(version, str) or len(version) > 240)
+            ):
+                raise ValueError("Runner preflight tool status is invalid")
+            item = {
+                "installed": installed,
+                "version": _safe_preflight_version(version, installed),
+            }
+            for extra in ("browser_installed", "websocket_routing"):
+                if extra in value:
+                    if not isinstance(value[extra], bool):
+                        raise ValueError("Runner preflight tool detail is invalid")
+                    item[extra] = value[extra]
+            sanitized_tools[name] = item
+
+        safe_report = {
+            "schema_version": 1,
+            "host_os": host_os,
+            "tools": sanitized_tools,
+            "detected_capabilities": sorted(set(capabilities)),
+            "missing_required_tools": list(missing),
+            "minimum_agent_prerequisites_met": prerequisites,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        with self.lock, self.db() as conn:
+            row = conn.execute(
+                "SELECT host_os,capabilities FROM local_runners WHERE worker_id=?",
+                (worker_id,),
+            ).fetchone()
+            if row is None:
+                raise WorkerNotFound(worker_id)
+            registered_capabilities = set(json.loads(row["capabilities"]))
+            if row["host_os"] != host_os or not registered_capabilities.issubset(set(capabilities)):
+                raise ValueError("preflight report does not match registered host capabilities")
+            conn.execute(
+                "UPDATE local_runners SET preflight_json=?,preflight_reported_at=? WHERE worker_id=?",
+                (json.dumps(safe_report, separators=(",", ":"), sort_keys=True), _now().isoformat(), worker_id),
+            )
         return self.get(worker_id)
 
     def heartbeat(self, worker_id: str) -> dict:
