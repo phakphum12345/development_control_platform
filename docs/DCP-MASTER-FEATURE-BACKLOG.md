@@ -10,6 +10,7 @@ Status labels describe the evidence-backed state recorded in the dated updates b
 | CORE-04 | Runner Registry / heartbeat | EXISTING/PARTIAL | P0 | Verify enrollment, capability scheduling, drain and stale worker fencing. |
 | CORE-05 | Backend-enforced Cloud Provisioning OFF | IMPLEMENTED (local backend gate) | P0 | Persistent gate defaults OFF, is independent from VM Creation, requires Owner confirmation + provider readiness to enable, and is covered by Gateway API tests. Live deployment must keep it OFF until provider/budget gates pass. |
 | CORE-06 | Backend-enforced VM Creation OFF | IMPLEMENTED (local backend gate) | P0 | Separate persistent gate defaults OFF and is independently enforced/audited by Gateway; covered by persistence, authorization and readiness tests. Live VM creation remains blocked pending approved live acceptance. |
+| CORE-07 | Runner Auto-Connect & Execution Control | PLANNED | P0 | Runner page only. Detect installed/enrolled/connected Runner automatically, but never infer execution or write permission. Provide explicit Connect Only, Collaborative Development, Backend Execution and Disconnect controls; each write/command needs scoped approval and audit. Reuse Runner Registry, Enrollment, Gateway policy and Job lifecycle; no auto-install or parallel provisioning API. |
 | IMP-01 | GitHub App repository/ref/SHA import | EXISTING/PARTIAL | P0 | Revalidate installation membership and immutable SHA at job acceptance. |
 | IMP-02 | Local Folder import via Local Agent | PARTIAL (static end-to-end slice) | P0 | Dashboard catalog/selection, owner-only API, UUID + SHA-256-bound job creation, stale-source rejection, Runner snapshot checkout/materialization, static build/test pipeline and focused E2E tests exist. Remaining: real Windows-host acceptance, live Dashboard workflow evidence, artifact/download provenance and dependency-managed Local Folder targets. |
 | IMP-03 | Framework/toolchain detection | PARTIAL | P0 | Existing bounded inventory now reports evidence-based framework, package manager, manifest constraints and scripts; installed toolchain readiness and job integration remain. |
@@ -17,6 +18,7 @@ Status labels describe the evidence-backed state recorded in the dated updates b
 | BUILD-02 | Generic web build adapters | PARTIAL | P0 | Static HTML/JS, React/Vite, Vue/Vite, Next.js and Angular build targets implemented using preinstalled local CLIs; dependency installation, SSR runtime/preview and broader framework coverage remain. |
 | RUN-01 | Runtime Manager | IMPLEMENTED (STATIC SLICE) | P0 | Loopback-only static runtime supervisor with ephemeral port, health check, bounded logs, expiring session capability and owned-process cleanup. Arbitrary project servers remain unsupported. |
 | RUN-02 | Authenticated preview proxy | PARTIAL | P0 | Owner-authenticated static and Next.js loopback runtime support now exists for completed trusted jobs; explicit Owner approval is required for Next.js code execution. Dashboard workflow coverage, broader server types, HMR/WebSocket and network isolation remain outstanding. |
+| RUN-03 | Runner Collaboration & Execution Protocol (RCEP) | PLANNED | P0 | Define separate discovery, connection, collaboration, file-write and backend-execution authorities. Require per-request scope/SHA-bound approval, typed commands, cancellation/revocation, and audit evidence. Connect Only must remain read-only; backend execution never grants file-write permission. |
 | TERM-01 | Terminal Studio UI | PARTIAL | P1 | Dashboard includes catalog/preview, typed parameter forms, Project Workspace selection, app authorization, separate confirmation, idempotent queue submission, Job history/status/log polling and cancellation. Built-in execution remains disabled by catalog policy; interactive PTY is not included. |
 | TERM-02 | Import Command / Template Library | PARTIAL | P1 | Strict v1 JSON command packs persist as inert SQLite templates with source SHA-256 and audit; imported items remain disabled pending review. Clipboard/text and script-file import are not implemented. |
 | TERM-03 | Visual Command Builder | PARTIAL | P1 | Typed parameter forms are generated from the trusted template schema and exact argv preview is available. Project/framework/task/environment/mode composition and broader workflow authoring remain outstanding. |
@@ -36,7 +38,7 @@ Status labels describe the evidence-backed state recorded in the dated updates b
 | OPS-03 | DCP self-test / safe upgrade | PARTIAL/MISSING | P2 | Upgrade rehearsal and recovery point before applying. |
 | COL-01 | Roles, collaboration, bug and release management | PARTIAL/MISSING | P3 | Add only when multi-user/product scope is justified. |
 | EXT-01 | Plugin / adapter system | MISSING | P3 | Signed/provenance-aware, permission-scoped, compatibility checked. |
-| AI-01 | AI Analyze/Propose/Apply/Verify | PARTIAL/MISSING | P3 | Apply only after user approval; diff, audit and tests mandatory. |
+| AI-01 | AI Analyze/Propose/Apply/Verify + Adaptive Reasoning (ARPS) | PARTIAL/MISSING | P1 | Extend the existing AI lifecycle with goal/constraint contracts, materially different strategies, evidence-based root-cause analysis, bounded reversible experiments, anti-loop recovery, authoritative documentation research and independent criticism. Preserve existing approval gates; no parallel execution or permission engine. See `docs/DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md`. Apply only within approved scope; diff, audit and tests mandatory. |
 | INF-01 | Multi-runner / optional provider activation | PARTIAL/BLOCKED | P3 | Local-first scale-out first; cloud/VM stays OFF and blocked. |
 
 ## Priority
@@ -152,3 +154,47 @@ All above status statements refer to merged code on main and the corresponding C
 - WP-18A now has a Linux-only bubblewrap command builder and seccomp network-deny policy on PR #116. The builder is not yet integrated into TerminalScriptExecutor. No real host acceptance is claimed.
 - Windows AppContainer/LPAC remains BLOCKED; macOS remains BLOCKED. All seven built-in Terminal templates remain disabled.
 - User-host Windows acceptance, independent process cleanup, workspace cleanup after interruption, complete browser visual/accessibility evidence and full operations/upgrade/rollback acceptance remain open.
+
+
+## 2026-12-04 delivery reconciliation
+
+The capability table above is a prior planning snapshot. Current implementation status and acceptance are governed by exact main SHA `b805b4acad967116d124ed0b8b4ef49e451c4d6a` and the issue-backed WBS #230–#246. In particular, all-account tenancy remains unaccepted; route-level tenant authorization, store ownership, revocation races, worker lease fencing, target-host OS isolation, production operations and release provenance remain separate acceptance items. Do not mark UI or design-only slices as complete. Use [current-main audit](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) and [WBS dependency graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) as the current task register.
+
+
+## 2026-12-04 issue-backed backlog extension
+
+The feature backlog's earlier capability table is a planning snapshot. The active issue-backed WBS in `DCP-MASTER-WBS-DEPENDENCY-GRAPH.md` and parent #230 now also tracks:
+
+- #248 WSP-01L — OIDC issuer/audience-bound identity and session integration.
+- #249 APPCTRL — Application Control Center lifecycle and E2E acceptance.
+- #250 ARPS — adaptive reasoning, evidence-based strategies and bounded experiments.
+- #251 RCEP-UI — runner discovery, host preflight and explicit connection-mode acceptance.
+- #252 UXQA — browser, accessibility, responsive and visual-regression acceptance.
+- #253 DEVX — project-scoped File Explorer, Code Editor and visual Git workspace.
+- #254 FLOW — typed visual workflow builder using existing governed jobs.
+- #255 DATA — isolated test database and environment studio; production endpoints denied.
+- #256 OPS-UPGRADE — DCP self-test, safe upgrade, rollback and recovery point.
+- #257 EXT — signed, permission-scoped plugin and adapter system.
+- #258 TERM-AUTHORING — inert command-pack import and visual command builder.
+- #259 QA-API-PERF — API contract, performance and bounded load testing.
+- #260 COLLAB — explicit GO/DEFER scope decision before any Phase B implementation.
+- #261 SCALE — local/mock multi-runner scheduling; cloud remains OFF.
+
+These issue registrations do not change the feature status vocabulary above and are not implementation evidence. Their dependencies and exclusions are defined in the WBS and issue bodies. No work may bypass canonical identity, tenant-scoped stores, Gateway authorization, Runner authority or OS isolation prerequisites.
+
+
+## Current delivery checkpoint — 2026-12-04
+
+The current source baseline is main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. The DCP Automation Controller is a read-only queue planner and must not be counted as completion of feature backlog work. No issues are explicitly marked automation-ready. WP00-A #231 remains the active first work package; downstream implementation follows the dependency graph and its acceptance gates.
+
+
+## Post-PR #268 current-main refresh — 2026-12-04
+
+- Latest `main` SHA: `a9d5896aadb5650add72238f8befe89aff09c3ad`.
+- Recursive tree remains complete: 408 entries = 379 files + 29 directories; 92 docs, 125 test files, 107 tools files and 10 workflows.
+- Open register at this checkpoint: 35 issues and 39 PRs (re-fetch before decisions).
+- PR #268 merged the Linux Bubblewrap process cleanup fix. The workload is configured as PID 1 in its isolated PID namespace, and the real forked-descendant timeout regression passes. PR checks passed all seven required contexts; Ubuntu host acceptance passed 5/5. This fixes the specific CI regression only; WP-18 #240 remains open for complete Linux/Windows/macOS isolation, crash/lease-loss cleanup and target-host evidence. Terminal templates remain disabled.
+- Post-merge main runs on this exact SHA all passed: Validate Control Plane `47315459765`, Local-first Minimal Emulator `47315459691`, and Cross-platform Recovery Acceptance `47315460025`. Optional self-hosted Windows runner acceptance was SKIPPED.
+- PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
+- PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
+- WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.

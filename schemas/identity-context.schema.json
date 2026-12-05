@@ -14,8 +14,8 @@
       "required": ["principal_id", "issuer", "subject"],
       "properties": {
         "principal_id": { "type": "string", "format": "uuid" },
-        "issuer": { "type": "string", "format": "uri", "maxLength": 2048 },
-        "subject": { "type": "string", "minLength": 1, "maxLength": 512 }
+        "issuer": { "type": "string", "format": "uri", "pattern": "^[Hh][Tt][Tt][Pp][Ss]://", "maxLength": 2048 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[\\x20-\\x7E]+$" }
       }
     },
     "session": {
