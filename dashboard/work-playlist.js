@@ -121,6 +121,31 @@
         })), status
       };
     });
+    const rowByNumber = new Map(rows.map((row) => [row.number, row]));
+    const cycleMembers = new Set();
+    const visited = new Set();
+    const activePath = [];
+    const activeIndex = new Map();
+    function visitDependency(number) {
+      if (activeIndex.has(number)) {
+        for (const member of activePath.slice(activeIndex.get(number))) cycleMembers.add(member);
+        return;
+      }
+      if (visited.has(number)) return;
+      visited.add(number);
+      activeIndex.set(number, activePath.length);
+      activePath.push(number);
+      const row = rowByNumber.get(number);
+      for (const dependency of row?.openDependencies || []) visitDependency(dependency);
+      activePath.pop();
+      activeIndex.delete(number);
+    }
+    for (const row of rows) {
+      if (row.status !== "PR_OPEN" && row.status !== "MULTIPLE_PRS") visitDependency(row.number);
+    }
+    for (const row of rows) {
+      if (cycleMembers.has(row.number) && row.status === "BLOCKED") row.status = "DEPENDENCY_CYCLE";
+    }
     const ready = rows.filter((row) => row.status === "READY");
     const ordered = [];
     const remaining = new Map(ready.map((row) => [row.number, row]));
