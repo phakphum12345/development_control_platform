@@ -11,7 +11,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
@@ -367,6 +367,7 @@ class TerminalScriptExecutorTests(unittest.TestCase):
                 ("S", "root-start", 1),
                 ("S", "root-start", 1),
                 ("S", "unrelated-start", 999),
+                ("S", "root-start", 1),
             ],
         ), patch(
             "tools.local_runner_agent.terminal_executor.Path.read_text",
@@ -448,17 +449,18 @@ class TerminalScriptExecutorTests(unittest.TestCase):
     def test_terminate_tree_bounds_final_wait_after_sigkill(self):
         class StuckProcess:
             pid = 4242
+            _dcp_linux_pidfd = 99
+            _dcp_linux_start_time = "root-start"
 
             def __init__(self):
                 self.wait_calls = []
-                self.kill_called = False
+
+            def poll(self):
+                return None
 
             def wait(self, timeout=None):
                 self.wait_calls.append(timeout)
                 raise subprocess.TimeoutExpired("terminal-child", timeout)
-
-            def kill(self):
-                self.kill_called = True
 
         process = StuckProcess()
         with patch.object(
@@ -466,6 +468,8 @@ class TerminalScriptExecutorTests(unittest.TestCase):
             "_linux_process_identity",
             return_value=None,
         ), patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
             "tools.local_runner_agent.terminal_executor.time.monotonic",
             side_effect=[0.0, 3.0],
         ), patch(
@@ -476,8 +480,8 @@ class TerminalScriptExecutorTests(unittest.TestCase):
             ):
                 TerminalScriptExecutor._terminate_tree(process)
 
-        self.assertTrue(process.kill_called)
-        self.assertEqual(process.wait_calls, [2, 2])
+        self.assertEqual(process.wait_calls, [0.02, 2])
+        self.assertIn(call(99, signal.SIGKILL), send_pidfd.call_args_list)
 
     def test_terminate_tree_does_not_signal_reused_root_pid(self):
         class ExitedProcess:
