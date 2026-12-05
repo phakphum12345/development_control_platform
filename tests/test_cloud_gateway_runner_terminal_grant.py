@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from types import SimpleNamespace
 
+from tools.cloud_gateway.job_control import JobConflict
 from tools.cloud_gateway.server import make_handler
 from tools.cloud_gateway.terminal_grants import TerminalGrantStore
 
@@ -27,8 +28,9 @@ class _Jobs:
     @contextmanager
     def lease_guard(self, job_id, worker, lease_generation):
         if (not self.row or self.row["id"] != job_id or self.row.get("worker") != worker
-                or self.row.get("lease_generation") != lease_generation):
-            raise RuntimeError("stale lease")
+                or self.row.get("lease_generation") != lease_generation
+                or datetime.fromisoformat(self.row["lease_until"]) <= datetime.now(timezone.utc)):
+            raise JobConflict("stale or expired lease")
         yield self.row
 
 
@@ -93,7 +95,10 @@ class TerminalGrantRunnerAPITests(unittest.TestCase):
         self.temp.cleanup()
 
     def request(self, job_id=None, authorization_id=None, token=None):
-        payload = {"authorization_id": authorization_id or self.grant["authorization_id"]}
+        payload = {
+            "authorization_id": authorization_id or self.grant["authorization_id"],
+            "lease_generation": self.jobs.get(self.job_id)["lease_generation"],
+        }
         request = Request(
             self.base + "/v1/runner/" + (job_id or self.job_id) + "/terminal-grant",
             data=json.dumps(payload).encode("utf-8"),
