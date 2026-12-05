@@ -404,6 +404,40 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         send_pidfd.assert_not_called()
         close_pidfd.assert_called_once_with(99)
 
+    def test_terminate_tree_bounds_final_wait_after_sigkill(self):
+        class StuckProcess:
+            pid = 4242
+
+            def __init__(self):
+                self.wait_calls = []
+                self.kill_called = False
+
+            def wait(self, timeout=None):
+                self.wait_calls.append(timeout)
+                raise subprocess.TimeoutExpired("terminal-child", timeout)
+
+            def kill(self):
+                self.kill_called = True
+
+        process = StuckProcess()
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=None,
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.time.monotonic",
+            side_effect=[0.0, 3.0],
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.time.sleep"
+        ):
+            with self.assertRaisesRegex(
+                TerminalExecutionError, "did not drain within the final cleanup deadline"
+            ):
+                TerminalScriptExecutor._terminate_tree(process)
+
+        self.assertTrue(process.kill_called)
+        self.assertEqual(process.wait_calls, [2, 2])
+
     def test_terminate_tree_does_not_signal_reused_root_pid(self):
         class ExitedProcess:
             pid = 4242
