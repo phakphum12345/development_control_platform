@@ -145,3 +145,39 @@ The following paths were extracted from the exact Dashboard source blob above. T
 ### Crosswalk completion boundary
 
 This path-family crosswalk closes the literal endpoint-to-dispatch index for the inspected Dashboard source. It does **not** close the individual DOM action → exact request method/body → Proxy allowlist predicate → Gateway branch → resource-owner predicate → store transaction → audit record → exact positive/negative test chain. That remaining per-action evidence is still tracked by #231/#242 and the security implementation owners #233–#235. Dynamic helper-built paths, generated controls and runtime state combinations must remain separately enumerated and tested.
+
+
+## 8. View → exact Dashboard contract-test anchors
+
+The following test names were read from `tests/test_dashboard_contract.py` at the same source baseline. A test reference proves only the assertions inside that test; it does not automatically prove backend authorization, tenant ownership, audit persistence or live browser behavior.
+
+| View / domain | Exact test anchors | What the named tests establish | Remaining per-view acceptance |
+|---|---|---|---|
+| Global Dashboard / all views | `test_all_tool_views_exist`, `test_colorful_control_center_and_quick_navigation_contract`, `test_control_center_self_check_is_structural_and_preserves_read_only` | Declared view presence, navigation shell and structural/read-only self-check contract | Dynamic rendered-state coverage and each view's service/API trust path |
+| Contact | `test_contact_form_prepares_mailto_without_claiming_delivery` | Contact action prepares a mailto; does not claim message delivery | Actual external mail-client handoff remains user-controlled |
+| Developer tools | `test_local_tooling_view_is_honest_and_actionable`, `test_environment_helper_contract_and_safety`, `test_vscode_tasks_are_workspace_scoped_and_do_not_install_sdks` | Local tooling disclosure, helper safety and workspace-scoped VS Code task contract | Real machine capability and environment acceptance |
+| Account / password login | `test_pwa_shell_and_password_auth_fail_closed` | PWA shell and password-auth fail-closed source contract | Real session expiry/revocation, role change and browser session tests |
+| Project Import | `test_public_research_and_private_github_app_import_are_separate`, `test_project_import_is_authenticated_read_only_and_local_path_free`, `test_dashboard_build_job_gate_supports_verified_node_framework_targets` | Public/private repository boundary, authenticated read-only import and supported target gating | Full installed-GitHub-App owner flow, tenant/project ownership and import→build→preview→test E2E |
+| Infrastructure | `test_independent_infrastructure_gate_controls_are_backend_driven` | Independent backend-driven provisioning gates | Per-resource owner/tenant checks, denial/no-side-effect and audit tests |
+| Cloud Runners | No dedicated view-specific test identified in this contract file | Global view presence only | Explicit per-action HTTP tests for list/status/detail/create/stop, role denial, owner binding, budget gate and audit |
+| Research OS API integration | `test_research_os_api_defaults_to_loopback_for_local_development`, `test_google_oauth_sync_reuses_existing_endpoints_and_fails_closed` | Loopback default and fail-closed OAuth endpoint reuse | Live Research OS Friend/API handoff and issuer/audience/session acceptance |
+| Repository selector | `test_shared_github_account_and_repository_selector_contract` | Shared selector contract | Installed-app permissions, private repository denial and stale selection behavior |
+| Repository Explorer / PR Review / User Explorer / GitHub Workspace | `test_shared_github_account_and_repository_selector_contract`, `test_safe_external_links_and_input_escaping` | Shared selection and output/link safety; not a separate assertion for every view action | Individual load/clear/branch/PR/user event paths and remote API failure states |
+| Evidence | `test_evidence_requires_full_sha_and_url_for_pass` | PASS requires full SHA and URL | Durable evidence storage and independent verification are not established |
+| Gate planner | `test_unknown_is_default_for_gate_results`, `test_independent_infrastructure_gate_controls_are_backend_driven` | Unknown is the default; infrastructure gates are backend-driven | Gate decision provenance and immutable audit for every mutation |
+| Checkpoint | `test_exports_and_checkpoint_tools_exist` | Export/checkpoint UI tools exist | Checkpoint integrity, exact SHA and durable recovery must be proven by backend/workflow suites |
+| Document Generator / Workflow | No view-specific dashboard contract test identified in this file | Global view presence only | Exact Dashboard event → Document Workflow HTTP → store event/audit → read-back and cross-project denial |
+| Terminal Studio | `test_terminal_studio_dashboard_uses_app_authorized_fixed_template_execution`, `test_terminal_visual_command_builder_is_typed_and_preview_only` | Fixed-template authorization contract and typed preview-only builder | Full grant lifecycle, cross-principal HTTP denial and real OS sandbox/target-host acceptance |
+| Code Navigator | `test_code_navigator_mapping_is_explicit_safe_and_route_aware`, `test_code_navigator_covers_all_dashboard_views`, `test_code_navigator_mapping_test_references_resolve` | Explicit safe route-aware mapping, all-view mapping and declared test-reference resolution | Mapping correctness for dynamic/generated controls and action-to-service trace |
+| UI Route Manager | `test_ui_route_manager_and_sandbox_simulator_contract`, `test_ui_route_manager_supports_edit_drag_drop_and_registry_simulation`, `test_route_validation_detects_parent_cycles_duplicate_edges_and_disabled_targets` | Local registry editor, drag/drop simulation and route graph validation | No DCP backend route registration or authorization is implied |
+| UI Simulator | `test_ui_route_manager_and_sandbox_simulator_contract` | Sandboxed preview contract | Browser-origin isolation and adversarial iframe behavior remain separate |
+| Route Colors | `test_shared_route_color_manager_is_centralized_and_safe` | Centralized safe local color manager | Browser persistence and visual-regression coverage |
+| Audit checklist | `test_control_center_self_check_is_structural_and_preserves_read_only` | Structural self-check remains read-only | It does not create a server audit event or prove audit-store integrity |
+
+### Cross-view browser and accessibility evidence
+
+- `test_control_center_accessibility_responsiveness_and_keyboard_shortcuts` covers the Dashboard's declared accessibility/responsive/keyboard contract at source/test level; it is not a complete WCAG conformance audit.
+- `tests/browser_smoke.mjs` is a separate Node browser smoke harness and `tests/work_playlist.test.cjs` covers Work Playlist planner behavior; neither is part of Python `unittest discover -s tests` by filename convention.
+- Validate workflow's Playwright jobs and the Local-first Windows Auth Proxy + Gateway E2E job are separate runtime evidence. Their exact run/job/SHA must be cited for any execution claim.
+
+**Classification:** Views with no dedicated contract assertion are marked as such rather than inheriting PASS from `test_all_tool_views_exist`. This table is a first-pass view-to-test index; individual action, request body, resource owner, audit and negative-case mapping remains open under #231/#242.
