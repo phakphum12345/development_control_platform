@@ -205,6 +205,33 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         self.assertIn("succeeded", [event["event"] for event in events])
         self.assertTrue(any(row["message"] == "Workspace cleaned" for row in self.jobs.logs(job["id"])))
 
+    def test_cancel_requested_during_checkout_skips_execution(self):
+        job, _ = self.jobs.create({
+            "repository": "owner/mobile-app",
+            "commit_sha": "e" * 40,
+            "target": "test",
+        }, "runner-pipeline-cancel-checkout-001")
+
+        class NeverRunExecutor:
+            log = None
+            def run(self, *args, **kwargs):
+                raise AssertionError("execution must not start after checkout cancellation")
+
+        checkout = _FixtureCheckout(
+            self.manager,
+            cancel_job=lambda job_id: self.jobs.cancel(job_id),
+        )
+        pipeline = RunnerPipeline(
+            self.client, self.manager, checkout, NeverRunExecutor(),
+            trusted_repositories={"owner/mobile-app"},
+        )
+        result = pipeline.run_once()
+
+        self.assertEqual(result["outcome"], "cancelled", result)
+        self.assertEqual(result["job"]["state"], "cancelled")
+        self.assertEqual(self.jobs.get(job["id"])["checkpoint"]["step"], "cancelled-ready-to-finish")
+        self.assertFalse((self.root / "workspaces" / job["id"]).exists())
+
     @unittest.skipIf(os.name == "nt", "POSIX fixture executable used for deterministic process tests")
     def test_cancel_requested_during_build_stops_process_and_finishes_cancelled(self):
         job, _ = self.jobs.create({
