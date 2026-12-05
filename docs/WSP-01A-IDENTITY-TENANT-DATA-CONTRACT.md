@@ -1,9 +1,11 @@
 # WSP-01A — Identity, Tenant and Workspace Data Contracts
 
 **Work package:** WSP-01A  
-**Baseline:** `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`  
+**Baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
 **Related requirement:** Issue #174 (UB-02)  
-**Status:** Contract/schema foundation implemented on a feature branch; runtime tenancy is NOT implemented or accepted.
+**Status:** Contract/schema foundation prepared for current-main integration; runtime tenancy is NOT implemented or accepted.
+
+**Integration checkpoint:** 2026-12-04 — rebased as a clean file-level transplant onto `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`; no identity runtime or existing resource data was changed.
 
 ## 1. Why this slice is required
 
@@ -30,7 +32,7 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 3. A verified account receives a personal tenant through an explicit, idempotent provisioning workflow. This schema does not itself create accounts or tenants.
 4. No default platform Owner or Operator authority. `platform_authorities` may be empty; global platform authority is separate from tenant roles.
 5. The optional selected tenant is a routing/UI selection only. Every request must re-resolve current tenant membership and effective role from the authoritative store. It is not a bearer authorization claim.
-6. Tenant roles are `viewer`, `contributor`, `maintainer`, `tenant_admin`; they do not imply platform-global Owner/Operator powers.
+6. Tenant roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles remain separately scoped and do not imply platform-global Owner/Operator powers.
 7. Every Workspace is bound to exactly one tenant. Membership carries workspace, tenant and principal IDs; repository constraints and authorization must verify that the referenced Workspace belongs to the same tenant.
 8. Membership revocation and role changes must be effective on the next authorization decision; no long-lived stale role cache without version/revocation enforcement.
 9. Legacy jobs, projects, artifacts, previews and grants without verified ownership remain unassigned/quarantined. Never infer ownership from current owner role, local username, repository name, file path or email.
@@ -40,7 +42,7 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 
 The next storage slice must use transactional constraints, not only API filtering. The implementation design must include:
 
-- `principals`: unique normalized `(issuer, subject)`, internal UUID, lifecycle state and timestamps.
+- `principals`: unique exact, case-sensitive `(issuer, subject)`, internal UUID, lifecycle state and timestamps.
 - `tenants`: UUID, type, lifecycle state, version and timestamps.
 - `tenant_memberships`: tenant/principal composite uniqueness, role, state, grantor, version and revocation metadata.
 - `workspaces`: UUID, tenant ID, type, name, state, creator, timestamps and optimistic version.
