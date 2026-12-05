@@ -31,8 +31,13 @@ class IdentityResolution:
 
 
 def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
-    if not isinstance(issuer, str) or not 1 <= len(issuer) <= 2048:
-        raise ValueError("Issuer must be a non-empty HTTPS issuer URI")
+    if (
+        not isinstance(issuer, str)
+        or not 1 <= len(issuer) <= 2048
+        or not issuer.isascii()
+        or any(ord(char) < 33 or ord(char) > 126 for char in issuer)
+    ):
+        raise ValueError("Issuer must be a printable-ASCII HTTPS issuer URI without whitespace")
     parsed = urlsplit(issuer)
     try:
         # urlsplit defers invalid-port validation until .port is accessed.
@@ -50,8 +55,12 @@ def _validate_verified_identity(issuer: str, subject: str, now: int) -> None:
         or parsed.fragment
     ):
         raise ValueError("Issuer must be an absolute HTTPS URI without credentials, query, or fragment")
-    if not isinstance(subject, str) or not subject.isascii() or not 1 <= len(subject) <= 255:
-        raise ValueError("Subject must be a non-empty opaque string of at most 255 characters")
+    if (
+        not isinstance(subject, str)
+        or not 1 <= len(subject) <= 255
+        or any(ord(char) < 32 or ord(char) > 126 for char in subject)
+    ):
+        raise ValueError("Subject must be a non-empty printable-ASCII opaque string of at most 255 characters")
     if isinstance(now, bool) or not isinstance(now, int) or now < 0:
         raise ValueError("Timestamp must be a non-negative integer")
 
