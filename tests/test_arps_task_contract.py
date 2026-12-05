@@ -138,6 +138,27 @@ class ARPSTaskContractTests(unittest.TestCase):
         with self.assertRaises(TaskContractValidationError):
             validate_task_contract(candidate)
 
+    def test_rejects_duplicate_ids_in_contract_sections(self):
+        for field in (
+            "acceptance_criteria",
+            "immutable_constraints",
+            "assumptions",
+            "evidence",
+            "dependencies",
+            "uncertainties",
+        ):
+            candidate = valid_contract()
+            candidate[field].append(copy.deepcopy(candidate[field][0]))
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(TaskContractValidationError, "duplicate record IDs"):
+                    validate_task_contract(candidate)
+
+    def test_rejects_dangling_assumption_evidence_reference(self):
+        candidate = valid_contract()
+        candidate["assumptions"][0]["evidence_ids"] = ["EV-MISSING"]
+        with self.assertRaisesRegex(TaskContractValidationError, "unknown evidence IDs"):
+            validate_task_contract(candidate)
+
     def test_validation_does_not_mutate_or_authorize_contract(self):
         candidate = valid_contract()
         before = copy.deepcopy(candidate)
