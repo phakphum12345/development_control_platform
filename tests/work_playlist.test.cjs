@@ -58,7 +58,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   assert.equal(elements["wp-ready"].textContent, 1);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
-  assert.match(elements["wp-worker-note"].textContent, /does not execute/i);
+  assert.match(elements["wp-worker-note"].textContent, /Worker execution is not connected/i);
 
   elements["wp-play"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLAYING");
