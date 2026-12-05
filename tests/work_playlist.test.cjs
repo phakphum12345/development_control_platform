@@ -34,11 +34,15 @@ function harness() {
     { number: 3, title: "Already has PR", state: "open", html_url: "https://github.com/x/y/issues/3",
       labels: [], body: "" },
     { number: 4, title: "Missing dependency", state: "open", html_url: "https://github.com/x/y/issues/4",
-      labels: [{ name: "dcp:automation-ready" }], body: "Dependencies: #99" }
+      labels: [{ name: "dcp:automation-ready" }], body: "Dependencies: #99" },
+    { number: 5, title: "Explicit PR reference", state: "open", html_url: "https://github.com/x/y/issues/5",
+      labels: [], body: "Tracking PR #31" }
   ];
   const pulls = [
     { number: 30, title: "Fixes issue #3", body: "Closes #3",
-      html_url: "https://github.com/x/y/pull/30", draft: false, state: "open" }
+      html_url: "https://github.com/x/y/pull/30", draft: false, state: "open" },
+    { number: 31, title: "Related implementation", body: "Related: #5",
+      html_url: "https://github.com/x/y/pull/31", draft: true, state: "open" }
   ];
   const fetch = async (url) => {
     const data = url.includes("/issues?") ? issues : pulls;
@@ -53,8 +57,8 @@ function harness() {
 test("live playlist builds dependency-aware fail-closed statuses and controls persist", async () => {
   const { elements, storage } = harness();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(elements["wp-open-issues"].textContent, 4);
-  assert.equal(elements["wp-open-prs"].textContent, 1);
+  assert.equal(elements["wp-open-issues"].textContent, 5);
+  assert.equal(elements["wp-open-prs"].textContent, 2);
   assert.equal(elements["wp-ready"].textContent, 1);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
