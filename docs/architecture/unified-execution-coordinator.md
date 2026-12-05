@@ -136,7 +136,7 @@ Initial safe defaults should be conservative and documented. A limit may be rais
 
 - Job claim and lease ownership must be atomic under concurrent requests.
 - Enforce one current lease owner per job; reject stale, expired, wrong-worker and wrong-generation operations.
-- Review whether the current owner + expiry checks are sufficient under all recovery races. If not, add a monotonically increasing lease generation or unguessable lease token bound to every heartbeat, checkpoint, log, artifact and finish operation.
+- **Source audit finding (confirmed on current `main`):** `JobStore` in `tools/cloud_gateway/job_control.py` persists the worker identity and lease expiry, but does not persist a monotonically increasing lease generation or per-claim token. `heartbeat`, `checkpoint`, `append_log` and `finish` validate worker identity and expiry only. This is insufficient when a stale process survives expiry and the same worker identity is reclaimed. Before coordinator acceptance, extend this existing JobStore (do not create a second ledger) with a monotonic `lease_generation` or unguessable claim token and require it for every heartbeat, checkpoint, log, artifact publication and finish mutation; reject stale generations even when the worker ID matches. Add migration-safe schema evolution and adversarial same-worker reclaim, stale-return, concurrency, cancellation and recovery tests.
 - A requeued job must not accept writes from its previous worker.
 - Artifact publication and terminal success must be fenced by the current lease.
 - Never assume that fencing can undo external side effects. Job operations must be idempotent or explicitly marked unsafe to retry.
