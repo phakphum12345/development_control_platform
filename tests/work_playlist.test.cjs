@@ -1,0 +1,94 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+function harness() {
+  const ids = [
+    "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
+    "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
+    "wp-ready", "wp-plannable", "wp-blocked", "wp-linked-prs", "wp-mode", "wp-current",
+    "wp-refreshed", "wp-active-task", "wp-worker-note", "wp-queue"
+  ];
+  const elements = Object.fromEntries(ids.map((id) => [id, {
+    id, textContent: "", innerHTML: "", dataset: {}, disabled: false,
+    listeners: {}, addEventListener(type, callback) { this.listeners[type] = callback; },
+    querySelectorAll() { return []; }
+  }]));
+  const documentListeners = {};
+  const document = {
+    readyState: "loading",
+    getElementById(id) { return elements[id] || null; },
+    addEventListener(type, callback) { documentListeners[type] = callback; }
+  };
+  const storage = new Map();
+  const localStorage = {
+    getItem(key) { return storage.get(key) ?? null; },
+    setItem(key, value) { storage.set(key, value); }
+  };
+  const issues = [
+    { number: 1, title: "Ready root", state: "open", html_url: "https://github.com/x/y/issues/1",
+      labels: [{ name: "dcp:automation-ready" }], body: "" },
+    { number: 2, title: "Depends on root", state: "open", html_url: "https://github.com/x/y/issues/2",
+      labels: [{ name: "dcp:automation-ready" }], body: "## Dependencies\n- #1" },
+    { number: 3, title: "Already has PR", state: "open", html_url: "https://github.com/x/y/issues/3",
+      labels: [], body: "" },
+    { number: 4, title: "Missing dependency", state: "open", html_url: "https://github.com/x/y/issues/4",
+      labels: [{ name: "dcp:automation-ready" }], body: "Dependencies: #99" },
+    { number: 5, title: "Explicit PR reference", state: "open", html_url: "https://github.com/x/y/issues/5",
+      labels: [], body: "Tracking PR #31" },
+    { number: 6, title: "Closed prerequisite", state: "closed", html_url: "https://github.com/x/y/issues/6",
+      labels: [], body: "" },
+    { number: 7, title: "Depends on closed prerequisite", state: "open", html_url: "https://github.com/x/y/issues/7",
+      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #6" },
+    { number: 8, title: "Cycle member A", state: "open", html_url: "https://github.com/x/y/issues/8",
+      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #9" },
+    { number: 9, title: "Cycle member B", state: "open", html_url: "https://github.com/x/y/issues/9",
+      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #8" },
+    { number: 10, title: "Human-plannable task", state: "open", html_url: "https://github.com/x/y/issues/10",
+      labels: [], body: "## Acceptance Criteria\n- Verify the expected behavior" },
+    { number: 11, title: "<img src=x onerror=alert(1)>", state: "open", html_url: "https://github.com/x/y/issues/11",
+      labels: [], body: "" }
+  ];
+  const pulls = [
+    { number: 30, title: "Fixes issue #3", body: "Closes #3",
+      html_url: "https://github.com/x/y/pull/30", draft: false, state: "open" },
+    { number: 31, title: "Related implementation", body: "Related: #5",
+      html_url: "https://github.com/x/y/pull/31", draft: true, state: "open" }
+  ];
+  const fetch = async (url) => {
+    const data = url.includes("/issues?") ? issues : pulls;
+    return { ok: true, status: 200, headers: { get() { return "59"; } }, json: async () => data };
+  };
+  const context = { document, localStorage, fetch, Date, Promise, console };
+  vm.runInNewContext(fs.readFileSync("dashboard/work-playlist.js", "utf8"), context);
+  documentListeners.DOMContentLoaded();
+  return { elements, storage };
+}
+
+test("live playlist builds dependency-aware fail-closed statuses and controls persist", async () => {
+  const { elements, storage } = harness();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(elements["wp-open-issues"].textContent, 10);
+  assert.equal(elements["wp-open-prs"].textContent, 2);
+  assert.equal(elements["wp-ready"].textContent, 2);
+  assert.equal(elements["wp-plannable"].textContent, 1);
+  assert.equal(elements["wp-blocked"].textContent, 1);
+  assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
+  assert.match(elements["wp-queue"].innerHTML, /DEPENDENCY_CYCLE/);
+  assert.match(elements["wp-queue"].innerHTML, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(elements["wp-queue"].innerHTML, /<img src=x onerror=alert\(1\)>/);
+  assert.match(elements["wp-worker-note"].textContent, /Worker execution is not connected/i);
+
+  elements["wp-play"].listeners.click();
+  assert.equal(elements["wp-mode"].textContent, "PLAYING");
+  elements["wp-pause"].listeners.click();
+  assert.equal(elements["wp-mode"].textContent, "PAUSED");
+  elements["wp-resume"].listeners.click();
+  assert.equal(elements["wp-mode"].textContent, "PLAYING");
+  elements["wp-next"].listeners.click();
+  assert.equal(elements["wp-current"].textContent, "#7");
+  elements["wp-stop"].listeners.click();
+  assert.equal(elements["wp-mode"].textContent, "STOPPED");
+  assert.ok(storage.has("dcp.work-playlist.v1"));
+});
