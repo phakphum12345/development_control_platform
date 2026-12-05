@@ -30,7 +30,7 @@ function harness() {
     { number: 1, title: "Ready root", state: "open", html_url: "https://github.com/x/y/issues/1",
       labels: [{ name: "dcp:automation-ready" }], body: "" },
     { number: 2, title: "Depends on root", state: "open", html_url: "https://github.com/x/y/issues/2",
-      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #1" },
+      labels: [{ name: "dcp:automation-ready" }], body: "## Dependencies\n- #1" },
     { number: 3, title: "Already has PR", state: "open", html_url: "https://github.com/x/y/issues/3",
       labels: [], body: "" },
     { number: 4, title: "Missing dependency", state: "open", html_url: "https://github.com/x/y/issues/4",
