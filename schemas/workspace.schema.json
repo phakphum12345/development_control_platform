@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/workspace.schema.json",
+  "title": "DCP Workspace",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workspace_id", "tenant_id", "workspace_type", "name", "status", "created_by", "created_at", "version"],
+  "properties": {
+    "workspace_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "workspace_type": { "type": "string", "enum": ["personal", "shared"] },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 2000 },
+    "status": { "type": "string", "enum": ["active", "archived"] },
+    "created_by": { "type": "string", "format": "uuid" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "version": { "type": "integer", "minimum": 1 }
+  }
+}
