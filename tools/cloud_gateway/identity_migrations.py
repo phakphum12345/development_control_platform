@@ -28,7 +28,9 @@ _MIGRATION_001_STATEMENTS = (
     """CREATE TABLE identity_principals (
         principal_id TEXT PRIMARY KEY NOT NULL,
         issuer TEXT NOT NULL CHECK(length(issuer) BETWEEN 9 AND 2048)
-            CHECK(lower(substr(issuer, 1, 8)) = 'https://'),
+            CHECK(lower(substr(issuer, 1, 8)) = 'https://')
+            CHECK(length(CAST(issuer AS BLOB)) = length(issuer))
+            CHECK(issuer NOT GLOB '*[^!-~]*'),
         subject TEXT NOT NULL CHECK(length(subject) BETWEEN 1 AND 255)
             CHECK(length(CAST(subject AS BLOB)) = length(subject))
             CHECK(subject NOT GLOB '*[^ -~]*'),
@@ -74,7 +76,7 @@ _MIGRATION_001_STATEMENTS = (
         resource_type TEXT NOT NULL CHECK(length(resource_type) BETWEEN 1 AND 128),
         legacy_id TEXT NOT NULL CHECK(length(legacy_id) BETWEEN 1 AND 512),
         classification TEXT NOT NULL CHECK(classification IN
-            ('verified_owner','legacy_unassigned','conflict','unsupported_store')),
+            ('legacy_unassigned','conflict','unsupported_store')),
         reviewed_at INTEGER,
         PRIMARY KEY(source_store, resource_type, legacy_id)
     )""",
