@@ -219,7 +219,7 @@ input,select,textarea{border-color:#dbe3f0;background:#fff}
    <p id="wp-worker-note">Planner mode only. Worker execution is not connected.</p>
   </div>
   <h3>Repository work queue</h3>
-  <p>READY requires the explicit <code>dcp:automation-ready</code> label and all referenced dependencies to be closed. Ambiguous links, multiple PRs, missing dependencies and cycles fail closed for triage.</p>
+  <p>READY requires the explicit <code>dcp:automation-ready</code> label. PLANNABLE means acceptance criteria exist and dependencies are closed, but the item is not approved for automation. Ambiguous links, multiple PRs, missing dependencies and cycles fail closed for triage.</p>
   <div id="wp-queue"><div class="empty">Load live GitHub data to build the playlist.</div></div>
  </div>
 </section>
