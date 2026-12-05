@@ -6,6 +6,8 @@
 - [WP00-A Route Authorization / Test Gap Matrix 2026-12-05](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — route-family controls, source-level ownership predicates, current test evidence and adversarial cross-principal gaps.
 - [WP00-A Store / Schema / Ownership / Audit Trace 2026-12-05](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — source-level persistence crosswalk for Jobs, Artifacts, Runners, Infrastructure, Document Workflow and Terminal grants; explicit tenant/owner/audit gaps and follow-up acceptance items.
 - [WP00-A Dashboard DOM and Dynamic Action Inventory 2026-12-05](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — exact 24-view inventory, static DOM/data-action counts, dynamic action families and handler line anchors; grouped first pass only, not full per-action authorization acceptance.
+- [WP00-A Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — current canonical evidence set, stale-baseline documents and historical snapshot handling; does not close #231.
+- [WP00-A Live Inventory and PR Reconciliation (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — exact main SHA, whole-project Issue/PR snapshot and dependency register.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [DCP Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — preserved historical source/PR/issue audit; superseded by the 2026-12-04 current-main snapshot for live status.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
