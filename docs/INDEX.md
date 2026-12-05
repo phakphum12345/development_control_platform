@@ -54,6 +54,7 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01C Identity Persistence and Safe Migration](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — additive principal/tenant schema, idempotent provisioning, legacy quarantine, synthetic migration tests and target-host gates.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
