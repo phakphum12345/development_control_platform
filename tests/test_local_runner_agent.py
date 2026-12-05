@@ -153,7 +153,7 @@ class RunnerAgentTests(unittest.TestCase):
         request = self.server.requests[-1]
         self.assertEqual(request[1], f"/v1/runner/{JOB_ID}/terminal-grant")
         self.assertEqual(request[2], "Bearer " + TOKEN)
-        self.assertEqual(request[3], {"authorization_id": grant_id})
+        self.assertEqual(request[3], {"authorization_id": grant_id, "lease_generation": 7})
         with self.assertRaises(ValueError):
             self.client.verify_terminal_grant(JOB_ID, "../grant")
 
