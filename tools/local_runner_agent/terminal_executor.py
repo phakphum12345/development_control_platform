@@ -510,6 +510,20 @@ class TerminalScriptExecutor:
         return descendants
 
     @staticmethod
+    def _linux_descendants_if_identity_matches(
+        root_pid: int, expected_start_time: str
+    ) -> dict[int, str]:
+        """Enumerate children only while the root PID still names the pinned process."""
+        identity = TerminalScriptExecutor._linux_process_identity(root_pid)
+        if (
+            identity is None
+            or identity[1] != expected_start_time
+            or identity[0] in {"Z", "X"}
+        ):
+            return {}
+        return TerminalScriptExecutor._linux_descendants(root_pid)
+
+    @staticmethod
     def _signal_linux_pid(pid: int, start_time: str, signum: int) -> None:
         identity = TerminalScriptExecutor._linux_process_identity(pid)
         if identity is None or identity[1] != start_time or identity[0] in {"Z", "X"}:
@@ -532,32 +546,56 @@ class TerminalScriptExecutor:
                 "Windows Terminal process is not owned by a PSEC Job Object"
             )
 
-        # A process can call setsid() and escape the bwrap process group. Signal
-        # the host-visible descendant tree before terminating the group leader;
-        # otherwise an escaped child can be reparented and survive the timeout.
+        # Pin the leader identity before any wait/reap operation. A numeric PID
+        # alone is not a stable process identity and may be reused by the kernel.
+        leader_identity = TerminalScriptExecutor._linux_process_identity(process.pid)
+        leader_start_time = (
+            leader_identity[1]
+            if leader_identity is not None and leader_identity[0] not in {"Z", "X"}
+            else None
+        )
         descendants: dict[int, str] = {}
 
         def collect_tree() -> None:
-            roots = [process.pid, *descendants.keys()]
-            for root_pid in roots:
-                for child_pid, start_time in TerminalScriptExecutor._linux_descendants(root_pid).items():
+            roots: list[tuple[int, str]] = []
+            if leader_start_time is not None:
+                roots.append((process.pid, leader_start_time))
+            roots.extend(list(descendants.items()))
+            for root_pid, expected_start_time in roots:
+                children = TerminalScriptExecutor._linux_descendants_if_identity_matches(
+                    root_pid, expected_start_time
+                )
+                for child_pid, start_time in children.items():
                     descendants.setdefault(child_pid, start_time)
 
         def signal_descendants(signum: int) -> None:
             for child_pid, start_time in reversed(list(descendants.items())):
                 TerminalScriptExecutor._signal_linux_pid(child_pid, start_time, signum)
 
+        def signal_original_process_group(signum: int) -> None:
+            if leader_start_time is None:
+                return
+            identity = TerminalScriptExecutor._linux_process_identity(process.pid)
+            if (
+                identity is None
+                or identity[1] != leader_start_time
+                or identity[0] in {"Z", "X"}
+            ):
+                return
+            try:
+                os.killpg(process.pid, signum)
+            except ProcessLookupError:
+                pass
+
         collect_tree()
         signal_descendants(signal.SIGTERM)
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        signal_original_process_group(signal.SIGTERM)
 
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline:
             collect_tree()
             signal_descendants(signal.SIGTERM)
+            signal_original_process_group(signal.SIGTERM)
             try:
                 process.wait(timeout=0.02)
             except subprocess.TimeoutExpired:
@@ -572,23 +610,16 @@ class TerminalScriptExecutor:
                 return
             time.sleep(0.02)
 
-        # Stop all known descendants and the isolated process group before the
-        # final scan/kill. This prevents a surviving child from forking again
-        # while escalation is in progress.
+        # Stop all known descendants and the original process group before the
+        # final scan/kill. Every PID traversal and signal is identity-pinned.
         for _ in range(3):
             collect_tree()
             signal_descendants(signal.SIGSTOP)
-            try:
-                os.killpg(process.pid, signal.SIGSTOP)
-            except ProcessLookupError:
-                pass
+            signal_original_process_group(signal.SIGSTOP)
             time.sleep(0.01)
         collect_tree()
         signal_descendants(signal.SIGKILL)
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        signal_original_process_group(signal.SIGKILL)
         try:
             process.wait(timeout=2)
         except subprocess.TimeoutExpired:
