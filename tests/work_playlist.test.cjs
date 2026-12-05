@@ -36,7 +36,11 @@ function harness() {
     { number: 4, title: "Missing dependency", state: "open", html_url: "https://github.com/x/y/issues/4",
       labels: [{ name: "dcp:automation-ready" }], body: "Dependencies: #99" },
     { number: 5, title: "Explicit PR reference", state: "open", html_url: "https://github.com/x/y/issues/5",
-      labels: [], body: "Tracking PR #31" }
+      labels: [], body: "Tracking PR #31" },
+    { number: 6, title: "Closed prerequisite", state: "closed", html_url: "https://github.com/x/y/issues/6",
+      labels: [], body: "" },
+    { number: 7, title: "Depends on closed prerequisite", state: "open", html_url: "https://github.com/x/y/issues/7",
+      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #6" }
   ];
   const pulls = [
     { number: 30, title: "Fixes issue #3", body: "Closes #3",
@@ -57,9 +61,9 @@ function harness() {
 test("live playlist builds dependency-aware fail-closed statuses and controls persist", async () => {
   const { elements, storage } = harness();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(elements["wp-open-issues"].textContent, 5);
+  assert.equal(elements["wp-open-issues"].textContent, 6);
   assert.equal(elements["wp-open-prs"].textContent, 2);
-  assert.equal(elements["wp-ready"].textContent, 1);
+  assert.equal(elements["wp-ready"].textContent, 2);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
   assert.match(elements["wp-worker-note"].textContent, /Worker execution is not connected/i);
@@ -71,7 +75,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   elements["wp-resume"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLAYING");
   elements["wp-next"].listeners.click();
-  assert.equal(elements["wp-current"].textContent, "#1");
+  assert.equal(elements["wp-current"].textContent, "#7");
   elements["wp-stop"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "STOPPED");
   assert.ok(storage.has("dcp.work-playlist.v1"));
