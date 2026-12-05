@@ -16,6 +16,8 @@
 **Protocol:** DCP-CEEP v1.0 — Adopted  
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
+- [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
+
 ## Operating and execution control
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
