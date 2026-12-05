@@ -249,3 +249,62 @@ Refreshed after the earlier pending snapshot above. These three workflow runs co
 | Cross-platform Recovery Acceptance | 47334936156 | SUCCESS | Ubuntu and Windows recovery jobs succeeded. Windows-only-inapplicable Bubblewrap/Terminal host steps were SKIPPED; Ubuntu executed the Linux Bubblewrap, Terminal executor and ephemeral Linux host acceptance steps successfully. |
 
 This updates only the CI observation for head `03cae544...`; it does not complete Issue #231. PR #272 remains Draft, has no submitted reviews and no review threads at this observation. The optional self-hosted Windows job was not run, so no user-host Windows target acceptance is claimed. The outstanding route/method authorization and tenant matrix, per-DOM-action API mapping, full production-module/test/workflow crosswalk, PR-by-PR review/check audit and document freshness reconciliation remain open. Do not merge this partial inventory.
+
+
+## 2026-12-05 exact-head PR checks, review and ancestry audit
+
+**Comparison baseline:** current `main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`.  
+**Ruleset:** `protect-main-required-ci` (ID `27894637`), active, strict required checks, seven required contexts, zero bypass actors.  
+**Scope:** all 39 PRs returned by the live `GET /pulls?state=open` snapshot. Check status is read from each exact PR head SHA. Ahead/behind is compared against current main, not the historical base SHA stored in the PR snapshot.
+
+| PR | Exact head SHA | Base ref @ base SHA | vs current main (ahead / behind) | Required checks | Review state | Threads | Draft / disposition |
+|---:|---|---|---:|---|---|---:|---|
+| 272 | `33659afdd9e9bdd75bf5a15dd2962541793c5782` | main @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | 20 / 0 | 2 success, 5 in progress | none | 0 | Draft; active WP00-A |
+| 264 | `452847849d5b0261deecab07db331b1c3e15ec05` | docs/current-main-audit-wbs-20261204 @ `8099281286823ffa0d46b64c50a5bd993c9fe775` | 65 / 1 | 7/7 success | none | 0 | Draft; stacked on merged #247 branch; sync carefully, do not retarget blindly |
+| 262 | `d6da12f2b4166399a6030e83b7b1c5309643842e` | main @ `5e5ffc9f6d8546551dd557d70b25446135ff8b2f` | 4 / 4 | 7/7 success + CEEP audit success | none | 0 | Draft; sync main before merge |
+| 229 | `7554c8f10a3bbbe6b0640baab0c820aa145fa4a6` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 7 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 228 | `1d1b0c67b21433ed4d3c2675f38f11a5d457f299` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 10 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 227 | `20ef90338169a58ea04a8e863cb8e7ec75ac1580` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 8 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 226 | `2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 6 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 225 | `0ab770e87196825a4c3a938ba88d0e89fd3a7ac3` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 9 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 224 | `fe065d8aa0721a8389935e75900ceba59b352504` | work/wsp-01c-tenant-authorization-after-resolver-v2 @ `606ec8815e592b452d78944611a5977b2119bae1` | 21 / 4 | 7/7 success | none | 0 | Draft; stacked on #223 |
+| 223 | `606ec8815e592b452d78944611a5977b2119bae1` | work/wsp-01c-identity-resolver-after-01b-v2 @ `951cf438ef34924bae684e60124f145bb2d76581` | 19 / 4 | 7/7 success | none | 0 | Draft; stacked on #222 |
+| 222 | `951cf438ef34924bae684e60124f145bb2d76581` | work/wsp-01b-identity-migrations-b805b4 @ `3c6c1ae961401d3516ef910e3d44b82747f98b92` | 13 / 4 | 7/7 success | none | 0 | Draft; stacked on #219 |
+| 219 | `6997d6e9490583eea075aa0bba9aeba6e6faa522` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 13 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 218 | `147a602387e243551f7ac82e3b389538b3a02a34` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 14 / 4 | 7/7 success | none | 0 | Draft; stale base |
+| 217 | `ee62976a3866ecb3c586ab18ff33709d84e0fc8e` | main @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | 6 / 4 | 7/7 success | dismissed | 0 | Draft; target-host review was dismissed; re-review required |
+| 214 | `ab8becbabc2bda74b51b8950b4941967002910d2` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 3 / 15 | 7/7 success | approved | 0 | Draft; architecture reconciliation still requested |
+| 211 | `1087fe319882de20e24befe0e8d07d19bd6e700e` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 22 / 15 | 7/7 success | approved | 0 | Draft; stale base and incomplete audit |
+| 209 | `771c01f40d34f1c40c99bcdc6e4bd9e5998ceb9a` | feat/arps-3-evidence-based-strategy-evaluation @ `eaa0a7a16b474b7ee199d0c14d6672c521d03e2b` | 35 / 15 | 7/7 success | approved | 0 | Non-draft; stacked on #208; stale chain |
+| 208 | `eaa0a7a16b474b7ee199d0c14d6672c521d03e2b` | feat/arps-2-diagnosis-strategy-proposals @ `ec049de12ccd89a3601f81b51d199b77b32415db` | 22 / 15 | 7/7 success | approved | 0 | Non-draft; stacked on #207; stale chain |
+| 207 | `ec049de12ccd89a3601f81b51d199b77b32415db` | feat/arps-1-task-contract-schema @ `c2989f2b85b985a6c0f6637f89a442cac340041d` | 16 / 15 | 7/7 success | approved | 0 | Non-draft; stacked on #206; stale chain |
+| 206 | `209a7cc57f530fb2971e54e538d0511c87d3fb84` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 11 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 205 | `50722d9635b976ccbcfe7ea66f96850d7e5455de` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 11 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 204 | `3606a395381123512455dfda17ad9d394ffd643f` | feat/rcep-1-runner-status-selector @ `dddc5add5869556822071b4b5f880fa71868fed9` | 30 / 15 | 7/7 success | approved | 0 | Draft; stacked on #199; stale chain |
+| 203 | `70e8f86686002013d3b3edd6bae3f2ee55ad9556` | feat/wsp-01c-identity-resolver-dependent-20261201 @ `2e1adcde7327c9e4403aa6a30631d74dbe054f6a` | 31 / 15 | 7/7 success | 2 approvals | 0 | Draft; stacked on #202; stale chain |
+| 202 | `e2d0d71dafe3f84d5b355629164cb042fa51db61` | feat/wsp-01c-synthetic-identity-migrations-main @ `9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4` | 31 / 15 | 7/7 success | approved | 0 | Non-draft; stacked on #192; stale chain |
+| 200 | `6919b0ac41a8cca72d8242f743a461c700ce895f` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 13 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 199 | `3fd75b8f5306734b46aba1aca785e35363d189ac` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 9 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 198 | `353bbd5adde83a2ece8ba276533974e637b0b2d5` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 2 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 196 | `2e3a64380597eabba4a0707bd3bd48e79c438093` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 18 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 195 | `aa05a10b73fc5aced675c36efb6f0a4cc4c0b515` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 9 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 192 | `9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 21 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 190 | `a04b58a32f49b9433f3245cee22586d59a75a24b` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 6 / 8 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 188 | `025d68a980c8e4dc005e9831dcf1f6ba6c82346d` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 33 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 187 | `c4627d182e1dba8f9e68f152955cc9f4bc46ba57` | feat/wsp-01b-readonly-store-diagnostics @ `6346f8435471f078f7b855a8f7b5e6dd3c894be0` | 39 / 16 | 7/7 success | approved | 0 | Non-draft; stacked identity chain |
+| 186 | `472ae117bfbd5e57d88617f1594c95efa827e7fa` | feat/wsp-01b-storage-inventory @ `815591cbe254b960d91ca4a4c978c659f073fd06` | 14 / 16 | 7/7 success | approved | 0 | Non-draft; stacked identity chain |
+| 185 | `6346f8435471f078f7b855a8f7b5e6dd3c894be0` | feat/wsp-01b-storage-inventory @ `815591cbe254b960d91ca4a4c978c659f073fd06` | 27 / 16 | 7/7 success | approved | 0 | Non-draft; stacked identity chain |
+| 184 | `815591cbe254b960d91ca4a4c978c659f073fd06` | feat/wsp-01a-identity-tenant-contract @ `69591ffa42f1c0d55dea1e31441ace27297d2893` | 12 / 16 | 7/7 success | approved | 0 | Non-draft; stacked identity chain |
+| 183 | `6ca829c60b7e29be24fbd21e8c7f4d6ee2512b44` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 15 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+| 181 | `2ab68b9422acc667d96625b7f9f319a8c27a9adb` | main @ `b7276bcf01558539b35d9159ee45bbabf83b075a` | 8 / 8 | 7/7 success | dismissed | 0 | Non-draft; dismissed review, re-review required |
+| 180 | `31c74fc06bf1c7398c1722b9dd55cc630f654ab6` | main @ `249560f1b8a63c1c7f50609149898453afe43eb5` | 4 / 15 | 7/7 success | approved | 0 | Non-draft; stale base |
+
+### PR audit summary
+
+- 39 open PRs were inspected. The seven required contexts are present on every head; 38 PRs have all 7 required contexts SUCCESS. PR #272 has 2 SUCCESS and 5 IN_PROGRESS at this checkpoint; none of its required contexts is FAIL or missing.
+- Every PR has zero review threads returned. Review state: 24 have an APPROVED review, 13 have no review submission, and 2 have a DISMISSED review (#217 and #181). An APPROVED review does not remove the need to refresh stale branches and revalidate exact heads.
+- 38 of 39 PRs are behind current main by 1–16 commits (and several are deliberately stacked on another PR). #272 is the only current-main-based PR at 0 behind. Required CI success on a stale/stacked head is historical evidence, not current-main merge readiness.
+- Do not merge or retarget stacked PRs blindly. In particular: #264 was stacked on #247's branch, but #247 was squash-merged into main; #224→#223→#222→#219 is an identity chain; #187→#186/#185→#184 is another identity chain; #209→#208→#207→#206 is the ARPS chain; #204 is stacked on #199; #203 is stacked on #202→#192.
+- Before merge, refresh the intended base, preserve the dependency order, resolve conflicts without force-push, run the seven required contexts on the new exact head, and verify review state again.
+
+**Status:** this is a read-only PR metadata/check/review/ancestry audit. It does not authorize merging any of the 39 PRs. #231 remains IN_PROGRESS.
