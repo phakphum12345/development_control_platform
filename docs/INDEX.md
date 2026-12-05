@@ -88,6 +88,7 @@
 
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
+- [RCEP-1 Runner Status and Mode Selector](DCP-RCEP-1-UI-ACCEPTANCE.md) — UI-only mode selection and evidence-backed UNKNOWN/NO GRANT status; no server authority or host discovery.
 
 ## Terminal Studio and command execution
 - [Terminal Studio](DCP-TERMINAL-STUDIO.md)
