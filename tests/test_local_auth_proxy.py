@@ -462,7 +462,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
         (dist / "assets" / "site.css").write_text(
             "body { color: rgb(1, 2, 3); }", encoding="utf-8"
         )
-        jobs.finish(job["id"], worker_id, "succeeded", {"exit_code": 0})
+        jobs.finish(job["id"], worker_id, claimed["lease_generation"], "succeeded", {"exit_code": 0})
 
         browser = None
         preview = None
