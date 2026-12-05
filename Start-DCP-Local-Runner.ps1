@@ -27,8 +27,15 @@ if ($null -eq $item -or
     $item.PSIsContainer -or $item.Length -gt 65536) {
     throw 'Local Runner credential file is missing or unsafe. Run Setup-DCP-Local-Runner.ps1 first.'
 }
-try { $credentialMap = Get-Content -LiteralPath $credentialFile -Raw | ConvertFrom-Json }
-catch { throw 'Local Runner credential file is invalid JSON.' }
+Push-Location $project
+try {
+    $protectedStateOutput = & $python.Source -3 -m tools.protected_bootstrap_transaction read-state --directory $dataDir
+    if ($LASTEXITCODE -ne 0) { throw 'Protected Runner/Gateway state verification failed.' }
+    try { $protectedState = ($protectedStateOutput -join [Environment]::NewLine) | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'Protected Runner/Gateway state returned invalid JSON.' }
+} finally { Pop-Location }
+$credentialMap = $protectedState.runner_tokens
+if ($null -eq $credentialMap) { throw 'Protected Runner credentials are missing or invalid.' }
 if ($null -eq $credentialMap -or $credentialMap -isnot [pscustomobject]) {
     throw 'Local Runner credential file must be a JSON object.'
 }
@@ -53,8 +60,8 @@ if ($EnableExecution) {
         $settingsItem.PSIsContainer -or $settingsItem.Length -gt 16384) {
         throw 'Gateway repository allowlist is missing or unsafe. Run Setup-DCP-Local-Runner.ps1 -TrustedRepository owner/repository, then restart DCP.'
     }
-    try { $gatewaySettings = Get-Content -LiteralPath $gatewaySettingsFile -Raw | ConvertFrom-Json }
-    catch { throw 'Gateway repository allowlist file is invalid.' }
+    $gatewaySettings = $protectedState.gateway_settings
+    if ($null -eq $gatewaySettings) { throw 'Gateway repository allowlist file is missing or invalid.' }
     if ($null -eq $gatewaySettings -or $gatewaySettings -isnot [pscustomobject] -or
         @($gatewaySettings.PSObject.Properties).Count -ne 1 -or
         $null -eq $gatewaySettings.PSObject.Properties['allowed_repositories'] -or
