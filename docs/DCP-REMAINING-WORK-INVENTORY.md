@@ -223,3 +223,25 @@ Current main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; tree is complete w
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+
+## 2026-12-04 current-main reconciliation — exact SHA e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4
+
+This checkpoint supersedes neither the 2026-11-14 nor 2026-12-04 earlier baselines recorded above. The preceding 2026-12-04 section at a9d5896 is now historical because main advanced.
+
+- Recursive tree: 410 entries = 381 files + 29 directories; 94 docs, 125 tests, 107 tools and 10 workflow files; complete response (truncated=false).
+- Open register at this observation: 35 Issues and 38 PRs before PR #272 was included in the open-PR snapshot; refresh counts before any subsequent action.
+- Current WP00-A evidence: [live inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) and [source/API/Dashboard/test traceability](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md). Both are first-tranche evidence, not final acceptance.
+- Current-main required workflows: Validate 47317755522, Local-first Emulator 47317755502, Recovery 47317755552 — all SUCCESS on the exact main SHA. Hosted CI does not substitute for target-host acceptance.
+- PR #272 is Draft, based on this exact main SHA, and its three repository workflows passed on exact head 0773ca3a58eff40ca326f2aaea6c76edcfa020c4. Optional self-hosted Windows acceptance was SKIPPED. Do not merge this partial inventory as though #231 were complete.
+- Work order remains dependency-driven: #231 before #232; #232 + #248 and #233 before #234; #235/#236 after authorization/store prerequisites; #237/#238/#239 before #240; #241–#245 and #248–#261 before final gate #246. Issue bodies and #230's graph are authoritative; this summary is navigational.
+- #266 is a focused runtime test gap for the existing GET /v1/runners/{id} handler, not a missing handler. Its acceptance depends on #231 and #234.
+- #231 still requires exact route/method authorization and ownership mapping, every Dashboard DOM action/API mapping, complete production-module/test/workflow trace, runtime collection/skip evidence, stale-doc reconciliation and all open PR exact-head/review/thread classification.
+
+
+## 2026-12-05 current-main reconciliation
+
+- 37 open Issues and 31 open PRs at main `7fce61318e62593371de888e08b5b676e17ee12a`.
+- All 31 open PR heads show 7/7 required contexts passing, but 19 target stale main bases and 12 are stacked; no open PR targets the current main SHA. Do not merge until rebase, fresh exact-head CI and review gates pass.
+- Five unresolved review threads remain on #188/#190. Seven PRs have dismissed reviews; twelve have no review submission.
+- WP00-A remains a prerequisite for Worker Phase 1. See `DCP-WP00A-LIVE-INVENTORY-2026-12-05.md`.

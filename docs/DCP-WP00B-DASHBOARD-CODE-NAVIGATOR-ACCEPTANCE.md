@@ -7,14 +7,14 @@
 
 ## Implemented mapping coverage
 
-- Dashboard navigation contains 23 distinct `data-tab` values.
-- `CODE_NAV_MAPPINGS` contains all 23 views; no navigation tab is unmapped.
+- Dashboard navigation contains 24 distinct `data-tab` values.
+- `CODE_NAV_MAPPINGS` contains all 24 views; no navigation tab is unmapped.
 - The missing `project-import` and `document-generator` entries are now explicit.
 - Project Import mapping: 18/18 declared DOM IDs exist.
 - Document Generator mapping: 25/25 declared DOM IDs exist.
 - Mapping registry declares 57 test references across 14 test files.
 - Source contract audit found no unresolved declared test file/function/class references.
-- Initial navigation count is 23 and is asserted by the Dashboard contract test.
+- Initial navigation count is 24 and is asserted by the Dashboard contract test.
 
 ## Evidence boundary
 
@@ -34,3 +34,11 @@ These figures establish source registry and reference integrity. They do not pro
 - Keep import read-only and document writes Owner-approved.
 - Inspect exact-head Validate, browser and packaging workflow results for the final integration commit.
 - Do not treat source mapping coverage as product-wide Dashboard acceptance.
+
+
+## 2026-12-05 addendum — Work Playlist
+
+- Dashboard navigation and Code Navigator now include the 24th view, `work-playlist`.
+- The view is a read-only planner over public GitHub Issues/PRs with browser-local checkpoint; it does not execute tasks or write to GitHub.
+- Tests: `tests/work_playlist.test.cjs` and `tests/test_dashboard_contract.py`.
+- Current-main inventory: `DCP-WP00A-LIVE-INVENTORY-2026-12-05.md`.
