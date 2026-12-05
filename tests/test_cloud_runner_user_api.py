@@ -527,6 +527,68 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         self.assertEqual(recovery_event["detail"]["worker"], "worker-test-01")
         self.assertEqual(recovery_event["detail"]["attempt_count"], 1)
 
+
+    def test_same_runner_id_stale_generation_is_rejected_by_gateway_api(self):
+        job, _ = self.job_store.create(
+            {"repository": "example/private-app", "commit_sha": "9" * 40, "target": "test"},
+            "runner-same-id-fencing-01",
+        )
+        self.registry.register("worker-test-01", "linux", ["flutter", "linux"])
+
+        def runner_request(path, body):
+            return Request(self.base + path, data=json.dumps(body).encode(), method="POST", headers={
+                "Authorization": "Bearer " + self.runner_token,
+                "Content-Type": "application/json",
+            })
+
+        with urlopen(runner_request("/v1/runner/claim", {"lease_seconds": 60})) as response:
+            first = json.loads(response.read())["job"]
+        first_generation = first["lease_generation"]
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish", "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {"original": True}},
+        }
+        with urlopen(runner_request(
+            "/v1/runner/" + job["id"] + "/checkpoint",
+            {"sequence": 1, "checkpoint": checkpoint, "lease_generation": first_generation},
+        )):
+            pass
+        with self.job_store.db() as db:
+            db.execute("UPDATE jobs SET lease_until=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", job["id"]))
+        self.assertEqual(self.job_store.recover_expired_leases()[0]["state"], "retry_wait")
+        with self.job_store.db() as db:
+            db.execute("UPDATE jobs SET retry_after=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", job["id"]))
+        with urlopen(runner_request("/v1/runner/claim", {"lease_seconds": 60})) as response:
+            second = json.loads(response.read())["job"]
+        self.assertEqual(second["worker"], first["worker"])
+        self.assertGreater(second["lease_generation"], first_generation)
+
+        stale_requests = [
+            ("/heartbeat", {"lease_seconds": 60, "lease_generation": first_generation}),
+            ("/checkpoint", {"sequence": 2, "checkpoint": {
+                "version": 1, "step": "stale", "safe_to_resume": False, "data": {},
+            }, "lease_generation": first_generation}),
+            ("/logs", {"message": "stale writer", "stream": "system", "lease_generation": first_generation}),
+            ("/finish", {"outcome": "succeeded", "result": {"stale": True},
+                         "lease_generation": first_generation}),
+        ]
+        for suffix, body in stale_requests:
+            with self.assertRaises(HTTPError) as error:
+                urlopen(runner_request("/v1/runner/" + job["id"] + suffix, body))
+            try:
+                self.assertEqual(error.exception.code, 409)
+            finally:
+                error.exception.close()
+        self.assertEqual(self.job_store.get(job["id"])["state"], "running")
+        self.assertEqual(self.job_store.get(job["id"])["checkpoint"], checkpoint)
+        self.assertEqual(self.job_store.logs(job["id"]), [])
+        with urlopen(runner_request("/v1/runner/" + job["id"] + "/heartbeat", {
+            "lease_seconds": 60, "lease_generation": second["lease_generation"],
+        })) as response:
+            self.assertEqual(json.loads(response.read())["state"], "running")
+
     def test_runner_api_rejects_dashboard_token(self):
         request = Request(self.base + "/v1/runner/claim", data=b"{}",
                           method="POST", headers={"Authorization": "Bearer internal-gateway-token"})
