@@ -181,3 +181,40 @@ The following test names were read from `tests/test_dashboard_contract.py` at th
 - Validate workflow's Playwright jobs and the Local-first Windows Auth Proxy + Gateway E2E job are separate runtime evidence. Their exact run/job/SHA must be cited for any execution claim.
 
 **Classification:** Views with no dedicated contract assertion are marked as such rather than inheriting PASS from `test_all_tool_views_exist`. This table is a first-pass view-to-test index; individual action, request body, resource owner, audit and negative-case mapping remains open under #231/#242.
+
+
+## 9. Privileged Dashboard request method / payload / confirmation crosswalk
+
+This table is extracted from the actual Dashboard call sites, not inferred from button labels. GET/POST/DELETE below are client-request methods; Gateway handler and Proxy policy remain the authoritative enforcement points.
+
+| UI action family | Method / path | Payload / header / confirmation | Dashboard source anchors | Acceptance risk / owner |
+|---|---|---|---:|---|
+| Document scope grant | POST `/api/document-workflow/grants` | `project_id`, `allowed_paths`, exact confirmation `GRANT DOCUMENT WRITE SCOPE`; server CSRF; session required | 784–795 | Verify caller/project owner and cross-project denial; #233–#235 |
+| Document write proposal | GET `/api/document-workflow/target?project_id=...&path=...`, then POST `/api/document-workflow/proposals` | POST carries `project_id`, `relative_path`, `content`, `expected_sha256`, `Idempotency-Key`; server CSRF | 796–822 | Prove path/grant/actor binding and no write before separate approval; #233–#235 |
+| Document write approval | POST `/api/document-workflow/proposals/{proposal_id}/approve` | `content_sha256`, exact confirmation `WRITE DOCUMENT`; server CSRF; read-back reconciliation after uncertain response | 824–845 | Verify approver identity, one-time proposal semantics and cross-principal denial; #233–#235 |
+| Terminal command preview | POST `/api/terminal/commands/preview` | `template_id`, typed `parameters`; server CSRF | 1692–1728 | Preview must remain side-effect free; reject stale/edited parameter state |
+| Terminal app authorization | POST `/api/terminal/authorize` | `project_id`, `workspace_id`, `snapshot_sha256`, `template_id`, `parameters`; server CSRF | 1730–1769 | Verify subject/session/project/workspace binding and Owner authorization; Terminal grant owner |
+| Terminal Job submission | POST `/api/terminal/jobs` | Prior `authorization_id` plus exact request payload; `Idempotency-Key`; separate explicit UI confirmation | 1771–1812 | Must reject grant substitution/replay and remain lease-bound; #233–#236 |
+| Terminal grant revoke | POST `/api/terminal/grants/{authorization_id}/revoke` | No body; server CSRF | 1814–1830 | Verify only issuing subject/session can revoke; revocation race coverage #236 |
+| Terminal Job cancellation | POST `/api/jobs/{job_id}/cancel` | No body; server CSRF | 1920–1931 | Job owner and state transition must be enforced server-side; #233–#235 |
+| Imported Terminal template review | POST `/api/terminal/templates/{template_id}/review` | `decision`, exact typed phrase, `source_sha256`; server CSRF | 1938–1955 | Persist actor and immutable source binding; approved template remains non-executable |
+| Terminal template import | POST `/api/terminal/templates/import` | JSON command pack; server CSRF | 1957–1970 | Import is inert metadata; validate source digest, actor and no execution side effect |
+| Build Job create | POST `/api/jobs` | GitHub: `source_type`, `repository`, immutable `commit_sha`, `target`; local: verified local project/snapshot; `Idempotency-Key`; server CSRF | 2328–2345 | Source/commit/target binding and caller-to-job owner must be checked; #233–#235 |
+| Build Job cancel | POST `/api/jobs/{job_id}/cancel` | Empty JSON body; server CSRF and explicit browser confirmation | 2234–2244 | Verify caller owns Job and cancellation has no cross-tenant side effect |
+| Build Job resume | POST `/api/jobs/{job_id}/resume` | Exact reconciliation phrase `RESUME UNKNOWN JOB AFTER WORKER STOPPED AND WORKSPACE CLEANED`; server CSRF and explicit confirmation | 2245–2259 | Require owner reconciliation, prior worker stopped and workspace cleaned; #236 |
+| Preview create / stop | POST `/api/jobs/{job_id}/previews`; DELETE `/api/jobs/{job_id}/previews/{runtime_id}` | Empty JSON body for create; server CSRF; stop uses runtime ID from current in-memory preview state | 2260–2284 | Verify parent Job owner, runtime↔job binding and stale runtime denial; #233–#235 |
+| Local Runner drain / enable | POST `/api/runners/{worker_id}/{drain|enable}` | Empty JSON body; server CSRF; action restricted in UI to drain/enable | 2170–2180 | Owner/operator and worker ownership checks; not equivalent to runner credential `/v1/runner/*` |
+| Cloud Runner create / terminate | POST `/api/cloud-runners`; DELETE `/api/cloud-runners/{id}` | Create carries repository, workflow run ID, immutable SHA, OS/image/labels, ephemeral flag, max runtime, restricted-egress and provider-side token handling; `Idempotency-Key`; explicit confirmation. Delete requires CSRF and explicit confirmation | 2427–2454 | Budget, Owner/Operator, provider gate and per-runner ownership must all pass; do not dispatch provisioning during inventory |
+| Infrastructure gates | POST `/api/infrastructure/gates/{gate}` | `enabled`; exact typed phrase when enabling cloud provisioning or VM creation; server CSRF | 2545–2565 | Backend readiness and actor audit required; enabling gates is separately privileged |
+| Infrastructure create / lifecycle / delete | POST `/api/infrastructure`; POST `/api/infrastructure/{id}/{start|stop|restart}`; DELETE `/api/infrastructure/{id}` | Create sends target OS, image, template, fake provider and idempotency key; lifecycle sends empty JSON; delete has browser confirmation; server CSRF | 2602–2619 | Current UI labels simulation/fake provider; still require per-resource ownership and no-side-effect denial tests |
+
+**Read paths and helper semantics**
+
+- Document Workflow reads use `docWorkflowGet` with same-origin credentials and no-store caching; mutation helper obtains `/api/auth/session` and requires a server-issued CSRF token before POST (lines 750–758).
+- Project Import's `projectImportApi` is GET-only and sends same-origin credentials; it requires an authenticated Owner session and CSRF token before enabling its catalog controls (lines 1300–1335).
+- Terminal Studio's `terminalStudioRequest` uses same-origin credentials and server CSRF for non-GET methods (lines 1568–1580).
+- Runner/Build Jobs use `runnerJson`; each mutating call site supplies CSRF, and creation paths add an idempotency key (lines 2048–2056 and the call sites above).
+- Infrastructure's `infraRequest` adds CSRF and JSON content type for non-GET methods; `infraSession` requires an authenticated Owner/Operator role before enabling UI actions (lines 2490–2510).
+- UI checks, typed confirmations and disabled buttons are defense-in-depth only. Gateway/Proxy must independently enforce role, tenant, resource ownership, CSRF, idempotency and no-side-effect denial.
+
+This table substantially improves the action → request method/body/confirmation trace. It does not substitute for per-action runtime HTTP tests, two-principal ownership tests, durable audit read-back, or evidence from the exact workflow jobs.
