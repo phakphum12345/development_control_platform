@@ -624,3 +624,8 @@ The 1,118 AST definitions and 1,140 runtime tests are also different measures. T
 5. Keep opt-in Windows NTFS, AppContainer and self-hosted Runner acceptance as UNKNOWN/SKIPPED until the exact supported target host supplies its complete evidence artifact.
 
 **Evidence boundary:** These counts apply to main SHA `e12f007...`, not to a later PR head. The current WP00-A documentation commits must receive their own exact-head required CI. Static AST inventory is not runtime coverage; runtime CI is not target-host acceptance.
+
+
+### Follow-up correction on the inventory metric label
+
+The main-baseline workflow logged the AST field `runtime_skip_call_count` as `runtime_skips`, which could be mistaken for the unittest run's 43 skipped cases. In this WP00-A branch, `.github/workflows/validate-control-plane.yml` now prints `runtime_skip_calls` for the 29 AST call sites. The separate unittest summary remains the authority for runtime skipped-test count. This workflow change must be checked on the exact PR head; no current-head CI result is inferred from the main-baseline run.
