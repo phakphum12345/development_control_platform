@@ -72,12 +72,15 @@
   }
   function linkedPullRequests(issue, pulls) {
     const n = Number(issue.number);
+    const issueBody = String(issue.body || "");
     return pulls.filter((pr) => {
       const body = String(pr.body || "");
       const title = String(pr.title || "");
       const closes = new RegExp("\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#?" + n + "\\b", "i");
+      const issueReference = new RegExp("\\b(?:issue|work item|work package|related(?: work)?)\\s*:?\\s*#" + n + "\\b", "i");
+      const issuePRReference = new RegExp("\\b(?:PR|pull request)\\s*#?" + Number(pr.number) + "\\b", "i");
       const wp = new RegExp("\\bWP[- ]?" + n + "\\b", "i");
-      return closes.test(body) || wp.test(title) || wp.test(body);
+      return closes.test(body) || issueReference.test(body) || wp.test(title) || wp.test(body) || issuePRReference.test(issueBody);
     });
   }
   function buildQueue(issues, pulls) {
