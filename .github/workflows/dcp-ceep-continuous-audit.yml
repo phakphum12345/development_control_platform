@@ -3,12 +3,14 @@ name: DCP CEEP Continuous Audit
 on:
   pull_request:
     paths:
+      - ".github/workflows/**"
+      - "schemas/**"
       - "tools/**"
       - "scripts/**"
       - "tests/**"
       - "docs/**"
       - "checkpoints/**"
-      - "requirements-*.txt"
+      - "requirements*.txt"
       - ".github/workflows/dcp-ceep-continuous-audit.yml"
   workflow_dispatch:
     inputs:
@@ -20,12 +22,14 @@ on:
   push:
     branches: [main]
     paths:
+      - ".github/workflows/**"
+      - "schemas/**"
       - "tools/**"
       - "scripts/**"
       - "tests/**"
       - "docs/**"
       - "checkpoints/**"
-      - "requirements-*.txt"
+      - "requirements*.txt"
       - ".github/workflows/dcp-ceep-continuous-audit.yml"
 
 permissions:
