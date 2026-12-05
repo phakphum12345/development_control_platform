@@ -308,3 +308,81 @@ This updates only the CI observation for head `03cae544...`; it does not complet
 - Before merge, refresh the intended base, preserve the dependency order, resolve conflicts without force-push, run the seven required contexts on the new exact head, and verify review state again.
 
 **Status:** this is a read-only PR metadata/check/review/ancestry audit. It does not authorize merging any of the 39 PRs. #231 remains IN_PROGRESS.
+
+
+## Current-main reconciliation checkpoint — 2026-12-05 (after PR #205)
+
+**Exact baseline:** `main@cfa34998924027227af811e693ea84b37fe70075`. This supersedes earlier baselines for new observations only. All prior dated sections remain historical evidence.
+
+### Repository inventory
+- Recursive tree: 413 entries; 384 files; 29 directories; `truncated=false`.
+- Files by area: `docs/` 97; `tests/` 125; `tools/` 107; `schemas/` 3; `checkpoints/` 2; `.github/workflows/` 10.
+- Live register: 35 open Issues and 36 open PRs (PRs excluded from issue endpoint). Open Issue numbers: 165, 166, 174, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 248, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 266.
+- All 10 workflow files: `cloud-gateway-live-smoke.yml`, `cross-platform-recovery.yml`, `dcp-automation-controller.yml`, `deploy-pages.yml`, `local-first-emulator.yml`, `macos-cloud-runner.yml`, `package-release.yml`, `static.yml`, `validate-control-plane.yml`, `windows-psec-host-acceptance.yml`.
+- Post-merge main CI on exact SHA `cfa34998924027227af811e693ea84b37fe70075`: Validate `47481034737`, Local-first `47481034838`, Recovery `47481034781` all SUCCESS.
+
+### PRs merged or consolidated in this pass
+- #180 merged at `3e4b325ef6588e89d3a438ae6bff81e78a6c9ad2`.
+- #205 merged at `cfa34998924027227af811e693ea84b37fe70075` after all seven required hosted CI groups passed, an active approval and zero unresolved threads.
+- #264 closed as superseded by #272. The later #272 branch has the expanded traceability document (including sections 19–21), live inventory, route authorization evidence slice and later continuity ledger. The earlier branch is preserved; no branch was deleted.
+- #262 and #198 were safely merge-forward synchronized to the new main; #206 was synchronized after #205. All updates used two-parent merge commits, `force=false`, and expected-head checks.
+
+### Current PR register
+The table below is a live metadata/lineage register. Review and disposition are based on the exact heads listed; check results must be re-fetched after any new commit or base update.
+
+| PR | Base ref @ exact base SHA | Head ref @ exact head SHA | State | Review | Current disposition |
+|---|---|---|---|---|---|
+| #272 | main@cfa34998924027227af811e693ea84b37fe70075 | docs/wp00a-live-inventory-current-main-e12@153090d450ba0a42902364739b4a91fb42c98c24 | Draft | NONE | WP00-A active consolidation; latest main-aligned head; CI pending |
+| #262 | main@cfa34998924027227af811e693ea84b37fe70075 | automation/dcp-ceep-workflow-20261204@4a5caa734493629088465c080f52f768b8cec100 | Ready | NONE (requested) | CEEP workflow; main-aligned; review requested; fresh CI pending |
+| #229 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01e-01k-tenant-acceptance@7554c8f10a3bbbe6b0640baab0c820aa145fa4a6 | Draft | NONE | WSP docs; no review; base stale (5 commits) |
+| #228 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01y-02c-operations-governance@1d1b0c67b21433ed4d3c2675f38f11a5d457f299 | Draft | NONE | Ops docs; no review; base stale (5 commits) |
+| #227 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01s-01x-integration-contracts@20ef90338169a58ea04a8e863cb8e7ec75ac1580 | Draft | NONE | Integration contracts docs; no review; base stale (5 commits) |
+| #226 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/wsp-01o-01r-execution-security@2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12 | Draft | NONE | Execution security docs; no review; base stale (5 commits) |
+| #225 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | docs/dcp-master-engineering-governance@0ab770e87196825a4c3a938ba88d0e89fd3a7ac3 | Draft | NONE | Master governance docs; no review; base stale (5 commits) |
+| #224 | work/wsp-01c-tenant-authorization-after-resolver-v2@606ec8815e592b452d78944611a5977b2119bae1 | work/wsp-01d-resource-ownership-inventory@fe065d8aa0721a8389935e75900ceba59b352504 | Draft | NONE | Stacked on #223; no review |
+| #223 | work/wsp-01c-identity-resolver-after-01b-v2@951cf438ef34924bae684e60124f145bb2d76581 | work/wsp-01c-tenant-authorization-after-resolver-v2@606ec8815e592b452d78944611a5977b2119bae1 | Draft | NONE | Stacked on #222; no review |
+| #222 | work/wsp-01b-identity-migrations-b805b4@3c6c1ae961401d3516ef910e3d44b82747f98b92 | work/wsp-01c-identity-resolver-after-01b-v2@951cf438ef34924bae684e60124f145bb2d76581 | Draft | NONE | Stacked on #219; no review |
+| #219 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | work/wsp-01b-identity-migrations-b805b4@6997d6e9490583eea075aa0bba9aeba6e6faa522 | Draft | NONE | Identity migration foundation; no review; base stale (5 commits) |
+| #218 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | work/wsp-identity-integration-b805b4@147a602387e243551f7ac82e3b389538b3a02a34 | Draft | NONE | Identity contracts; no review; mergeability conflict |
+| #217 | main@b805b4acad967116d124ed0b8b4ef49e451c4d6a | integration/wp-psec-trusted-runtime-main-b805b4@ee62976a3866ecb3c586ab18ff33709d84e0fc8e | Draft | DISMISSED | PSEC integration; dismissed review; mergeability conflict; host gate |
+| #214 | main@249560f1b8a63c1c7f50609149898453afe43eb5 | docs/unified-execution-coordinator-plan@ab8becbabc2bda74b51b8950b4941967002910d2 | Draft | APPROVED | Stale coordinator plan; 16 commits behind; likely superseded |
+| #211 | main@249560f1b8a63c1c7f50609149898453afe43eb5 | docs/current-main-remediation-status-20261201@1087fe319882de20e24befe0e8d07d19bd6e700e | Draft | APPROVED | Stale remediation status; 16 commits behind; likely superseded |
+| #209 | feat/arps-3-evidence-based-strategy-evaluation@eaa0a7a16b474b7ee199d0c14d6672c521d03e2b | feat/arps-4-bounded-experiment-anti-loop@771c01f40d34f1c40c99bcdc6e4bd9e5998ceb9a | Ready | APPROVED | ARPS-4; approved; stacked on #208 |
+| #208 | feat/arps-2-diagnosis-strategy-proposals@ec049de12ccd89a3601f81b51d199b77b32415db | feat/arps-3-evidence-based-strategy-evaluation@eaa0a7a16b474b7ee199d0c14d6672c521d03e2b | Ready | APPROVED | ARPS-3; approved; stacked on #207 |
+| #207 | feat/arps-1-task-contract-schema@c2989f2b85b985a6c0f6637f89a442cac340041d | feat/arps-2-diagnosis-strategy-proposals@ec049de12ccd89a3601f81b51d199b77b32415db | Ready | APPROVED | ARPS-2; approved; stacked on #206 |
+| #206 | main@cfa34998924027227af811e693ea84b37fe70075 | feat/arps-1-task-contract-schema@d788a18314e647d28aa52b45f40b37fc946ab029 | Ready | DISMISSED (new review requested) | ARPS-1; main-aligned; semantic checks added; fresh CI/review pending |
+| #204 | feat/rcep-1-runner-status-selector@dddc5add5869556822071b4b5f880fa71868fed9 | feat/rcep-2-authenticated-host-preflight-report-20261201@3606a395381123512455dfda17ad9d394ffd643f | Draft | APPROVED | RCEP-2 host preflight; approved; stacked on #199 |
+| #203 | feat/wsp-01c-identity-resolver-dependent-20261201@2e1adcde7327c9e4403aa6a30631d74dbe054f6a | feat/wsp-01c-tenant-auth-fresh-membership-20261201@70e8f86686002013d3b3edd6bae3f2ee55ad9556 | Draft | APPROVED | Older tenant-auth candidate based on closed #201; reconcile against #222/#223 |
+| #202 | feat/wsp-01c-synthetic-identity-migrations-main@9d1cfc0f1ed74ca34e4057150e96adf66eb32ec4 | feat/wsp-01c-identity-resolver-dependent-20261201b@e2d0d71dafe3f84d5b355629164cb042fa51db61 | Ready | APPROVED | Older resolver candidate based on #192; reconcile duplicate scope against #222 |
+| #200 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | docs/dcp-master-product-spec-20261201@f93b7abe31ceccf5339b6c468c443e49c6cdf5a8 | Ready | DISMISSED | Product master spec; dismissed review; stale main base |
+| #199 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/rcep-1-runner-status-selector@4b99b62b713fa2eecc8dd3b05d00911f3747896a | Ready | APPROVED | RCEP-1 UI/code; approved; shared-file child #204 needs stack reconciliation |
+| #198 | main@cfa34998924027227af811e693ea84b37fe70075 | docs/rcep-0-runner-source-mapping@b8692a3b5dc50948bd37fa5973ca92274e09f361 | Ready | APPROVED | RCEP-0 source map; approved; historical source baseline requires freshness reconciliation |
+| #196 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/wsp-01b-oidc-issuer-bound-sessions@05567dc81dd1f24cf6f7baf653374cc87ae1c57e | Ready | APPROVED | OIDC issuer-bound sessions; approved; stale main base |
+| #195 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/wsp-01c-tenant-scoped-authorization-main@68d312c8216817a3642a1d959b396c199fada0e5 | Ready | APPROVED | Tenant authorization primitives; approved; stale main base |
+| #192 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/wsp-01c-synthetic-identity-migrations-main@dfc4d4ec5c58c131bcad8af89ed746982c829fec | Ready | APPROVED | Synthetic identity migrations; approved; stale main base |
+| #190 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | docs/wsp-01c-identity-persistence-migration@3530eb3d7c6f8eb1c20cc3c879e88496d55f3828 | Ready | APPROVED | Identity persistence migration docs; approved; stale main base |
+| #188 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/oidc-assertion-v2-issuer-bound-pr@ea3e5bfa599fba65d867899dff0a55c6342e506d | Ready | APPROVED | OIDC assertion v2; approved; stale main base |
+| #187 | feat/wsp-01b-readonly-store-diagnostics@6346f8435471f078f7b855a8f7b5e6dd3c894be0 | feat/wsp-01b-sqlite-backup-rehearsal@c4627d182e1dba8f9e68f152955cc9f4bc46ba57 | Ready | APPROVED | SQLite backup rehearsal; approved; stacked on #185 |
+| #186 | feat/wsp-01b-storage-inventory@815591cbe254b960d91ca4a4c978c659f073fd06 | docs/wsp-01b-identity-authority-decision@472ae117bfbd5e57d88617f1594c95efa827e7fa | Ready | APPROVED | Canonical identity authority ADR; approved; stacked on #184 |
+| #185 | feat/wsp-01b-storage-inventory@815591cbe254b960d91ca4a4c978c659f073fd06 | feat/wsp-01b-readonly-store-diagnostics@6346f8435471f078f7b855a8f7b5e6dd3c894be0 | Ready | APPROVED | Read-only store diagnostics; approved; stacked on #184 |
+| #184 | feat/wsp-01a-identity-tenant-contract@69591ffa42f1c0d55dea1e31441ace27297d2893 | feat/wsp-01b-storage-inventory@815591cbe254b960d91ca4a4c978c659f073fd06 | Ready | APPROVED | Storage inventory/migration gates; approved; stacked on #183 |
+| #183 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feat/wsp-01a-identity-tenant-contract@00a6412aed2461a8b922a49e9b35a40d864b2835 | Ready | DISMISSED | Identity/tenant contract; dismissed review; stale main base |
+| #181 | main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4 | feature/appctrl-domain-contract-20261130@af92d59c20d852f11d89f479972eb741761970fd | Ready | DISMISSED | Application-control contracts; dismissed review; stale main base |
+
+### Focused exact-head evidence
+- #262 current head `4a5caa734493629088465c080f52f768b8cec100`, base main `cfa34998924027227af811e693ea84b37fe70075`, ahead 7 / behind 0. Previous synchronized head `9ff1fe58...` had all seven required hosted checks plus CEEP SUCCESS and an inspected artifact; this new post-#205 head requires fresh CI. Reviewer requested; no submitted review yet.
+- #206 current head `d788a18314e647d28aa52b45f40b37fc946ab029`, base main `cfa34998924027227af811e693ea84b37fe70075`, ahead 15 / behind 0. Semantic validator now rejects duplicate record IDs and dangling assumption evidence IDs. Fresh exact-head workflows are pending/in progress; prior approval was dismissed; new review requested.
+- #198 current head `b8692a3b5dc50948bd37fa5973ca92274e09f361`, base main `cfa34998924027227af811e693ea84b37fe70075`, ahead 5 / behind 0. Earlier head had three successful workflows and approval; current head needs fresh CI. RCEP-0 source map still identifies its original source baseline `249560f1...`; refresh the source mapping or retain it explicitly as historical before closing Issue #251.
+- #272 current head `153090d450ba0a42902364739b4a91fb42c98c24`, base main `cfa34998924027227af811e693ea84b37fe70075`, ahead 23 / behind 0. Current-head workflows: Validate Control Plane=in_progress; Local-first Minimal Emulator=completed/success; Cross-platform Recovery Acceptance=completed/success. No submitted reviews; no unresolved threads. Remains Draft and WP00-A IN_PROGRESS.
+
+### Branch protection and merge gate
+Ruleset `protect-main-required-ci` ID `27894637` is ACTIVE on `refs/heads/main`; strict required checks, resolved review threads, zero bypass actors, and merge/squash/rebase only. Required contexts: `validate`, Linux Minimal Emulator, Windows 11 Auth Proxy + Gateway E2E, Recovery Ubuntu, Recovery Windows, WP-06 native Windows handle-relative operations, and Windows dynamic-port launcher integration. Optional self-hosted Windows Runner acceptance SKIPPED is not target-host acceptance.
+
+### Remaining WP00-A acceptance
+1. Finish current-head CI and review reconciliation for all 36 open PRs; preserve the dependency chains and distinguish stale, stacked, duplicate, superseded and blocked candidates.
+2. Complete per-route/method → handler → authentication → tenant/resource owner → store/schema → audit → positive/negative test → workflow evidence.
+3. Complete every static and dynamically generated Dashboard DOM action → helper → API → backend authorization mapping and browser evidence.
+4. Complete production-module → test-module → workflow → requirement mapping; explain AST declarations versus runtime test collection and skip counts.
+5. Reconcile stale documents and index links without rewriting historical snapshots; establish one authoritative status register.
+
+WP00-A remains IN_PROGRESS; do not unblock #232 until every acceptance item is proven. No production data, secrets, cloud resources, deployment, Runner enrollment or Terminal execution was changed.
