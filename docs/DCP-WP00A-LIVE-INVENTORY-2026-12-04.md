@@ -406,3 +406,22 @@ WP00-A remains IN_PROGRESS; do not unblock #232 until every acceptance item is p
 - Current open count is 33; the prior 36-row register remains as a historical snapshot and must not be presented as the current open register.
 
 Next gates remain unchanged: full route/resource/store/audit/test mapping, every Dashboard action and browser evidence, production module/test/workflow graph, AST/runtime skip reconciliation, current exact-head review and dependency-safe merges. WP00-A and Issue #231 remain IN_PROGRESS.
+
+
+## Current open-register correction after WSP duplicate cleanup — 2026-12-05
+
+**Baseline remains:** `main@c47564aea53fa0e3f87c3161a3103783365eeec0`. This addendum supersedes the prior 33-PR count and all earlier open-register counts; historical tables remain intact.
+
+- Exact current register: **35 open Issues / 32 open PRs**.
+- Open Issue numbers: 165, 166, 174, 230–246, 248–261, 266.
+- Open PR numbers: 181, 183, 184, 185, 186, 187, 188, 190, 192, 195, 196, 199, 200, 204, 206, 207, 208, 209, 214, 217, 218, 219, 222, 223, 224, 225, 226, 227, 228, 229, 262, 272.
+- Main tree remains 414 entries / 385 files / 29 directories; docs 98, tests 125, tools 107, schemas 3, checkpoints 2, workflows 10.
+- Post-merge main Validate `47482211981`, Local-first `47482212040`, Recovery `47482211997`: all SUCCESS.
+- #211 was closed as superseded by #272 after copying its unique 2026-12-01 live repository audit and 2026-12-01/02 continuity sections verbatim into #272's branch and index. Its test change was already on main.
+- WSP stack is now explicitly based in sequence: #218 (main) → #219 (base #218) → #222 (base #219) → #223 (base #222) → #224 (base #223). #219 is Ready for Review and all seven required hosted CI groups pass; #218 also has all required groups pass. #222/#223/#224 have fresh exact-head CI running.
+- #214 is now current-main aligned, all required hosted CI groups pass, and a fresh review is requested after the prior approval was dismissed by the sync commit.
+- #262 and #206 are current-main aligned and all required hosted CI groups pass on their latest recorded heads; review requests are pending.
+- #272 current head before this append is `f5d7f62c5cc5003dd910f52ce383bd1ae3e73eed`, base main c475, ahead 29 / behind 0; Local-first, Recovery and Validate all SUCCESS. This append creates a new head, so its checks must rerun. No review has been submitted; keep Draft until all WP00-A source/Dashboard/test evidence is complete.
+- #202/#203/#264/#211 are closed as superseded with unique content preserved; #180/#205/#198 are merged. The open PR count must not include any of these.
+
+WP00-A remains IN_PROGRESS. Do not unblock #232 until the complete current-main route, Dashboard, store, test and workflow traceability is independently verified.
