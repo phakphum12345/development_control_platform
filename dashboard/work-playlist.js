@@ -12,7 +12,7 @@
   })[c]);
   const initial = () => ({
     version: 1, mode: "STOPPED", selected: null, cursor: -1,
-    reviewed: [], refreshedAt: null, issues: [], pullRequests: [], summary: null
+    reviewed: [], refreshedAt: null, issues: [], pullRequests: [], summary: null, readyRows: [], readyOrder: []
   });
   let state = loadState();
   let refreshing = false;
@@ -21,7 +21,7 @@
     try {
       const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (!value || value.version !== 1 || !Array.isArray(value.reviewed)) return initial();
-      return { ...initial(), ...value, issues: [], pullRequests: [], summary: null };
+      return { ...initial(), ...value, issues: [], pullRequests: [], summary: null, readyRows: [], readyOrder: [] };
     } catch (_) { return initial(); }
   }
   function persist() {
@@ -139,7 +139,7 @@
     el.dataset.state = kind || "unknown";
   }
   function currentRow() {
-    return state.summary && state.summary.readyRows.find((row) => row.number === state.selected);
+    return state.readyRows.find((row) => row.number === state.selected);
   }
   function render() {
     const summary = state.summary;
@@ -191,7 +191,7 @@
   }
   function selectIssue(number) {
     state.selected = number;
-    const index = state.summary?.readyOrder.indexOf(number) ?? -1;
+    const index = state.readyOrder.indexOf(number);
     state.cursor = index;
     persist(); render();
   }
@@ -202,7 +202,7 @@
     persist(); render();
   }
   function nextEligible() {
-    const order = state.summary?.readyOrder || [];
+    const order = state.readyOrder || [];
     if (!order.length) return;
     let cursor = state.cursor;
     for (let i = 0; i < order.length; i++) {
@@ -235,6 +235,8 @@
       state.issues = queue.rows;
       state.pullRequests = pullData;
       state.summary = queue.summary;
+      state.readyRows = queue.readyRows;
+      state.readyOrder = queue.readyOrder;
       state.refreshedAt = new Date().toISOString();
       if (state.selected && !queue.readyOrder.includes(state.selected)) {
         state.selected = null; state.cursor = -1;
@@ -253,8 +255,8 @@
   function play() {
     if (!state.summary?.ready) return;
     state.mode = "PLAYING";
-    if (!state.selected || !state.summary.readyOrder.includes(state.selected)) {
-      state.cursor = 0; state.selected = state.summary.readyOrder[0];
+    if (!state.selected || !state.readyOrder.includes(state.selected)) {
+      state.cursor = 0; state.selected = state.readyOrder[0];
     }
     persist(); render();
     setMessage("Playlist started in planner mode. Use Next Eligible to advance; no worker is connected.", "ready");
