@@ -45,6 +45,11 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
+- [DCP Master Engineering and Acceptance Plan](DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md) — master dependency map, workstream register, acceptance gates, evidence requirements and change-control rules.
+- [WSP-01L Threat Model](WSP-01L-THREAT-MODEL.md) — tenant/control-plane trust boundaries, threat register and adversarial abuse cases.
+- [WSP-01M Authorization and Privilege Matrix](WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md) — least-privilege roles, capabilities, route enforcement and revocation semantics.
+- [WSP-01N Audit and Security Event Contract](WSP-01N-AUDIT-AND-SECURITY-EVENTS.md) — event envelope, integrity, privacy, delivery and audit acceptance.
+
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
