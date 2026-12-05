@@ -525,13 +525,37 @@ class TerminalScriptExecutor:
 
     @staticmethod
     def _signal_linux_pid(pid: int, start_time: str, signum: int) -> None:
-        identity = TerminalScriptExecutor._linux_process_identity(pid)
-        if identity is None or identity[1] != start_time or identity[0] in {"Z", "X"}:
-            return
+        # A /proc identity check followed by os.kill(pid, ...) has a PID-reuse
+        # race between the check and signal delivery. A pidfd pins the process
+        # object, so pidfd_send_signal cannot target a later process reusing pid.
+        pidfd_open = getattr(os, "pidfd_open", None)
+        pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+        if not callable(pidfd_open) or not callable(pidfd_send_signal):
+            raise TerminalExecutionError(
+                "Safe Linux descendant cleanup requires pidfd_open and pidfd_send_signal"
+            )
         try:
-            os.kill(pid, signum)
+            pidfd = pidfd_open(pid, 0)
         except ProcessLookupError:
             return
+        except OSError as exc:
+            raise TerminalExecutionError(
+                "Unable to open a stable process handle for Linux descendant cleanup"
+            ) from exc
+        try:
+            identity = TerminalScriptExecutor._linux_process_identity(pid)
+            if identity is None or identity[1] != start_time or identity[0] in {"Z", "X"}:
+                return
+            try:
+                pidfd_send_signal(pidfd, signum)
+            except ProcessLookupError:
+                return
+            except OSError as exc:
+                raise TerminalExecutionError(
+                    "Unable to signal the pinned Linux descendant process"
+                ) from exc
+        finally:
+            os.close(pidfd)
 
     @staticmethod
     def _terminate_tree(process) -> None:
