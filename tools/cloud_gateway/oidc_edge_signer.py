@@ -60,21 +60,27 @@ class OIDCProxyIdentitySigner:
             or parsed.fragment
         ):
             raise ValueError("OIDC auth endpoint must be the loopback /oauth2/auth endpoint")
+        issuer_text_valid = (
+            isinstance(issuer, str) and 1 <= len(issuer) <= 2048 and issuer.isascii()
+            and all(33 <= ord(char) <= 126 for char in issuer)
+        )
         issuer_parts = None
-        if isinstance(issuer, str):
+        if issuer_text_valid:
             try:
                 issuer_parts = urlparse(issuer)
                 _ = issuer_parts.port
             except ValueError:
                 issuer_parts = None
         if (
-            issuer_parts is None or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
+            not issuer_text_valid or issuer_parts is None
+            or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
             or any(char.isspace() for char in issuer_parts.netloc) or issuer_parts.netloc.endswith(":")
             or issuer_parts.username is not None or issuer_parts.password is not None
             or issuer_parts.query or issuer_parts.fragment
         ):
-            raise ValueError("A verified HTTPS OIDC issuer is required")
-        if not isinstance(audience, str) or not audience or any(char.isspace() for char in audience):
+            raise ValueError("A verified printable-ASCII HTTPS OIDC issuer is required")
+        if (not isinstance(audience, str) or not 1 <= len(audience) <= 2048
+                or not audience.isascii() or not all(33 <= ord(char) <= 126 for char in audience)):
             raise ValueError("OIDC audience is required")
         key = secret.encode("utf-8") if isinstance(secret, str) else secret
         if not isinstance(key, bytes) or len(key) < 32:
