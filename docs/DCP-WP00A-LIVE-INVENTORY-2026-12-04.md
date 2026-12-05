@@ -386,3 +386,23 @@ Ruleset `protect-main-required-ci` ID `27894637` is ACTIVE on `refs/heads/main`;
 5. Reconcile stale documents and index links without rewriting historical snapshots; establish one authoritative status register.
 
 WP00-A remains IN_PROGRESS; do not unblock #232 until every acceptance item is proven. No production data, secrets, cloud resources, deployment, Runner enrollment or Terminal execution was changed.
+
+
+## Current-main delta after RCEP-0 merge — 2026-12-05
+
+**Exact baseline:** `main@c47564aea53fa0e3f87c3161a3103783365eeec0`. This addendum supersedes the prior 36-PR table above for current register counts; it does not rewrite the historical snapshot.
+
+- Recursive tree: 414 entries, 385 files, 29 directories; docs 98, tests 125, tools 107, schemas 3, checkpoints 2, workflows 10.
+- Current register: 35 open Issues, 33 open PRs.
+- Main CI after RCEP-0 merge is running: Recovery `47482211997`, Local-first `47482212040`, Validate `47482211981` (verify completion before post-merge PASS).
+- PR #198 RCEP-0 historical source mapping merged at `c47564aea53fa0e3f87c3161a3103783365eeec0` after all seven required hosted check groups passed, active approval and zero unresolved threads. The mapping retains its explicit historical baseline `249560f1...`; #251 still owns current RCEP UI/preflight reconciliation.
+- PR #202 and #203 closed as superseded by canonical #222/#223 after exact blob comparisons. #203's unique WSP-01C.4 policy document was copied into #223 and indexed. PR #264 closed as superseded by #272. PR #205 and #180 remain merged.
+- Current active WP00-A PR #272: head `8e90425c15235d322a6fa59d4648ade8d4c20df1`, base main `c47564aea53fa0e3f87c3161a3103783365eeec0`, ahead 25 / behind 0, Draft. Exact-head Local-first and Recovery are running; Validate is queued. No review or unresolved threads.
+- Current #262 CEEP PR: head `34dce12061bf2667de20262467a0c89d7578089c`, base main c475, ahead 8 / behind 0. All four workflows have been rerun and are in progress; review requested, no submitted review.
+- Current #206 ARPS-1 PR: head `2e4bc07e2ec8e372006411633dbf0ea4e4a72530`, base main c475, ahead 16 / behind 0. All three workflows are in progress; review requested. Semantic checks reject duplicate IDs and dangling evidence references.
+- Current #218 WSP-01A PR: head `9417185a3e86a87add66543c4be04f43cb52708e`, base main c475, ahead 16 / behind 0. Fresh exact-head CI queued/in progress; Draft, no review.
+- Current #223 WSP-01C authorization PR: head `5f1025c13b6c60097f877206c0ca0cd1da58cff6`, base #222 head `951cf438ef34924bae684e60124f145bb2d76581`, ahead 8 / behind 0. Local-first and Recovery pass; Validate in progress. Draft, no review.
+- #198 is no longer open; #199/#204 remain a stacked RCEP track with overlapping files and are not to be independently rebased or merged out of order.
+- Current open count is 33; the prior 36-row register remains as a historical snapshot and must not be presented as the current open register.
+
+Next gates remain unchanged: full route/resource/store/audit/test mapping, every Dashboard action and browser evidence, production module/test/workflow graph, AST/runtime skip reconciliation, current exact-head review and dependency-safe merges. WP00-A and Issue #231 remain IN_PROGRESS.
