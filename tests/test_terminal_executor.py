@@ -358,6 +358,47 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         self.assertEqual(result, {})
         descendants.assert_not_called()
 
+    def test_terminate_tree_does_not_signal_reused_root_pid(self):
+        class ExitedProcess:
+            pid = 4242
+
+            def __init__(self):
+                self.returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.returncode = 0
+                return 0
+
+            def kill(self):
+                self.returncode = -9
+
+        process = ExitedProcess()
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            side_effect=[
+                ("S", "original-process-start"),
+                ("S", "reused-process-start"),
+                ("S", "reused-process-start"),
+            ],
+        ), patch.object(
+            TerminalScriptExecutor,
+            "_linux_descendants",
+        ) as descendants, patch.object(
+            TerminalScriptExecutor,
+            "_signal_linux_pid",
+        ) as signal_descendant, patch(
+            "tools.local_runner_agent.terminal_executor.os.killpg"
+        ) as signal_process_group:
+            TerminalScriptExecutor._terminate_tree(process)
+
+        descendants.assert_not_called()
+        signal_descendant.assert_not_called()
+        signal_process_group.assert_not_called()
+
     @unittest.skipUnless(
         sys.platform.startswith("linux")
         and shutil.which("bwrap", path="/usr/bin")
