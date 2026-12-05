@@ -60,6 +60,7 @@
 - [WSP-01C Verified Identity Resolution](WSP-01C-IDENTITY-RESOLUTION.md) — synthetic identity resolution only; no Gateway runtime wiring.
 - [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
 - [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
+- [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
