@@ -87,20 +87,26 @@ def sign_verified_oidc_assertion(
     """Sign a single request using already-verified OIDC claims and a server secret."""
     if not isinstance(claims, dict):
         raise OIDCAssertionError("Verified OIDC claims are required")
+    issuer_text_valid = (
+        isinstance(issuer, str) and 1 <= len(issuer) <= 2048 and issuer.isascii()
+        and all(33 <= ord(char) <= 126 for char in issuer)
+    )
     issuer_parts = None
-    if isinstance(issuer, str):
+    if issuer_text_valid:
         try:
             issuer_parts = urlparse(issuer)
             _ = issuer_parts.port
         except ValueError:
             issuer_parts = None
-    if (issuer_parts is None or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
+    if (not issuer_text_valid or issuer_parts is None
+            or issuer_parts.scheme.lower() != "https" or not issuer_parts.hostname
             or any(char.isspace() for char in issuer_parts.netloc) or issuer_parts.netloc.endswith(":")
             or issuer_parts.username is not None or issuer_parts.password is not None
             or issuer_parts.query or issuer_parts.fragment or claims.get("iss") != issuer):
         raise OIDCAssertionError("OIDC issuer mismatch")
     audiences = _audiences(claims.get("aud"))
-    if (not isinstance(audience, str) or not audience or any(char.isspace() for char in audience)
+    if (not isinstance(audience, str) or not 1 <= len(audience) <= 2048
+            or not audience.isascii() or not all(33 <= ord(char) <= 126 for char in audience)
             or audience not in audiences):
         raise OIDCAssertionError("OIDC audience mismatch")
     authorized_party = claims.get("azp")
