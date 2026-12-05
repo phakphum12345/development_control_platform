@@ -542,7 +542,7 @@ This preflight is not a rejection of the candidate implementations. It records e
 5. Keep this section as a source-navigation aid only. **WP00-A remains IN_PROGRESS and must not be closed on the basis of line anchors.**
 
 
-## 10. Dashboard DOM action → API helper → server boundary crosswalk (2026-12-05)
+## 20. Dashboard DOM action → API helper → server boundary crosswalk (2026-12-05)
 
 **Source baseline:** `dashboard/index.html` blob `1a72ca2096cb5aa377746cb9c5c8a686dab445fb` on `main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`. The rows below group related controls by functional view; they are not a claim that every one of the 105 statically referenced interactive element IDs has a complete end-to-end negative-test mapping.
 
@@ -570,7 +570,7 @@ This preflight is not a rejection of the candidate implementations. It records e
 **Status:** Dashboard-to-API mapping is improved but still partial. #231 remains IN_PROGRESS; do not mark the UI or server authorization complete from this grouped crosswalk.
 
 
-## 11. Test collection, skip and fixture evidence — exact-main runtime checkpoint
+## 21. Test collection, skip and fixture evidence — exact-main runtime checkpoint
 
 **Runtime source SHA:** `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`.  
 **Validate Control Plane run:** [47317755522](https://github.com/phakphum12345/development_control_platform/actions/runs/47317755522).  
@@ -629,3 +629,17 @@ The 1,118 AST definitions and 1,140 runtime tests are also different measures. T
 ### Follow-up correction on the inventory metric label
 
 The main-baseline workflow logged the AST field `runtime_skip_call_count` as `runtime_skips`, which could be mistaken for the unittest run's 43 skipped cases. In this WP00-A branch, `.github/workflows/validate-control-plane.yml` now prints `runtime_skip_calls` for the 29 AST call sites. The separate unittest summary remains the authority for runtime skipped-test count. This workflow change must be checked on the exact PR head; no current-head CI result is inferred from the main-baseline run.
+
+
+### Cross-host execution reconciliation
+
+The 43 skipped tests above describe the single Ubuntu `unittest discover` run, not the union of all workflow jobs.
+
+- The Windows dynamic-port job `144989037236` on Validate run `47317755522` executed `WindowsFlutterBatchShimAcceptanceTests` (12 cases, 2 skipped because they require POSIX fixture executables) and `WindowsRunnerPipelineAcceptanceTests` (13 cases, 4 skipped for the same POSIX-fixture reason). It also ran artifact, Local Folder, legacy Runner and protected credential setup tests; the job reported `RESULT: WINDOWS DYNAMIC-PORT INTEGRATION PASSED`.
+- WP-06 native Windows job `144989037613` executed `tests.test_windows_handle_relative_file_ops` and `tests.test_protected_bootstrap_transaction`: 41 tests, no skipped cases in the log, job SUCCESS. This includes the 7 Windows NTFS race cases and native handle smoke case that were skipped in Ubuntu discovery. These hosted Windows tests are PASS; they are not equivalent to the separate opt-in real ACL/AppContainer acceptance.
+- Cross-platform Recovery Windows job `144989038418` ran additional runner, heartbeat, hardlink, proxy, execution and Linux-sandbox selections. It recorded 8 POSIX-fixture skips in the Runner pipeline selection, 1 POSIX-fixture skip in long-I/O heartbeat, 3 optional browser skips, 4 POSIX-fixture skips in the Windows execution selection, and 7 Linux-only sandbox skips.
+- Cross-platform Recovery Ubuntu job `144989038056` ran Linux host tests and recorded Windows-only / optional-browser skips; its Linux Bubblewrap and Terminal host acceptance steps succeeded on the ephemeral Ubuntu host.
+
+**Corrected interpretation:** the 8 Windows NTFS race/native handle tests are PASS on the hosted Windows WP-06 job, not UNKNOWN. The 3 opt-in PSEC ACL/AppContainer target-host tests remain SKIPPED. The optional self-hosted Runner acceptance job remains SKIPPED. The six optional browser tests skipped during initial Ubuntu discovery are handled separately: four were rerun in explicit Chromium/Firefox/WebKit steps, while two optional browser tests are not proven by those dedicated steps.
+
+The POSIX-fixture skips on Windows are not evidence of a platform defect by themselves; they identify tests whose deterministic fixture executable is POSIX-specific. Their corresponding real `cmd.exe` acceptance cases are exercised in the dedicated Windows dynamic-port workflow. Keep any case not explicitly rerun on a supported host classified as SKIPPED/UNKNOWN rather than inferring coverage from a sibling test.
