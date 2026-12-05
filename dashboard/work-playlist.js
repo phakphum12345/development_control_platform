@@ -36,17 +36,30 @@
       $("wp-persistence").textContent = "Local checkpoint unavailable — browser storage is blocked or full";
     }
   }
-  async function github(path) {
-    const response = await fetch(API + path, {
-      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
-      cache: "no-store"
-    });
-    if (!response.ok) {
-      const remaining = response.headers.get("X-RateLimit-Remaining");
-      throw new Error("GitHub API HTTP " + response.status +
-        (remaining === "0" ? " — public API rate limit reached" : ""));
+  async function githubAll(path) {
+    let url = API + path;
+    const items = [];
+    let pages = 0;
+    while (url && pages < 10) {
+      const response = await fetch(url, {
+        headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        cache: "no-store"
+      });
+      if (!response.ok) {
+        const remaining = response.headers.get("X-RateLimit-Remaining");
+        throw new Error("GitHub API HTTP " + response.status +
+          (remaining === "0" ? " — public API rate limit reached" : ""));
+      }
+      const page = await response.json();
+      if (!Array.isArray(page)) throw new Error("GitHub API returned an invalid list response");
+      items.push(...page);
+      const link = response.headers.get("Link") || "";
+      const next = link.match(/<([^>]+)>;\s*rel="next"/i);
+      url = next ? next[1] : null;
+      pages++;
     }
-    return response.json();
+    if (url) throw new Error("GitHub pagination exceeded the safe 10-page limit");
+    return items;
   }
   function labelsOf(issue) {
     return (issue.labels || []).map((label) => typeof label === "string" ? label : label.name || "");
@@ -85,7 +98,8 @@
   }
   function buildQueue(issues, pulls) {
     const byNumber = new Map(issues.map((item) => [Number(item.number), item]));
-    const rows = issues.map((issue) => {
+    const openIssues = issues.filter((item) => item.state === "open");
+    const rows = openIssues.map((issue) => {
       const dependencies = dependenciesOf(issue.body);
       const missing = dependencies.filter((n) => !byNumber.has(n));
       const openDeps = dependencies.filter((n) => byNumber.has(n) && byNumber.get(n).state === "open");
@@ -230,8 +244,8 @@
     setMessage("Reading live public GitHub Issues and Pull Requests…", "unknown");
     try {
       const [issueData, pullData] = await Promise.all([
-        github("/issues?state=open&per_page=100"),
-        github("/pulls?state=open&per_page=100")
+        githubAll("/issues?state=all&per_page=100"),
+        githubAll("/pulls?state=open&per_page=100")
       ]);
       const issues = issueData.filter((item) => !item.pull_request);
       const queue = buildQueue(issues, pullData);
