@@ -646,9 +646,12 @@ class TerminalScriptExecutor:
         signal_original_process_group(signal.SIGKILL)
         try:
             process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        except subprocess.TimeoutExpired as exc:
+            # Never hold the Runner worker indefinitely if the leader is stuck
+            # in uninterruptible sleep even after SIGKILL.
+            raise TerminalExecutionError(
+                "Linux Terminal process did not drain within the final cleanup deadline"
+            ) from exc
 
     def run(
         self, job_id: str, worker_id: str, workspace_path: str | os.PathLike,
