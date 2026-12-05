@@ -570,14 +570,11 @@ class TerminalScriptExecutor:
                 "Windows Terminal process is not owned by a PSEC Job Object"
             )
 
-        # Pin the leader identity before any wait/reap operation. A numeric PID
-        # alone is not a stable process identity and may be reused by the kernel.
-        leader_identity = TerminalScriptExecutor._linux_process_identity(process.pid)
-        leader_start_time = (
-            leader_identity[1]
-            if leader_identity is not None and leader_identity[0] not in {"Z", "X"}
-            else None
-        )
+        # The leader identity and pidfd are captured immediately after spawn,
+        # before any caller can poll/reap the child. Keep the pidfd open until
+        # run() finishes so cleanup never has to rediscover the leader by PID.
+        leader_pidfd = getattr(process, "_dcp_linux_pidfd", None)
+        leader_start_time = getattr(process, "_dcp_linux_start_time", None)
         descendants: dict[int, str] = {}
 
         def collect_tree() -> None:
@@ -597,19 +594,16 @@ class TerminalScriptExecutor:
                 TerminalScriptExecutor._signal_linux_pid(child_pid, start_time, signum)
 
         def signal_original_process_group(signum: int) -> None:
-            if leader_start_time is None:
-                return
-            identity = TerminalScriptExecutor._linux_process_identity(process.pid)
-            if (
-                identity is None
-                or identity[1] != leader_start_time
-                or identity[0] in {"Z", "X"}
-            ):
+            if leader_pidfd is None:
                 return
             try:
-                os.killpg(process.pid, signum)
+                signal.pidfd_send_signal(leader_pidfd, signum)
             except ProcessLookupError:
                 pass
+            except OSError as exc:
+                raise TerminalExecutionError(
+                    "Unable to signal the pinned Linux Terminal leader"
+                ) from exc
 
         collect_tree()
         signal_descendants(signal.SIGTERM)
@@ -873,6 +867,29 @@ class TerminalScriptExecutor:
                     start_new_session=True, creationflags=creationflags,
                     bufsize=0, pass_fds=(sandbox_command.seccomp_fd,),
                 )
+                pidfd_open = getattr(os, "pidfd_open", None)
+                pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+                if not callable(pidfd_open) or not callable(pidfd_send_signal):
+                    process.kill()
+                    process.wait(timeout=2)
+                    raise TerminalExecutionError(
+                        "Safe Linux Terminal cleanup requires pidfd support"
+                    )
+                try:
+                    process._dcp_linux_pidfd = pidfd_open(process.pid, 0)
+                    leader_identity = self._linux_process_identity(process.pid)
+                    if leader_identity is None:
+                        raise TerminalExecutionError(
+                            "Linux Terminal leader identity could not be pinned after spawn"
+                        )
+                    process._dcp_linux_start_time = leader_identity[1]
+                except Exception:
+                    if getattr(process, "_dcp_linux_pidfd", None) is not None:
+                        os.close(process._dcp_linux_pidfd)
+                        process._dcp_linux_pidfd = None
+                    process.kill()
+                    process.wait(timeout=2)
+                    raise
             else:
                 process = launcher.launch(
                     command,
@@ -1022,6 +1039,15 @@ class TerminalScriptExecutor:
                 raise TerminalExecutionError(
                     "PSEC Job Object drain/close was not verified; workspace projection preserved"
                 ) from close_error
+
+            leader_pidfd = getattr(process, "_dcp_linux_pidfd", None)
+            if leader_pidfd is not None:
+                try:
+                    os.close(leader_pidfd)
+                    process._dcp_linux_pidfd = None
+                except OSError as exc:
+                    if close_error is None:
+                        close_error = exc
 
             if projection is None and not process_drained:
                 self.log(
