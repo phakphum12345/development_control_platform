@@ -142,13 +142,15 @@ class IdentityResolverTests(unittest.TestCase):
             "http://issuer.example", "https://", "https://issuer.example:invalid/",
             "https://issuer .example/", "https://user:pass@issuer.example/",
             "https://issuer.example/?query=1", "https://issuer.example/#fragment",
+            "https://issuer.example/\n", "https://issuer.example/\t",
+            "https://issuer-é.example",
         )
         for issuer in invalid_issuers:
             with self.subTest(issuer=issuer), self.assertRaises(ValueError):
                 resolve_verified_identity(
                     self.db, issuer=issuer, subject="subject", now=10
                 )
-        for subject in ("", "s" * 256, "é"):
+        for subject in ("", "s" * 256, "é", "subject\n", "subject\t", "\x00"):
             with self.subTest(subject_length=len(subject)), self.assertRaises(ValueError):
                 resolve_verified_identity(
                     self.db, issuer="https://issuer.example", subject=subject, now=10
