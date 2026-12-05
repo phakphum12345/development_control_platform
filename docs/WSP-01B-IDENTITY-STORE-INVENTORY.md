@@ -20,6 +20,8 @@ The WSP-01A identity context contract permits an opaque subject up to 255 printa
 
 - Additive identity tables only; no existing runner, job, project, session or resource rows are rewritten.
 - A version/checksum ledger detects unknown future versions and checksum drift.
+- Issuer values are HTTPS printable-ASCII URIs without raw whitespace/control/non-ASCII characters; issuer + subject remains an exact case-sensitive key.
+- Legacy quarantine cannot label a resource `verified_owner`; that state is unavailable until a separate evidence-backed owner-mapping contract exists.
 - One `BEGIN IMMEDIATE` transaction; partial/interrupted migration rolls back.
 - Existing unrelated rows are preserved.
 - Unversioned or partial identity tables fail closed; no adoption or destructive repair.
