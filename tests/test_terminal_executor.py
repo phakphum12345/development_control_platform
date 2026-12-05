@@ -342,6 +342,22 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         self.assertTrue(Path(result.command[0]).resolve().is_relative_to(Path("/usr/bin").resolve()))
         self.assertEqual(sorted(item.name for item in self.workspace.iterdir()), ["README.md"])
 
+    def test_linux_descendant_scan_rejects_reused_root_pid(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "new-process-start"),
+        ), patch.object(
+            TerminalScriptExecutor,
+            "_linux_descendants",
+        ) as descendants:
+            result = TerminalScriptExecutor._linux_descendants_if_identity_matches(
+                4242, "original-process-start"
+            )
+
+        self.assertEqual(result, {})
+        descendants.assert_not_called()
+
     @unittest.skipUnless(
         sys.platform.startswith("linux")
         and shutil.which("bwrap", path="/usr/bin")
