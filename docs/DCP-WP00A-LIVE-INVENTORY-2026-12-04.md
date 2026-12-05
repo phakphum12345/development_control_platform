@@ -425,3 +425,20 @@ Next gates remain unchanged: full route/resource/store/audit/test mapping, every
 - #202/#203/#264/#211 are closed as superseded with unique content preserved; #180/#205/#198 are merged. The open PR count must not include any of these.
 
 WP00-A remains IN_PROGRESS. Do not unblock #232 until the complete current-main route, Dashboard, store, test and workflow traceability is independently verified.
+
+
+## Current open-register correction after WSP-01A deduplication — 2026-12-05
+
+**Baseline remains:** `main@c47564aea53fa0e3f87c3161a3103783365eeec0`. This correction supersedes the prior 32-PR count.
+
+- Exact current register: **35 open Issues / 31 open PRs**.
+- Open PR numbers: 181, 184, 185, 186, 187, 188, 190, 192, 195, 196, 199, 200, 204, 206, 207, 208, 209, 214, 217, 218, 219, 222, 223, 224, 225, 226, 227, 228, 229, 262, 272.
+- PR #183 closed as superseded by #218 after blob comparison: tenant, workspace-membership and workspace schemas were identical; #218 tightened identity-context subject length/printable ASCII and added stronger regression coverage. No unique code was discarded.
+- PR #211 historical audit and continuity evidence remains preserved on #272's branch; #202/#203/#264 also remain closed as superseded; #180/#205/#198 remain merged.
+- PR #206 now rejects self-asserted approvals in ARPS task-contract v1; #209 was aligned so experiments cannot use privileged actions or fake approval IDs. #207/#208/#209 inherit the same contract through the stack.
+- PR #188 now rejects non-printable issuer/audience values across assertion signer, edge signer, preflight and Gateway startup; current-head CI is running.
+- PR #190 identity persistence design now explicitly distinguishes future design from the WSP-01B v1 implementation boundary. PR #214 coordinator plan is synchronized to current main.
+- PR #272 current head at time of this correction is `6f3e18572998febb42de3e778eef1ef69caa83f0`, base main c475, ahead 30 / behind 0; Validate, Local-first and Recovery all SUCCESS. This append creates a new head, so CI must rerun.
+- Main remains at c475 and its post-merge Validate/Local-first/Recovery runs all passed.
+
+Historical tables and earlier counts are retained as dated snapshots only. The latest count in this section is authoritative for the 2026-12-05 register. WP00-A remains IN_PROGRESS pending full source/API/Dashboard/test/workflow traceability acceptance.
