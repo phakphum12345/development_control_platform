@@ -1,4 +1,6 @@
 # DCP Documentation Index
+- [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
+- [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
 - [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
@@ -6,7 +8,6 @@
 - [REPOSITORY INVENTORY](DCP-REPOSITORY-INVENTORY.md) — current-main inventory and acceptance evidence.
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
-- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
 - [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and HOLD criteria for PR #179.
 
 - [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
@@ -38,6 +39,7 @@
 
 
 ## Historical WP-00 reference material
+- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
 - [2026-11-19 Repository Inventory](archive/DCP-REPOSITORY-INVENTORY-2026-11-19-HISTORICAL.md) — detailed historical path and source inventory; counts are not current.
 - [2026-11-19 Architecture and Dependency Map](archive/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP-2026-11-19-HISTORICAL.md) — preserved component and dependency analysis.
 - [2026-11-19 Implementation Status](archive/DCP-IMPLEMENTATION-STATUS-2026-11-19-HISTORICAL.md) — historical capability and blocker register.
@@ -47,11 +49,13 @@
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
+- [Application Control Center — Implementation Plan](DCP-APPLICATION-CONTROL-CENTER-PLAN.md) — DCP-managed apps and explicitly adopted Windows PC applications, local/remote control, authorization, agent architecture and gated PR sequence.
 - [Own Infrastructure Roadmap](dcp-own-infrastructure-roadmap.md)
 - [Security and Safety Policy](DCP-SECURITY-AND-SAFETY-POLICY.md)
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
 - [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
@@ -85,6 +89,10 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+## AI-assisted engineering and adaptive problem solving
+- [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
+- [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
 
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
