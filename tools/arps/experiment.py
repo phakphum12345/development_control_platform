@@ -70,7 +70,8 @@ def validate_experiment(
         history = []
     if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
         raise ExperimentValidationError("experiment history must be a list of records")
-    if isinstance(experiment, dict) and experiment.get("action") in PRIVILEGED_ACTIONS:
+    action_value = experiment.get("action") if isinstance(experiment, dict) else None
+    if isinstance(action_value, str) and action_value in PRIVILEGED_ACTIONS:
         raise ExperimentValidationError(
             "ARPS v1 cannot authorize privileged actions; use the separate DCP authority plane"
         )
