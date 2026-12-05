@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import closing
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .sqlite_security import prepare_private_sqlite_file
 
@@ -40,6 +41,7 @@ class OIDCSessionStore:
                 );
                 CREATE TABLE IF NOT EXISTS oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
+                    issuer TEXT,
                     subject TEXT NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
@@ -49,6 +51,27 @@ class OIDCSessionStore:
                 );
                 CREATE INDEX IF NOT EXISTS oidc_sessions_expiry ON oidc_sessions(expires_at);
             """)
+
+    @staticmethod
+    def _valid_issuer(issuer: object) -> bool:
+        if not isinstance(issuer, str) or not issuer or issuer != issuer.strip() or len(issuer) > 2048:
+            return False
+        try:
+            parsed = urlsplit(issuer)
+            _ = parsed.port
+        except ValueError:
+            return False
+        return (parsed.scheme == "https" and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None
+                and not any(char.isspace() for char in parsed.netloc)
+                and not parsed.netloc.endswith(":")
+                and not parsed.query and not parsed.fragment)
+
+    def _has_issuer_column(self) -> bool:
+        with closing(self._connect()) as db:
+            return "issuer" in {
+                row["name"] for row in db.execute("PRAGMA table_info(oidc_sessions)")
+            }
 
     def _connect(self):
         db = sqlite3.connect(self.database, timeout=10, isolation_level=None)
@@ -96,33 +119,43 @@ class OIDCSessionStore:
             raise OIDCSessionError("OIDC state is invalid, expired, replayed, or browser binding mismatched")
         return {"nonce": row["nonce"], "code_verifier": row["code_verifier"]}
 
-    def create_session(self, subject: str, role: str, now: int | None = None) -> tuple[str, dict]:
-        if not isinstance(subject, str) or not subject or len(subject) > 255 or role not in ("owner", "operator"):
-            raise OIDCSessionError("Verified subject and authorized role are required")
+    def create_session(self, issuer: str, subject: str, role: str,
+                       now: int | None = None) -> tuple[str, dict]:
+        if (not self._valid_issuer(issuer) or not isinstance(subject, str)
+                or not subject or not subject.isascii() or len(subject) > 255
+                or role not in ("owner", "operator")):
+            raise OIDCSessionError("Verified issuer, subject, and authorized role are required")
+        if not self._has_issuer_column():
+            raise OIDCSessionError("OIDC session schema migration required before login")
         current = int(time.time()) if now is None else int(now)
         session_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         with closing(self._connect()) as db:
             db.execute(
-                "INSERT INTO oidc_sessions VALUES(?,?,?,?,?,?,NULL)",
-                (self._digest(session_id), subject, role, csrf_secret, current, current + self.session_ttl),
+                "INSERT INTO oidc_sessions "
+                "(session_hash,issuer,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,NULL)",
+                (self._digest(session_id), issuer, subject, role, csrf_secret,
+                 current, current + self.session_ttl),
             )
-        return session_id, {"subject": subject, "role": role, "csrf_token": csrf_secret,
-                             "expires_at": current + self.session_ttl}
+        return session_id, {"issuer": issuer, "subject": subject, "role": role,
+                             "csrf_token": csrf_secret, "expires_at": current + self.session_ttl}
 
     def get_session(self, session_id: str, now: int | None = None) -> dict | None:
         if not isinstance(session_id, str) or not session_id:
             return None
         current = int(time.time()) if now is None else int(now)
+        if not self._has_issuer_column():
+            return None
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
-                "WHERE session_hash=? AND revoked_at IS NULL AND expires_at>?",
+                "SELECT issuer,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
+                "WHERE session_hash=? AND issuer IS NOT NULL AND revoked_at IS NULL AND expires_at>?",
                 (self._digest(session_id), current),
             ).fetchone()
         if row is None:
             return None
-        return {"subject": row["subject"], "role": row["role"],
+        return {"issuer": row["issuer"], "subject": row["subject"], "role": row["role"],
                 "csrf_token": row["csrf_secret"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"]}
 
@@ -133,11 +166,13 @@ class OIDCSessionStore:
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
+        if not self._has_issuer_column():
+            raise OIDCSessionError("OIDC session schema migration required before rotation")
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
-                "SELECT subject,role FROM oidc_sessions WHERE session_hash=? "
-                "AND revoked_at IS NULL AND expires_at>?",
+                "SELECT issuer,subject,role FROM oidc_sessions WHERE session_hash=? "
+                "AND issuer IS NOT NULL AND revoked_at IS NULL AND expires_at>?",
                 (self._digest(old_session_id), current),
             ).fetchone()
             if old is None:
@@ -148,13 +183,16 @@ class OIDCSessionStore:
                 (current, self._digest(old_session_id)),
             )
             db.execute(
-                "INSERT INTO oidc_sessions VALUES(?,?,?,?,?,?,NULL)",
-                (self._digest(new_id), old["subject"], old["role"], csrf_secret,
-                 current, new_expiry),
+                "INSERT INTO oidc_sessions "
+                "(session_hash,issuer,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,NULL)",
+                (self._digest(new_id), old["issuer"], old["subject"], old["role"],
+                 csrf_secret, current, new_expiry),
             )
             db.commit()
-        return new_id, {"subject": old["subject"], "role": old["role"],
-                        "csrf_token": csrf_secret, "expires_at": new_expiry}
+        return new_id, {"issuer": old["issuer"], "subject": old["subject"],
+                        "role": old["role"], "csrf_token": csrf_secret,
+                        "expires_at": new_expiry}
 
     def revoke_session(self, session_id: str, now: int | None = None) -> bool:
         if not isinstance(session_id, str) or not session_id:
