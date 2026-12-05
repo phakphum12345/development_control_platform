@@ -73,5 +73,29 @@ class ArtifactStoreTests(unittest.TestCase):
         with self.assertRaises(ArtifactError):
             self.artifacts.open(metadata["id"])
 
+
+    def test_stale_generation_cannot_publish_artifact_after_same_worker_reclaim(self):
+        first_generation = self.claimed["lease_generation"]
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish", "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {}},
+        }
+        self.jobs.checkpoint(self.job["id"], "runner-artifact", first_generation, 1, checkpoint)
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET lease_until=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", self.job["id"]))
+        self.assertEqual(self.jobs.recover_expired_leases()[0]["state"], "retry_wait")
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET retry_after=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", self.job["id"]))
+        reclaimed = self.jobs.claim("runner-artifact")
+        self.assertGreater(reclaimed["lease_generation"], first_generation)
+        with self.assertRaises(ArtifactError):
+            self.artifacts.store(
+                self.jobs, self.job["id"], "runner-artifact", first_generation,
+                "stale-upload.zip", io.BytesIO(b"stale"), 5,
+            )
+        self.assertEqual(self.artifacts.list_for_job(self.job["id"]), [])
+
 if __name__ == "__main__":
     unittest.main()

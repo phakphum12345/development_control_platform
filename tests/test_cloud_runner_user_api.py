@@ -582,6 +582,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
                                   "nonce_agent_e2e_job_0001")) as response:
             dashboard_job = json.loads(response.read())
         self.assertEqual(dashboard_job["state"], "cancelled")
+        self.assertNotIn("lease_generation", dashboard_job)
         with urlopen(self.request("GET", "/api/jobs/" + job["id"] + "/logs",
                                   "nonce_agent_e2e_logs_0001")) as response:
             dashboard_logs = json.loads(response.read())["logs"]
@@ -724,7 +725,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             worker_id="worker-test-01",
             token=self.runner_token,
         ))
-        client.register("linux", ["flutter", "linux"])
+        client.register("linux", ["flutter", "android", "linux"])
         claimed = client.claim(lease_seconds=60)
         self.assertEqual(claimed["id"], job["id"])
         metadata = client.upload_artifact(job["id"], str(artifact_file))
