@@ -59,7 +59,7 @@
     while ((match = line.exec(text))) {
       for (const n of match[1].matchAll(/#(\d+)/g)) found.add(Number(n[1]));
     }
-    const section = /^#{1,6}\s*dependencies\s*$([\s\S]*?)(?=^#{1,6}\s|\s*$)/gim;
+    const section = /^#{1,6}\s*dependencies\s*$([\s\S]*?)(?=^#{1,6}\s|$(?![\s\S]))/gim;
     while ((match = section.exec(text))) {
       for (const row of match[1].split(/\r?\n/)) {
         if (/^\s*[-*]\s*parent\b/i.test(row)) continue;
