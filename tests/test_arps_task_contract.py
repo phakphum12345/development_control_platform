@@ -101,23 +101,49 @@ class ARPSTaskContractTests(unittest.TestCase):
         with self.assertRaises(TaskContractValidationError):
             validate_task_contract(candidate)
 
-    def test_privileged_actions_require_explicit_approved_scope_and_id(self):
+    def test_privileged_actions_cannot_be_self_authorized(self):
         candidate = valid_contract()
-        candidate["authority"]["mode"] = "approved_scope"
-        candidate["authority"]["approval_state"] = "pending"
         candidate["authority"]["allowed_actions"] = ["inspect", "write_files"]
+        candidate["authority"]["approval_state"] = "pending"
         candidate["authority"]["approval_required"] = ["write_files"]
         with self.assertRaises(TaskContractValidationError):
             validate_task_contract(candidate)
 
-        candidate["authority"]["approval_state"] = "approved"
-        candidate["authority"]["approval_id"] = "approval-123"
-        self.assertEqual(validate_task_contract(candidate)["authority"]["approval_state"], "approved")
+        candidate = valid_contract()
+        candidate["authority"]["mode"] = "approved_scope"
+        with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
 
-    def test_approved_state_cannot_be_claimed_in_propose_only_mode(self):
         candidate = valid_contract()
         candidate["authority"]["approval_state"] = "approved"
         candidate["authority"]["approval_id"] = "approval-123"
+        with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
+
+    def test_pending_approval_is_request_only(self):
+        candidate = valid_contract()
+        candidate["authority"]["approval_state"] = "pending"
+        candidate["authority"]["approval_required"] = ["write_files"]
+        validated = validate_task_contract(candidate)
+        self.assertEqual(validated["authority"]["approval_state"], "pending")
+        self.assertEqual(
+            validated["authority"]["allowed_actions"],
+            ["inspect", "research", "propose"],
+        )
+
+    def test_revoked_approval_forces_read_only_mode(self):
+        candidate = valid_contract()
+        candidate["authority"]["approval_state"] = "revoked"
+        candidate["authority"]["mode"] = "propose_only"
+        with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
+        candidate["authority"]["mode"] = "read_only"
+        candidate["authority"]["allowed_actions"] = ["inspect", "research"]
+        self.assertEqual(validate_task_contract(candidate)["authority"]["mode"], "read_only")
+
+    def test_approved_state_cannot_be_claimed(self):
+        candidate = valid_contract()
+        candidate["authority"]["approval_state"] = "approved"
         with self.assertRaises(TaskContractValidationError):
             validate_task_contract(candidate)
 
@@ -136,6 +162,27 @@ class ARPSTaskContractTests(unittest.TestCase):
         candidate = valid_contract()
         candidate["created_at"] = "not-a-time"
         with self.assertRaises(TaskContractValidationError):
+            validate_task_contract(candidate)
+
+    def test_rejects_duplicate_ids_in_contract_sections(self):
+        for field in (
+            "acceptance_criteria",
+            "immutable_constraints",
+            "assumptions",
+            "evidence",
+            "dependencies",
+            "uncertainties",
+        ):
+            candidate = valid_contract()
+            candidate[field].append(copy.deepcopy(candidate[field][0]))
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(TaskContractValidationError, "duplicate record IDs"):
+                    validate_task_contract(candidate)
+
+    def test_rejects_dangling_assumption_evidence_reference(self):
+        candidate = valid_contract()
+        candidate["assumptions"][0]["evidence_ids"] = ["EV-MISSING"]
+        with self.assertRaisesRegex(TaskContractValidationError, "unknown evidence IDs"):
             validate_task_contract(candidate)
 
     def test_validation_does_not_mutate_or_authorize_contract(self):
