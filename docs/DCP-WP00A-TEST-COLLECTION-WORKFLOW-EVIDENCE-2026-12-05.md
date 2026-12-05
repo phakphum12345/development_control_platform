@@ -94,3 +94,48 @@ These are two separate workflow executions of the same full unittest discovery c
 - Finish Dashboard action-to-API-to-authz-to-test trace and stale-document classification.
 
 **Gate:** WP00-A / Issue #231 remains IN_PROGRESS. No runtime, schema, identity, authorization, secret, cloud, deployment, runner-enrollment or production-data change was made by this evidence tranche.
+
+
+## 6. Exact test-directory reconciliation and workflow job topology
+
+This section is a second, explicit reconciliation against the recursive Git tree at `main@7fce61318e62593371de888e08b5b676e17ee12a`. The `tests/` directory contains exactly **127 files**: **119 Python modules matching `test_*.py`**, plus these eight files intentionally outside that AST scanner's filename filter:
+
+| File | Type | Role / execution boundary |
+|---|---|---|
+| `tests/browser_smoke.mjs` | Node ESM | Browser smoke harness; not a Python unittest module |
+| `tests/emit_runner_bootstrap_scripts.py` | Python helper | Emits bootstrap scripts; helper, not a `test_*.py` test module |
+| `tests/live_gateway_preflight.py` | Python helper | Live Gateway preflight utility; not a `test_*.py` test module |
+| `tests/test_dashboard_dynamic_port.ps1` | PowerShell | Windows dynamic-port launcher integration test |
+| `tests/test_dashboard_launcher.ps1` | PowerShell | Windows launcher integration test |
+| `tests/test_local_runner_bootstrap.ps1` | PowerShell | Local Runner bootstrap test |
+| `tests/windows_wp06_target_host_acceptance.py` | Python acceptance harness | Explicit target-host acceptance entry point; not named `test_*.py` |
+| `tests/work_playlist.test.cjs` | Node CommonJS | Work Playlist browser/planner tests; not a Python unittest module |
+
+Therefore the eight-file difference is fully explained by language, helper/acceptance-harness purpose, and filename convention. It is not evidence of missing or deleted test files. It also means the AST inventory is deliberately a Python `test_*.py` source census, not a universal test runner inventory.
+
+### Workflow file → actual job IDs → platform / matrix / gate / artifact
+
+The following job IDs were read from each workflow's `jobs:` block on the same main baseline. Trigger names are summarized separately from job IDs to avoid treating YAML event declarations as jobs.
+
+| Workflow | Triggers | Job IDs | Matrix / platform / gate | Artifact behavior |
+|---|---|---|---|---|
+| `cloud-gateway-live-smoke.yml` | Manual only | `live-gateway-readonly-smoke` | Runs only when `enable_live_readonly_smoke == true`; read-only live smoke | No artifact upload |
+| `cross-platform-recovery.yml` | PR, push, manual | `recovery-tests` | Ubuntu + Windows OS matrix; Linux-only bubblewrap/Terminal steps are conditionally selected on Linux | No artifact upload |
+| `dcp-automation-controller.yml` | PR, schedule, manual | `plan-work-queue` | Queue planning only; does not execute, write, approve or merge queued work | Uploads planner output with `actions/upload-artifact@v4` |
+| `dcp-ceep-continuous-audit.yml` | PR, push, manual | `repository-audit` | Full tests are conditional on manual input `run_full_tests`; final evidence step uses `always()` | Uploads audit evidence with `actions/upload-artifact@v4` |
+| `deploy-pages.yml` | Manual only | `deploy` | Requires `confirm_deployment == true`; deployment remains a separately gated action | No artifact upload |
+| `local-first-emulator.yml` | PR, push, manual | `linux-minimal-emulator`, `windows-11-launcher-emulator` | Separate Linux minimal emulator and Windows 11 launcher/Auth Proxy + Gateway E2E jobs | No artifact upload |
+| `macos-cloud-runner.yml` | Manual only | `request-cloud-runner` | Requires manual input plus both repository variables `DCP_CLOUD_RUNNER_PROVISIONING_ENABLED == 'true'` and `DCP_CLOUD_RUNNER_OWNER_APPROVED == 'true'` | No artifact upload |
+| `package-release.yml` | PR, manual, release | `package` | Windows packaging job; package build is not signature trust or publish approval | Uploads package output with `actions/upload-artifact@v4` |
+| `static.yml` | Manual only | `notice` | Static notice; no build/deploy job | No artifact upload |
+| `validate-control-plane.yml` | PR, push, manual | `validate`, `windows-launcher-integration`, `wp06-handle-relative-windows-smoke`, `windows-runner-smoke-test` | Linux validation; Windows launcher integration; WP-06 Windows smoke; optional self-hosted runner matrix has two configured labels and runs only for manual dispatch with `run_self_hosted_windows_acceptance == true` | Validate uploads test-inventory artifact; other job artifacts are not inferred |
+| `windows-psec-host-acceptance.yml` | PR, push, manual | `windows-psec-host-acceptance` | Windows PSEC acceptance harness; evidence finalization uses `always()` | Uploads acceptance evidence with `actions/upload-artifact@v4` |
+
+**Interpretation boundaries**
+
+- Workflow/job existence is not evidence that the job ran. Use the exact run ID, head SHA, job conclusion and artifact digest for each execution claim.
+- Conditional steps and matrix exclusions must be reported as SKIPPED/NOT APPLICABLE rather than silently counted as PASS.
+- `windows-runner-smoke-test` is an optional self-hosted acceptance path. A hosted Windows launcher job does not substitute for a self-hosted target-runner acceptance.
+- `windows-psec-host-acceptance.yml` is a separate workflow and its presence does not establish a supported user target-host result unless its qualifying run and evidence artifact are present.
+- `deploy-pages.yml`, `macos-cloud-runner.yml` and live smoke remain explicit action gates. Inventory work must not dispatch them or change their approval variables.
+- This section documents topology only; it does not claim complete test selection, exhaustive coverage, tenant isolation, production readiness, or release authorization.
