@@ -1,0 +1,570 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DCP Application Control Domain Contract",
+  "description": "Versioned data contracts only. These schemas do not authorize or execute application operations.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/application"
+    },
+    {
+      "$ref": "#/$defs/device"
+    },
+    {
+      "$ref": "#/$defs/installation"
+    },
+    {
+      "$ref": "#/$defs/grant"
+    },
+    {
+      "$ref": "#/$defs/operation"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ],
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "application_id",
+        "tenant_id",
+        "display_name",
+        "kind",
+        "source",
+        "status",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "application"
+        },
+        "application_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "kind": {
+          "enum": [
+            "web",
+            "desktop",
+            "mobile",
+            "service",
+            "dcp_project",
+            "other"
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/project_source"
+            },
+            {
+              "$ref": "#/$defs/installed_source"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "active",
+            "disabled",
+            "revoked",
+            "unknown"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "project_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_type",
+        "project_id",
+        "snapshot_sha256"
+      ],
+      "properties": {
+        "source_type": {
+          "const": "dcp_project"
+        },
+        "project_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "snapshot_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "installed_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_type",
+        "device_id",
+        "installation_id"
+      ],
+      "properties": {
+        "source_type": {
+          "const": "installed_app"
+        },
+        "device_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "installation_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "device_id",
+        "tenant_id",
+        "platform",
+        "agent_version",
+        "status",
+        "capabilities",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "device"
+        },
+        "device_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "platform": {
+          "enum": [
+            "windows",
+            "linux",
+            "macos"
+          ]
+        },
+        "agent_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "enum": [
+            "pending_approval",
+            "active",
+            "offline",
+            "revoked",
+            "unknown"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 32,
+          "items": {
+            "enum": [
+              "inventory_read",
+              "process_observe",
+              "app_open",
+              "app_lifecycle",
+              "build",
+              "test",
+              "package",
+              "preview"
+            ]
+          }
+        },
+        "last_seen_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "installation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "installation_id",
+        "application_id",
+        "device_id",
+        "identity",
+        "observed_at",
+        "controllability"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "installation"
+        },
+        "installation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "application_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "stable_key_sha256"
+          ],
+          "properties": {
+            "provider": {
+              "enum": [
+                "windows_uninstall_registry",
+                "windows_package_inventory",
+                "dcp_project_adapter"
+              ]
+            },
+            "stable_key_sha256": {
+              "$ref": "#/$defs/digest"
+            },
+            "package_identity": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "publisher": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "version": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "executable_sha256": {
+              "$ref": "#/$defs/digest"
+            },
+            "install_scope": {
+              "enum": [
+                "user",
+                "machine",
+                "unknown"
+              ]
+            }
+          }
+        },
+        "observed_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "controllability": {
+          "enum": [
+            "observe_only",
+            "open_candidate",
+            "lifecycle_candidate",
+            "blocked",
+            "unknown"
+          ]
+        },
+        "display_location_class": {
+          "enum": [
+            "user_profile",
+            "program_files",
+            "windows_system",
+            "package_managed",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "grant_id",
+        "tenant_id",
+        "principal_id",
+        "application_id",
+        "capabilities",
+        "status",
+        "granted_by",
+        "created_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "application_grant"
+        },
+        "grant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "principal_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "application_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "read",
+              "observe",
+              "open",
+              "start",
+              "stop",
+              "restart",
+              "build",
+              "test",
+              "package",
+              "preview",
+              "manage_grants"
+            ]
+          }
+        },
+        "status": {
+          "enum": [
+            "active",
+            "expired",
+            "revoked"
+          ]
+        },
+        "granted_by": {
+          "$ref": "#/$defs/uuid"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "created_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "revoked_at": {
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "operation_id",
+        "idempotency_key",
+        "tenant_id",
+        "application_id",
+        "actor_principal_id",
+        "action",
+        "state",
+        "requested_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "application_operation"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{8,200}$"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "application_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "device_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "actor_principal_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "action": {
+          "enum": [
+            "observe",
+            "open",
+            "start",
+            "stop",
+            "restart",
+            "build",
+            "test",
+            "package",
+            "preview"
+          ]
+        },
+        "state": {
+          "enum": [
+            "requested",
+            "denied",
+            "queued",
+            "leased",
+            "running",
+            "reconciling",
+            "succeeded",
+            "failed",
+            "cancel_requested",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "requested_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "lease_expires_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "policy_decision": {
+          "enum": [
+            "allow",
+            "deny",
+            "pending",
+            "unknown"
+          ]
+        },
+        "result_code": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "error_code": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record_type",
+        "event_id",
+        "operation_id",
+        "tenant_id",
+        "actor_type",
+        "event_type",
+        "occurred_at"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "record_type": {
+          "const": "application_event"
+        },
+        "event_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "operation_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "actor_type": {
+          "enum": [
+            "principal",
+            "agent",
+            "system"
+          ]
+        },
+        "actor_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "event_type": {
+          "enum": [
+            "requested",
+            "authorized",
+            "denied",
+            "queued",
+            "leased",
+            "started",
+            "heartbeat",
+            "reconciling",
+            "succeeded",
+            "failed",
+            "cancel_requested",
+            "cancelled",
+            "unknown",
+            "revoked"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "reason_code": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    }
+  }
+}
