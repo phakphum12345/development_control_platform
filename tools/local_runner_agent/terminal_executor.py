@@ -471,29 +471,129 @@ class TerminalScriptExecutor:
             yield "".join(current)
 
     @staticmethod
+    def _linux_process_identity(pid: int) -> tuple[str, str] | None:
+        """Return process state and start time so PID reuse cannot target a new process."""
+        try:
+            raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
+            return None
+        fields = raw[raw.rfind(")") + 2 :].split()
+        if len(fields) <= 19:
+            return None
+        return fields[0], fields[19]
+
+    @staticmethod
+    def _linux_descendants(root_pid: int) -> dict[int, str]:
+        """Collect host PIDs below root, including children that called setsid()."""
+        descendants: dict[int, str] = {}
+        pending = [root_pid]
+        visited = {root_pid}
+        while pending:
+            current = pending.pop()
+            children_file = Path(f"/proc/{current}/task/{current}/children")
+            try:
+                child_pids = [
+                    int(value)
+                    for value in children_file.read_text(encoding="ascii").split()
+                ]
+            except (FileNotFoundError, ProcessLookupError, PermissionError, OSError, ValueError):
+                continue
+            for child_pid in child_pids:
+                if child_pid in visited:
+                    continue
+                identity = TerminalScriptExecutor._linux_process_identity(child_pid)
+                if identity is None:
+                    continue
+                visited.add(child_pid)
+                descendants[child_pid] = identity[1]
+                pending.append(child_pid)
+        return descendants
+
+    @staticmethod
+    def _signal_linux_pid(pid: int, start_time: str, signum: int) -> None:
+        identity = TerminalScriptExecutor._linux_process_identity(pid)
+        if identity is None or identity[1] != start_time or identity[0] in {"Z", "X"}:
+            return
+        try:
+            os.kill(pid, signum)
+        except ProcessLookupError:
+            return
+
+    @staticmethod
     def _terminate_tree(process) -> None:
         terminate_tree = getattr(process, "terminate_tree", None)
         if callable(terminate_tree):
             terminate_tree()
             return
-        if process.poll() is not None:
-            return
         if os.name == "nt":
+            if process.poll() is not None:
+                return
             raise TerminalExecutionError(
                 "Windows Terminal process is not owned by a PSEC Job Object"
             )
-        else:
+
+        # A process can call setsid() and escape the bwrap process group. Signal
+        # the host-visible descendant tree before terminating the group leader;
+        # otherwise an escaped child can be reparented and survive the timeout.
+        descendants: dict[int, str] = {}
+
+        def collect_tree() -> None:
+            roots = [process.pid, *descendants.keys()]
+            for root_pid in roots:
+                for child_pid, start_time in TerminalScriptExecutor._linux_descendants(root_pid).items():
+                    descendants.setdefault(child_pid, start_time)
+
+        def signal_descendants(signum: int) -> None:
+            for child_pid, start_time in reversed(list(descendants.items())):
+                TerminalScriptExecutor._signal_linux_pid(child_pid, start_time, signum)
+
+        collect_tree()
+        signal_descendants(signal.SIGTERM)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            collect_tree()
+            signal_descendants(signal.SIGTERM)
             try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                return
-            try:
-                process.wait(timeout=2)
+                process.wait(timeout=0.02)
             except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                pass
+            alive = any(
+                (identity := TerminalScriptExecutor._linux_process_identity(pid)) is not None
+                and identity[1] == start_time
+                and identity[0] not in {"Z", "X"}
+                for pid, start_time in descendants.items()
+            )
+            if process.poll() is not None and not alive:
+                return
+            time.sleep(0.02)
+
+        # Stop all known descendants and the isolated process group before the
+        # final scan/kill. This prevents a surviving child from forking again
+        # while escalation is in progress.
+        for _ in range(3):
+            collect_tree()
+            signal_descendants(signal.SIGSTOP)
+            try:
+                os.killpg(process.pid, signal.SIGSTOP)
+            except ProcessLookupError:
+                pass
+            time.sleep(0.01)
+        collect_tree()
+        signal_descendants(signal.SIGKILL)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
 
     def run(
         self, job_id: str, worker_id: str, workspace_path: str | os.PathLike,
