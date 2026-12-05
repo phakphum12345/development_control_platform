@@ -315,3 +315,35 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
 - No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
 - Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
+
+
+## 2026-12-01 — repository-wide remediation reconciliation
+
+- Current main baseline: 249560f1b8a63c1c7f50609149898453afe43eb5.
+- Current tree: 372 blobs (92 docs, 121 tests, 105 tools, 9 workflows); 26 open PRs and 3 open issues (#165, #166, #174).
+- This checkpoint is a source/metadata reconciliation, not a completion claim. No PR was merged and no production, secrets, cloud, live ACL, credential or deployment action was performed.
+- Closed superseded PRs #182, #193 and #201. PR #203 remains Draft and must be rebuilt after #192/#202/#195; PR #172 remains Draft/HOLD because its branch is 17 ahead / 10 behind main and mergeable state is dirty.
+- WP-06: PR #179 handle-relative implementation is in main. Exact target-host evidence SHA is stale relative to the final merged/current-main SHA. PR #210 adds adversarial read/write/rename/parent-handle tests; native Windows job passes on its current head, full Validate pending at this checkpoint. Issue #165 remains open.
+- PSEC: PR #173 standard CI passes but the hosted capability probe reports BLOCKED; issue #166 remains open and Terminal stays disabled.
+- UB-02: #192 schema, #202 resolver and #195 policy primitives are still PR branches; #203 is not merge-ready. No Gateway/resource-store tenant scoping exists; issue #174 remains open.
+- RCEP: protocol design merged in #197; #198/#199 ready for review and #204 Draft. Connect does not imply write or execute authority.
+- ARPS: #209 bounded experiment validator passes exact-head CI (1,143 tests, 38 skipped); ARPS components #205–#209 are not yet merged or end-to-end integrated.
+- Direct Python requirements are pinned and Validate runs pip-audit; SBOM and license-policy reporting remain outstanding.
+- Current live register: ../docs/DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md. Refresh exact head, CI, approvals, threads and mergeability before any merge.
+
+
+## 2026-12-02 — continuous execution checkpoint
+
+- Canonical main remains `249560f1b8a63c1c7f50609149898453afe43eb5`; no main update or merge occurred during this checkpoint.
+- Open PR count is 29; open blocking issues remain #165 (WP-06 target-host race proof), #166 (PSEC target-host acceptance), and #174 (all-account tenancy/cross-tenant isolation).
+- PR #212 head `3647a6a47f22f15c22f9dbb4ef7e75dcc720e6dd`: native WP-06, Windows Auth Proxy/Gateway, dynamic-port, Linux emulator, and Ubuntu/Windows Recovery checks PASS; Validate remains IN_PROGRESS; Windows runner acceptance matrix is SKIPPED.
+- PR #213 latest head `9231571e9858863c6b5f22892621ef2136a0e03d`: after the additional sanitized-failure and isolated-path tests, exact-head CI is queued/in progress; no completed result from this head is yet transferable from the preceding SHA. Windows runner acceptance is SKIPPED. The protected-state reader delegates file existence and consistency checks to the transaction reader under its lock.
+- PR #210 head `210a0ce2929f881ac33cc4272d90d539807fd2fa`: Validate, native WP-06, dynamic-port, Auth Proxy/Gateway and Linux emulator checks PASS; runner acceptance remains SKIPPED.
+- PR #173 standard checks PASS, but the hosted API probe's machine-readable result remains BLOCKED; do not interpret the workflow's successful exit as PSEC capability acceptance.
+- PR #172 remains HOLD: multiple required checks fail; do not merge or use as a base.
+- PR #192 → #202 → #203 remain a dependency chain; #195 is a separate policy primitive. Gateway/resource-store tenant enforcement remains incomplete.
+- PR #199 is the RCEP-1 UI slice; #204 depends on its branch and remains Draft. PRs #205–#209 form the ARPS dependency chain. PRs #180/#181 remain Application Control design/contract slices.
+- No PR currently has independent review approval recorded in the reviewed sample. Branch rules require one approval, last-push approval, resolved review threads and all seven required checks. No merge is permitted until all gates pass.
+- No target-host acceptance, production, secret, live ACL, cloud provisioning or deployment operation was performed. Continue to treat SKIPPED, BLOCKED and UNKNOWN as non-PASS.
+
+- Merge-order conflict note: PR #188 (issuer/audience-bound trusted assertion) and PR #213 both modify `tools/local_auth_proxy.py`. Review/merge #188 first, then reconcile/rebase #213 against the resulting main and rerun exact-head CI. Do not merge #213 from its current main-based snapshot after #188 changes land.
