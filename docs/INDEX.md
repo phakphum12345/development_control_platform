@@ -56,6 +56,7 @@
 
 ## Gateway, identity and cloud runners
 - [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
+- [WSP-01B Gateway Store Inventory and Migration Gates](WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md) — source-backed configured store inventory and safe tenancy migration gates; read-only inventory, no live migration.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
