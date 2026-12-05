@@ -358,6 +358,51 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         self.assertEqual(result, {})
         descendants.assert_not_called()
 
+    def test_signal_linux_pid_uses_pidfd_not_reusable_numeric_pid(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "original-process-start"),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.kill"
+        ) as send_numeric_pid:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM
+            )
+
+        open_pidfd.assert_called_once_with(4242, 0)
+        send_pidfd.assert_called_once_with(99, signal.SIGTERM)
+        close_pidfd.assert_called_once_with(99)
+        send_numeric_pid.assert_not_called()
+
+    def test_signal_linux_pid_rejects_reused_pid_after_pidfd_open(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "new-process-start"),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM
+            )
+
+        open_pidfd.assert_called_once_with(4242, 0)
+        send_pidfd.assert_not_called()
+        close_pidfd.assert_called_once_with(99)
+
     def test_terminate_tree_does_not_signal_reused_root_pid(self):
         class ExitedProcess:
             pid = 4242
