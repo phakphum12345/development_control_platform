@@ -8,6 +8,11 @@ if (-not $python) { throw 'Python Launcher (py.exe) was not found. Run Setup-DCP
 
 $dataDir = Join-Path $env:LOCALAPPDATA 'DCP'
 New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+
+# The protected-state reader requires a verified private NTFS directory. Secure
+# the data root before the Local Auth Proxy opens the transaction snapshot.
+& $python.Source -3 -m tools.protected_bootstrap_transaction prepare-directory --directory $dataDir
+if ($LASTEXITCODE -ne 0) { throw "Protected local state directory preparation failed with exit code $LASTEXITCODE." }
 $env:DCP_LOCAL_PORT = '8789'
 $env:DCP_GATEWAY_PORT = '18790'
 $env:DCP_GATEWAY_PROVISIONING_ENABLED = 'false'
