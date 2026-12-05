@@ -107,7 +107,7 @@ jobs:
           print("PROJECT_LANGUAGE=" + str(detection.get("language", "UNKNOWN")))
           print("PROJECT_PACKAGE_MANAGER=" + str(detection.get("package_manager", "UNKNOWN")))
           print("PROJECT_MANIFESTS=" + ",".join(sorted(manifests)))
-          print("PROJECT_GAPS=" + str(len(report.get("gaps", [])))
+          print("PROJECT_GAPS=" + str(len(report.get("gaps", []))))
           print("PROJECT_INTELLIGENCE_EVIDENCE=artifact")
           if status != "pass":
               raise SystemExit(f"Project Intelligence must PASS for this Python repository; got {status!r}")
