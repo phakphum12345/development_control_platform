@@ -213,8 +213,18 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
             signer(issuer="https://identity.example.test:65536/")
         with self.assertRaises(ValueError):
             signer(issuer="https://identity .example.test/")
+        for issuer in (
+            "https://identity.example.test/path\n",
+            "https://identity.example.test/path\t",
+            "https://identity-é.example/",
+        ):
+            with self.subTest(issuer=repr(issuer)), self.assertRaises(ValueError):
+                signer(issuer=issuer)
         with self.assertRaises(ValueError):
             signer(audience="bad audience")
+        for audience in ("audience\n", "audience\t", "audience\x00", "audience-é"):
+            with self.subTest(audience=repr(audience)), self.assertRaises(ValueError):
+                signer(audience=audience)
         with self.assertRaises(ValueError):
             signer(owner_groups=(OWNER,), operator_groups=(OWNER,))
 
