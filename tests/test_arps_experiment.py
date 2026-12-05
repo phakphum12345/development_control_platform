@@ -158,7 +158,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         contract["authority"]["approval_state"] = "approved"
         contract["authority"]["approval_id"] = "fake-approval"
         proposal = valid_proposal(contract)
-        item = make_experiment(valid_contract(), valid_proposal(valid_contract()))
+        item = make_experiment(contract, proposal)
         with self.assertRaisesRegex(ExperimentValidationError, "invalid strategy proposal"):
             validate_experiment(item, contract, proposal)
 
