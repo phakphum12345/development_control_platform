@@ -471,7 +471,7 @@ class TerminalScriptExecutorTests(unittest.TestCase):
             "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
         ) as send_pidfd, patch(
             "tools.local_runner_agent.terminal_executor.time.monotonic",
-            side_effect=[0.0, 3.0],
+            side_effect=[0.0, 0.0, 3.0],
         ), patch(
             "tools.local_runner_agent.terminal_executor.time.sleep"
         ):
