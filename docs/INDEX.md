@@ -1,6 +1,7 @@
 # DCP Documentation Index
 - [WP00-A Live Inventory 2026-12-05](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — current exact-main tree, all open Issues/PRs, exact head/base, required CI, reviews and blockers.
 - [WP00-A Gateway / Proxy Method and Authorization Matrix 2026-12-05](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — current-main Gateway and Local Auth Proxy dispatch by method, source-line anchors, visible auth/role gates, candidate tests and explicit tenant/resource/audit UNKNOWNs; partial evidence only.
+- [WP00-A Route Authorization / Test Gap Matrix 2026-12-05](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — route-family controls, source-level ownership predicates, current test evidence and adversarial cross-principal gaps.
 - [WP00-A Store / Schema / Ownership / Audit Trace 2026-12-05](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — source-level persistence crosswalk for Jobs, Artifacts, Runners, Infrastructure, Document Workflow and Terminal grants; explicit tenant/owner/audit gaps and follow-up acceptance items.
 - [WP00-A Dashboard DOM and Dynamic Action Inventory 2026-12-05](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — exact 24-view inventory, static DOM/data-action counts, dynamic action families and handler line anchors; grouped first pass only, not full per-action authorization acceptance.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
