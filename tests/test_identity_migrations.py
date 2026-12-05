@@ -67,8 +67,8 @@ class IdentityMigrationTests(unittest.TestCase):
         self.migrate()
         for issuer in (
             "https://issuer.example ",
-            "https://issuer.example\\n",
-            "https://issuer.example\\t",
+            "https://issuer.example\n",
+            "https://issuer.example\t",
             "https://issuer-é.example",
         ):
             with self.subTest(issuer=repr(issuer)):
