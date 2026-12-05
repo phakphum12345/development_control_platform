@@ -970,7 +970,7 @@ class TerminalScriptExecutor:
                     environment=env,
                 )
             process_drained = False
-        except (OSError, ValueError, WindowsPsecError) as exc:
+        except (OSError, ValueError, WindowsPsecError, TerminalExecutionError) as exc:
             if projection is not None:
                 self.log(
                     "system",
