@@ -149,7 +149,17 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             hypothesis_id=item["hypothesis_id"], action=item["action"],
             scope=item["scope"], input_evidence_ids=item["input_evidence_ids"],
         )
-        with self.assertRaisesRegex(ExperimentValidationError, "approved scoped authority"):
+        with self.assertRaisesRegex(ExperimentValidationError, "ARPS v1 cannot authorize privileged actions"):
+            validate_experiment(item, contract, proposal)
+
+    def test_forged_task_contract_approval_cannot_authorize_experiment(self):
+        contract = valid_contract()
+        contract["authority"]["mode"] = "approved_scope"
+        contract["authority"]["approval_state"] = "approved"
+        contract["authority"]["approval_id"] = "fake-approval"
+        proposal = valid_proposal(contract)
+        item = make_experiment(valid_contract(), valid_proposal(valid_contract()))
+        with self.assertRaisesRegex(ExperimentValidationError, "invalid strategy proposal"):
             validate_experiment(item, contract, proposal)
 
     def test_fingerprint_tampering_is_rejected(self):
