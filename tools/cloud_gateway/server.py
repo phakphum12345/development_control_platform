@@ -1845,7 +1845,14 @@ def main():
         except ValueError:
             local_http = False
             https_origin = False
+        issuer_text_valid = (
+            isinstance(expected_issuer, str) and 1 <= len(expected_issuer) <= 2048
+            and expected_issuer.isascii()
+            and all(33 <= ord(char) <= 126 for char in expected_issuer)
+        )
         try:
+            if not issuer_text_valid:
+                raise ValueError("invalid issuer text")
             issuer_parts = urlparse(expected_issuer)
             _ = issuer_parts.port
             issuer_valid = (
@@ -1857,7 +1864,11 @@ def main():
             )
         except ValueError:
             issuer_valid = False
-        audience_valid = bool(expected_audience) and not any(char.isspace() for char in expected_audience)
+        audience_valid = (
+            isinstance(expected_audience, str) and 1 <= len(expected_audience) <= 2048
+            and expected_audience.isascii()
+            and all(33 <= ord(char) <= 126 for char in expected_audience)
+        )
         if len(proxy_secret) < 32:
             raise SystemExit("Trusted proxy API requires a 32+ character HMAC secret")
         if identity_mode == "local-owner":
