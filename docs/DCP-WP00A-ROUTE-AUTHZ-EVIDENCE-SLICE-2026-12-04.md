@@ -115,3 +115,48 @@ This slice is evidence only. #231 remains **IN_PROGRESS**. It does not authorize
 - The legacy plural `/v1/runners/{id}` path is distinct from `/v1/runner/{job}/workspace-cleanup-status` and the other singular worker-agent endpoints.
 
 **Status:** GET mapping is still partial. This expansion does not establish full per-route tenant/resource ownership, audit, runtime coverage or adversarial denial behavior. #231 remains IN_PROGRESS.
+
+
+## 2026-12-05 artifact-download ownership trace — explicit UNKNOWN / implementation gap
+
+**Exact source baseline:** `main@e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`. This is a static source review, not a live exploit test.
+
+### Observed source chain
+
+1. Gateway `tools/cloud_gateway/server.py::do_GET`, lines 592–621:
+   - `GET /api/artifacts/{artifact_id}/download` verifies a signed Proxy identity and restricts role to `owner` or `operator`.
+   - It extracts the artifact ID and calls `ArtifactStore.open(artifact_id)`.
+   - The handler does not pass authenticated subject, tenant ID, project ID, job ID or a parent-resource ownership predicate to the store before streaming bytes.
+2. `tools/cloud_gateway/artifacts.py::ArtifactStore`, baseline blob `597498d8f8447cb04d43c934bc90bc957aff7f49`:
+   - The SQLite artifact table is globally keyed by artifact `id`; recorded columns are `job_id`, `worker_id`, name, storage key, size, digest and creation time. There is no tenant or principal owner column.
+   - `get(artifact_id)` selects by artifact ID only; `open(artifact_id)` calls that global lookup and verifies file integrity, not caller ownership.
+   - `list_for_job(job_id)` scopes by job ID but the artifact ID download path does not first resolve and authorize that parent job.
+3. `tools/cloud_gateway/job_control.py::JobStore`, baseline blob `c89f0e233ab62586f7846523290218310502e3dd`:
+   - The current jobs schema is keyed by globally unique job ID and records repository/commit/target/lifecycle/worker fields, with no canonical tenant/principal ownership column in the inspected schema.
+4. Existing HTTP tests in `tests/test_cloud_gateway_artifact_download.py`, blob `d19d3234853e25b25e258dcab82879166f878cf2`:
+   - Prove Owner download bytes/hash, unauthenticated denial, Viewer denial and tamper detection.
+   - They do not create two principals/tenants, attempt cross-tenant artifact-ID substitution, verify parent-job ownership, assert audit events, or assert no unauthorized read side effect.
+5. Existing `tests/test_cloud_gateway_artifacts.py`, blob `c1506405b349d2033314dc039aedf0c76c611add`, proves upload lease worker matching, size/name validation, integrity and retention, but does not prove tenant-scoped reads.
+
+### Classification
+
+| Dimension | Evidence result |
+|---|---|
+| Authentication | PASS for signed Proxy identity at Gateway handler |
+| Role | PASS for Owner/Operator allowlist; Viewer denied |
+| Artifact identifier / storage integrity | PASS for UUID validation, regular-file checks and SHA-256 verification |
+| Canonical tenant owner | **UNKNOWN / not represented in inspected ArtifactStore schema** |
+| Parent job owner resolution before download | **NOT OBSERVED in Gateway handler or ArtifactStore.open** |
+| Principal-to-artifact authorization | **NOT OBSERVED** |
+| Audit event for successful/denied download | **UNKNOWN; no explicit audit write in inspected branch** |
+| Cross-tenant HTTP negative test | **MISSING** |
+| Unauthorized side-effect/read non-disclosure test | **MISSING** |
+
+### Required remediation / downstream ownership
+
+- #233 must add canonical tenant ownership and tenant-first ArtifactStore/JobStore APIs, parent-child integrity, quarantine of ambiguous legacy rows and two-tenant store tests. No implicit default tenant.
+- #234 must derive the caller's canonical tenant/principal from #232/#248, resolve the artifact's parent job using a tenant-scoped API, authorize the requested download capability, and only then open/stream the artifact. Caller-supplied tenant or principal values must not be trusted.
+- #235 must add two-tenant live HTTP tests for artifact ID substitution, cross-tenant job/artifact download, Owner/Operator/Viewer role matrix, unauthenticated/expired/revoked sessions, response non-disclosure, unchanged store state and required audit behavior.
+- #236 must cover membership revocation and download-vs-revocation concurrency where streaming authorization lifetime requires a defined policy.
+
+**Do not mark this route PASS for tenant/resource authorization.** No code, database, artifact, production state or credentials were changed in this review.
