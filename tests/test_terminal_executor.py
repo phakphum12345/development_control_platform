@@ -376,14 +376,15 @@ class TerminalScriptExecutorTests(unittest.TestCase):
                 self.returncode = -9
 
         process = ExitedProcess()
+        identities = iter([("S", "original-process-start")])
+
+        def process_identity(_pid):
+            return next(identities, ("S", "reused-process-start"))
+
         with patch.object(
             TerminalScriptExecutor,
             "_linux_process_identity",
-            side_effect=[
-                ("S", "original-process-start"),
-                ("S", "reused-process-start"),
-                ("S", "reused-process-start"),
-            ],
+            side_effect=process_identity,
         ), patch.object(
             TerminalScriptExecutor,
             "_linux_descendants",
