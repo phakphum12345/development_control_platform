@@ -568,3 +568,59 @@ This preflight is not a rejection of the candidate implementations. It records e
 5. The complete acceptance register must enumerate each static and dynamically generated DOM action, handler, API helper, HTTP method/path, Proxy allowlist rule, Gateway branch, service/store, role/tenant owner, audit event and positive/negative test. This grouped table is a first pass, not that final register.
 
 **Status:** Dashboard-to-API mapping is improved but still partial. #231 remains IN_PROGRESS; do not mark the UI or server authorization complete from this grouped crosswalk.
+
+
+## 11. Test collection, skip and fixture evidence — exact-main runtime checkpoint
+
+**Runtime source SHA:** `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4`.  
+**Validate Control Plane run:** [47317755522](https://github.com/phakphum12345/development_control_platform/actions/runs/47317755522).  
+**Validate job:** [144989037681](https://github.com/phakphum12345/development_control_platform/actions/runs/47317755522/job/144989037681).  
+**Inventory artifact:** [dcp-test-inventory-e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4](https://github.com/phakphum12345/development_control_platform/actions/runs/47317755522/artifacts/15832009162), SHA-256 `33f4e1d1ade0af69fe1df20cba48b5a28ebd6be6bc8105c3a858e5d2482bd7ac`.
+
+### Static AST inventory versus runtime execution
+
+| Evidence | Observed value | Interpretation |
+|---|---:|---|
+| Test Python modules scanned | 118 | `scripts/audit_test_inventory.py` scans `tests/test_*.py` without importing or executing code |
+| AST test definitions | 1,118 | Source declarations only; not the number of collected test cases |
+| Lifecycle hook declarations | 111 | Static setUp/tearDown and related hooks |
+| Skip decorator declarations | 30 | AST decorator occurrences; not runtime skip results |
+| Runtime skip call sites | 29 | AST calls to `self.skipTest` / `pytest.skip`; not the number of skipped test cases |
+| Pytest fixture declarations | 0 | No `pytest.fixture` / `fixture` declarations were detected by this scanner |
+| Parametrize decorators | See artifact | Static declaration count is in the JSON artifact |
+| Subprocess call sites | 19 | AST calls matching the scanner's fixed subprocess/multiprocessing allowlist |
+| AST parse errors | 0 | The workflow rejects a nonzero parse-error count |
+| Runtime unittest result | 1,140 tests in 133.529 seconds | Actual `python -m unittest discover -s tests -v` result on this exact SHA |
+| Runtime skips | 43 | Actual unittest summary: `OK (skipped=43)`; no test failures/errors reported |
+
+**Important metric distinction:** the workflow log currently prints the field label `runtime_skips=29`, but the JSON field and scanner semantics are `runtime_skip_call_count`: it counts source call sites, not tests skipped during execution. The actual test-runner result is 43 skipped. Do not compare these as if they were the same metric. The log label should be clarified in a follow-up so it cannot be mistaken for runtime skipped-test count.
+
+The 1,118 AST definitions and 1,140 runtime tests are also different measures. The 22-case difference is not yet explained by this evidence slice; inspect inheritance, generated suites, dynamic test construction and collection rules before treating it as a defect or assuming equivalence.
+
+### Runtime skip breakdown observed in the Validate job
+
+| Skip category | Count | Reason / acceptance boundary |
+|---|---:|---|
+| Optional Python Playwright browser tests during the initial unittest discovery | 6 | Browser prerequisites are installed later in the workflow; four browser paths are then explicitly rerun in dedicated Chromium/Firefox/WebKit steps. The two remaining optional browser tests are not proven by those four steps alone |
+| Windows `cmd.exe` launcher and Runner pipeline acceptance classes | 26 | Linux discovery host cannot exercise real Windows batch launcher semantics; dedicated Windows dynamic-port workflow runs the Windows shim, Runner pipeline and legacy Runner acceptance classes |
+| Windows NTFS race / native handle acceptance tests | 8 | Require Windows NTFS; hosted Linux discovery is not evidence for those cases |
+| Opt-in real Windows ACL/AppContainer target-host tests | 3 | Require explicit dedicated-host opt-in; remain skipped in the standard hosted run |
+| **Total** | **43** | Matches unittest runtime summary |
+
+### Separate workflow evidence on the same main SHA
+
+- Validate Control Plane `47317755522`: PASS. Includes 1,140-test unittest discovery, inventory artifact upload, explicit browser acceptance steps, Node Dashboard smoke and registry/schema validation. The optional self-hosted Windows Runner acceptance job was SKIPPED.
+- Local-first Minimal Emulator `47317755502`: PASS. Linux Gateway diagnostics/unit tests and Windows 11 Auth Proxy + Gateway end-to-end job both succeeded.
+- Cross-platform Recovery Acceptance `47317755552`: PASS. Ubuntu and Windows recovery jobs succeeded. Linux-only Bubblewrap/Terminal host steps were SKIPPED on Windows by platform condition; Linux host acceptance succeeded on the ephemeral Ubuntu host.
+- Windows dynamic-port launcher integration was part of Validate and passed its real `cmd.exe` and Runner pipeline steps.
+- A successful hosted job is not a supported-user-host acceptance result. The self-hosted Windows Runner acceptance remained SKIPPED, and the opt-in NTFS/PSEC target-host cases remain separate.
+
+### Acceptance gaps
+
+1. Reconcile the 22-case difference between AST test definitions and runtime unittest test count, with exact test IDs or an explicit explanation (inheritance/generated suites/collection behavior).
+2. Rename or clarify the workflow log metric `runtime_skips` to `runtime_skip_calls`; preserve the separate runtime skipped-test count from the unittest result.
+3. Inspect the JSON artifact to map every test module, test definition, skip decorator, runtime skip call, lifecycle hook, fixture and subprocess call to its workflow selection.
+4. Identify which of the two optional browser tests skipped during discovery are later executed by a dedicated step, and which remain intentionally optional/uncovered.
+5. Keep opt-in Windows NTFS, AppContainer and self-hosted Runner acceptance as UNKNOWN/SKIPPED until the exact supported target host supplies its complete evidence artifact.
+
+**Evidence boundary:** These counts apply to main SHA `e12f007...`, not to a later PR head. The current WP00-A documentation commits must receive their own exact-head required CI. Static AST inventory is not runtime coverage; runtime CI is not target-host acceptance.
