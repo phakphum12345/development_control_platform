@@ -359,6 +359,47 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         self.assertEqual(result, {})
         descendants.assert_not_called()
 
+    def test_linux_descendant_scan_rejects_pid_not_child_of_pinned_parent(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            side_effect=[
+                ("S", "root-start", 1),
+                ("S", "root-start", 1),
+                ("S", "unrelated-start", 999),
+            ],
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.Path.read_text",
+            return_value="4243",
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd:
+            result = TerminalScriptExecutor._linux_descendants(4242, "root-start")
+
+        self.assertEqual(result, {})
+        open_pidfd.assert_called_once_with(4243, 0)
+        close_pidfd.assert_called_once_with(99)
+
+    def test_signal_linux_pid_uses_retained_pidfd_without_reopening(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "original-process-start", 1),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open"
+        ) as open_pidfd:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM, pidfd=99
+            )
+
+        send_pidfd.assert_called_once_with(99, signal.SIGTERM)
+        open_pidfd.assert_not_called()
+
     def test_signal_linux_pid_uses_pidfd_not_reusable_numeric_pid(self):
         with patch.object(
             TerminalScriptExecutor,
