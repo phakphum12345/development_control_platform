@@ -89,3 +89,29 @@ This slice is evidence only. #231 remains **IN_PROGRESS**. It does not authorize
 5. No runtime/production DB, secrets, cloud resources, deployment, Runner enrollment or Terminal enablement was changed.
 
 **Status:** this POST/DELETE increment improves source navigation only. #231 remains IN_PROGRESS; do not close it, start #232 early or mark any route family accepted from this document alone.
+
+
+## 2026-12-05 GET dispatch evidence expansion
+
+**Source:** `tools/cloud_gateway/server.py` at the exact baseline blob recorded above. The following branches were inspected in addition to the initial GET slice.
+
+| Method / route | Handler checks and operation observed | Candidate tests | Remaining proof |
+|---|---|---|---|
+| GET `/api/terminal/templates`, `/api/terminal/templates/{custom-id}/events` (415–444) | Signed proxy identity; Owner or Operator; reads imported template store and template events; combines built-in and imported templates and exposes an execution-enabled aggregate | `tests/test_cloud_gateway_infrastructure_api.py::test_terminal_catalog_and_preview_are_authenticated_and_inert`; terminal template review/import tests | Tenant ownership and whether event reads expose cross-tenant template history |
+| GET `/api/infrastructure/gates`, `/api/infrastructure`, `/api/infrastructure/{uuid}`, `/events` (550–591) | Signed proxy identity; Owner or Operator; reads gate readiness/status, catalog, resource list/detail and event history through Infrastructure Manager | `tests/test_cloud_gateway_infrastructure_api.py::test_unauthenticated_inventory_is_rejected`; `test_owner_can_create_list_start_stop_and_delete_fake_resource`; gate tests | Resource tenant ownership and event-history scope; fake-provider coverage is not live-provider acceptance |
+| GET `/api/artifacts/{id}/download` (592–621) | Signed proxy identity; Owner or Operator; opens artifact through ArtifactStore and streams bytes with private/no-store, nosniff and SHA-256 ETag headers | `tests/test_local_auth_proxy_project_routes.py::test_artifact_download_streams_binary_bytes_and_sha256_headers`; `test_artifact_download_requires_authenticated_session` | Handler does not visibly bind artifact to a tenant/job/principal; prove that ArtifactStore.open enforces owner/tenant and job provenance before returning a handle |
+| GET `/v1/runner/{job}/workspace-cleanup-status` (622–660) | Runner credential; exact two-segment route and UUID-shaped job; job must be Terminal target and worker must match current or last worker; response computes cleanup_safe only for terminal state, no active lease, matching last worker and allowed terminal outcomes | WP-06 / Terminal cleanup tests and Runner recovery suites; exact HTTP branch coverage must be located | Credential-to-worker trust, lease generation and cross-tenant job binding; map a dedicated HTTP negative test for wrong worker, active lease and non-Terminal job |
+| GET `/api/auth/session` (661–670) | Signed proxy identity; returns subject display name, role and CSRF token | `tests/test_local_auth_proxy.py::test_full_login_gateway_session_logout_flow` | Issuer/audience-bound session and canonical membership freshness depend on #232/#248 |
+| GET `/api/github/repositories`, `/{owner}/{repo}/refs`, `/projects/{sha}`, `/commits/{sha}` (671–719) | Signed proxy identity; validates repository slug and 40-hex commit; delegates repository access to service methods; refs query accepts one branches/tags kind | `tests/test_cloud_runner_openapi.py::test_repository_catalog_refs_and_commit_routes_are_documented`; `tests/test_dashboard_contract.py::test_project_import_is_authenticated_read_only_and_local_path_free` | Confirm every service method checks GitHub App installation membership and records actor/audit; repository authorization is not tenant resource authorization |
+| GET `/api/cloud-runners/status`, `/api/cloud-runners`, `/api/cloud-runners/{id}` (720–735) | Signed proxy identity required; status/list/get are readable without a role predicate in this handler branch | `tests/test_cloud_runner_dashboard_contract.py`; `tests/test_cloud_gateway.py::LifecycleTests` | Explicitly decide whether any authenticated role may see all cloud-runner metadata; tenant and secret-field redaction must be verified in service/public serialization |
+| GET `/v1/runners/{id}` (736 onward) | Separate legacy plural route uses `self.authorized()` rather than `proxy_identity()` or `runner_identity()` | Existing Runner lifecycle and OpenAPI contract tests; dedicated live HTTP coverage is Issue #266 | Document exact token/audience, redaction, resource ownership and no-mutation HTTP tests; do not conflate with singular worker-agent API |
+
+### GET-specific observations
+
+- `/healthz` is intentionally public and reports health/provisioning state; it is not a user-data route.
+- `/api/recon/*` uses Owner/Operator in the Gateway handler and delegates to the Recon source; tenant and audit semantics remain outside this inspected branch.
+- Several route families perform a role check before calling a store, but that alone does not prove tenant scope. In particular, jobs, job logs/events, artifacts, previews, Runner registry, Infrastructure events and cloud-runner metadata require service/store-level ownership evidence.
+- Artifact download is a streaming path: authorization must be established before `ArtifactStore.open` returns a file handle. The HTTP handler does not visibly pass a tenant selector to `open`; inspect the store implementation and adversarial tests before accepting it.
+- The legacy plural `/v1/runners/{id}` path is distinct from `/v1/runner/{job}/workspace-cleanup-status` and the other singular worker-agent endpoints.
+
+**Status:** GET mapping is still partial. This expansion does not establish full per-route tenant/resource ownership, audit, runtime coverage or adversarial denial behavior. #231 remains IN_PROGRESS.
