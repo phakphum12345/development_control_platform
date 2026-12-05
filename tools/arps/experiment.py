@@ -70,6 +70,10 @@ def validate_experiment(
         history = []
     if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
         raise ExperimentValidationError("experiment history must be a list of records")
+    if isinstance(experiment, dict) and experiment.get("action") in PRIVILEGED_ACTIONS:
+        raise ExperimentValidationError(
+            "ARPS v1 cannot authorize privileged actions; use the separate DCP authority plane"
+        )
 
     try:
         validate_strategy_proposal(proposal, task_contract)
@@ -125,26 +129,10 @@ def validate_experiment(
 
     authority = task_contract["authority"]
     action = experiment["action"]
-    if action in PRIVILEGED_ACTIONS:
-        if authority["mode"] != "approved_scope" or authority["approval_state"] != "approved":
-            raise ExperimentValidationError("privileged experiment action requires approved scoped authority")
-        if action not in authority["allowed_actions"]:
-            raise ExperimentValidationError("privileged action is outside the task contract authority")
-        if not authority.get("approval_id"):
-            raise ExperimentValidationError("privileged action requires an approval_id")
-        allowed_paths = authority.get("allowed_paths", [])
-        if action == "write_files" and not experiment["scope"]:
-            raise ExperimentValidationError("file-writing experiment requires explicit path scope")
-        if action == "write_files" and not set(experiment["scope"]).issubset(set(allowed_paths)):
-            raise ExperimentValidationError("experiment scope exceeds approved paths")
-    else:
-        if action not in authority["allowed_actions"]:
-            raise ExperimentValidationError("experiment action is outside the task contract authority")
-        if action in {"inspect", "research", "propose"} and experiment["isolation"] not in {"read_only", "temporary_workspace"}:
-            raise ExperimentValidationError("read-only/proposal actions require read-only or temporary isolation")
-
-    if action in PRIVILEGED_ACTIONS and experiment["isolation"] != "approved_sandbox":
-        raise ExperimentValidationError("privileged experiments require approved_sandbox isolation")
+    if action not in authority["allowed_actions"]:
+        raise ExperimentValidationError("experiment action is outside the task contract authority")
+    if action in {"inspect", "research", "propose"} and experiment["isolation"] not in {"read_only", "temporary_workspace"}:
+        raise ExperimentValidationError("read-only/proposal actions require read-only or temporary isolation")
 
     fingerprint = _fingerprint_for_record(experiment)
     if experiment["fingerprint"] != fingerprint:
