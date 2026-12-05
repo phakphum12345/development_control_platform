@@ -7,7 +7,7 @@ function harness() {
   const ids = [
     "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
     "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
-    "wp-ready", "wp-blocked", "wp-linked-prs", "wp-mode", "wp-current",
+    "wp-ready", "wp-plannable", "wp-blocked", "wp-linked-prs", "wp-mode", "wp-current",
     "wp-refreshed", "wp-active-task", "wp-worker-note", "wp-queue"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
@@ -44,7 +44,9 @@ function harness() {
     { number: 8, title: "Cycle member A", state: "open", html_url: "https://github.com/x/y/issues/8",
       labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #9" },
     { number: 9, title: "Cycle member B", state: "open", html_url: "https://github.com/x/y/issues/9",
-      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #8" }
+      labels: [{ name: "dcp:automation-ready" }], body: "Depends on: #8" },
+    { number: 10, title: "Human-plannable task", state: "open", html_url: "https://github.com/x/y/issues/10",
+      labels: [], body: "## Acceptance Criteria\n- Verify the expected behavior" }
   ];
   const pulls = [
     { number: 30, title: "Fixes issue #3", body: "Closes #3",
@@ -65,9 +67,10 @@ function harness() {
 test("live playlist builds dependency-aware fail-closed statuses and controls persist", async () => {
   const { elements, storage } = harness();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(elements["wp-open-issues"].textContent, 8);
+  assert.equal(elements["wp-open-issues"].textContent, 9);
   assert.equal(elements["wp-open-prs"].textContent, 2);
   assert.equal(elements["wp-ready"].textContent, 2);
+  assert.equal(elements["wp-plannable"].textContent, 1);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
   assert.match(elements["wp-queue"].innerHTML, /DEPENDENCY_CYCLE/);

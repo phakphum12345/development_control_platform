@@ -451,6 +451,8 @@ class DashboardControlCenterV2Tests(unittest.TestCase):
         navigation = set(re.findall(r'<button[^>]*\bdata-tab="([^"]+)"', HTML))
         self.assertEqual(expected, navigation, "Code Navigator must cover every actual navigation tab")
         self.assertIn('id="dcp-nav-count">24 tools</strong>', HTML)
+        self.assertIn('id="wp-plannable"', HTML)
+        self.assertIn('PLANNABLE means acceptance criteria exist', HTML)
         for contract in (
             'id:"account",label:"Password Login"',
             'id:"code-navigator",label:"Code Navigator"',

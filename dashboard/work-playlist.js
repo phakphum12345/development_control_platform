@@ -83,6 +83,12 @@
     }
     return [...found].sort((a, b) => a - b);
   }
+  function hasAcceptanceCriteria(body) {
+    const text = String(body || "");
+    const match = text.match(/^#{1,6}\s*(?:acceptance(?: criteria)?|definition of done)\s*$([\s\S]*?)(?=^#{1,6}\s|$(?![\s\S]))/im);
+    if (!match) return false;
+    return match[1].split(/\r?\n/).some((line) => /^\s*(?:[-*]|\d+\.)\s+\S/.test(line));
+  }
   function linkedPullRequests(issue, pulls) {
     const n = Number(issue.number);
     const issueBody = String(issue.body || "");
@@ -105,17 +111,20 @@
       const openDeps = dependencies.filter((n) => byNumber.has(n) && byNumber.get(n).state === "open");
       const prs = linkedPullRequests(issue, pulls);
       const readyLabel = labelsOf(issue).includes("dcp:automation-ready");
+      const acceptanceCriteria = hasAcceptanceCriteria(issue.body);
       let status = "NEEDS_TRIAGE";
       if (prs.length > 1) status = "MULTIPLE_PRS";
       else if (prs.length === 1) status = "PR_OPEN";
       else if (missing.length) status = "UNKNOWN";
       else if (openDeps.length) status = "BLOCKED";
       else if (readyLabel) status = "READY";
+      else if (acceptanceCriteria) status = "PLANNABLE";
       return {
         number: Number(issue.number), title: issue.title || "",
         url: issue.html_url || "", updatedAt: issue.updated_at || "",
         labels: labelsOf(issue), dependencies, openDependencies: openDeps,
-        missingDependencies: missing, pullRequests: prs.map((pr) => ({
+        missingDependencies: missing, hasAcceptanceCriteria: acceptanceCriteria,
+        pullRequests: prs.map((pr) => ({
           number: Number(pr.number), title: pr.title || "", url: pr.html_url || "",
           draft: pr.draft === true, state: pr.state || "open"
         })), status
@@ -146,9 +155,9 @@
     for (const row of rows) {
       if (cycleMembers.has(row.number) && row.status === "BLOCKED") row.status = "DEPENDENCY_CYCLE";
     }
-    const ready = rows.filter((row) => row.status === "READY");
+    const planItems = rows.filter((row) => row.status === "READY" || row.status === "PLANNABLE");
     const ordered = [];
-    const remaining = new Map(ready.map((row) => [row.number, row]));
+    const remaining = new Map(planItems.map((row) => [row.number, row]));
     while (remaining.size) {
       const next = [...remaining.values()]
         .filter((row) => row.dependencies.every((dep) => !remaining.has(dep)))
@@ -165,7 +174,8 @@
       readyOrder,
       summary: {
         openIssues: rows.length, openPRs: pulls.length,
-        ready: readyOrder.length,
+        ready: rows.filter((row) => row.status === "READY").length,
+        plannable: rows.filter((row) => row.status === "PLANNABLE").length,
         blocked: rows.filter((row) => row.status === "BLOCKED").length,
         linkedPRs: rows.filter((row) => row.status === "PR_OPEN").length,
         multiplePRs: rows.filter((row) => row.status === "MULTIPLE_PRS").length,
@@ -188,16 +198,17 @@
     $("wp-open-issues").textContent = summary ? summary.openIssues : "—";
     $("wp-open-prs").textContent = summary ? summary.openPRs : "—";
     $("wp-ready").textContent = summary ? summary.ready : "—";
+    $("wp-plannable").textContent = summary ? summary.plannable : "—";
     $("wp-blocked").textContent = summary ? summary.blocked : "—";
     $("wp-linked-prs").textContent = summary ? summary.linkedPRs : "—";
     $("wp-mode").textContent = state.mode;
     $("wp-current").textContent = state.selected ? "#" + state.selected : "None";
     $("wp-refreshed").textContent = state.refreshedAt ? new Date(state.refreshedAt).toLocaleString() : "Not refreshed";
-    $("wp-play").disabled = refreshing || !summary || !summary.ready;
+    $("wp-play").disabled = refreshing || !summary || !(summary.ready + summary.plannable);
     $("wp-pause").disabled = state.mode !== "PLAYING";
     $("wp-resume").disabled = state.mode !== "PAUSED";
     $("wp-stop").disabled = state.mode === "STOPPED";
-    $("wp-next").disabled = refreshing || !summary || !summary.ready;
+    $("wp-next").disabled = refreshing || !summary || !(summary.ready + summary.plannable);
     const active = currentRow();
     $("wp-active-task").textContent = active
       ? "#" + active.number + " — " + active.title
@@ -285,7 +296,9 @@
       }
       persist(); render();
       setMessage("Live GitHub snapshot loaded. " + queue.summary.openIssues + " open issues and " +
-        queue.summary.openPRs + " open PRs; " + queue.summary.ready + " explicitly eligible items.", "ready");
+        queue.summary.openPRs + " open PRs; " + (queue.summary.ready + queue.summary.plannable) +
+        " items available for human planning (" + queue.summary.ready + " automation-labeled, " +
+        queue.summary.plannable + " plannable only).", "ready");
     } catch (error) {
       setMessage("Refresh failed: " + error.message + ". Existing checkpoint was preserved.", "error");
     } finally {
@@ -295,7 +308,7 @@
     }
   }
   function play() {
-    if (!state.summary?.ready) return;
+    if (!state.summary || !(state.summary.ready + state.summary.plannable)) return;
     state.mode = "PLAYING";
     if (!state.selected || !state.readyOrder.includes(state.selected)) {
       state.cursor = 0; state.selected = state.readyOrder[0];
