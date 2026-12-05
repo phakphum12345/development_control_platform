@@ -1003,37 +1003,47 @@ class LocalRunnerCredentialFileTests(unittest.TestCase):
 
     def test_gateway_environment_defaults_shared_workspace_root_to_local_data_dir(self):
         with tempfile.TemporaryDirectory() as temp:
-            credentials_file = Path(temp) / "owner-auth.json"
-            with patch.object(auth, "CREDENTIALS", credentials_file):
+            root = Path(temp)
+            credentials_file = root / "owner-auth.json"
+            with patch.object(auth, "CREDENTIALS", credentials_file), \
+                 patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"), \
+                 patch.object(auth, "_read_protected_bootstrap_state", return_value={"runner_tokens": {}, "gateway_settings": None}):
                 env = auth.gateway_child_environment({"PATH": "safe-path"})
-            self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], str(Path(temp) / "workspaces"))
+            self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], str(root / "workspaces"))
 
     def test_gateway_environment_preserves_explicit_shared_workspace_root(self):
         with tempfile.TemporaryDirectory() as temp:
-            explicit = str(Path(temp) / "runner-workspaces")
-            with patch.object(auth, "CREDENTIALS", Path(temp) / "owner-auth.json"):
+            root = Path(temp)
+            explicit = str(root / "runner-workspaces")
+            with patch.object(auth, "CREDENTIALS", root / "owner-auth.json"), \
+                 patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"), \
+                 patch.object(auth, "_read_protected_bootstrap_state", return_value={"runner_tokens": {}, "gateway_settings": None}):
                 env = auth.gateway_child_environment({"DCP_RUNNER_WORKSPACE_ROOT": explicit})
             self.assertEqual(env["DCP_RUNNER_WORKSPACE_ROOT"], explicit)
 
-    def test_gateway_environment_uses_protected_file_runner_map(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "runner-tokens.json"
-            credentials = {"windows-local-01": "r" * 48}
-            path.write_text(json.dumps(credentials), encoding="utf-8")
-            with patch.object(auth, "RUNNER_TOKENS_FILE", path):
-                env = auth.gateway_child_environment({
-                    "PATH": "safe-path",
-                    "DCP_RUNNER_TOKENS": "inherited-value-must-be-overridden",
-                })
-            self.assertEqual(
-                json.loads(env["DCP_RUNNER_TOKENS"]),
-                credentials,
-            )
-            self.assertEqual(env["PATH"], "safe-path")
+    def test_gateway_environment_uses_one_protected_transaction_snapshot(self):
+        credentials = {"windows-local-01": "r" * 48}
+        state = {
+            "runner_tokens": credentials,
+            "gateway_settings": {"allowed_repositories": ["owner/project"]},
+        }
+        with patch.object(auth, "_read_protected_bootstrap_state", return_value=state) as read_state:
+            env = auth.gateway_child_environment({
+                "PATH": "safe-path",
+                "DCP_RUNNER_TOKENS": "inherited-value-must-be-overridden",
+            })
+        self.assertEqual(json.loads(env["DCP_RUNNER_TOKENS"]), credentials)
+        self.assertEqual(env["DCP_GATEWAY_ALLOWED_REPOSITORIES"], "owner/project")
+        self.assertEqual(env["PATH"], "safe-path")
+        read_state.assert_called_once_with()
 
     def test_gateway_environment_keeps_explicit_environment_when_no_file_exists(self):
         with tempfile.TemporaryDirectory() as temp:
-            with patch.object(auth, "RUNNER_TOKENS_FILE", Path(temp) / "missing.json"):
+            with patch.object(auth, "RUNNER_TOKENS_FILE", Path(temp) / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", Path(temp) / "gateway-local-settings.json"), \
+                 patch.object(auth, "_read_protected_bootstrap_state", return_value={"runner_tokens": {}, "gateway_settings": None}):
                 env = auth.gateway_child_environment({"DCP_RUNNER_TOKENS": '{"worker":"' + "x" * 40 + '"}'})
             self.assertIn("DCP_RUNNER_TOKENS", env)
 
@@ -1134,17 +1144,68 @@ class GatewayLocalSettingsTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 auth.load_gateway_local_settings(path)
 
-    def test_gateway_child_environment_exports_allowlist(self):
+    def test_gateway_child_environment_exports_allowlist_from_protected_snapshot(self):
+        state = {
+            "runner_tokens": {},
+            "gateway_settings": {"allowed_repositories": ["owner/project"]},
+        }
+        with patch.object(auth, "_read_protected_bootstrap_state", return_value=state) as read_state:
+            env = auth.gateway_child_environment({})
+        self.assertEqual(env["DCP_GATEWAY_ALLOWED_REPOSITORIES"], "owner/project")
+        self.assertTrue(env["DCP_RUNNER_WORKSPACE_ROOT"].endswith("workspaces"))
+        read_state.assert_called_once_with()
+
+    def test_protected_state_reader_fails_closed_without_leaking_details(self):
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "gateway-local-settings.json"
-            path.write_text(json.dumps({
-                "allowed_repositories": ["owner/project"]
-            }), encoding="utf-8")
-            with patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", path), \
-                 patch.object(auth, "load_runner_tokens", return_value={}):
-                env = auth.gateway_child_environment({})
-            self.assertEqual(env["DCP_GATEWAY_ALLOWED_REPOSITORIES"], "owner/project")
-            self.assertTrue(env["DCP_RUNNER_WORKSPACE_ROOT"].endswith("workspaces"))
+            root = Path(temp)
+            with patch.object(auth, "RUNNER_TOKENS_FILE", root / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", root / "gateway-local-settings.json"), \
+                 patch.object(auth, "read_protected_state", side_effect=RuntimeError("secret contents and ACL details")):
+                with self.assertRaisesRegex(SystemExit, "unavailable or invalid") as raised:
+                    auth._read_protected_bootstrap_state()
+            self.assertNotIn("secret contents", str(raised.exception))
+            self.assertNotIn("ACL details", str(raised.exception))
+
+    def test_protected_state_reader_rejects_split_data_directories(self):
+        with tempfile.TemporaryDirectory() as left, tempfile.TemporaryDirectory() as right:
+            with patch.object(auth, "RUNNER_TOKENS_FILE", Path(left) / "runner-tokens.json"), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", Path(right) / "gateway-local-settings.json"), \
+                 patch.object(auth, "read_protected_state") as read_state:
+                with self.assertRaisesRegex(SystemExit, "share one data directory"):
+                    auth._read_protected_bootstrap_state()
+            read_state.assert_not_called()
+
+    def test_default_loader_uses_shared_protected_state_reader(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            token_file = root / "runner-tokens.json"
+            settings_file = root / "gateway-local-settings.json"
+            token_file.write_text("protected", encoding="utf-8")
+            settings_file.write_text("protected", encoding="utf-8")
+            state = {
+                "runner_tokens": {"windows-local-01": "t" * 48},
+                "gateway_settings": {"allowed_repositories": ["owner/project"]},
+            }
+            with patch.object(auth, "RUNNER_TOKENS_FILE", token_file), \
+                 patch.object(auth, "GATEWAY_LOCAL_SETTINGS_FILE", settings_file), \
+                 patch.object(auth, "read_protected_state", return_value=state) as read_state:
+                self.assertEqual(auth.load_runner_tokens(), state["runner_tokens"])
+                self.assertEqual(auth.load_gateway_local_settings(), state["gateway_settings"])
+            self.assertEqual(read_state.call_count, 2)
+            read_state.assert_called_with(root)
+
+
+
+class LocalStackLauncherTests(unittest.TestCase):
+    def test_gateway_launcher_secures_state_directory_before_starting_auth_proxy(self):
+        launcher = Path(__file__).resolve().parents[1] / "Run-DCP-Gateway.ps1"
+        source = launcher.read_text(encoding="utf-8")
+        prepare = source.index(
+            "-m tools.protected_bootstrap_transaction prepare-directory --directory $dataDir"
+        )
+        start_proxy = source.index("-m tools.local_auth_proxy")
+        self.assertLess(prepare, start_proxy)
+        self.assertIn("if ($LASTEXITCODE -ne 0)", source[prepare:start_proxy])
 
 
 if __name__ == "__main__":
