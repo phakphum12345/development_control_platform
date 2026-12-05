@@ -30,7 +30,7 @@ class _Jobs:
         if (not self.row or self.row["id"] != job_id or self.row.get("worker") != worker
                 or self.row.get("lease_generation") != lease_generation
                 or datetime.fromisoformat(self.row["lease_until"]) <= datetime.now(timezone.utc)):
-            raise JobConflict("stale or expired lease")
+            raise JobConflict("active Runner Job lease required")
         yield self.row
 
 

@@ -52,7 +52,7 @@ class FakeGatewayHandler(BaseHTTPRequestHandler):
                 "state": state,
             }})
         if self.path == "/v1/runner/claim":
-            return self._send(200, {"job": {"id": JOB_ID, "state": "running"}})
+            return self._send(200, {"job": {"id": JOB_ID, "state": "running", "lease_generation": 7}})
         if self.path.endswith("/terminal-grant"):
             return self._send(200, {"grant": {
                 "authorized": True, "job_id": JOB_ID, "action": "terminal.read_only",

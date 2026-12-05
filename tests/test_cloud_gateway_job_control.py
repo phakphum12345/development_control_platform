@@ -207,6 +207,76 @@ class JobStoreTests(unittest.TestCase):
             self.assertEqual(legacy["payload"], '{"repository":"owner/repo"}')
             self.assertEqual(legacy["lease_generation"], 0)
 
+
+    def test_lease_generation_migration_preserves_existing_job_work_and_history(self):
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "existing-jobs.sqlite3"
+            checkpoint = {
+                "version": 1, "step": "existing-checkpoint",
+                "safe_to_resume": False, "data": {"preserve": "all"},
+            }
+            encoded = json.dumps(checkpoint, sort_keys=True, separators=(",", ":"))
+            digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("""
+                    CREATE TABLE jobs (
+                        id TEXT PRIMARY KEY, idem TEXT UNIQUE NOT NULL, fingerprint TEXT NOT NULL,
+                        repository TEXT NOT NULL, commit_sha TEXT NOT NULL, target TEXT NOT NULL,
+                        state TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL, worker TEXT, last_worker TEXT, lease_until TEXT,
+                        cancel_at TEXT, result TEXT, error_code TEXT,
+                        attempt_count INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3,
+                        checkpoint_json TEXT, checkpoint_seq INTEGER NOT NULL DEFAULT 0,
+                        checkpoint_sha256 TEXT, retry_after TEXT
+                    )
+                """)
+                db.execute("""
+                    CREATE TABLE job_events (
+                        id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, event TEXT NOT NULL,
+                        detail TEXT NOT NULL, created_at TEXT NOT NULL
+                    )
+                """)
+                db.execute("""
+                    CREATE TABLE job_logs (
+                        id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, stream TEXT NOT NULL,
+                        message TEXT NOT NULL, created_at TEXT NOT NULL
+                    )
+                """)
+                db.execute(
+                    "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at,"
+                    "worker,last_worker,lease_until,attempt_count,max_attempts,checkpoint_json,checkpoint_seq,checkpoint_sha256,retry_after) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    ("preserved-job", "preserved-idem", "preserved-fingerprint", "owner/repo", "a" * 40,
+                     "test", "running", '{"repository":"owner/repo"}', "2026-01-01T00:00:00+00:00",
+                     "2026-01-02T00:00:00+00:00", "same-worker", "prior-worker",
+                     "2099-01-01T00:00:00+00:00", 2, 3, encoded, 4, digest,
+                     "2026-01-03T00:00:00+00:00"),
+                )
+                db.execute(
+                    "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
+                    ("preserved-job", "existing-event", '{"kept":true}', "2026-01-02T00:00:00+00:00"),
+                )
+                db.execute(
+                    "INSERT INTO job_logs(job_id,stream,message,created_at) VALUES(?,?,?,?)",
+                    ("preserved-job", "stdout", "existing log line", "2026-01-02T00:00:00+00:00"),
+                )
+            migrated = JobStore(str(path))
+            preserved = migrated.get("preserved-job")
+            self.assertEqual(preserved["state"], "running")
+            self.assertEqual(preserved["worker"], "same-worker")
+            self.assertEqual(preserved["last_worker"], "prior-worker")
+            self.assertEqual(preserved["attempt_count"], 2)
+            self.assertEqual(preserved["max_attempts"], 3)
+            self.assertEqual(preserved["checkpoint"], checkpoint)
+            self.assertEqual(preserved["checkpoint_seq"], 4)
+            self.assertEqual(preserved["checkpoint_sha256"], digest)
+            self.assertEqual(preserved["retry_after"], "2026-01-03T00:00:00+00:00")
+            self.assertEqual(preserved["lease_generation"], 0)
+            self.assertEqual(migrated.events("preserved-job")[0]["event"], "existing-event")
+            self.assertEqual(migrated.logs("preserved-job")[0]["message"], "existing log line")
+
     def test_cancel_queued_and_running(self):
         queued, _ = self.create()
         self.assertEqual(self.store.cancel(queued["id"])["state"], "cancelled")
