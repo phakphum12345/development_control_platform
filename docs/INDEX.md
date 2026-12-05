@@ -48,6 +48,7 @@
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
+- [Application Control Center — Implementation Plan](DCP-APPLICATION-CONTROL-CENTER-PLAN.md) — DCP-managed apps and explicitly adopted Windows PC applications, local/remote control, authorization, agent architecture and gated PR sequence.
 - [Own Infrastructure Roadmap](dcp-own-infrastructure-roadmap.md)
 - [Security and Safety Policy](DCP-SECURITY-AND-SAFETY-POLICY.md)
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
@@ -85,6 +86,10 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+## AI-assisted engineering and adaptive problem solving
+- [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
+- [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
 
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
