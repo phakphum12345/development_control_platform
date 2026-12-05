@@ -1,4 +1,5 @@
 # DCP Documentation Index
+- [WP00-A Test Collection and Workflow Evidence 2026-12-05](DCP-WP00A-TEST-COLLECTION-WORKFLOW-EVIDENCE-2026-12-05.md) — exact-head AST census, full-suite run counts, workflow-to-test selection and explicit skip/target-host boundaries.
 - [WP00-A Live Inventory 2026-12-05](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — current exact-main tree, all open Issues/PRs, exact head/base, required CI, reviews and blockers.
 - [WP00-A Gateway / Proxy Method and Authorization Matrix 2026-12-05](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — current-main Gateway and Local Auth Proxy dispatch by method, source-line anchors, visible auth/role gates, candidate tests and explicit tenant/resource/audit UNKNOWNs; partial evidence only.
 - [WP00-A Route Authorization / Test Gap Matrix 2026-12-05](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — route-family controls, source-level ownership predicates, current test evidence and adversarial cross-principal gaps.
