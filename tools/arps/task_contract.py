@@ -37,6 +37,30 @@ def load_task_contract_schema() -> dict[str, Any]:
     return schema
 
 
+def _validate_contract_references(contract: dict[str, Any]) -> None:
+    """Reject ambiguous record IDs and dangling evidence references."""
+    collections = (
+        "acceptance_criteria",
+        "immutable_constraints",
+        "assumptions",
+        "evidence",
+        "dependencies",
+        "uncertainties",
+    )
+    for field in collections:
+        identifiers = [item["id"] for item in contract.get(field, [])]
+        if len(identifiers) != len(set(identifiers)):
+            raise TaskContractValidationError(f"{field}: duplicate record IDs")
+
+    evidence_ids = {item["id"] for item in contract.get("evidence", [])}
+    for index, assumption in enumerate(contract.get("assumptions", [])):
+        missing = sorted(set(assumption.get("evidence_ids", [])) - evidence_ids)
+        if missing:
+            raise TaskContractValidationError(
+                f"assumptions/{index}/evidence_ids: unknown evidence IDs: {', '.join(missing)}"
+            )
+
+
 def validate_task_contract(contract: Any) -> dict[str, Any]:
     """Validate and return a contract without mutating it or authorizing actions."""
     formats = FormatChecker()
@@ -49,4 +73,5 @@ def validate_task_contract(contract: Any) -> dict[str, Any]:
             for error in errors
         )
         raise TaskContractValidationError(details)
+    _validate_contract_references(contract)
     return contract

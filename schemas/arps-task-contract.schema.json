@@ -125,10 +125,10 @@
       ],
       "properties": {
         "mode": {
+          "description": "V1 supports read-only or proposal-only operation. Privileged execution requires a separately verified DCP authority decision and cannot be represented as a grant in this contract.",
           "enum": [
             "read_only",
-            "propose_only",
-            "approved_scope"
+            "propose_only"
           ]
         },
         "allowed_actions": {
@@ -139,14 +139,7 @@
             "enum": [
               "inspect",
               "research",
-              "propose",
-              "write_files",
-              "execute_approved_job",
-              "network_access",
-              "install_dependency",
-              "deploy",
-              "database_migration",
-              "cloud_provision"
+              "propose"
             ]
           }
         },
@@ -162,10 +155,10 @@
           }
         },
         "approval_state": {
+          "description": "Request lifecycle only; this field never grants authority. V1 intentionally has no approved state.",
           "enum": [
             "not_requested",
             "pending",
-            "approved",
             "revoked"
           ]
         },
@@ -183,33 +176,11 @@
               "database_migration",
               "cloud_provision"
             ]
-          }
-        },
-        "approval_id": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          },
+          "description": "Privileged action classes requiring a separate external approval; this list is not permission."
         }
       },
       "allOf": [
-        {
-          "if": {
-            "properties": {
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "approval_state"
-            ]
-          },
-          "then": {
-            "required": [
-              "approval_id",
-              "mode"
-            ]
-          }
-        },
         {
           "if": {
             "properties": {
@@ -263,7 +234,26 @@
           "if": {
             "properties": {
               "approval_state": {
-                "const": "approved"
+                "const": "pending"
+              }
+            },
+            "required": [
+              "approval_state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "approval_required": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "approval_state": {
+                "const": "revoked"
               }
             },
             "required": [
@@ -273,215 +263,19 @@
           "then": {
             "properties": {
               "mode": {
-                "const": "approved_scope"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
+                "const": "read_only"
+              },
               "allowed_actions": {
-                "contains": {
-                  "const": "write_files"
+                "items": {
+                  "enum": [
+                    "inspect",
+                    "research"
+                  ]
                 }
               }
             },
             "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "execute_approved_job"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "network_access"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "install_dependency"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "deploy"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "database_migration"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "allowed_actions": {
-                "contains": {
-                  "const": "cloud_provision"
-                }
-              }
-            },
-            "required": [
-              "allowed_actions"
-            ]
-          },
-          "then": {
-            "properties": {
-              "mode": {
-                "const": "approved_scope"
-              },
-              "approval_state": {
-                "const": "approved"
-              }
-            },
-            "required": [
-              "mode",
-              "approval_state",
-              "approval_id"
+              "mode"
             ]
           }
         }

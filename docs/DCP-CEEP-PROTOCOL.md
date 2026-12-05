@@ -158,6 +158,21 @@
 
 การเริ่มรอบใหม่ต้องอ่าน Continuity Ledger ก่อนเริ่มดำเนินงาน
 
+## 10A. Adaptive Reasoning and Problem-Solving
+
+For tasks that encounter a failed implementation path, contradictory evidence, unavailable dependencies, or a technical dead end, use the ARPS requirements in [DCP Adaptive Reasoning & Problem-Solving System](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md).
+
+Required behavior:
+- Preserve the original user outcome, measurable acceptance criteria, security constraints and authorized scope.
+- Establish facts and root causes before changing strategy; distinguish evidence from hypotheses.
+- Consider materially different alternatives when they exist; compare correctness, risk, reversibility, compatibility, maintainability and cost.
+- Prefer bounded, reversible experiments with checkpoints; verify the original acceptance criteria after a workaround.
+- Detect repeated failures and require a changed hypothesis or strategy; never retry blindly or loop indefinitely.
+- Escalate only when authority, clarification, external evidence or a human decision is genuinely required.
+- Never weaken security, skip required tests, expand permissions, or claim success to escape a blocker.
+
+ARPS extends AI-01 and this protocol. It does not create a second execution engine, permission system, scheduler, or merge authority. Existing approval and safety gates remain authoritative.
+
 ## 11. Completion Definition
 
 Repository จะถือว่า End-to-End Complete ได้เมื่อ:
