@@ -48,11 +48,13 @@
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
+- [Application Control Center — Implementation Plan](DCP-APPLICATION-CONTROL-CENTER-PLAN.md) — DCP-managed apps and explicitly adopted Windows PC applications, local/remote control, authorization, agent architecture and gated PR sequence.
 - [Own Infrastructure Roadmap](dcp-own-infrastructure-roadmap.md)
 - [Security and Safety Policy](DCP-SECURITY-AND-SAFETY-POLICY.md)
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01C Identity Persistence and Safe Migration](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — additive principal/tenant schema, idempotent provisioning, legacy quarantine, synthetic migration tests and target-host gates.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
@@ -86,6 +88,10 @@
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
 
+## AI-assisted engineering and adaptive problem solving
+- [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
+- [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
+
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
 
@@ -114,7 +120,6 @@ Every Work Package must update the relevant implementation, requirements, test a
 
 - [WP-01 API Security Acceptance](DCP-WP01-API-SECURITY-ACCEPTANCE.md) — atomic Gateway/Local Auth Proxy security requirements, inspected source/test anchors, known gaps and execution plan.
 
-- [WSP-01C Identity Persistence and Safe Migration](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — additive principal/tenant schema, idempotent provisioning, legacy quarantine, synthetic migration tests and target-host gates.
 - [WP-01B Gateway/Proxy Route Crosswalk](DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md) — source-derived method/path families, Proxy exposure differences, and prioritized positive/negative test matrix.
 - [WP-01–WP-17 Atomic Acceptance Map (2026-11-25)](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — decomposes the broad WP-01–17 range, identifies confirmed crosswalks and explicitly marks unassigned scopes for source verification.
 - [PR #150 Historical Content Reconciliation (2026-11-25)](DCP-PR150-HISTORICAL-CONTENT-RECONCILIATION-2026-11-25.md) — identifies reusable architecture/acceptance content and stale historical status that must not be merged wholesale.

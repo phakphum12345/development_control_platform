@@ -170,3 +170,14 @@ This design does not:
 - claim Workspace runtime, multi-account isolation or end-to-end product completion.
 
 **Current result:** design baseline recorded. Runtime implementation and target-host acceptance remain separate work and must preserve the gates above.
+
+
+## Current implementation boundary — 2026-12-05
+
+This document remains a design specification, not evidence that its full logical schema or migration has been implemented or accepted.
+
+- WSP-01A PR #218 currently contributes identity/tenant/workspace JSON contracts only; it does not wire runtime authentication or tenant authorization.
+- WSP-01B PR #219 currently implements the additive synthetic SQLite slice for principals, tenants, memberships, migration ledger, limited legacy quarantine and credential-free audit events. It does **not** implement the optional `identity_sessions` table described above.
+- The current migration v1 quarantine enum intentionally excludes `verified_owner`; only `legacy_unassigned`, `conflict` and `unsupported_store` are accepted until a separate evidence-backed owner-mapping contract exists.
+- No live configured Gateway/OIDC database has been selected, migrated or modified. Backup/restore and target-host acceptance remain prerequisites; CI uses synthetic databases only.
+- Issuer/subject resolution, fresh membership authorization, resource ownership migration, route enforcement and revocation races remain separate dependent slices in #222–#224 and follow-on work. Design text here must not be interpreted as implementation proof or permission to migrate production stores.
