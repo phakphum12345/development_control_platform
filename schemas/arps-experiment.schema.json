@@ -5,35 +5,162 @@
   "description": "A bounded experiment proposal and append-only outcome record. Validation does not execute work or grant authority.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "experiment_id", "task_id", "strategy_id", "hypothesis_id", "action", "scope", "input_evidence_ids", "fingerprint", "budget", "isolation", "rollback_plan", "expected_acceptance_criteria_ids", "status", "estimated_duration_seconds", "estimated_cost_units", "created_at"],
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "task_id",
+    "strategy_id",
+    "hypothesis_id",
+    "action",
+    "scope",
+    "input_evidence_ids",
+    "fingerprint",
+    "budget",
+    "isolation",
+    "rollback_plan",
+    "expected_acceptance_criteria_ids",
+    "status",
+    "estimated_duration_seconds",
+    "estimated_cost_units",
+    "created_at"
+  ],
   "properties": {
-    "schema_version": {"const": 1},
-    "experiment_id": {"type": "string", "format": "uuid"},
-    "task_id": {"type": "string", "format": "uuid"},
-    "strategy_id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"},
-    "hypothesis_id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"},
-    "action": {"enum": ["inspect", "research", "propose", "write_files", "execute_approved_job"]},
-    "scope": {"type": "array", "uniqueItems": true, "maxItems": 50, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
-    "input_evidence_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 100, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
-    "fingerprint": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "budget": {
-      "type": "object", "additionalProperties": false,
-      "required": ["max_attempts", "max_total_duration_seconds", "max_total_cost_units"],
-      "properties": {
-        "max_attempts": {"type": "integer", "minimum": 1, "maximum": 3},
-        "max_total_duration_seconds": {"type": "integer", "minimum": 1, "maximum": 1800},
-        "max_total_cost_units": {"type": "integer", "minimum": 0, "maximum": 100}
+    "schema_version": {
+      "const": 1
+    },
+    "experiment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "task_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "strategy_id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+    },
+    "hypothesis_id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+    },
+    "action": {
+      "enum": [
+        "inspect",
+        "research",
+        "propose"
+      ]
+    },
+    "scope": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 50,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
       }
     },
-    "isolation": {"enum": ["read_only", "temporary_workspace", "approved_sandbox"]},
-    "rollback_plan": {"type": "string", "minLength": 1, "maxLength": 2000},
-    "expected_acceptance_criteria_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 100, "items": {"type": "string"}},
-    "status": {"enum": ["planned", "success", "failure", "inconclusive", "blocked", "cancelled"]},
-    "estimated_duration_seconds": {"type": "integer", "minimum": 1, "maximum": 1800},
-    "estimated_cost_units": {"type": "integer", "minimum": 0, "maximum": 100},
-    "result_evidence_ids": {"type": "array", "uniqueItems": true, "maxItems": 100, "items": {"type": "string"}},
-    "actual_duration_seconds": {"type": "integer", "minimum": 0, "maximum": 1800},
-    "actual_cost_units": {"type": "integer", "minimum": 0, "maximum": 100},
-    "created_at": {"type": "string", "format": "date-time"}
+    "input_evidence_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_attempts",
+        "max_total_duration_seconds",
+        "max_total_cost_units"
+      ],
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "max_total_duration_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1800
+        },
+        "max_total_cost_units": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "isolation": [
+      "read_only",
+      "temporary_workspace"
+    ],
+    "rollback_plan": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "expected_acceptance_criteria_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "enum": [
+        "planned",
+        "success",
+        "failure",
+        "inconclusive",
+        "blocked",
+        "cancelled"
+      ]
+    },
+    "estimated_duration_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1800
+    },
+    "estimated_cost_units": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "result_evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string"
+      }
+    },
+    "actual_duration_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1800
+    },
+    "actual_cost_units": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
   }
 }
