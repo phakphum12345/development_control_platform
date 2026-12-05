@@ -57,6 +57,11 @@ def _present(env: Mapping[str, str], name: str) -> bool:
 
 
 def _https_issuer(value: str) -> bool:
+    if (
+        not isinstance(value, str) or not 1 <= len(value) <= 2048 or not value.isascii()
+        or not all(33 <= ord(char) <= 126 for char in value)
+    ):
+        return False
     try:
         parsed = urlparse(value)
         _ = parsed.port
@@ -136,7 +141,11 @@ def inspect_environment(env: Mapping[str, str] | None = None) -> dict:
     oidc_issuer = values.get("DCP_OIDC_ISSUER", "")
     oidc_audience = values.get("DCP_OIDC_AUDIENCE", "")
     issuer_ok = _https_issuer(oidc_issuer)
-    audience_ok = isinstance(oidc_audience, str) and bool(oidc_audience) and not any(char.isspace() for char in oidc_audience)
+    audience_ok = (
+        isinstance(oidc_audience, str) and 1 <= len(oidc_audience) <= 2048
+        and oidc_audience.isascii()
+        and all(33 <= ord(char) <= 126 for char in oidc_audience)
+    )
     proxy_ok = (
         isinstance(proxy_secret, str) and len(proxy_secret) >= 32
         and _https_origin(proxy_origin) and proxy_mode == "oidc"
