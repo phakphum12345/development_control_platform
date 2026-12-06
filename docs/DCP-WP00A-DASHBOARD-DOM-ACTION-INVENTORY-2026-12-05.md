@@ -288,3 +288,79 @@ The source uses a mix of direct element bindings and per-render listener attachm
 
 This section advances static event-registration and generated-control mapping. It does not close #231 acceptance: runtime DOM states, every production module dependency, complete route/method authorization matrix, store/audit transaction evidence and per-action negative HTTP tests remain outstanding. No runtime code, database, credentials, permissions, cloud resources, Runner enrollment, Terminal execution, deployment or publish behavior changed.
 
+## 11. High-centrality production module dependency and test crosswalk
+
+**Source baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. This is a verified high-centrality import graph slice and test-module crosswalk, not yet a complete graph of all 102 production Python files. Imports below are from source import declarations; runtime plugin loading, dynamic imports and workflow invocation are separate edges.
+
+### 11.1 Gateway request and domain-store spine
+
+| Production module | Direct local dependencies observed | Main responsibility / test anchors |
+|---|---|---|
+| `tools/cloud_gateway/server.py` | `policy`, `http_json`, `service`, `provider_router`, `azure_provider_runtime`, `store`, `github_app_runtime`, `public_github`, `recon_api`, `job_control`, `artifacts`, `runner_registry`, `scheduler`, `infrastructure`, `infrastructure_gates`, `document_workflow.gateway`, `project_intelligence`, Local Runner project/workspace/runtime, `preview`, Terminal catalog/templates/grants/contract/authorization | HTTP routing and composition root. `tests/test_cloud_gateway.py` (17 tests), `tests/test_cloud_gateway_proxy_authorization.py` (3), plus route-specific suites below. |
+| `tools/cloud_gateway/service.py` | `policy`, `store` | Runner lifecycle/business service. Covered by `tests/test_cloud_gateway.py` and Runner lifecycle/registry tests. |
+| `tools/cloud_gateway/policy.py` | Standard library only in inspected imports | Request/profile validation and policy primitives. `tests/test_cloud_gateway.py`, plus provider/budget suites. |
+| `tools/cloud_gateway/store.py` | `sqlite_security` | Runner persistence and SQLite private-file setup. `tests/test_cloud_gateway.py` and store-focused tests. |
+| `tools/cloud_gateway/job_control.py` | `sqlite_security`, `terminal_catalog`, `terminal_execution_contract`, `terminal_grants` | Durable Job state, lease/checkpoint/retry and Terminal grant binding. `tests/test_cloud_gateway_job_control.py` (28 tests). |
+| `tools/cloud_gateway/runner_registry.py` | `sqlite_security` | Worker identity, heartbeat, capability and lifecycle registry. `tests/test_cloud_gateway_runner_registry.py` (11 tests). |
+| `tools/cloud_gateway/artifacts.py` | No project-local import in inspected header | Immutable artifact metadata/blob operations. `tests/test_cloud_gateway_artifacts.py` (5 tests); gateway download ownership must additionally be proven at HTTP boundary. |
+| `tools/cloud_gateway/infrastructure.py`, `infrastructure_gates.py` | `sqlite_security` | Infrastructure resource state and independent gates. `tests/test_cloud_gateway_infrastructure_api.py` (16 tests) plus infrastructure store/gate suites. |
+| `tools/cloud_gateway/terminal_grants.py` | `sqlite_security`, Terminal execution contract | Grant persistence, digest binding and consumption. `tests/test_cloud_gateway_runner_terminal_grant.py` (6) and JobStore tests. |
+| `tools/cloud_gateway/terminal_templates.py` | `sqlite_security` | Inert imported template store and review trail. `tests/test_cloud_gateway_terminal_templates.py` (8) and infrastructure API tests. |
+| `tools/cloud_gateway/terminal_authorization.py` | Terminal catalog, execution contract, grants, Local Project registry | Project/workspace-bound app authorization. Terminal HTTP and pipeline tests; the source graph alone does not prove cross-tenant authorization. |
+
+### 11.2 Identity, provider and integration subgraphs
+
+| Subgraph | Observed dependency direction | Test modules |
+|---|---|---|
+| OIDC session and ingress | `oidc_deployment` → `oidc_auth_service`, `oidc_client`, `oidc_config`, `oidc_session_store`, `oidc_wsgi`, `oidc_trusted_proxy`; auth service → assertion/client/config/session store; edge signer → assertion; session store → `sqlite_security` | `tests/test_cloud_gateway_oidc_auth_service.py` (4), `tests/test_cloud_gateway_oidc_session_store.py` (6), plus OIDC client/config/deployment/edge/ingress suites. |
+| Azure provider runtime | `azure_provider_runtime` → network policy, egress verifier, guest profile, managed identity, VM provider and Runner bootstrap; `azure_runtime` additionally → Key Vault | Azure egress/identity/network/runtime/VM/security suites and provider runtime tests. |
+| GitHub App Runner runtime | `github_app_runtime` → managed identity, GitHub App, Key Vault, Runner cleanup; cleanup → GitHub App; GitHub App → bounded `safe_http` | `tests/test_cloud_gateway_github_app.py`, `..._github_app_runtime.py`, Runner cleanup/bootstrap suites. |
+| Provider abstraction | `provider_router` → shared `RunnerInstance` contract and policy profiles; `cloud_runner.backend` → `runner_backend.cloud_api`, manager and provider contract | `tests/test_cloud_runner_backend.py`, `tests/test_cloud_runner_workflow_client.py`, cloud Runner API/E2E/OpenAPI suites. |
+| Document Workflow | `document_workflow.gateway` → writer and Local Project registry; Local Project registry → file-safety primitives | `tests/test_document_workflow_gateway.py` (11), `tests/test_document_workflow_writer.py` (11), plus Gateway integration tests. |
+| Research OS / recon adapter | Gateway server → `recon_api` and public GitHub catalog; Dashboard OAuth/handoff separately calls configured Research OS origin | `tests/test_recon_api.py`, Local Auth Proxy and Dashboard OAuth contract tests. These are distinct identity and API boundaries. |
+
+### 11.3 Local Runner and host-security subgraphs
+
+| Subgraph | Observed dependency direction | Test modules |
+|---|---|---|
+| Runner application entry | `local_runner_agent.__main__` → client, checkout, execution, service, web build, browser test, pipeline, Terminal executor, workspace, Local Project registry and Runner preflight | `tests/test_local_runner_agent.py` (9), CLI/readiness/launcher suites. |
+| Job pipeline | `pipeline` → artifacts, checkout, Local Project, execution, Terminal executor, Terminal contract, workspace, web build, browser test and heartbeat | `tests/test_local_runner_pipeline_e2e.py` (13), artifact/checkout/execution/workspace/heartbeat suites. |
+| Workspace and project safety | checkout → workspace, Local Project and file safety; artifacts/web build → workspace/file safety; Local Project → file safety; execution → workspace | Local Runner checkout/workspace/snapshot/hardlink/artifact tests. |
+| Terminal host enforcement | Terminal executor → Gateway Terminal catalog/contract, Terminal isolation, Linux sandbox, Windows PSEC launcher/projection; Terminal isolation → Windows PSEC probe | `tests/test_terminal_executor.py`, `test_terminal_isolation.py`, `test_linux_sandbox.py`, Windows PSEC/launcher/projection suites and pipeline E2E. |
+| Windows protected file operations | handle-relative operations → ACL handle manager and ACL; PSEC launcher → PSEC probe, ACL and ACL handles; host acceptance → PSEC, launcher and workspace projection | `tests/test_windows_handle_relative_file_ops.py`, `test_windows_psec*.py`, plus native Windows jobs. Hosted acceptance and opt-in dedicated-host acceptance must remain separately classified. |
+| Local Auth Proxy and protected bootstrap | `tools/local_auth_proxy.py` → `http_json`, protected bootstrap transaction; protected bootstrap → Windows protected state and ACL; protected state → ACL handles, ACL and handle-relative file operations | `tests/test_local_auth_proxy.py` (31), bootstrap transaction, reset-owner and Windows protected-state tests. |
+
+### 11.4 Exact source-to-test anchors and known HTTP coverage limits
+
+The following test functions were enumerated from the exact named files on this source baseline. Counts are test function definitions in those files, not total runtime collection counts.
+
+| Test module | Test functions | Representative exact assertions |
+|---|---:|---|
+| `test_cloud_gateway.py` | 17 | `test_auth_and_health`, `test_authenticated_post_and_replay`, `test_document_write_api_requires_owner_same_origin_and_csrf`, `test_owner_scope_proposal_approval_and_readback`, `test_disabled_never_invokes_provider` |
+| `test_cloud_gateway_proxy_authorization.py` | 3 | `test_operator_can_read_session_but_cannot_create_runner`, `test_operator_cannot_terminate_runner`, `test_unsupported_http_methods_are_not_dispatched` |
+| `test_cloud_gateway_job_control.py` | 28 | `test_expired_lease_is_requeued_and_old_worker_is_fenced`, `test_checkpoint_is_monotonic_idempotent_and_lease_bound`, `test_resume_unknown_requires_state_and_attempt_budget`, `test_worker_ownership_and_missing_job` |
+| `test_cloud_gateway_runner_registry.py` | 11 | `test_stale_runner_is_reported_offline_and_cannot_claim`, `test_claim_skips_jobs_not_supported_by_runner` |
+| `test_cloud_gateway_artifacts.py` | 5 | `test_stores_hash_and_returns_immutable_metadata`, `test_rejects_path_names_oversize_and_non_owner`, `test_download_rejects_blob_tampering` |
+| `test_cloud_gateway_infrastructure_api.py` | 16 | `test_operator_cannot_delete_resource`, `test_gate_changes_are_owner_only_and_csrf_protected`, `test_unauthenticated_inventory_is_rejected` |
+| `test_cloud_gateway_terminal_templates.py` | 8 | `test_imported_templates_are_persisted_disabled_and_audited`, `test_owner_review_approval_keeps_template_non_executable_and_audited`, `test_owner_review_rejects_bad_confirmation_stale_hash_and_repeat` |
+| `test_cloud_gateway_runner_terminal_grant.py` | 6 | `test_authenticated_runner_consumes_job_bound_grant`, `test_runner_cannot_verify_a_grant_for_another_job`, `test_expired_job_lease_is_rejected` |
+| `test_cloud_gateway_oidc_auth_service.py` | 4 | `test_state_is_bound_to_browser_and_one_time`, `test_secure_cookie_and_logout_revoke_session`, `test_session_rotation_invalidates_old_handle` |
+| `test_cloud_gateway_oidc_session_store.py` | 6 | `test_transaction_rejects_wrong_browser_and_expiry`, `test_expired_session_is_not_authenticated`, `test_rejects_unverified_role_and_invalid_subject` |
+| `test_local_auth_proxy.py` | 31 | `test_origin_and_csrf_protections_fail_closed`, `test_unknown_api_route_remains_denied`, `test_recon_reads_require_owner_session_and_use_gateway_proxy`, `test_credentials_are_not_forwarded_across_redirects` |
+| `test_local_runner_pipeline_e2e.py` | 13 | `test_job_runs_from_claim_through_checkout_flutter_and_terminal_state`, `test_cancel_requested_during_build_stops_process_and_finishes_cancelled`, `test_terminal_template_runs_only_after_grant_in_the_actual_registered_project_workspace` |
+| `test_local_runner_agent.py` | 9 | `test_offline_enrollment_uses_dedicated_token_and_never_claims`, `test_runner_client_verifies_terminal_grant_using_runner_credential`, `test_runner_credentials_are_not_forwarded_across_redirects` |
+| `test_document_workflow_gateway.py` | 11 | `test_scope_does_not_allow_other_project_directories`, `test_revoked_grant_blocks_new_proposals_and_pending_approval`, `test_idempotency_key_cannot_be_reused_for_different_content` |
+| `test_document_workflow_writer.py` | 11 | `test_reconcile_file_written_before_journal_commit`, `test_symlink_target_is_rejected`, `test_journal_must_be_outside_workspace` |
+
+**Observed coverage gaps requiring explicit disposition:**
+- Gateway Proxy authorization test module has only three test functions in this baseline; these do not constitute a complete route × method × role × tenant × resource-owner matrix.
+- ArtifactStore unit tests cover metadata/hash/tamper/non-owner inputs, but the source-level Gateway artifact-download path still requires a parent Job ownership and tenant-substitution HTTP test before cross-tenant access can be accepted.
+- JobStore tests exercise worker ownership and lease fencing, but do not by themselves prove that every Dashboard caller is authorized for each Job child resource (logs, preview create/stop, cancel, resume and artifact download).
+- Infrastructure API role/gate tests do not by themselves prove canonical tenant ownership for every resource read/lifecycle/delete operation.
+- Runner Registry unit tests and cloud Runner API tests are separate boundaries; registry worker identity is not equivalent to Dashboard principal/tenant ownership.
+- The test counts above are per-file function definitions. They must not be summed and presented as the full unittest runtime count; the exact CEEP/Validate run logs remain the runtime evidence source.
+
+### 11.5 Completion boundary
+
+This graph covers the high-centrality request, persistence, identity, provider, Local Runner, Document Workflow and host-security edges inspected in this tranche. It is intentionally not labeled the complete production-module graph: remaining files (including smaller adapters, scripts, CLI entry points, platform-specific helpers and dynamically loaded modules) must be inventoried and linked to their owning tests/workflows in #231 before acceptance. All missing route/resource/tenant/audit edges remain UNKNOWN or explicit implementation gaps, not PASS.
+
