@@ -218,3 +218,73 @@ This table is extracted from the actual Dashboard call sites, not inferred from 
 - UI checks, typed confirmations and disabled buttons are defense-in-depth only. Gateway/Proxy must independently enforce role, tenant, resource ownership, CSRF, idempotency and no-side-effect denial.
 
 This table substantially improves the action → request method/body/confirmation trace. It does not substitute for per-action runtime HTTP tests, two-principal ownership tests, durable audit read-back, or evidence from the exact workflow jobs.
+
+## 10. Event registration and generated action instance crosswalk
+
+**Source baseline:** `dashboard/index.html` at `main@7fce61318e62593371de888e08b5b676e17ee12a`, blob `3bc536d10ae0ac7ac3cc307d66fac956ad3afa42`. Line numbers below are 1-based. This section records concrete event registration and render-time handler attachment; it does not infer runtime authorization from client-side wiring.
+
+### 10.1 Static control registration
+
+| Source lines | Static controls / event | Client handler / effect | Trust boundary and test disposition |
+|---:|---|---|---|
+| 587–621 | `[data-tab]`, `repo-load`, `repo-clear`, `pr-load`, `pr-clear`, `pr-lifecycle-verify` | Direct `onclick` bindings; tab switching and public GitHub repository/PR metadata reads | Browser navigation/public GitHub API. Lifecycle verification is a separate external trust claim; no DCP tenant authority is implied. |
+| 676–697 | `user-load`, `user-clear`, `shared-owner`, `shared-load`, `shared-repo`, `shared-apply`, `shared-clear`, `ws-load`, `ws-repo`, `ws-branches`, `ws-branch`, `ws-reset`, `ev-check`, `ev-copy`, `ev-clear` | Direct `onclick` / `change` bindings; public profile/repository reads, selector propagation, branch selection and local evidence validation/export | Public GitHub reads and browser-local state. Evidence test `test_evidence_requires_full_sha_and_url_for_pass`; selector test `test_shared_github_account_and_repository_selector_contract`; neither proves remote source integrity or tenant authorization. |
+| 699–703 | Generated `[data-g]`, `gate-eval`, `cp-build`, `cp-copy`, `cp-download` | Gate result calculation and checkpoint generation/copy/download | Browser-local only. `unknown` remains default; a local PASS is not a server gate, immutable audit or accepted evidence. |
+| 728–745 | `doc-generate`, `doc-copy`, `doc-download` | Generate/copy/download document content | Local document generation. Distinct from Document Workflow's authenticated proposal/approval API. |
+| 783–853 | Document Workflow controls and helper-backed reads/writes | Refresh project/target, request scope grant, propose content, approve or invalidate pending proposal | Local Auth Proxy → Gateway. Exact payload/confirmation anchors are in §9. Requires actor/project ownership, tenant binding, content digest, idempotency and persisted event/read-back tests; UI bindings are not enforcement. |
+| 895–940 | Route registry edit/delete/add/reset/export; edge add/clear; generated route nodes | Render-time direct listeners, drag/drop and local registry mutations | Browser-local metadata in local storage/download. Not production route registration, access policy or server audit. |
+| 963–978 | `sim-open-route`, `sim-run`, `sim-reset`, `sim-download` | Open generated route preview, run/reset sandboxed iframe and download HTML | Browser sandbox preview only; no backend execution or DCP route mutation. |
+| 991–999 | Generated route/status color inputs; `[data-copy-command]` | Local color rendering/preferences; copy command text | Browser-local preferences/clipboard. Copy controls do not execute commands. |
+| 1054–1139 | `ros-api-health`, `ros-api-connect`, `ros-api-sync`, `ros-api-load`, `ros-api-disconnect`; `window.message` | Research OS health, OAuth connect/sync, load and disconnect; message handoff listener | Separate configured Research OS API/Friend origin. Must be tested against Research OS issuer/audience/session and origin/state validation; not DCP Gateway. |
+| 1187–1197 | `code-nav-search`, `code-nav-filter`, trace controls and generated `[data-code-nav-route]` | Filter source map, trace UI/calls and select a local route result | Browser-local source navigation. No backend authorization or server route registration. |
+| 1201–1281 | Contact form submit/reset; PWA install; password login/forgot/logout | Form handoff, install prompt and Local Auth Proxy password/session lifecycle | Contact only prepares mailto; PWA install is browser-managed; login/logout are identity boundaries and require session expiry/revocation and negative HTTP tests. |
+| 1490–1507 | Project Import refresh/session/GitHub/local/refs/verify/inspect/select controls | Direct `addEventListener` registrations for authenticated catalog reads, immutable commit verification and local project selection | Proxy allowlist → Gateway. Contract anchors include `test_project_import_is_authenticated_read_only_and_local_path_free` and `test_public_research_and_private_github_app_import_are_separate`; full tenant/installation ownership and lifecycle E2E remain open. |
+| 1579–1687 | `[data-terminal-parameter]` generated parameter controls | Input/change handlers invalidate the prior preview/authorization binding when typed parameters change | Local form-state safety only; server must bind exact parameter snapshot and digest at authorization and reject stale grant use. |
+| 1976–1998 | Terminal template load/select, project select, preview, authorize, confirm, discard/revoke, job history/open/refresh/cancel, import, approve/reject | Direct `addEventListener` bindings to Terminal workflow handlers | Proxy → Gateway; request/payload/confirmation details in §9. Execution remains separately gated; template approval is not execution authority. |
+| 2145–2167 | Generated `[data-runner-stop]`, `[data-local-runner-action]` | Per-render listeners call cloud Runner stop and local Runner drain/enable handlers | Proxy → Gateway. Must prove actor role, tenant/resource owner and no-side-effect denial; local Runner UI action is not credential endpoint authority. |
+| 2217–2227 | Generated `[data-job-preview]`, `[data-job-preview-stop]`, `[data-job-resume]`, `[data-job-cancel]` | Per-render listeners call preview create/stop, owner reconcile/resume and cancel | Proxy → Gateway. Parent Job ownership, runtime↔job relation, idempotency, lease fencing and cross-tenant denial remain #233–#236. |
+| 2455–2482 | Runner repository/ref/commit/OS/list/job/runner controls | Direct `addEventListener` for refresh, selection, immutable SHA verification, job create and Runner create | Public GitHub reads plus Proxy/Gateway mutations. UI target selection and verified SHA are inputs, not authorization; Runner enrollment/execution remains separately gated. |
+| 2621–2626 | Infrastructure refresh/create/OS catalog/cloud gate/VM gate and delegated Infrastructure tab | Direct listeners; gate toggles and infrastructure create/lifecycle calls | Proxy → Gateway. Owner/Operator, per-resource ownership, gate state, typed confirmation and audit must be independently checked server-side. |
+| 2658–2677 | Navigation search, `[data-quick-tab]`, nav reset, self-check, document keydown | Filter navigation, activate tab, structural self-check and keyboard navigation | Browser-local. Self-check remains structural/read-only; it does not produce a durable audit event. |
+
+### 10.2 Render-time generated action controls
+
+| Generated selector | Creation / binding anchors | Handler target | Required backend or local invariant |
+|---|---:|---|---|
+| `[data-route-edit]` | 895–896 | `beginRouteEdit(id)` | Local registry ID must resolve to one current row; no server authority. |
+| `[data-route-delete]` | 895–897 | Filter route and dependent edges locally | Preserve registry graph consistency; no server deletion. |
+| `[data-route-node]` | 902–907 | Drag/drop, keyboard selection | Reject self-edge/invalid endpoints; local graph only. |
+| `[data-edge-delete]` | 909–910 | Remove indexed edge and re-render | Index must refer to current edge list; local graph only. |
+| `[data-copy-command]` | 997–999 | Clipboard copy | Copy only; never execute. |
+| `[data-code-nav-route]` | 1187–1197 | Select route-map row and navigate/highlight | Result must resolve to a declared safe mapping; no runtime route mutation. |
+| `[data-runner-stop]` | 2145–2147 | `runnerStop(id)` | Server must authorize the selected Runner and verify owner/tenant and lifecycle state. |
+| `[data-local-runner-action]` | 2165–2167 | `localRunnerControl(workerId, action)` | Server must authorize action and worker owner; drain/enable is not credential enrollment. |
+| `[data-job-preview]` | 2217, 2224 | `buildJobPreview(jobId)` | Resolve parent Job under caller ownership before creating preview. |
+| `[data-job-preview-stop]` | 2217, 2225 | `buildJobPreviewStop(jobId)` | Prove preview runtime belongs to the selected Job and caller. |
+| `[data-job-resume]` | 2220, 2226 | `buildJobResume(jobId)` | Owner reconciliation, worker stopped, workspace cleaned, exact state/lease checks. |
+| `[data-job-cancel]` | 2221, 2227 | `buildJobCancel(jobId)` | Caller must own Job; cancellation must be idempotent and have no cross-tenant side effect. |
+| `[data-infra-action]` | 2572, 2576 | `infraAction(id, action)` | Server must bind resource to tenant/owner, allow only valid lifecycle transitions and persist actor audit. |
+
+The source uses a mix of direct element bindings and per-render listener attachment. Rendered rows are replaced when their parent `innerHTML` is rebuilt; therefore this inventory does not assume one permanent listener or one generated element per attribute occurrence. Attribute occurrence counts in §2 are source-text counts, not runtime instance counts.
+
+### 10.3 Exact test anchors and uncovered behavior
+
+| Existing test | Evidence it establishes | Not established |
+|---|---|---|
+| `test_all_tool_views_exist` | Declared view/control IDs exist in source | That every control has a handler, is reachable, or works in a real browser |
+| `test_control_center_accessibility_responsiveness_and_keyboard_shortcuts` | Source-level keyboard/responsive/accessibility contract | Full WCAG conformance or all dynamically rendered control states |
+| `test_control_center_self_check_is_structural_and_preserves_read_only` | Self-check remains structural/read-only | Durable server audit, API authorization or runtime route registration |
+| `test_safe_external_links_and_input_escaping` | External-link and escaping source contract | All dynamic action payloads are safe or authorized |
+| `test_shared_github_account_and_repository_selector_contract` | Shared selector source contract | Private installation authorization, tenant membership or every view-specific selector event |
+| `test_project_import_is_authenticated_read_only_and_local_path_free` | Import read-only/authenticated source contract | Full import→build→preview→test journey and cross-tenant denial |
+| `test_terminal_studio_dashboard_uses_app_authorized_fixed_template_execution` | Fixed-template and app-authorized Terminal UI contract | OS isolation, target-host acceptance, backend tenant ownership or actual execution safety |
+| `test_terminal_visual_command_builder_is_typed_and_preview_only` | Typed preview-only command builder | Server-side stale parameter/grant rejection under replay or concurrency |
+| `test_independent_infrastructure_gate_controls_are_backend_driven` | Gate controls read backend state and require privileged role/phrase in UI | Every resource lifecycle route's ownership, actor audit and denial/no-side-effect behavior |
+| `test_job_queue_exposes_checkpoint_status_and_owner_unknown_reconciliation` | Job UI exposes checkpoint and explicit unknown-state reconciliation contract | Caller-to-Job ownership, lease fencing or cross-tenant child-resource denial |
+
+**Explicit coverage gaps:** No dedicated Dashboard contract test was identified for each individual generated Runner stop, local Runner action, Job preview stop/resume/cancel, Infrastructure row lifecycle action, or every Terminal event transition. The absence of a dedicated test in this file is not proof that no lower-level test exists; it means a source-to-test crosswalk must locate and inspect any such test before marking coverage. The next #231 slice must trace each privileged selector through exact Proxy and Gateway predicates, service/store transaction, actor/tenant/resource binding, audit write/read-back and positive plus adversarial HTTP assertions.
+
+### 10.4 Inventory completion boundary
+
+This section advances static event-registration and generated-control mapping. It does not close #231 acceptance: runtime DOM states, every production module dependency, complete route/method authorization matrix, store/audit transaction evidence and per-action negative HTTP tests remain outstanding. No runtime code, database, credentials, permissions, cloud resources, Runner enrollment, Terminal execution, deployment or publish behavior changed.
+
