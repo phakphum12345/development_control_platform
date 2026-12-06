@@ -173,3 +173,60 @@ The Work Playlist does **not** call a DCP Gateway route, does not use an authent
 ## 9. Snapshot integrity
 
 This is a new 2026-12-05 snapshot. It does not overwrite the historical 2026-12-04 inventory. PR run IDs and head/base SHAs are recorded as observed; if any head moves, its check/review evidence is invalidated and must be refreshed.
+
+
+## 2026-12-06 live refresh — all 32 open PRs
+
+**Repository baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. This register was refreshed from GitHub on 2026-12-06 after PR #282's route-ownership evidence commit. Head/base SHAs, draft/mergeability, review submissions, inline threads and PR-triggered workflow runs were individually queried. It supersedes older open-PR counts and dispositions in this document; historical snapshots above remain historical.
+
+| PR | Exact head SHA | Base branch @ SHA | Draft | Mergeable | Review submission | Unresolved threads | Workflow runs (IDs) |
+|---:|---|---|---|---|---|---:|---|
+| #282 | `b04d079fd8a50d7784474ec0f8e9d86f67f67e04` | `main` @ `7fce61318e62593371de888e08b5b676e17ee12a` | Draft | true | none | 0 | Validate running; CEEP/Local-first/Recovery success — 47647204957, 47647204916, 47647204944, 47647204890 |
+| #283 | `ffba909677273f3b56cfcde3e452f524aab2e625` | `main` @ `7fce61318e62593371de888e08b5b676e17ee12a` | Ready | true | none | 0 | 4/4 success — 47526027679, 47526027690, 47526027699, 47526027739 |
+| #275 | `0d974a68bd1fe8f6b32c3b60b1e470aa9a504356` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Draft | true | none | 0 | 4/4 success — 47520981068, 47520981037, 47520981061, 47520981036 |
+| #214 | `c30a14e87484f4959b580fc0d7653a54924db8df` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Ready | true | DISMISSED | 0 | 4/4 success — 47521167841, 47521167839, 47521167863, 47521167837 |
+| #223 | `e3de0374a72e76a8acb1b7306440ce1c96778215` | `work/wsp-01c-identity-resolver-after-01b-v2` @ `3490c5ac72198a85ff2662cf8ea3b382743d78f0` | Ready | true | none | 0 | 3/3 success — 47485274273, 47485274316, 47485274336 |
+| #222 | `3490c5ac72198a85ff2662cf8ea3b382743d78f0` | `work/wsp-01b-identity-migrations-b805b4` @ `55cd4eeacd57b74d950fdceea1a51a714987b3ba` | Ready | true | none | 0 | 3/3 success — 47485235629, 47485235656, 47485235663 |
+| #224 | `41aabbdf1c939e172d95874658157c6584961a63` | `work/wsp-01c-tenant-authorization-after-resolver-v2` @ `e3de0374a72e76a8acb1b7306440ce1c96778215` | Draft | true | none | 0 | 3/3 success — 47485311788, 47485311749, 47485311737 |
+| #219 | `55cd4eeacd57b74d950fdceea1a51a714987b3ba` | `work/wsp-identity-integration-b805b4` @ `9417185a3e86a87add66543c4be04f43cb52708e` | Ready | true | none | 0 | 3/3 success — 47483880939, 47483881014, 47483881019 |
+| #209 | `8ca72641305d90084c397f7c59a0dd9926f33629` | `feat/arps-3-evidence-based-strategy-evaluation` @ `4620fbf7dd4002d9baaa2dd2b25cb712ef2b0866` | Ready | true | APPROVED | 0 | 3/3 success — 47486625768, 47486625292, 47486625323 |
+| #208 | `4620fbf7dd4002d9baaa2dd2b25cb712ef2b0866` | `feat/arps-2-diagnosis-strategy-proposals` @ `9eaffbf4e31f8decf94560dbc090ce9e53986c79` | Ready | true | APPROVED | 0 | 3/3 success — 47486363964, 47486363986, 47486363939 |
+| #207 | `9eaffbf4e31f8decf94560dbc090ce9e53986c79` | `feat/arps-1-task-contract-schema` @ `5d6aea54c20d90dfb1e1c68a7836e3222fcf9124` | Ready | true | APPROVED | 0 | 3/3 success — 47486295573, 47486295542, 47486295524 |
+| #218 | `9417185a3e86a87add66543c4be04f43cb52708e` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Ready | true | none | 0 | 3/3 success — 47482385503, 47482385483, 47482385564 |
+| #206 | `5d6aea54c20d90dfb1e1c68a7836e3222fcf9124` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Ready | true | DISMISSED | 0 | 3/3 success — 47486177384, 47486177390, 47486177388 |
+| #196 | `05567dc81dd1f24cf6f7baf653374cc87ae1c57e` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | true | APPROVED | 0 | 3/3 success — 47473451589, 47473451627, 47473451717 |
+| #195 | `68d312c8216817a3642a1d959b396c199fada0e5` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | true | APPROVED | 0 | 3/3 success — 47473447055, 47473447126, 47473447089 |
+| #192 | `dfc4d4ec5c58c131bcad8af89ed746982c829fec` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | true | APPROVED | 0 | 3/3 success — 47473438243, 47473438232, 47473438340 |
+| #229 | `7554c8f10a3bbbe6b0640baab0c820aa145fa4a6` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | true | none | 0 | 3/3 success — 47176046008, 47176045949, 47176046050 |
+| #228 | `1d1b0c67b21433ed4d3c2675f38f11a5d457f299` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | true | none | 0 | 3/3 success — 47175565875, 47175565932, 47175565871 |
+| #227 | `20ef90338169a58ea04a8e863cb8e7ec75ac1580` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | true | none | 0 | 3/3 success — 47175553719, 47175553588, 47175553533 |
+| #226 | `2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | true | none | 0 | 3/3 success — 47175546838, 47175546758, 47175546552 |
+| #225 | `0ab770e87196825a4c3a938ba88d0e89fd3a7ac3` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | true | none | 0 | 3/3 success — 47179598028, 47179597951, 47179597943 |
+| #200 | `f93b7abe31ceccf5339b6c468c443e49c6cdf5a8` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | true | DISMISSED | 0 | 3/3 success — 47473637127, 47473637192, 47473637186 |
+| #217 | `ee62976a3866ecb3c586ab18ff33709d84e0fc8e` | `main` @ `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | Draft | false | DISMISSED | 0 | 4/4 success — 47071643341, 47071643156, 47071643565, 47071643184 |
+| #181 | `af92d59c20d852f11d89f479972eb741761970fd` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | false | DISMISSED | 0 | 3/3 success — 47473419335, 47473419301, 47473419307 |
+| #204 | `3606a395381123512455dfda17ad9d394ffd643f` | `feat/rcep-1-runner-status-selector` @ `dddc5add5869556822071b4b5f880fa71868fed9` | Draft | true | APPROVED | 0 | 4/4 success — 46807407317, 46807407340, 46807407293, 46807407309 |
+| #199 | `4b99b62b713fa2eecc8dd3b05d00911f3747896a` | `main` @ `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | Ready | false | APPROVED | 0 | 4/4 success — 47473458956, 47473458954, 47473459015, 47473458946 |
+| #190 | `c85b5a746951c314718641ae9c75826ffc6fb50c` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Ready | true | DISMISSED + COMMENTED | 3 | 3/3 success — 47484662435, 47484662464, 47484662415 |
+| #188 | `6efd2e67f13fc6577150044fea35b3c7f301cde2` | `main` @ `c47564aea53fa0e3f87c3161a3103783365eeec0` | Ready | true | DISMISSED + COMMENTED | 2 | 3/3 success — 47485791766, 47485791762, 47485791738 |
+| #184 | `3b48bf44dcc0f0cf610e57535a2b423ac27234b0` | `work/wsp-identity-integration-b805b4` @ `9417185a3e86a87add66543c4be04f43cb52708e` | Ready | true | APPROVED | 0 | 3/3 success — 47484941718, 47484941725, 47484941713 |
+| #187 | `5383dbc48411f8423eb3d50dd9ea7e2b0666fe95` | `feat/wsp-01b-readonly-store-diagnostics` @ `5c0dde7ad8c1ca511aba8212367b068fa392085b` | Ready | true | APPROVED | 0 | 3/3 success — 47485065620, 47485065629, 47485065707 |
+| #186 | `736b7e31787d575b32b11835777cfc158a5a5229` | `feat/wsp-01b-storage-inventory` @ `3b48bf44dcc0f0cf610e57535a2b423ac27234b0` | Ready | true | APPROVED | 0 | 3/3 success — 47485024949, 47485024936, 47485024951 |
+| #185 | `5c0dde7ad8c1ca511aba8212367b068fa392085b` | `feat/wsp-01b-storage-inventory` @ `3b48bf44dcc0f0cf610e57535a2b423ac27234b0` | Ready | true | APPROVED | 0 | 3/3 success — 47484984568, 47484984584, 47484984496 |
+
+### Aggregate review and check disposition
+
+- 32 open PRs: 12 have an APPROVED review submission; 7 have at least one DISMISSED submission; 13 have no review submission. PR #188 and #190 additionally have COMMENTED submissions and respectively 2 and 3 **unresolved, non-outdated** inline review threads. Do not count a dismissed review as approval.
+- 5 unresolved inline threads are concentrated on #188 (P2 Cloud Runner read-role restriction; P3 IPv6 loopback/server bind mismatch) and #190 (SQLite foreign-key enforcement; quarantined-principal denial; one-personal-tenant uniqueness). They remain unresolved at the exact heads listed above.
+- All queried PR heads except #282 have their observed PR-triggered workflow runs completed successfully (3–4 workflows per head, depending on the branch's workflow triggers). PR #282's new head `b04d079fd8a50d7784474ec0f8e9d86f67f67e04` has CEEP, Local-first and Recovery SUCCESS; Validate run `47647204957` is still IN_PROGRESS at this snapshot. The optional self-hosted Windows runner job is SKIPPED by its manual-only gate and is not counted as PASS.
+- Workflow success is a workflow-level observation. The required-check gate still requires the exact required status contexts on the exact current head, resolved review threads, independent approval and H3. Do not infer merge eligibility from this table alone.
+
+### Base and dependency reconciliation
+
+- Only #282 and #283 currently target the observed current main SHA directly.
+- Main-based PRs whose base SHA is older than current main require explicit sync/rebase-forward and fresh exact-head checks before merge consideration. Never force-push or retarget blindly.
+- Stacked chains must be preserved and reviewed in dependency order: identity #218 → #219 → #222 → #223 → #224; ARPS #206 → #207 → #208 → #209; WSP storage/inventory #184 → #185/#186 → #187; Runner UI #199 → #204. #275/#214 are overlapping Worker/Coordinator architecture proposals and must be reconciled with #226 before implementation is duplicated.
+- #217, #181 and #199 currently report `mergeable=false`; investigate their merge-base/conflict state before any integration attempt.
+- #188 and #190 remain blocked by unresolved review threads. #283 has no submitted review and its Codex review attempt failed due usage limits; it is not independently approved. #282 remains Draft and has no submitted review on its current head.
+
+**Disposition:** No PR was merged, closed, retargeted, rebased, force-pushed, or promoted from Draft in this audit. No branch-protection or permission change was made.
