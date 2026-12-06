@@ -364,3 +364,69 @@ The following test functions were enumerated from the exact named files on this 
 
 This graph covers the high-centrality request, persistence, identity, provider, Local Runner, Document Workflow and host-security edges inspected in this tranche. It is intentionally not labeled the complete production-module graph: remaining files (including smaller adapters, scripts, CLI entry points, platform-specific helpers and dynamically loaded modules) must be inventoried and linked to their owning tests/workflows in #231 before acceptance. All missing route/resource/tenant/audit edges remain UNKNOWN or explicit implementation gaps, not PASS.
 
+## 12. Complete production/tooling Python module inventory and test ownership map
+
+**Exact source baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. The recursive Git tree contains exactly **107 Python files outside `tests/`**. All 107 paths below are enumerated. This closes the *file inventory* denominator gap; it does not by itself prove each module's runtime behavior or acceptance.
+
+### 12.1 Exhaustive file register (107/107)
+
+- **scripts (1)**: audit_test_inventory.py
+- **tools root (12)**: architecture_planner.py, dcp_automation_controller.py, dcp_project_intelligence.py, dev_environment.py, http_json.py, local_auth_proxy.py, local_runner_manager.py, project_intelligence.py, protected_bootstrap_transaction.py, reset_owner_password.py, universal_runner_factory.py, windows_protected_state.py
+- **tools/cloud_gateway (50)**: __init__.py, artifacts.py, azure_budget.py, azure_egress.py, azure_guest_profile.py, azure_identity.py, azure_network_policy.py, azure_provider_runtime.py, azure_runtime.py, azure_vm.py, budget_guard.py, github_app.py, github_app_runtime.py, github_runner_online.py, infrastructure.py, infrastructure_gates.py, job_control.py, key_vault.py, local_mode.py, oidc_assertion.py, oidc_auth_service.py, oidc_client.py, oidc_config.py, oidc_deployment.py, oidc_edge_signer.py, oidc_session_store.py, oidc_trusted_proxy.py, oidc_wsgi.py, orka.py, orka_bootstrap.py, policy.py, preflight.py, preview.py, provider_router.py, public_github.py, recon_api.py, runner_bootstrap.py, runner_cleanup.py, runner_registry.py, safe_http.py, scheduler.py, server.py, service.py, sqlite_security.py, store.py, terminal_authorization.py, terminal_catalog.py, terminal_execution_contract.py, terminal_grants.py, terminal_templates.py
+- **tools/cloud_runner (3)**: __init__.py, __main__.py, backend.py
+- **tools/document_workflow (3)**: __init__.py, gateway.py, writer.py
+- **tools/local_image_lab (2)**: __init__.py, backend.py
+- **tools/local_runner_agent (27)**: __init__.py, __main__.py, artifacts.py, browser_test.py, checkout.py, client.py, execution.py, file_safety.py, heartbeat.py, linux_host_acceptance.py, linux_sandbox.py, local_project.py, pipeline.py, runtime.py, service.py, terminal_executor.py, terminal_isolation.py, web_build.py, windows_handle_relative_file_ops.py, windows_psec.py, windows_psec_acl.py, windows_psec_acl_handles.py, windows_psec_host_acceptance.py, windows_psec_launcher.py, windows_psec_projection.py, windows_psec_spec.py, workspace.py
+- **tools/mcp_engine (3)**: __init__.py, engine.py, server.py
+- **tools/runner_agent (2)**: agent.py, preflight.py
+- **tools/runner_backend (4)**: __init__.py, cloud_api.py, manager.py, provider.py
+
+### 12.2 Verified high-centrality static import edges
+
+Import declarations were inspected from the source files at the exact baseline. This is a static import graph: conditional imports, dynamic imports, subprocess/CLI invocation, workflow dispatch, plugin loading and runtime data-flow edges must be recorded separately where applicable.
+
+- Gateway composition root `cloud_gateway/server.py` imports policy, service, provider router, Azure provider runtime, RunnerStore, GitHub App runtime, public GitHub catalog, Recon API, JobStore, ArtifactStore, RunnerRegistry, Scheduler, Infrastructure manager/gates, Local Project registry, Document Workflow gateway, Project Intelligence, Workspace/Runtime managers, Preview manager and Terminal catalog/template/grant/contract/authorization.
+- Durable job and worker stores: `job_control.py` → `sqlite_security.py`, Terminal catalog, execution contract and grants; `runner_registry.py` → `sqlite_security.py`; `store.py`, `artifacts.py`, `infrastructure.py`, `infrastructure_gates.py`, `terminal_templates.py`, `terminal_grants.py`, `oidc_session_store.py` each use the SQLite/security or persistence boundary as applicable.
+- Azure provider: `azure_provider_runtime.py` → network policy, egress verifier, guest profile, managed identity, VM provider and Runner bootstrap; `azure_runtime.py` additionally → Key Vault. `azure_budget.py` → managed identity and bounded safe HTTP; `azure_identity.py` and `key_vault.py` → bounded safe HTTP.
+- GitHub App runtime: `github_app_runtime.py` → managed identity, GitHub App client, Key Vault and Runner cleanup; `runner_cleanup.py` → GitHub App error contract; `github_app.py` → bounded safe HTTP.
+- OIDC: deployment → auth service/client/config/session store/WSGI/trusted-proxy middleware; auth service → assertion mapping, OIDC client/config and session store; edge signer → assertion signing; session store → SQLite security.
+- Terminal: authorization → catalog, execution contract, grant store and Local Project registry; grant store → SQLite security and parameter digest; JobStore → Terminal contract/grant; Local Runner Terminal executor → catalog/contract, isolation, Linux sandbox, Windows PSEC launcher/projection.
+- Document Workflow: gateway → writer and Local Project registry; writer performs constrained filesystem writes. Local Project registry → file-safety helpers.
+- Local Runner: entrypoint → client, checkout, execution, service, web build, browser test, pipeline, Terminal executor, workspace, Local Project registry and Runner preflight; pipeline → artifacts, checkout, Local Project, execution, Terminal, workspace, web build, browser test and heartbeat. Checkout/artifact/web-build/Local Project code shares workspace and file-safety primitives.
+- Windows host security: handle-relative file operations → ACL handle manager and ACL; PSEC launcher → probe, ACL and ACL handles; host acceptance → probe, launcher and projection; protected bootstrap transaction → protected state and ACL; protected state → ACL handles, ACL and handle-relative operations.
+- Provider abstraction: Cloud Runner backend → Runner backend cloud API, manager and provider contract; cloud API → bounded Gateway safe HTTP and RunnerInstance; provider router → RunnerInstance contract and policy profiles.
+- MCP: MCP server → MCP engine; the engine and CLI share the native tool implementation.
+
+### 12.3 Module family → test-suite ownership
+
+| Module family | Exact test modules present in the baseline | Coverage classification |
+|---|---|---|
+| Test inventory script | `tests/test_audit_test_inventory.py` | Direct inventory-tool tests. |
+| Architecture / project intelligence | `tests/test_architecture_planner.py`, `tests/test_project_intelligence.py` | Direct planner/discovery tests; CLI wrapper paths are not all independently exercised. |
+| Gateway core, policy, persistence, HTTP and routes | `tests/test_cloud_gateway.py`, `test_cloud_gateway_runtime.py`, `test_cloud_gateway_proxy_authorization.py`, `test_http_json_security.py`, `test_sqlite_security.py` | Gateway composition and security suites; not a complete route × method × role × tenant × owner matrix. |
+| Gateway Azure / budgets / provider | `tests/test_cloud_gateway_azure_egress.py`, `_azure_guest_profile.py`, `_azure_identity.py`, `_azure_network_policy.py`, `_azure_provider_runtime.py`, `_azure_runtime.py`, `_azure_security.py`, `_azure_vm.py`, `_budget_lifecycle.py`, `_provider_budget.py` | Direct family suites; exact module ownership varies by test and fixture. |
+| Gateway GitHub App / public GitHub / Recon | `tests/test_cloud_gateway_github_app.py`, `test_cloud_gateway_github_app_runtime.py`, `test_cloud_gateway_runner_cleanup.py`, `test_public_github_catalog.py`, `test_recon_api.py` | Direct integration and bounded-HTTP suites. |
+| Gateway Infrastructure / Job / Runner / Preview | `tests/test_cloud_gateway_infrastructure.py`, `_infrastructure_api.py`, `_infrastructure_gates.py`, `_job_control.py`, `_runner_registry.py`, `_scheduler_integration.py`, `test_authenticated_preview.py`, `test_cloud_gateway_artifact_download.py`, `test_cloud_gateway_artifacts.py` | Store/API tests exist; parent-resource tenant ownership and complete route-level checks remain separate acceptance obligations. |
+| Gateway OIDC | `tests/test_cloud_gateway_oidc_auth_service.py`, `_oidc_client.py`, `_oidc_config.py`, `_oidc_deployment.py`, `_oidc_edge_signer.py`, `_oidc_ingress_contract.py`, `_oidc_nginx_ingress.py`, `_oidc_session_store.py`, `_oidc_trusted_proxy.py`, `_oidc_wsgi.py` | OIDC component and ingress suites. |
+| Gateway Terminal | `tests/test_cloud_gateway_terminal_catalog.py`, `test_terminal_execution_contract.py`, `test_terminal_grants.py`, `test_cloud_gateway_terminal_templates.py`, `test_cloud_gateway_runner_terminal_grant.py`, `test_terminal_executor.py`, `test_terminal_isolation.py` | Contract/store/executor tests; OS-specific target-host acceptance is separately classified. |
+| Cloud Runner / provider abstraction | `tests/test_cloud_runner_backend.py`, `test_cloud_runner_dashboard_contract.py`, `test_cloud_runner_e2e_acceptance.py`, `test_cloud_runner_openapi.py`, `test_cloud_runner_user_api.py`, `test_cloud_runner_workflow_client.py` | API/backend and E2E contract suites; provisioning remains approval-gated. |
+| Automation controller | `tests/test_dcp_automation_controller.py` | Direct controller suite; read-only planning is not execution authority. |
+| Development environment | `tests/test_dev_environment.py` | Direct helper suite. |
+| Document Workflow | `tests/test_document_workflow_gateway.py`, `tests/test_document_workflow_writer.py` | Direct gateway/writer suites. |
+| Auth Proxy / bootstrap / owner reset | `tests/test_local_auth_proxy.py`, `test_local_auth_proxy_project_routes.py`, `test_local_auth_proxy_workflow_contract.py`, `test_protected_bootstrap_transaction.py`, `test_reset_owner_password.py` | Direct boundary and transaction suites; native Windows protected-state acceptance remains separately classified. |
+| Local Image Lab | `tests/test_local_image_lab.py` | Direct backend suite. |
+| Local Runner agent, pipeline and workspace | `tests/test_local_runner_agent.py`, `test_local_runner_artifacts.py`, `test_local_runner_checkout.py`, `test_local_runner_execution.py`, `test_local_runner_heartbeat.py`, `test_local_runner_heartbeat_io_integration.py`, `test_local_runner_pipeline_e2e.py`, `test_local_runner_service.py`, `test_local_runner_workspace.py`, `test_local_runtime.py`, `test_local_web_build.py`, `test_browser_test.py` | Component and pipeline suites; exact test-to-class mapping still needs runtime collection and fixture crosswalk. |
+| Runner CLI / preflight / manager | `tests/test_runner_agent.py`, `test_runner_agent_gateway_e2e.py`, `test_runner_preflight.py`, `test_local_runner_manager.py`, `test_local_runner_cli.py`, `test_local_runner_readiness.py` | Direct and E2E suites; hosted tests do not establish dedicated target-host acceptance. |
+| MCP engine | `tests/test_native_mcp_engine.py`, `tests/test_native_mcp_server.py` | Direct engine/server suites. |
+| Windows PSEC / ACL / handle-relative / projection | `tests/test_windows_handle_relative_file_ops.py`, `test_windows_psec.py`, `test_windows_psec_acl.py`, `test_windows_psec_acl_handles.py`, `test_windows_psec_acl_real_host.py`, `test_windows_psec_appcontainer_effective_access.py`, `test_windows_psec_host_acceptance.py`, `test_windows_psec_launcher.py`, `test_windows_psec_projection.py`, `test_windows_psec_spec.py`, `tests/windows_wp06_target_host_acceptance.py` | Windows-targeted unit/host suites; opt-in and self-hosted results must remain SKIPPED/UNKNOWN until actually run. |
+
+### 12.4 Explicitly unproven edges and next acceptance work
+
+1. The 107/107 inventory closes the file denominator, but the test-family table is not yet a one-to-one module→test-function assertion map for every module. In particular, package `__init__.py` exports, thin CLI wrappers, runtime entrypoints, helper scripts and provider factories need exact symbol-level test anchors or explicit `NO-DEDICATED-TEST` disposition.
+2. Import edges do not prove runtime call order, route invocation, dependency injection, subprocess entrypoints, workflow triggers or authorization. These require source call-site and workflow job mapping.
+3. No complete per-route/method matrix is implied by the existence of the test suites above. Cross-tenant and cross-resource negative tests must prove the caller's tenant/owner is compared to the parent resource before data is read, streamed, changed or deleted.
+4. Artifact download must prove caller-to-parent-Job ownership before blob streaming; Job children (logs, previews, cancel/resume, artifacts) must enforce parent-job ownership; Infrastructure and Cloud Runner resource operations must enforce canonical tenant/resource ownership; audit writes must bind actor and tenant.
+5. Record each test as runtime-collected, skipped, or not collected on exact workflow/job/OS, rather than treating a test file or function definition as PASS.
+
+This section closes the complete **file inventory** and adds static high-centrality import/test-family mapping. WP00-A #231 remains IN_PROGRESS until every route/method, every module's test disposition, workflow edges, all PR evidence and stale-document reconciliation meet the acceptance contract.
+
