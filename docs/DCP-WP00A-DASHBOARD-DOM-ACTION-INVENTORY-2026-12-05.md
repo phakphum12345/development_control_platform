@@ -430,3 +430,43 @@ Import declarations were inspected from the source files at the exact baseline. 
 
 This section closes the complete **file inventory** and adds static high-centrality import/test-family mapping. WP00-A #231 remains IN_PROGRESS until every route/method, every module's test disposition, workflow edges, all PR evidence and stale-document reconciliation meet the acceptance contract.
 
+## 13. Route-level authorization and parent-resource ownership findings
+
+**Source baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. Source lines below are exact 1-based line anchors from that baseline. The table distinguishes role checks from tenant/resource ownership; an Owner/Operator check is not a tenant-isolation proof.
+
+| Route / method | Proxy and Gateway evidence | Role / ownership finding | Test anchor / disposition |
+|---|---|---|---|
+| `GET /api/cloud-runners/status` | Proxy GET allowlist and forwarding: `tools/local_auth_proxy.py:37, 630-695`; Gateway generic identity gate: `server.py:650-654`; handler: `server.py:720-721` | Requires authenticated Proxy identity but has no Owner/Operator predicate before returning control/provisioning/budget status. | `tests/test_cloud_gateway_proxy_authorization.py` lacks a member-denial test. **OPEN P2**; review thread on PR #188. |
+| `GET /api/cloud-runners` | Same dispatch; `server.py:722-723` calls `service.list_recent(50)`. | No Owner/Operator predicate; inventory returned to any authenticated identity admitted to generic `/api/*`. Service listing is global and has no tenant argument. | **OPEN P2**; add member negative HTTP test and owner/operator positive controls. |
+| `GET /api/cloud-runners/{id}` | Same dispatch; `server.py:724-733` calls `service.get(rid)`. | No Owner/Operator predicate and no visible tenant/resource owner comparison. | **OPEN P2**; add member denial and cross-tenant/resource substitution tests. |
+| `GET /api/jobs`, `/{id}`, `/{id}/logs`, `/{id}/events`, `/{id}/artifacts` | `server.py:456-544`; Proxy path/query allowlist `local_auth_proxy.py:630-695`. | Gateway requires Owner/Operator, but JobStore list/get/log/event/artifact lookup is global in the inspected path. No caller-to-job tenant/owner comparison is visible. | JobStore tests prove worker lease ownership, not Dashboard caller ownership. **OPEN WSP-02/03/04**. |
+| `GET /api/artifacts/{id}/download` | `server.py:592-610`; Proxy stream boundary `local_auth_proxy.py:489-545, 614-624`. | Gateway requires Owner/Operator and streams `ArtifactStore.open(artifact_id)`; no parent Job load/owner/tenant comparison is visible before opening the blob. | `tests/test_cloud_gateway_artifact_download.py` plus ArtifactStore unit tests; add parent-Job cross-tenant denial before stream. **OPEN P2 security boundary**. |
+| `GET /api/infrastructure`, `/{id}`, `/{id}/events` | `server.py:560-591`; Proxy allowlist `local_auth_proxy.py:654-660`. | Owner/Operator required, but list/inspect/events call manager/store using resource ID without visible caller tenant/owner predicate. | Infrastructure role/gate tests exist; no complete tenant substitution matrix. **OPEN WSP-02/03/04**. |
+| `DELETE /api/jobs/{job}/previews/{runtime}` | Proxy same-origin/session/CSRF `local_auth_proxy.py:906-927`; Gateway `server.py:1629-1646`. | Owner + same-origin + CSRF and existence of global Job; no caller-to-parent-Job owner/tenant comparison visible before stopping preview. | Add foreign-job/runtime negative test. **OPEN**. |
+| `DELETE /api/infrastructure/{id}` | Proxy `local_auth_proxy.py:928-936`; Gateway `server.py:1648-1672`. | Owner + same-origin + CSRF; manager.delete(resource_id) has no visible caller tenant/owner context. | Existing Owner/Operator role test is not tenant isolation. **OPEN**. |
+| `DELETE /api/cloud-runners/{id}` | Proxy `local_auth_proxy.py:938-940`; Gateway `server.py:1671-1688`. | Owner + same-origin + CSRF; service.terminate(rid) is global in this route; no tenant/resource ownership predicate visible. | Add cross-tenant/resource substitution denial. **OPEN**. |
+| `GET /api/github/repositories` and repository refs/projects/commits | `server.py:657-708`. | Generic identity required. Repository installation access checks exist for repository-specific operations; the catalog route itself has no explicit role predicate. Confirm intended Member policy and ensure installation scope remains authoritative. | `tests/test_public_github_catalog.py`, Gateway repository tests. **POLICY/ROLE EXPECTATION UNKNOWN**. |
+| `POST /api/jobs`, resume/cancel and preview create | `server.py:1260-1410`; Proxy `local_auth_proxy.py:797-838`. | Owner/Operator + same-origin + CSRF; selected actions Owner-only. However, cancel/resume/preview resolve global Job IDs; no tenant owner predicate is visible. | Existing job/preview tests cover state/role and lease; cross-tenant parent-resource matrix remains **OPEN**. |
+| `POST /api/infrastructure` and lifecycle actions | `server.py:1213-1260`; Proxy `local_auth_proxy.py:870-887`. | Owner/Operator for create/lifecycle, Owner-only for DELETE; approval/gate controls exist. Canonical tenant ownership for resource lifecycle remains unproven. | Infrastructure API/gate suites; **OPEN**. |
+| `/v1/runner/*` machine-authenticated methods | `server.py:1410-1550` (POST) and `server.py:610-649` (GET cleanup status). | Uses runner credential identity and active worker/job lease checks; this is a distinct machine-authority boundary, not Dashboard session authorization. | Runner pipeline, lease and grant tests. Preserve separate role and threat model. |
+
+### 13.1 Existing Proxy authorization test coverage
+
+At the baseline, `tests/test_cloud_gateway_proxy_authorization.py` contains only three test functions:
+- `test_operator_can_read_session_but_cannot_create_runner`
+- `test_operator_cannot_terminate_runner`
+- `test_unsupported_http_methods_are_not_dispatched`
+
+These tests do not cover a verified `member` attempting Cloud Runner status, inventory or detail reads. The exact unresolved PR #188 review finding (P2) identifies that gap. A second unresolved PR #188 finding (P3) identifies `::1` acceptance while the final server binds using IPv4-only `ThreadingHTTPServer` at `server.py:1890-1892`; either reject IPv6 loopback in configuration validation or use an IPv6-capable server. Both findings remain unresolved and PR #188 must not be merged as-is.
+
+### 13.2 Parent-resource ownership is the critical cross-cutting gap
+
+The current Gateway role checks are necessary but insufficient for tenant isolation:
+- A principal with Owner/Operator role can address a global Job, artifact, preview, infrastructure resource or Cloud Runner identifier.
+- The inspected stores and service APIs do not consistently receive a canonical tenant/owner context.
+- A child resource must be authorized through its parent resource (for example, artifact → Job → tenant), before content is opened or streamed.
+- Audit events must bind the verified actor and tenant to the same transaction as the protected mutation.
+- Negative tests must attempt cross-tenant and wrong-owner substitutions using real HTTP handlers, not only direct Store methods.
+
+Required ownership: #233 (stores), #234 (Proxy/Gateway enforcement), #235 (adversarial HTTP suite), #236 (revocation/lease/concurrency), #242 (Dashboard integration), then #246 final H3. All missing predicates remain UNKNOWN/gaps, not PASS.
+
