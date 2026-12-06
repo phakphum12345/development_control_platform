@@ -290,7 +290,7 @@ This section advances static event-registration and generated-control mapping. I
 
 ## 11. High-centrality production module dependency and test crosswalk
 
-**Source baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. This is a verified high-centrality import graph slice and test-module crosswalk, not yet a complete graph of all 102 production Python files. Imports below are from source import declarations; runtime plugin loading, dynamic imports and workflow invocation are separate edges.
+**Source baseline:** `main@7fce61318e62593371de888e08b5b676e17ee12a`. This is a verified high-centrality import graph slice and test-module crosswalk, not yet a complete graph of all 107 production Python files. Imports below are from source import declarations; runtime plugin loading, dynamic imports and workflow invocation are separate edges.
 
 ### 11.1 Gateway request and domain-store spine
 
