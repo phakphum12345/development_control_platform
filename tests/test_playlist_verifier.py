@@ -146,11 +146,29 @@ class PlaylistVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(PlaylistVerificationError, "linked open Pull Request"):
             self.verify()
 
+    def test_rejects_linked_closed_pull_request_too(self):
+        self.github.pulls = [{
+            "number": 502,
+            "title": "Previously attempted work",
+            "body": "Related work item: #42",
+            "state": "closed",
+        }]
+        with self.assertRaisesRegex(PlaylistVerificationError, "linked open Pull Request"):
+            self.verify()
+
     def test_rejects_client_fabricated_title_even_when_issue_exists(self):
         candidate = queue_for()
         candidate["ready_queue"][0]["title"] = "Fabricated title"
         with self.assertRaisesRegex(PlaylistVerificationError, "stale or fabricated"):
             self.verify(candidate)
+
+    def test_github_api_failure_fails_closed(self):
+        def unavailable(path):
+            if path == "/git/ref/heads/main":
+                return {"object": {"sha": MAIN}}
+            raise PlaylistVerificationError("upstream unavailable", 503)
+        with self.assertRaisesRegex(PlaylistVerificationError, "upstream unavailable"):
+            verify_playlist_queue(queue_for(), MAIN, repository=REPOSITORY, fetch_json=unavailable)
 
     def test_sequential_and_concurrent_play_reuse_one_durable_plan(self):
         with tempfile.TemporaryDirectory() as directory:

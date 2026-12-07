@@ -40,7 +40,7 @@ def _request_json(path: str):
     if not (
         path == "/git/ref/heads/main"
         or re.fullmatch(r"/issues/[1-9][0-9]{0,8}", path)
-        or re.fullmatch(r"/pulls\?state=open&per_page=100&page=[1-9][0-9]?", path)
+        or re.fullmatch(r"/pulls\?state=all&per_page=100&page=[1-9][0-9]?", path)
     ):
         raise PlaylistVerificationError("GitHub verification resource is not allowed", 503)
     request = urllib.request.Request(
@@ -118,10 +118,10 @@ def _labels(issue: dict) -> list[str]:
     return result
 
 
-def _open_pull_requests(fetch_json) -> list[dict]:
+def _pull_requests(fetch_json) -> list[dict]:
     result = []
     for page in range(1, MAX_OPEN_PR_PAGES + 1):
-        data = fetch_json("/pulls?state=open&per_page=100&page=" + str(page))
+        data = fetch_json("/pulls?state=all&per_page=100&page=" + str(page))
         if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
             raise PlaylistVerificationError("GitHub open Pull Request inventory is malformed", 503)
         result.extend(data)
@@ -203,7 +203,7 @@ def verify_playlist_queue(
             or summary.get("ready_candidates") != len(ready)):
         raise PlaylistVerificationError("Planner candidate summary is invalid", 400)
 
-    pulls = _open_pull_requests(fetch)
+    pulls = _pull_requests(fetch)
     verified = []
     seen = set()
     issue_cache = {}
@@ -300,6 +300,29 @@ def verify_playlist_queue(
             "missingDependencies": [],
             "pullRequests": [],
         })
+
+    # Recheck source and candidates after the PR inventory read to reduce
+    # cross-request TOCTOU windows. GitHub and SQLite cannot share a transaction,
+    # so every observed change fails closed before durable enqueue.
+    final_ref = fetch("/git/ref/heads/main")
+    final_obj = final_ref.get("object") if isinstance(final_ref, dict) else None
+    final_sha = final_obj.get("sha") if isinstance(final_obj, dict) else None
+    if final_sha != source_sha:
+        raise PlaylistVerificationError("Repository main changed during verification; refresh and retry", 409)
+    for item in verified:
+        current = fetch("/issues/" + str(item["number"]))
+        if (not isinstance(current, dict) or current.get("state") != "open"
+                or current.get("updated_at") != item["revision"]
+                or current.get("title") != item["title"]
+                or "dcp:automation-ready" not in _labels(current)
+                or not _has_acceptance_criteria(current.get("body") or "")
+                or _dependencies(current.get("body") or "") != item["dependencies"]):
+            raise PlaylistVerificationError("GitHub Issue changed during verification; refresh and retry", 409)
+    final_pulls = _pull_requests(fetch)
+    for item in verified:
+        current = fetch("/issues/" + str(item["number"]))
+        if _linked_pull_requests(current, final_pulls):
+            raise PlaylistVerificationError("Issue acquired a linked Pull Request during verification", 409)
 
     return {
         "schema_version": 1,
