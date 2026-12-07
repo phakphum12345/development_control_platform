@@ -272,7 +272,7 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   second_status,second=self.request("POST","/api/automation/tasks/plan",payload)
   self.assertEqual((first_status,second_status),(200,200))
   self.assertEqual(first["tasks"][0]["task_id"],second["tasks"][0]["task_id"])
-  self.assertEqual(len(self.jobs.db().__enter__().execute("SELECT * FROM jobs").fetchall()),0)
+  self.assertEqual(len(self.service.worker_task_store.list_recent()),1)
  def test_non_owner_missing_csrf_and_wrong_origin_are_denied(self):
   payload={"source_sha":"a"*40,"queue":self.queue}
   self.assertEqual(self.request("POST","/api/automation/tasks/plan",payload,role="operator")[0],403)
