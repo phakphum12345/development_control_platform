@@ -91,3 +91,45 @@ Issue #231 remains IN_PROGRESS. Issue #232 remains gated. This addendum does not
 No production database mutation, schema migration, secret/credential change, cloud provisioning, deployment, Runner enrollment, Terminal execution, worker code execution, branch creation by a worker, PR creation by a worker, or autonomous merge was performed.
 
 Continue to treat UNKNOWN, BLOCKED, SKIPPED, stale-SHA evidence and missing logs as non-PASS.
+
+## 8. Current open-PR reconciliation delta
+
+The 2026-12-05 register's 31 PRs reconciles as follows:
+- PR #272 is now closed/superseded; its WP00-A evidence was carried forward into #282.
+- 30 entries from that register remain open with their recorded head/base/review evidence unchanged.
+- PRs #283, #286 and #287 were created after that snapshot and have since been merged normally:
+  - #283 merge SHA 3f147057d443bde3ff77f79ae1414a79b7f6e92b.
+  - #286 merge SHA 4771ad706d4555ce3516ded544a5a0c3a6f0644b.
+  - #287 merge SHA df375e593d64e089fb2f1c585841ca54ff58d230.
+- New current-main-based PRs are #282 and #289. Current open total: 32.
+
+| Classification | Count | Meaning |
+|---|---:|---|
+| STALE_MAIN | 18 | Branch base is an older main snapshot; old-head green checks do not authorize merge. |
+| STACKED | 12 | Depends on another PR branch; preserve dependency order. |
+| CURRENT_MAIN | 2 | #282 and #289 are based on exact current main. |
+| Total open PRs | 32 | All require exact-head/review/thread reconciliation. |
+
+Review-state reconciliation:
+- 12 APPROVED on their recorded historical heads.
+- 7 DISMISSED / review-reset.
+- 13 have no submitted review.
+- 5 unresolved review threads remain on #188 (2) and #190 (3).
+- Approvals on historical heads are not transferable after a rebase or changed head. The five unresolved threads remain blockers.
+
+### Current-main PR #282 — WP00-A evidence
+- Head: 245ba2ee07fe6c9e330a0a36b5f2f4b2c1df6eda.
+- Base/main: df375e593d64e089fb2f1c585841ca54ff58d230.
+- Compare: AHEAD 34 / BEHIND 0; 20 changed files; merge base is exact current main.
+- Exact-head Local-first #47854591514 SUCCESS; Recovery #47854591530 SUCCESS; CEEP #47854591533 SUCCESS. Validate #47854591518 still has its main validate job IN_PROGRESS at this checkpoint; Windows dynamic-port and native WP-06 jobs are SUCCESS; optional self-hosted Windows runner acceptance is SKIPPED.
+- No review or review threads were returned. PR remains Draft pending complete WP00-A acceptance and review.
+
+### Current-main PR #289 — test inventory implementation
+- Head: ce5415a08fdcaf4d0bf49bbb92068734e8e2ae73.
+- Base/main: df375e593d64e089fb2f1c585841ca54ff58d230.
+- Compare: AHEAD 11 / BEHIND 0; 3 changed files; merge base is exact current main.
+- Eight required checks SUCCESS; optional self-hosted Windows runner acceptance SKIPPED.
+- CEEP exact-head run #47854013863: 1,186 runtime tests, 43 skipped, 0 failures. Static unittest discovery is 1,186; 1,163 source definitions + 23 inherited methods; 0 duplicate definitions; 0 parse errors; 0 unresolved TestCase bases.
+- No review or review threads were returned. PR is Ready for Review, not merged.
+
+No stale PR is merged merely because its old head was green. All stacked branches remain preserved.
