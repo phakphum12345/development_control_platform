@@ -28,6 +28,12 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
                 "url": "https://github.com/acme/dcp/issues/42",
                 "revision": "2026-12-07T10:00:00Z",
                 "dependencies": [40, 41],
+                "labels": ["dcp:automation-ready"],
+                "status": "READY",
+                "hasAcceptanceCriteria": True,
+                "openDependencies": [],
+                "missingDependencies": [],
+                "pullRequests": [],
             }],
         }
         self.source_sha = "a" * 40
@@ -54,6 +60,12 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
             invalid = {**self.queue, "policy": {**self.queue["policy"], key: True}}
             with self.subTest(key=key), self.assertRaises(WorkerTaskPolicyError):
                 self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
+
+    def test_issue_must_meet_explicit_automation_ready_gate(self):
+        invalid_item = {**self.queue["ready_queue"][0], "labels": []}
+        invalid = {**self.queue, "ready_queue": [invalid_item]}
+        with self.assertRaisesRegex(WorkerTaskPolicyError, "explicit automation-ready gate"):
+            self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
 
     def test_queue_summary_must_match_ready_candidates(self):
         invalid = {**self.queue, "summary": {"ready_candidates": 0}}
