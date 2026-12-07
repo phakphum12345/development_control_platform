@@ -128,14 +128,17 @@ class WorkerTaskStore:
         if not isinstance(queue, dict) or queue.get("mode") != "read-only-planning":
             raise WorkerTaskPolicyError("queue is not read-only planning input")
         policy = queue.get("policy")
-        if not isinstance(policy, dict) or any(
+        if not isinstance(policy, dict) or policy.get("ready_label") != "dcp:automation-ready" or any(
             policy.get(flag) is not False
             for flag in ("mutations_enabled", "code_execution_enabled", "merge_enabled")
         ):
-            raise WorkerTaskPolicyError("queue policy is not fully read-only")
+            raise WorkerTaskPolicyError("queue policy is not fully read-only or has an unknown readiness label")
         ready = queue.get("ready_queue")
-        if not isinstance(ready, list):
-            raise WorkerTaskPolicyError("ready_queue must be a list")
+        summary = queue.get("summary")
+        if not isinstance(ready, list) or not isinstance(summary, dict):
+            raise WorkerTaskPolicyError("queue ready list or summary is missing")
+        if summary.get("ready_candidates") != len(ready):
+            raise WorkerTaskPolicyError("queue summary does not match ready_queue")
         prepared = []
         seen = set()
         for item in ready:
