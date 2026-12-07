@@ -58,3 +58,10 @@ Documents covering architecture, security policy, CEEP protocol, identity/OIDC, 
 - Reconcile document overlap by links and supersession notes; do not delete older material merely because it is stale.
 
 **Non-claim:** This classification does not establish full documentation completeness, implementation completeness, security acceptance, tenant isolation, target-host acceptance, deployment readiness or release readiness.
+
+
+## 2026-12-07 freshness reconciliation
+
+- This 2026-12-05 classification remains a historical snapshot. Current-main claims must use DCP-WP00A-LIVE-INVENTORY-2026-12-07.md at main@df375e593d64e089fb2f1c585841ca54ff58d230.
+- The 2026-12-04/05 route, Dashboard, store and test documents remain useful historical evidence but are not current-source acceptance. Re-fetch source blob SHAs before using their line anchors.
+- PR #282 carries the historical tranche plus the new current-main addendum; it remains Draft until #231 acceptance and review are complete.
