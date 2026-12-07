@@ -1,5 +1,6 @@
 """Gateway policy, budget, lifecycle, idempotency, and HTTP contract tests."""
 import hashlib,hmac,json,tempfile,threading,time,unittest,uuid
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request,urlopen
@@ -257,6 +258,7 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
    }],
   }
  def tearDown(self):
+  self.verifier_patch.stop()
   self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
  def headers(self,method,path,role="owner",csrf=True):
   subject="owner@example.test"; session="session-id-0123456789"; timestamp=str(int(time.time())); nonce=uuid.uuid4().hex
