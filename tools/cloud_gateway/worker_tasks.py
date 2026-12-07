@@ -1,0 +1,377 @@
+"""Durable, fenced dry-run tasks sharing the existing Gateway JobStore database.
+
+This module persists planning state only. It never executes repository code or
+creates branches, commits, pull requests, Runner jobs, or merge actions.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from .job_control import JobConflict, JobNotFound
+
+
+class WorkerTaskPolicyError(ValueError):
+    """Raised when an automation task violates its fail-closed policy."""
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _canonical(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def make_idempotency_key(*, repository: str, issue: int, revision: str,
+                         source_sha: str, policy_version: str) -> str:
+    if not isinstance(repository, str) or not re.fullmatch(
+        r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository
+    ):
+        raise WorkerTaskPolicyError("invalid repository")
+    if isinstance(issue, bool) or not isinstance(issue, int) or issue < 1:
+        raise WorkerTaskPolicyError("invalid Issue number")
+    if not isinstance(revision, str) or not revision or len(revision) > 200:
+        raise WorkerTaskPolicyError("invalid task revision")
+    if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+        raise WorkerTaskPolicyError("invalid source SHA")
+    if not isinstance(policy_version, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", policy_version):
+        raise WorkerTaskPolicyError("invalid policy version")
+    material = {
+        "repository": repository.lower(), "issue": issue, "revision": revision,
+        "source_sha": source_sha, "policy_version": policy_version,
+    }
+    return hashlib.sha256(_canonical(material).encode("utf-8")).hexdigest()
+
+
+class WorkerTaskStore:
+    """A durable planning-task table in the existing JobStore SQLite database."""
+
+    def __init__(self, job_store):
+        if not all(hasattr(job_store, name) for name in ("path", "lock", "db")):
+            raise TypeError("an existing Gateway JobStore instance is required")
+        self.job_store = job_store
+        with self.job_store.lock, self.job_store.db() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS automation_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT UNIQUE NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    repository TEXT NOT NULL,
+                    issue_number INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    issue_url TEXT NOT NULL,
+                    revision TEXT NOT NULL,
+                    source_sha TEXT NOT NULL,
+                    policy_version TEXT NOT NULL,
+                    dependencies_json TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1,
+                    worker TEXT,
+                    lease_until TEXT,
+                    lease_generation INTEGER NOT NULL DEFAULT 0,
+                    checkpoint_json TEXT,
+                    checkpoint_sha256 TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS automation_tasks_queue_idx
+                    ON automation_tasks(state, lease_until, created_at);
+                CREATE TABLE IF NOT EXISTS automation_task_events (
+                    id INTEGER PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    detail TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+            """)
+
+    @staticmethod
+    def _decode(row):
+        if row is None:
+            return None
+        item = dict(row)
+        item["dependencies"] = json.loads(item.pop("dependencies_json"))
+        encoded = item.pop("checkpoint_json")
+        digest = item.get("checkpoint_sha256")
+        item["checkpoint"] = None
+        item["checkpoint_integrity"] = "absent"
+        if encoded is not None:
+            if (not isinstance(encoded, str) or not isinstance(digest, str)
+                    or hashlib.sha256(encoded.encode("utf-8")).hexdigest() != digest):
+                item["checkpoint_integrity"] = "invalid"
+            else:
+                try:
+                    item["checkpoint"] = json.loads(encoded)
+                    item["checkpoint_integrity"] = "verified"
+                except (ValueError, RecursionError):
+                    item["checkpoint_integrity"] = "invalid"
+        return item
+
+    @staticmethod
+    def _event(db, task_id, event, detail=None):
+        db.execute(
+            "INSERT INTO automation_task_events(task_id,event,detail,created_at) VALUES(?,?,?,?)",
+            (task_id, event, _canonical(detail or {}), _now().isoformat()),
+        )
+
+    def enqueue(self, queue: dict[str, Any], *, repository: str,
+                source_sha: str, policy_version: str = "dcp-worker-durable-v1"):
+        if not isinstance(queue, dict) or queue.get("mode") != "read-only-planning":
+            raise WorkerTaskPolicyError("queue is not read-only planning input")
+        policy = queue.get("policy")
+        if not isinstance(policy, dict) or any(
+            policy.get(flag) is not False
+            for flag in ("mutations_enabled", "code_execution_enabled", "merge_enabled")
+        ):
+            raise WorkerTaskPolicyError("queue policy is not fully read-only")
+        ready = queue.get("ready_queue")
+        if not isinstance(ready, list):
+            raise WorkerTaskPolicyError("ready_queue must be a list")
+        prepared = []
+        seen = set()
+        for item in ready:
+            if not isinstance(item, dict):
+                raise WorkerTaskPolicyError("malformed queue item")
+            issue = item.get("number")
+            if isinstance(issue, bool) or not isinstance(issue, int) or issue < 1:
+                raise WorkerTaskPolicyError("invalid Issue number")
+            if issue in seen:
+                raise WorkerTaskPolicyError(f"duplicate Issue #{issue}")
+            seen.add(issue)
+            title, url = item.get("title"), item.get("url")
+            if not isinstance(title, str) or not title.strip() or len(title) > 500:
+                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid title")
+            if not isinstance(url, str) or not url.startswith("https://github.com/"):
+                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid URL")
+            revision = str(item.get("revision") or item.get("updated_at") or "")
+            dependencies = item.get("dependencies") or []
+            if (not isinstance(dependencies, list)
+                    or any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in dependencies)):
+                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid dependencies")
+            idem = make_idempotency_key(
+                repository=repository, issue=issue, revision=revision,
+                source_sha=source_sha, policy_version=policy_version,
+            )
+            values = {
+                "repository": repository, "issue_number": issue, "title": title,
+                "issue_url": url, "revision": revision, "source_sha": source_sha,
+                "policy_version": policy_version,
+                "dependencies_json": _canonical(sorted(set(dependencies))),
+            }
+            fingerprint = _canonical(values)
+            prepared.append((idem, fingerprint, values))
+
+        created = []
+        timestamp = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for idem, fingerprint, values in prepared:
+                old = db.execute(
+                    "SELECT * FROM automation_tasks WHERE idempotency_key=?", (idem,)
+                ).fetchone()
+                if old:
+                    if old["fingerprint"] != fingerprint:
+                        raise JobConflict("worker task idempotency conflict")
+                    created.append(self._decode(old))
+                    continue
+                task_id = str(uuid.uuid4())
+                db.execute(
+                    """INSERT INTO automation_tasks(
+                        task_id,idempotency_key,fingerprint,repository,issue_number,title,
+                        issue_url,revision,source_sha,policy_version,dependencies_json,
+                        state,version,created_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'ELIGIBLE',1,?,?)""",
+                    (task_id, idem, fingerprint, values["repository"], values["issue_number"],
+                     values["title"], values["issue_url"], values["revision"],
+                     values["source_sha"], values["policy_version"],
+                     values["dependencies_json"], timestamp, timestamp),
+                )
+                self._event(db, task_id, "eligible", {
+                    "issue": values["issue_number"], "source_sha": source_sha,
+                    "policy_version": policy_version,
+                })
+                row = db.execute(
+                    "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+                ).fetchone()
+                created.append(self._decode(row))
+            db.execute("COMMIT")
+        return created
+
+    def claim(self, worker: str, lease_seconds: int = 30):
+        if not isinstance(worker, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", worker):
+            raise ValueError("invalid worker identity")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+            raise ValueError("invalid worker task lease")
+        now = _now()
+        expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT * FROM automation_tasks
+                   WHERE state IN ('ELIGIBLE','CLAIMED','PLANNING')
+                     AND (worker IS NULL OR lease_until IS NULL OR lease_until<=?)
+                   ORDER BY created_at,issue_number LIMIT 1""",
+                (now.isoformat(),),
+            ).fetchone()
+            if row is None:
+                db.execute("COMMIT")
+                return None
+            new_state = "CLAIMED" if row["state"] == "ELIGIBLE" else row["state"]
+            changed = db.execute(
+                """UPDATE automation_tasks SET state=?,worker=?,lease_until=?,
+                       lease_generation=lease_generation+1,version=version+1,updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (new_state, worker, expiry, now.isoformat(), row["task_id"], row["version"]),
+            ).rowcount
+            if changed != 1:
+                db.execute("ROLLBACK")
+                raise JobConflict("worker task claim raced with another claimant")
+            self._event(db, row["task_id"], "claimed", {
+                "worker": worker, "lease_generation": row["lease_generation"] + 1,
+            })
+            claimed = db.execute(
+                "SELECT * FROM automation_tasks WHERE task_id=?", (row["task_id"],)
+            ).fetchone()
+            db.execute("COMMIT")
+            return self._decode(claimed)
+
+    def _assert_lease(self, db, task_id, worker, lease_generation):
+        if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
+            raise ValueError("lease generation must be a positive integer")
+        row = db.execute(
+            "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+        ).fetchone()
+        if row is None:
+            raise JobNotFound(task_id)
+        if (row["worker"] != worker or row["lease_generation"] != lease_generation
+                or not row["lease_until"] or row["lease_until"] <= _now().isoformat()
+                or row["state"] not in ("CLAIMED", "PLANNING")):
+            raise JobConflict("worker does not own the current fenced task lease")
+        return row
+
+    def heartbeat(self, task_id: str, worker: str, lease_generation: int,
+                  lease_seconds: int = 30):
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+            raise ValueError("invalid worker task lease")
+        now = _now()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._assert_lease(db, task_id, worker, lease_generation)
+            db.execute(
+                "UPDATE automation_tasks SET lease_until=?,version=version+1,updated_at=? WHERE task_id=?",
+                ((now + timedelta(seconds=lease_seconds)).isoformat(), now.isoformat(), task_id),
+            )
+            self._event(db, task_id, "heartbeat", {"lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def transition(self, task_id: str, worker: str, lease_generation: int,
+                   target: str, *, expected_version: int):
+        allowed = {"CLAIMED": {"PLANNING", "BLOCKED", "FAILED", "CANCELLED"},
+                   "PLANNING": {"BLOCKED", "FAILED", "CANCELLED"}}
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._assert_lease(db, task_id, worker, lease_generation)
+            if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version != row["version"]:
+                db.execute("ROLLBACK")
+                raise JobConflict("stale worker task version")
+            if target not in allowed.get(row["state"], set()):
+                db.execute("ROLLBACK")
+                raise WorkerTaskPolicyError(f"transition {row['state']} -> {target} is not allowed")
+            db.execute(
+                "UPDATE automation_tasks SET state=?,version=version+1,updated_at=? WHERE task_id=? AND version=?",
+                (target, now, task_id, expected_version),
+            )
+            self._event(db, task_id, target.lower(), {"worker": worker, "lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def checkpoint(self, task_id: str, worker: str, lease_generation: int,
+                   checkpoint: dict):
+        if not isinstance(checkpoint, dict) or set(checkpoint) != {"version", "step", "safe_to_resume", "data"}:
+            raise ValueError("checkpoint must contain version, step, safe_to_resume, and data only")
+        if checkpoint.get("version") != 1 or isinstance(checkpoint.get("version"), bool):
+            raise ValueError("unsupported checkpoint version")
+        if not isinstance(checkpoint.get("step"), str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", checkpoint["step"]):
+            raise ValueError("invalid checkpoint step")
+        if not isinstance(checkpoint.get("safe_to_resume"), bool) or not isinstance(checkpoint.get("data"), dict):
+            raise ValueError("invalid checkpoint")
+        def reject_sensitive(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    if not isinstance(key, str) or re.search(r"(?:secret|password|token|credential|authorization|private.?key)", key, re.I):
+                        raise ValueError("checkpoint contains prohibited sensitive field")
+                    reject_sensitive(child)
+            elif isinstance(value, list):
+                for child in value:
+                    reject_sensitive(child)
+        reject_sensitive(checkpoint)
+        encoded = _canonical(checkpoint)
+        if len(encoded.encode("utf-8")) > 32768:
+            raise ValueError("checkpoint exceeds 32 KiB")
+        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._assert_lease(db, task_id, worker, lease_generation)
+            if row["checkpoint_sha256"] == digest:
+                db.execute("COMMIT")
+                return self._decode(row)
+            db.execute(
+                "UPDATE automation_tasks SET checkpoint_json=?,checkpoint_sha256=?,version=version+1,updated_at=? WHERE task_id=?",
+                (encoded, digest, now, task_id),
+            )
+            self._event(db, task_id, "checkpoint", {"sha256": digest, "lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def release(self, task_id: str, worker: str, lease_generation: int):
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._assert_lease(db, task_id, worker, lease_generation)
+            db.execute(
+                "UPDATE automation_tasks SET worker=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE task_id=?",
+                (now, task_id),
+            )
+            self._event(db, task_id, "lease_released", {"lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def get(self, task_id: str):
+        with self.job_store.lock, self.job_store.db() as db:
+            return self._decode(db.execute(
+                "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+            ).fetchone())
+
+    def list_recent(self, limit: int = 100):
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("invalid limit")
+        with self.job_store.lock, self.job_store.db() as db:
+            rows = db.execute(
+                "SELECT * FROM automation_tasks ORDER BY created_at DESC,issue_number LIMIT ?",
+                (limit,),
+            )
+            return [self._decode(row) for row in rows]
+
+    def events(self, task_id: str):
+        with self.job_store.lock, self.job_store.db() as db:
+            if not db.execute("SELECT 1 FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone():
+                raise JobNotFound(task_id)
+            return [
+                {"id": row["id"], "event": row["event"], "detail": json.loads(row["detail"]),
+                 "created_at": row["created_at"]}
+                for row in db.execute(
+                    "SELECT * FROM automation_task_events WHERE task_id=? ORDER BY id", (task_id,)
+                )
+            ]
