@@ -139,6 +139,7 @@ class DocumentWorkflowHTTPTests(unittest.TestCase):
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
   self.url=f"http://127.0.0.1:{self.server.server_port}"
  def tearDown(self):
+  self.verifier_patch.stop()
   self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
  def headers(self,method,path,role="owner",csrf=True):
   subject="owner@example.test"; session="session-id-0123456789"; timestamp=str(int(time.time())); nonce=uuid.uuid4().hex
@@ -218,6 +219,29 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   ))
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
   self.url=f"http://127.0.0.1:{self.server.server_port}"
+  self.github_issues={
+   42: {
+    "number":42,"title":"Implement safe queue checkpoint",
+    "html_url":"https://github.com/phakphum12345/development_control_platform/issues/42",
+    "state":"open","updated_at":"2026-12-07T10:00:00Z",
+    "body":"## Acceptance Criteria\n- [ ] Server verifies GitHub state.\n\n## Dependencies\n- #40\n- #41\n",
+    "labels":[{"name":"dcp:automation-ready"}],
+   },
+   40: {"number":40,"title":"Dependency 40","state":"closed","html_url":"https://github.com/phakphum12345/development_control_platform/issues/40","updated_at":"2026-12-07T09:00:00Z","body":"","labels":[]},
+   41: {"number":41,"title":"Dependency 41","state":"closed","html_url":"https://github.com/phakphum12345/development_control_platform/issues/41","updated_at":"2026-12-07T09:00:00Z","body":"","labels":[]},
+  }
+  def fake_github(path):
+   if path=="/git/ref/heads/main": return {"object":{"sha":"a"*40}}
+   if path.startswith("/issues/"):
+    number=int(path.rsplit("/",1)[1])
+    if number not in self.github_issues:
+     from tools.cloud_gateway.playlist_verifier import PlaylistVerificationError
+     raise PlaylistVerificationError("missing",409)
+    return self.github_issues[number]
+   if path.startswith("/pulls?"): return []
+   raise AssertionError("unexpected GitHub path: "+path)
+  self.verifier_patch=patch("tools.cloud_gateway.playlist_verifier._request_json",side_effect=fake_github)
+  self.verifier_patch.start()
   self.queue={
    "schema_version":1,"mode":"read-only-planning",
    "policy":{"ready_label":"dcp:automation-ready","mutations_enabled":False,
@@ -281,9 +305,10 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   self.assertEqual(self.request("GET","/api/automation/tasks",role="operator")[0],403)
  def test_unready_issue_and_invalid_source_sha_are_rejected(self):
   invalid_queue={**self.queue,"ready_queue":[{**self.queue["ready_queue"][0],"labels":[]}]}
+  self.github_issues[42]["labels"]=[]
   self.assertEqual(self.request("POST","/api/automation/tasks/plan",{
    "source_sha":"a"*40,"queue":invalid_queue,
-  })[0],400)
+  })[0],409)
   self.assertEqual(self.request("POST","/api/automation/tasks/plan",{
    "source_sha":"bad","queue":self.queue,
   })[0],400)

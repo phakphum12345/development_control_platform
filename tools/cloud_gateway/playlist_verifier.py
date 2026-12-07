@@ -262,7 +262,7 @@ def verify_playlist_queue(
 
         linked = _linked_pull_requests(issue, pulls)
         if linked:
-            raise PlaylistVerificationError("Issue already has a linked open Pull Request", 409)
+            raise PlaylistVerificationError("Issue already has a linked Pull Request", 409)
 
         expected = {
             "title": title,

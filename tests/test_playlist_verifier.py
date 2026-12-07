@@ -143,7 +143,7 @@ class PlaylistVerifierTests(unittest.TestCase):
             "title": "Implement work",
             "body": "Fixes #42",
         }]
-        with self.assertRaisesRegex(PlaylistVerificationError, "linked open Pull Request"):
+        with self.assertRaisesRegex(PlaylistVerificationError, "linked Pull Request"):
             self.verify()
 
     def test_rejects_linked_closed_pull_request_too(self):
@@ -153,7 +153,7 @@ class PlaylistVerifierTests(unittest.TestCase):
             "body": "Related work item: #42",
             "state": "closed",
         }]
-        with self.assertRaisesRegex(PlaylistVerificationError, "linked open Pull Request"):
+        with self.assertRaisesRegex(PlaylistVerificationError, "linked Pull Request"):
             self.verify()
 
     def test_rejects_client_fabricated_title_even_when_issue_exists(self):
