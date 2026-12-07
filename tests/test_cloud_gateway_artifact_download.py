@@ -34,8 +34,8 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
              "target": "build_static_web"},
             "artifact-download-job-0001",
         )
-        claimed = self.jobs.claim("artifact-download-runner")
-        self.assertEqual(claimed["id"], self.job["id"])
+        self.claimed = self.jobs.claim("artifact-download-runner")
+        self.assertEqual(self.claimed["id"], self.job["id"])
         service = GatewayService(
             GatewaySettings(), RunnerStore(str(root / "gateway.sqlite3")), object()
         )
@@ -63,7 +63,7 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
 
     def upload_artifact(self, payload=b"verified-build-artifact"):
         return self.artifacts.store(
-            self.jobs, self.job["id"], "artifact-download-runner",
+            self.jobs, self.job["id"], "artifact-download-runner", self.claimed["lease_generation"],
             "web-build.zip", io.BytesIO(payload), len(payload),
         )
 
