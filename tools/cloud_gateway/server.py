@@ -936,6 +936,7 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                         return self.send_json(400, {"error": "valid source SHA is required"})
                     if not isinstance(queue, dict):
                         return self.send_json(400, {"error": "planner queue object is required"})
+                    # Browser data selects candidates only; eligibility is rebuilt from GitHub truth.
                     verified_queue = verify_playlist_queue(
                         queue, source_sha,
                         repository="phakphum12345/development_control_platform",
