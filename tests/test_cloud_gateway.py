@@ -140,7 +140,6 @@ class DocumentWorkflowHTTPTests(unittest.TestCase):
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
   self.url=f"http://127.0.0.1:{self.server.server_port}"
  def tearDown(self):
-  self.verifier_patch.stop()
   self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
  def headers(self,method,path,role="owner",csrf=True):
   subject="owner@example.test"; session="session-id-0123456789"; timestamp=str(int(time.time())); nonce=uuid.uuid4().hex
