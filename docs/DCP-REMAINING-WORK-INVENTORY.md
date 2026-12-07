@@ -245,3 +245,11 @@ This checkpoint supersedes neither the 2026-11-14 nor 2026-12-04 earlier baselin
 - All 31 open PR heads show 7/7 required contexts passing, but 19 target stale main bases and 12 are stacked; no open PR targets the current main SHA. Do not merge until rebase, fresh exact-head CI and review gates pass.
 - Five unresolved review threads remain on #188/#190. Seven PRs have dismissed reviews; twelve have no review submission.
 - WP00-A remains a prerequisite for Worker Phase 1. See `DCP-WP00A-LIVE-INVENTORY-2026-12-05.md`.
+
+
+## Current-main remaining-work checkpoint — 2026-12-07
+
+- #231 WP00-A remains the active inventory gate; #232 is not started until #231 acceptance is complete.
+- #233–#235 remain the owning work for tenant schema/store ownership, Gateway/Proxy enforcement and adversarial two-principal HTTP tests.
+- #242 owns Dashboard route/handler/permission/evidence mapping. #288 owns live Play durable-plan acceptance. PR #289 owns the test-inventory inheritance/duplicate-definition correction.
+- Do not duplicate or merge stale/stacked PRs; preserve all unrelated backlog.
