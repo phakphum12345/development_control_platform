@@ -125,6 +125,7 @@ class AuditTestInventoryTests(unittest.TestCase):
         self.assertEqual(module["inherited_test_method_count"], 1)
         child = next(item for item in module["unittest_test_classes"] if item["class"] == "ChildTests")
         self.assertEqual(child["inherited_test_methods"], ["test_base"])
+        self.assertEqual(child["overridden_test_methods"], ["test_override"])
         self.assertEqual(child["unittest_discovery_method_count"], 3)
 
     def test_inventory_does_not_claim_collection_or_execution(self):
