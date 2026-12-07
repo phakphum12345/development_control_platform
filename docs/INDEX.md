@@ -8,6 +8,7 @@
 - [WP00-A Dashboard DOM and Dynamic Action Inventory 2026-12-05](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — exact 24-view inventory, static DOM/data-action counts, dynamic action families and handler line anchors; grouped first pass only, not full per-action authorization acceptance.
 - [WP00-A Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — current canonical evidence set, stale-baseline documents and historical snapshot handling; does not close #231.
 - [WP00-A Live Inventory and PR Reconciliation (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — exact main SHA, whole-project Issue/PR snapshot and dependency register.
+- [WP00-A Current-main Inventory and PR Reconciliation (2026-12-08)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — exact main@88458f9, recursive tree counts, all 39 open Issues/31 open PRs, dependency and stale-branch classification.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [DCP Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — preserved historical source/PR/issue audit; superseded by the 2026-12-04 current-main snapshot for live status.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
@@ -144,4 +145,4 @@ Every Work Package must update the relevant implementation, requirements, test a
 
 ## Current WP00-A baseline — 2026-12-07
 
-- [DCP-WP00A-LIVE-INVENTORY-2026-12-07.md](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) is the authoritative exact-current-main inventory and route delta for main@df375e593d64e089fb2f1c585841ca54ff58d230.
+- [DCP-WP00A-LIVE-INVENTORY-2026-12-07.md](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical exact-main snapshot for main@df375e593d64e089fb2f1c585841ca54ff58d230; superseded for live status by the 2026-12-08 inventory.
