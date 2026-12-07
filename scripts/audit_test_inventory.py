@@ -68,6 +68,7 @@ class _ModuleInventory(ast.NodeVisitor):
         self.classes: list[dict[str, Any]] = []
         self.module_aliases: dict[str, str] = {}
         self.base_aliases: dict[str, str] = {}
+        self.has_load_tests_hook = False
 
     def visit_Import(self, node: ast.Import) -> None:
         for item in node.names:
@@ -112,6 +113,8 @@ class _ModuleInventory(ast.NodeVisitor):
 
     def _record_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         qualified = ".".join([*self.class_stack, node.name])
+        if not self.class_stack and node.name == "load_tests":
+            self.has_load_tests_hook = True
         decorators = [_decorator_name(item) for item in node.decorator_list]
         if node.name.startswith("test_"):
             self.tests.append({
@@ -258,17 +261,13 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
             "unittest_discovery_method_count": len(all_methods),
         })
 
-    load_tests_hooks = [
-        item["name"] for item in visitor.tests
-        if item["name"] == "load_tests"
-    ]
     return {
         "unittest_test_case_class_count": len(test_case_names),
         "unittest_discovery_test_count": discovery_total,
         "inherited_test_method_count": inherited_total,
         "unresolved_test_case_bases": sorted(unresolved),
         "unittest_test_classes": class_records,
-        "has_load_tests_hook": "load_tests" in load_tests_hooks,
+        "has_load_tests_hook": visitor.has_load_tests_hook,
         "estimate_kind": "static_local_inheritance",
         "estimate_limit": (
             "Static estimate includes module-level local TestCase inheritance; "
