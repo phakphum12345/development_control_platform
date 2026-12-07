@@ -12,6 +12,7 @@ on:
       - "tests/work_playlist.test.cjs"
       - "dashboard/index.html"
       - "dashboard/work-playlist.js"
+      - "docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md"
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
