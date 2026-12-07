@@ -1,6 +1,7 @@
 """Runner-authenticated Terminal grant verification API tests."""
 import json
 import tempfile
+from contextlib import contextmanager
 import threading
 import time
 import unittest
@@ -12,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from types import SimpleNamespace
 
+from tools.cloud_gateway.job_control import JobConflict
 from tools.cloud_gateway.server import make_handler
 from tools.cloud_gateway.terminal_grants import TerminalGrantStore
 
@@ -22,6 +24,14 @@ class _Jobs:
 
     def get(self, job_id):
         return self.row if self.row and self.row["id"] == job_id else None
+
+    @contextmanager
+    def lease_guard(self, job_id, worker, lease_generation):
+        if (not self.row or self.row["id"] != job_id or self.row.get("worker") != worker
+                or self.row.get("lease_generation") != lease_generation
+                or datetime.fromisoformat(self.row["lease_until"]) <= datetime.now(timezone.utc)):
+            raise JobConflict("active Runner Job lease required")
+        yield self.row
 
 
 class TerminalGrantRunnerAPITests(unittest.TestCase):
@@ -53,7 +63,7 @@ class TerminalGrantRunnerAPITests(unittest.TestCase):
         )
         self.jobs = _Jobs({
             "id": self.job_id, "target": "terminal_script", "state": "running",
-            "worker": self.worker,
+            "worker": self.worker, "lease_generation": 1,
             "lease_until": (datetime.now(timezone.utc) + timedelta(seconds=60)).isoformat(),
             "payload": {
                 "source_type": "terminal_script",
@@ -85,7 +95,10 @@ class TerminalGrantRunnerAPITests(unittest.TestCase):
         self.temp.cleanup()
 
     def request(self, job_id=None, authorization_id=None, token=None):
-        payload = {"authorization_id": authorization_id or self.grant["authorization_id"]}
+        payload = {
+            "authorization_id": authorization_id or self.grant["authorization_id"],
+            "lease_generation": self.jobs.get(self.job_id)["lease_generation"],
+        }
         request = Request(
             self.base + "/v1/runner/" + (job_id or self.job_id) + "/terminal-grant",
             data=json.dumps(payload).encode("utf-8"),
