@@ -188,10 +188,10 @@ input,select,textarea{border-color:#dbe3f0;background:#fff}
  <div class="panel">
   <h2>Work Playlist</h2>
   <p>Live, dependency-aware work queue for <strong>phakphum12345/development_control_platform</strong>. Reads public GitHub Issues and Pull Requests. Queue controls and review marks are saved in this browser.</p>
-  <div class="notice" role="note"><strong>Planner-only safety boundary:</strong> Play All, Pause, Resume, Stop and Next control the local playlist selection only. They do not edit code, create branches, change Issues/PRs, run commands, or merge. Worker execution is not connected in this MVP.</div>
+  <div class="notice" role="note"><strong>Durable planning-only safety boundary:</strong> Play creates durable planning records only for Issues explicitly labeled dcp:automation-ready with no unresolved dependencies or linked PR. It does not execute code, edit files, create branches/PRs, operate Runners, or merge. Pause/Resume/Stop/Next remain local playlist controls.</div>
   <div class="actions">
    <button class="primary" id="wp-refresh" type="button">Refresh GitHub</button>
-   <button id="wp-play" type="button" disabled>Play All (Planner)</button>
+   <button id="wp-play" type="button" disabled>Play (Create Durable Plan)</button>
    <button id="wp-pause" type="button" disabled>Pause</button>
    <button id="wp-resume" type="button" disabled>Resume</button>
    <button id="wp-stop" type="button" disabled>Stop</button>
@@ -207,6 +207,7 @@ input,select,textarea{border-color:#dbe3f0;background:#fff}
    <div class="metric"><span>Plannable (human review)</span><strong id="wp-plannable">—</strong></div>
    <div class="metric"><span>Blocked</span><strong id="wp-blocked">—</strong></div>
    <div class="metric"><span>Issues with linked PR</span><strong id="wp-linked-prs">—</strong></div>
+   <div class="metric"><span>Durable planning tasks</span><strong id="wp-durable-tasks">—</strong><small id="wp-durable-state">Not connected</small></div>
   </div>
   <div class="grid">
    <div><strong>Planner state:</strong> <span id="wp-mode">STOPPED</span></div>
