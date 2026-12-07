@@ -245,12 +245,21 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
     test_case_names = sorted(name for name in classes if is_test_case(name))
     class_records = []
     inherited_total = 0
+    overridden_total = 0
     discovery_total = 0
     for name in test_case_names:
-        all_methods = discovered_methods(name)
         own = own_methods[name]
-        inherited = all_methods - own
+        parent_methods: set[str] = set()
+        for raw_base in classes[name]["bases"]:
+            base = normalize_base(raw_base)
+            simple = base.rsplit(".", 1)[-1]
+            if simple in classes and is_test_case(simple):
+                parent_methods.update(discovered_methods(simple))
+        inherited = parent_methods - own
+        overridden = parent_methods & own
+        all_methods = own | parent_methods
         inherited_total += len(inherited)
+        overridden_total += len(overridden)
         discovery_total += len(all_methods)
         class_records.append({
             "class": name,
@@ -258,6 +267,7 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
             "line": classes[name]["line"],
             "own_test_methods": sorted(own),
             "inherited_test_methods": sorted(inherited),
+            "overridden_test_methods": sorted(overridden),
             "unittest_discovery_method_count": len(all_methods),
         })
 
@@ -265,6 +275,7 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
         "unittest_test_case_class_count": len(test_case_names),
         "unittest_discovery_test_count": discovery_total,
         "inherited_test_method_count": inherited_total,
+        "overridden_test_method_count": overridden_total,
         "unresolved_test_case_bases": sorted(unresolved),
         "unittest_test_classes": class_records,
         "has_load_tests_hook": visitor.has_load_tests_hook,
@@ -334,6 +345,7 @@ def inventory_repository(root: Path) -> dict[str, Any]:
         "unittest_test_case_class_count": sum(item["unittest_test_case_class_count"] for item in valid_modules),
         "unittest_discovery_test_count": sum(item["unittest_discovery_test_count"] for item in valid_modules),
         "inherited_test_method_count": sum(item["inherited_test_method_count"] for item in valid_modules),
+        "overridden_test_method_count": sum(item["overridden_test_method_count"] for item in valid_modules),
         "unresolved_test_case_base_count": sum(len(item["unresolved_test_case_bases"]) for item in valid_modules),
         "modules": modules,
         "evidence_limit": (
