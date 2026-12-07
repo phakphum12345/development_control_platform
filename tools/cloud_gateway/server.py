@@ -28,6 +28,8 @@ from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
 from .job_control import JobConflict, JobNotFound, JobStore
+from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
+from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
 from .runner_registry import RunnerRegistry, WorkerNotFound
 from .scheduler import RunnerScheduler, RunnerNotEligible, RunnerNotRegistered
@@ -186,6 +188,16 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
         def job_store(self):
             return getattr(service, "job_store", None)
 
+        def worker_task_store(self):
+            jobs = self.job_store()
+            if jobs is None:
+                return None
+            store = getattr(service, "worker_task_store", None)
+            if store is None:
+                store = WorkerTaskStore(jobs)
+                service.worker_task_store = store
+            return store
+
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
 
@@ -272,6 +284,15 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
             return {key: row.get(key) for key in keys}
 
         @staticmethod
+        def public_worker_task(row):
+            return {key: row.get(key) for key in (
+                "task_id", "repository", "issue_number", "title", "issue_url",
+                "revision", "source_sha", "policy_version", "dependencies",
+                "state", "version", "lease_generation", "checkpoint_seq",
+                "checkpoint_sha256", "checkpoint_integrity", "created_at", "updated_at",
+            )}
+
+        @staticmethod
         def public_job(row, include_checkpoint=False, include_lease_generation=False):
             keys = ("id", "repository", "commit_sha", "target", "state",
                     "created_at", "updated_at", "worker", "last_worker",
@@ -334,6 +355,24 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if path == "/api/automation/tasks":
+                identity = self.proxy_identity()
+                if not identity:
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    return self.send_json(403, {"error": "owner role required"})
+                tasks = self.worker_task_store()
+                if tasks is None:
+                    return self.send_json(503, {"error": "automation task store unavailable"})
+                try:
+                    rows = tasks.list_recent(200)
+                    return self.send_json(200, {
+                        "mode": "durable-planning-only",
+                        "execution_enabled": False,
+                        "tasks": [self.public_worker_task(row) for row in rows],
+                    })
+                except Exception:
+                    return self.send_json(503, {"error": "automation task read failed"})
             if path.startswith("/api/recon/"):
                 identity = self.proxy_identity()
                 if not identity:
@@ -874,6 +913,55 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path == "/api/automation/tasks/plan":
+                identity = self.proxy_identity()
+                if not identity:
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    return self.send_json(403, {"error": "owner role required"})
+                if not self.same_origin():
+                    return self.send_json(403, {"error": "same-origin request required"})
+                if not self.csrf_valid(identity):
+                    return self.send_json(403, {"error": "CSRF validation failed"})
+                tasks = self.worker_task_store()
+                if tasks is None:
+                    return self.send_json(503, {"error": "automation task store unavailable"})
+                try:
+                    body = self.body(max_bytes=131072)
+                    if set(body) != {"source_sha", "queue"}:
+                        return self.send_json(400, {"error": "request must contain source_sha and queue only"})
+                    source_sha = body.get("source_sha")
+                    queue = body.get("queue")
+                    if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+                        return self.send_json(400, {"error": "valid source SHA is required"})
+                    if not isinstance(queue, dict):
+                        return self.send_json(400, {"error": "planner queue object is required"})
+                    # Browser data selects candidates only; eligibility is rebuilt from GitHub truth.
+                    # The bounded verifier fails closed before any durable enqueue or task-state change.
+                    verified_queue = verify_playlist_queue(
+                        queue, source_sha,
+                        repository="phakphum12345/development_control_platform",
+                    )
+                    rows = tasks.enqueue(
+                        verified_queue, repository="phakphum12345/development_control_platform",
+                        source_sha=source_sha,
+                    )
+                    return self.send_json(200, {
+                        "mode": "durable-planning-only",
+                        "execution_enabled": False,
+                        "accepted": len(rows),
+                        "tasks": [self.public_worker_task(row) for row in rows],
+                    })
+                except PlaylistVerificationError as exc:
+                    return self.send_json(exc.status_code, {"error": str(exc)})
+                except WorkerTaskPolicyError as exc:
+                    return self.send_json(400, {"error": str(exc)})
+                except JobConflict:
+                    return self.send_json(409, {"error": "automation task idempotency conflict"})
+                except PolicyDenied as exc:
+                    return self.send_json(exc.status_code, {"error": str(exc)})
+                except Exception:
+                    return self.send_json(503, {"error": "automation task planning failed"})
             if path == "/api/terminal/jobs":
                 identity = self.proxy_identity()
                 if not identity:

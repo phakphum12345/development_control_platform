@@ -153,8 +153,16 @@ class WorkerTaskStore:
             title, url = item.get("title"), item.get("url")
             if not isinstance(title, str) or not title.strip() or len(title) > 500:
                 raise WorkerTaskPolicyError(f"Issue #{issue} has invalid title")
-            if not isinstance(url, str) or not url.startswith("https://github.com/"):
-                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid URL")
+            expected_url = f"https://github.com/{repository}/issues/{issue}"
+            if not isinstance(url, str) or url != expected_url:
+                raise WorkerTaskPolicyError(f"Issue #{issue} URL does not match the configured repository and Issue number")
+            labels = item.get("labels")
+            if (item.get("status") != "READY" or not isinstance(labels, list)
+                    or "dcp:automation-ready" not in labels
+                    or item.get("openDependencies") != []
+                    or item.get("missingDependencies") != []
+                    or item.get("pullRequests") != []):
+                raise WorkerTaskPolicyError(f"Issue #{issue} does not meet the explicit automation-ready gate")
             revision = str(item.get("revision") or item.get("updated_at") or "")
             dependencies = item.get("dependencies") or []
             if (not isinstance(dependencies, list)
