@@ -55,6 +55,11 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(WorkerTaskPolicyError):
                 self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
 
+    def test_queue_summary_must_match_ready_candidates(self):
+        invalid = {**self.queue, "summary": {"ready_candidates": 0}}
+        with self.assertRaisesRegex(WorkerTaskPolicyError, "summary does not match"):
+            self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
+
     def test_duplicate_issue_and_bad_dependency_are_rejected(self):
         duplicate = {**self.queue, "summary": {"ready_candidates": 2},\n                     "ready_queue": self.queue["ready_queue"] * 2}
         with self.assertRaisesRegex(WorkerTaskPolicyError, "duplicate Issue"):
