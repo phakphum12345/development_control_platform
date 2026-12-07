@@ -1,6 +1,10 @@
 import unittest
 
-from tools.dcp_automation_controller import build_queue, dependency_numbers
+from tools.dcp_automation_controller import (
+    build_pr_inventory,
+    build_queue,
+    dependency_numbers,
+)
 
 
 def issue(number, labels=(), body="", title=None):
@@ -11,6 +15,20 @@ def issue(number, labels=(), body="", title=None):
         "labels": [{"name": label} for label in labels],
         "body": body,
         "state": "open",
+    }
+
+
+def pull(number, head_sha, *, draft=False, mergeable=True):
+    return {
+        "number": number,
+        "title": f"PR {number}",
+        "html_url": f"https://github.com/example/repo/pull/{number}",
+        "state": "open",
+        "draft": draft,
+        "mergeable": mergeable,
+        "mergeable_state": "clean" if mergeable else "behind",
+        "base": {"ref": "main", "sha": "a" * 40},
+        "head": {"ref": f"feature/{number}", "sha": head_sha},
     }
 
 
@@ -60,9 +78,106 @@ class AutomationQueueTests(unittest.TestCase):
     def test_pull_request_objects_are_not_required_by_planner(self):
         result = build_queue([issue(5, ["dcp:automation-ready"])])
         self.assertEqual(result["summary"]["ready_candidates"], 1)
+        self.assertEqual(result["summary"]["open_pull_requests"], 0)
         self.assertFalse(result["policy"]["mutations_enabled"])
         self.assertFalse(result["policy"]["code_execution_enabled"])
         self.assertFalse(result["policy"]["merge_enabled"])
+
+    def test_inventory_includes_all_open_issues_without_assigning_ready_label(self):
+        result = build_queue([
+            issue(1, [], "Depends on: #2"),
+            issue(2, ["triage"]),
+            {**issue(3), "state": "closed"},
+        ])
+        self.assertEqual([item["number"] for item in result["issue_inventory"]], [1, 2])
+        self.assertEqual(result["issue_inventory"][0]["blocking_open_dependencies"], [2])
+        self.assertEqual(result["summary"]["untriaged_open_issues"], 2)
+
+    def test_pr_inventory_binds_checks_to_exact_head_sha(self):
+        head = "b" * 40
+        prs = [pull(12, head, draft=True)]
+        runs = {
+            head: [
+                {
+                    "id": 101,
+                    "name": "Validate",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "head_sha": head,
+                    "created_at": "2026-12-08T10:00:00Z",
+                    "html_url": "https://github.com/example/repo/actions/runs/101",
+                },
+                {
+                    "id": 102,
+                    "name": "Recovery",
+                    "status": "in_progress",
+                    "conclusion": None,
+                    "head_sha": head,
+                    "created_at": "2026-12-08T10:01:00Z",
+                    "html_url": "https://github.com/example/repo/actions/runs/102",
+                },
+            ]
+        }
+        inventory = build_pr_inventory(prs, runs)
+        self.assertEqual(inventory[0]["head_sha"], head)
+        self.assertEqual(inventory[0]["checks_state"], "pending")
+        self.assertTrue(inventory[0]["draft"])
+        self.assertEqual(len(inventory[0]["workflow_runs"]), 2)
+
+    def test_unknown_and_skipped_checks_are_never_reported_as_success(self):
+        head_unknown = "c" * 40
+        head_skipped = "d" * 40
+        inventory = build_pr_inventory(
+            [pull(20, head_unknown), pull(21, head_skipped)],
+            {
+                head_skipped: [{
+                    "id": 201,
+                    "name": "Optional runner",
+                    "status": "completed",
+                    "conclusion": "skipped",
+                    "head_sha": head_skipped,
+                    "created_at": "2026-12-08T10:00:00Z",
+                }]
+            },
+        )
+        self.assertEqual(inventory[0]["checks_state"], "unknown")
+        self.assertEqual(inventory[1]["checks_state"], "completed_non_green")
+
+    def test_failed_workflow_is_reported_as_failed(self):
+        head = "e" * 40
+        inventory = build_pr_inventory(
+            [pull(22, head)],
+            {head: [{
+                "id": 301,
+                "name": "Validate",
+                "status": "completed",
+                "conclusion": "failure",
+                "head_sha": head,
+                "created_at": "2026-12-08T10:00:00Z",
+            }]},
+        )
+        self.assertEqual(inventory[0]["checks_state"], "failed")
+
+    def test_only_latest_run_per_workflow_is_retained(self):
+        head = "f" * 40
+        inventory = build_pr_inventory(
+            [pull(23, head)],
+            {head: [
+                {
+                    "id": 401, "name": "Validate", "status": "completed",
+                    "conclusion": "failure", "head_sha": head,
+                    "created_at": "2026-12-08T09:00:00Z",
+                },
+                {
+                    "id": 402, "name": "Validate", "status": "completed",
+                    "conclusion": "success", "head_sha": head,
+                    "created_at": "2026-12-08T10:00:00Z",
+                },
+            ]},
+        )
+        self.assertEqual(len(inventory[0]["workflow_runs"]), 1)
+        self.assertEqual(inventory[0]["workflow_runs"][0]["run_id"], 402)
+        self.assertEqual(inventory[0]["checks_state"], "success")
 
 
 if __name__ == "__main__":
