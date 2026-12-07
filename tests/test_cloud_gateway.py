@@ -1,5 +1,6 @@
 """Gateway policy, budget, lifecycle, idempotency, and HTTP contract tests."""
 import hashlib,hmac,json,tempfile,threading,time,unittest,uuid
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import Request,urlopen
@@ -7,6 +8,7 @@ from urllib.error import HTTPError
 from tools.cloud_gateway.policy import GatewaySettings,PolicyDenied,PROFILES,validate_runner_request
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.server import make_handler
+from tools.cloud_gateway.job_control import JobStore
 from tools.document_workflow.gateway import DocumentWorkflowStore
 from tools.local_runner_agent.local_project import LocalProjectRegistry
 from tools.cloud_gateway.store import LifecycleConflict,RunnerStore
@@ -202,5 +204,120 @@ class DocumentWorkflowHTTPTests(unittest.TestCase):
  def test_write_scope_is_empty_by_default(self):
   status,data=self.request("GET","/api/document-workflow/target?project_id="+self.project_id+"&path=docs/ROADMAP.md")
   self.assertEqual(status,200); self.assertEqual(data["target"]["write_scope"],"FAIL")
+
+
+class AutomationWorkerHTTPTests(unittest.TestCase):
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory(); self.base=Path(self.tmp.name)
+  self.jobs=JobStore(str(self.base/"gateway-jobs.sqlite3"))
+  self.service=GatewayService(settings(),RunnerStore(str(self.base/"gateway.sqlite3")),FakeProvider())
+  self.service.job_store=self.jobs
+  self.secret="proxy-secret-for-automation-tests-32"
+  self.origin="https://dcp.example.test"
+  self.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(
+   self.service,"test-secret",proxy_secret=self.secret,public_origin=self.origin
+  ))
+  self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
+  self.url=f"http://127.0.0.1:{self.server.server_port}"
+  self.github_issues={
+   42: {
+    "number":42,"title":"Implement safe queue checkpoint",
+    "html_url":"https://github.com/phakphum12345/development_control_platform/issues/42",
+    "state":"open","updated_at":"2026-12-07T10:00:00Z",
+    "body":"## Acceptance Criteria\n- [ ] Server verifies GitHub state.\n\n## Dependencies\n- #40\n- #41\n",
+    "labels":[{"name":"dcp:automation-ready"}],
+   },
+   40: {"number":40,"title":"Dependency 40","state":"closed","html_url":"https://github.com/phakphum12345/development_control_platform/issues/40","updated_at":"2026-12-07T09:00:00Z","body":"","labels":[]},
+   41: {"number":41,"title":"Dependency 41","state":"closed","html_url":"https://github.com/phakphum12345/development_control_platform/issues/41","updated_at":"2026-12-07T09:00:00Z","body":"","labels":[]},
+  }
+  def fake_github(path):
+   if path=="/git/ref/heads/main": return {"object":{"sha":"a"*40}}
+   if path.startswith("/issues/"):
+    number=int(path.rsplit("/",1)[1])
+    if number not in self.github_issues:
+     from tools.cloud_gateway.playlist_verifier import PlaylistVerificationError
+     raise PlaylistVerificationError("missing",409)
+    return self.github_issues[number]
+   if path.startswith("/pulls?"): return []
+   raise AssertionError("unexpected GitHub path: "+path)
+  self.verifier_patch=patch("tools.cloud_gateway.playlist_verifier._request_json",side_effect=fake_github)
+  self.verifier_patch.start()
+  self.queue={
+   "schema_version":1,"mode":"read-only-planning",
+   "policy":{"ready_label":"dcp:automation-ready","mutations_enabled":False,
+             "code_execution_enabled":False,"merge_enabled":False},
+   "summary":{"ready_candidates":1},
+   "ready_queue":[{
+    "number":42,"title":"Implement safe queue checkpoint",
+    "url":"https://github.com/phakphum12345/development_control_platform/issues/42",
+    "revision":"2026-12-07T10:00:00Z","dependencies":[40,41],
+    "labels":["dcp:automation-ready"],"status":"READY",
+    "hasAcceptanceCriteria":True,"openDependencies":[],
+    "missingDependencies":[],"pullRequests":[],
+   }],
+  }
+ def tearDown(self):
+  self.verifier_patch.stop()
+  self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
+ def headers(self,method,path,role="owner",csrf=True):
+  subject="owner@example.test"; session="session-id-0123456789"; timestamp=str(int(time.time())); nonce=uuid.uuid4().hex
+  canonical="\n".join((method,path,subject,role,session,timestamp,nonce)).encode()
+  signature=hmac.new(self.secret.encode(),canonical,hashlib.sha256).hexdigest()
+  headers={"Origin":self.origin,"X-DCP-User":subject,"X-DCP-Role":role,
+   "X-DCP-Session":session,"X-DCP-Auth-Timestamp":timestamp,"X-DCP-Auth-Nonce":nonce,
+   "X-DCP-Auth-Signature":signature,"Accept":"application/json"}
+  if csrf:
+   message="csrf\n"+subject+"\n"+session
+   headers["X-CSRF-Token"]=hmac.new(self.secret.encode(),message.encode(),hashlib.sha256).hexdigest()
+  return headers
+ def request(self,method,path,payload=None,role="owner",csrf=True,origin=None):
+  headers=self.headers(method,path,role,csrf)
+  if origin is not None: headers["Origin"]=origin
+  data=json.dumps(payload).encode() if payload is not None else None
+  if data is not None: headers["Content-Type"]="application/json"
+  req=Request(self.url+path,data=data,method=method,headers=headers)
+  try:
+   with urlopen(req) as response: return response.status,json.loads(response.read())
+  except HTTPError as error:
+   try: return error.code,json.loads(error.read())
+   finally: error.close()
+ def test_owner_can_enqueue_only_explicitly_ready_dry_run_tasks(self):
+  status,data=self.request("POST","/api/automation/tasks/plan",{
+   "source_sha":"a"*40,"queue":self.queue,
+  })
+  self.assertEqual(status,200); self.assertEqual(data["accepted"],1)
+  self.assertFalse(data["execution_enabled"])
+  self.assertEqual(data["tasks"][0]["state"],"ELIGIBLE")
+  status,listed=self.request("GET","/api/automation/tasks")
+  self.assertEqual(status,200); self.assertEqual(len(listed["tasks"]),1)
+  self.assertFalse(listed["execution_enabled"])
+ def test_planning_is_idempotent_for_replayed_request(self):
+  payload={"source_sha":"a"*40,"queue":self.queue}
+  first_status,first=self.request("POST","/api/automation/tasks/plan",payload)
+  second_status,second=self.request("POST","/api/automation/tasks/plan",payload)
+  self.assertEqual((first_status,second_status),(200,200))
+  self.assertEqual(first["tasks"][0]["task_id"],second["tasks"][0]["task_id"])
+  self.assertEqual(len(self.service.worker_task_store.list_recent()),1)
+ def test_non_owner_missing_csrf_and_wrong_origin_are_denied(self):
+  payload={"source_sha":"a"*40,"queue":self.queue}
+  self.assertEqual(self.request("POST","/api/automation/tasks/plan",payload,role="operator")[0],403)
+  self.assertEqual(self.request("POST","/api/automation/tasks/plan",payload,csrf=False)[0],403)
+  self.assertEqual(self.request("POST","/api/automation/tasks/plan",payload,origin="https://evil.example")[0],403)
+  self.assertEqual(self.request("GET","/api/automation/tasks",role="operator")[0],403)
+ def test_unready_issue_and_invalid_source_sha_are_rejected(self):
+  invalid_queue={**self.queue,"ready_queue":[{**self.queue["ready_queue"][0],"labels":[]}]}
+  self.github_issues[42]["labels"]=[]
+  self.assertEqual(self.request("POST","/api/automation/tasks/plan",{
+   "source_sha":"a"*40,"queue":invalid_queue,
+  })[0],409)
+  self.assertEqual(self.request("POST","/api/automation/tasks/plan",{
+   "source_sha":"bad","queue":self.queue,
+  })[0],400)
+ def test_zero_ready_queue_is_a_valid_noop(self):
+  empty={**self.queue,"summary":{"ready_candidates":0},"ready_queue":[]}
+  status,data=self.request("POST","/api/automation/tasks/plan",{
+   "source_sha":"a"*40,"queue":empty,
+  })
+  self.assertEqual(status,200); self.assertEqual(data["accepted"],0); self.assertEqual(data["tasks"],[])
 
 if __name__=="__main__": unittest.main()

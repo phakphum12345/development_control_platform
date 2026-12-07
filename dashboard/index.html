@@ -155,6 +155,9 @@ input,select,textarea{border-color:#dbe3f0;background:#fff}
  a{color:#9eb4ff}
 }
 
+
+/* Work Playlist MVP */
+#work-playlist .notice{border:1px solid var(--border,#999);border-radius:10px;padding:12px;margin:12px 0;background:var(--surface-2,rgba(127,127,127,.08))}#work-playlist .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}#work-playlist .metric{border:1px solid var(--border,#999);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}#work-playlist .metric strong{font-size:1.5rem}#work-playlist .status{padding:10px;border-radius:8px;border:1px solid var(--border,#999)}#work-playlist .status[data-state="error"]{border-color:#b44}#work-playlist .status[data-state="ready"]{border-color:#39865b}#work-playlist .table-wrap{overflow-x:auto}#work-playlist table{width:100%;border-collapse:collapse;min-width:760px}#work-playlist th,#work-playlist td{padding:9px;border-bottom:1px solid var(--border,#999);text-align:left;vertical-align:top}#work-playlist .wp-selected{background:var(--surface-2,rgba(127,127,127,.1))}#work-playlist .wp-status{font-size:.78rem;font-weight:700;white-space:nowrap}#work-playlist .wp-ready{color:#26834d}#work-playlist .wp-blocked,#work-playlist .wp-unknown,#work-playlist .wp-dependency_cycle,#work-playlist .wp-multiple_prs{color:#a66b16}#work-playlist .wp-reviewed{font-size:.75rem;opacity:.75;margin-top:4px}
 </style></head><body><main class="wrap">
 <header><div><h1>Development Control Platform</h1><p>Repository inspection · PR review · evidence · gates · checkpoints · audit</p></div><div class="pwa-actions"><a class="pill" href="./recon-back-box/">Recon Back Box Control</a><button type="button" id="pwa-install" hidden>Install app</button><span class="pill" id="pwa-state">Web app</span><span class="pill">READ-ONLY · PUBLIC API</span></div></header>
 <div class="warn"><b>Safety boundary:</b> Public GitHub research: No token, private repository access, push, branch creation, approval, merge or deployment is available through the public API. Private repository reads are separately available only through the authenticated, read-only GitHub App backend. Local registry is opt-in and shows only explicitly enrolled projects. Browser validation does not prove CI passed.</div>
@@ -171,15 +174,56 @@ input,select,textarea{border-color:#dbe3f0;background:#fff}
   <button type="button" data-quick-tab="gates" data-tone="green">▣ Quality Gates</button>
   <button type="button" data-quick-tab="document-generator" data-tone="blue">▤ Document Generator</button><button type="button" data-quick-tab="audit" data-tone="amber">◎ Audit & Safety</button><button type="button" data-quick-tab="contact" data-tone="blue">✉ Contact</button>
  </div>
- <div class="control-center-meta"><span>Navigation: <strong id="dcp-nav-count">23 tools</strong></span><span>GitHub write actions: <strong>0 · Disabled</strong></span><span>Evidence default: <strong>UNKNOWN</strong></span><span>Mode: <strong>REPO READ-ONLY · LOCAL DOC WRITE GATED</strong></span></div>
+ <div class="control-center-meta"><span>Navigation: <strong id="dcp-nav-count">24 tools</strong></span><span>GitHub write actions: <strong>0 · Disabled</strong></span><span>Evidence default: <strong>UNKNOWN</strong></span><span>Mode: <strong>REPO READ-ONLY · LOCAL DOC WRITE GATED</strong></span></div>
  <div class="dcp-selfcheck" id="dcp-selfcheck" data-status="UNKNOWN" role="status" aria-live="polite">UI self-check: UNKNOWN — ยังไม่ได้ตรวจสอบเมนู</div>
  <div class="quick-actions"><button type="button" id="dcp-selfcheck-run" class="primary">Run UI self-check</button><button type="button" id="dcp-nav-reset">Clear search / Reset menu</button></div>
 </section>
 
 <div class="layout"><nav class="nav" aria-label="Tools">
 <button class="active" data-tab="home">Overview</button> <button data-tab="account">Password Login</button> <button data-tab="project-import">Project Import</button> <button data-tab="terminal-studio">Terminal Studio</button> <button data-tab="code-navigator">Code Navigator</button><button data-tab="cloud-runners">Cloud Runner Control</button> <button data-tab="infrastructure">Infrastructure Manager</button> <button data-tab="dev-tools">Emulators & VS Code</button> <button data-tab="ui-routes">UI Route Manager</button><button data-tab="ui-simulator">UI Simulator</button><button data-tab="route-colors">Route Color Manager</button><button data-tab="github-api">Research OS API</button><button data-tab="repo-selector">Account & Repo</button><button data-tab="repo">Repository Explorer</button><button data-tab="pr">Pull Request Review</button><button data-tab="user">User Explorer</button><button data-tab="workspace">GitHub Workspace</button><button data-tab="evidence">SHA & Evidence</button><button data-tab="gates">Quality Gate Planner</button><button data-tab="checkpoint">Checkpoint Builder</button><button data-tab="document-generator">Document Generator</button><button data-tab="audit">Audit & Safety</button>
+<button data-tab="work-playlist">Work Playlist</button>
 <button data-tab="contact">Contact</button>
 </nav><div>
+<section class="view" id="work-playlist">
+ <div class="panel">
+  <h2>Work Playlist</h2>
+  <p>Live, dependency-aware work queue for <strong>phakphum12345/development_control_platform</strong>. Reads public GitHub Issues and Pull Requests. Queue controls and review marks are saved in this browser.</p>
+  <div class="notice" role="note"><strong>Durable planning-only safety boundary:</strong> Play creates durable planning records only for Issues explicitly labeled dcp:automation-ready with no unresolved dependencies or linked PR. It does not execute code, edit files, create branches/PRs, operate Runners, or merge. Pause/Resume/Stop/Next remain local playlist controls.</div>
+  <div class="actions">
+   <button class="primary" id="wp-refresh" type="button">Refresh GitHub</button>
+   <button id="wp-play" type="button" disabled>Play (Create Durable Plan)</button>
+   <button id="wp-pause" type="button" disabled>Pause</button>
+   <button id="wp-resume" type="button" disabled>Resume</button>
+   <button id="wp-stop" type="button" disabled>Stop</button>
+   <button id="wp-next" type="button" disabled>Next Eligible</button>
+   <button id="wp-reset-review" type="button">Clear local review marks</button>
+  </div>
+  <p id="wp-status" class="status" role="status" aria-live="polite" data-state="unknown">Waiting for GitHub snapshot…</p>
+  <p><strong>Persistence:</strong> <span id="wp-persistence">Restoring local checkpoint…</span></p>
+  <div class="grid">
+   <div class="metric"><span>Open Issues</span><strong id="wp-open-issues">—</strong></div>
+   <div class="metric"><span>Open PRs</span><strong id="wp-open-prs">—</strong></div>
+   <div class="metric"><span>Ready (explicit label)</span><strong id="wp-ready">—</strong></div>
+   <div class="metric"><span>Plannable (human review)</span><strong id="wp-plannable">—</strong></div>
+   <div class="metric"><span>Blocked</span><strong id="wp-blocked">—</strong></div>
+   <div class="metric"><span>Issues with linked PR</span><strong id="wp-linked-prs">—</strong></div>
+   <div class="metric"><span>Durable planning tasks</span><strong id="wp-durable-tasks">—</strong><small id="wp-durable-state">Not connected</small></div>
+  </div>
+  <div class="grid">
+   <div><strong>Planner state:</strong> <span id="wp-mode">STOPPED</span></div>
+   <div><strong>Selected task:</strong> <span id="wp-current">None</span></div>
+   <div><strong>Last refresh:</strong> <span id="wp-refreshed">Not refreshed</span></div>
+  </div>
+  <div class="panel">
+   <h3>Current playlist item</h3>
+   <p id="wp-active-task">No eligible task selected</p>
+   <p id="wp-worker-note">Planner mode only. Worker execution is not connected.</p>
+  </div>
+  <h3>Repository work queue</h3>
+  <p>READY requires the explicit <code>dcp:automation-ready</code> label. PLANNABLE means acceptance criteria exist and dependencies are closed, but the item is not approved for automation. Ambiguous links, multiple PRs, missing dependencies and cycles fail closed for triage.</p>
+  <div id="wp-queue"><div class="empty">Load live GitHub data to build the playlist.</div></div>
+ </div>
+</section>
 <section class="view" id="contact">
  <div class="panel">
   <h2>Contact</h2>
@@ -1132,6 +1176,8 @@ const CODE_NAV_MAPPINGS=[
 {id:"user",label:"User Explorer",path:"repository",target:"user",file:"dashboard/index.html",elements:["user","user-name","user-load","user-clear","user-msg","user-data"],handlers:["user-load onclick handler","user-clear onclick handler"],service:"Unauthenticated public GitHub REST API: GET /users/{username}",state:"state.user in browser memory; rendered public profile metadata",tests:["tests/test_dashboard_contract.py::test_public_research_and_private_github_app_import_are_separate","tests/browser_smoke.mjs"],evidence:"Public profile only; does not establish organization membership, roles, private access or repository permissions."},
 {id:"terminal-studio",label:"Terminal Studio",path:"developer",target:"terminal-studio",file:"dashboard/index.html",elements:["terminal-studio","terminal-load-templates","terminal-template-select","terminal-builder-panel","terminal-builder-fields","terminal-preview","terminal-preview-output","terminal-pack-json","terminal-import-pack","terminal-import-status","terminal-review-panel","terminal-review-approve","terminal-review-reject","terminal-review-events","terminal-project-select","terminal-authorize-run","terminal-confirm-run","terminal-grant-confirmation","terminal-job-history","terminal-job-output","terminal-job-cancel"],handlers:["initTerminalStudio","terminalStudioLoad","terminalStudioRenderBuilder","terminalStudioCollectParameters","terminalStudioPreview","terminalStudioImport","terminalStudioReview","terminalStudioLoadEvents","terminalStudioAuthorizeRun","terminalStudioConfirmRun","terminalStudioRevokeGrant","terminalStudioPollJob","terminalStudioCancelJob"],service:"Owner-authenticated Gateway catalog/preview, Project Workspace binding, one-time app authorization, separately confirmed idempotent typed Job submission, Runner lease-bound grant consumption, bounded logs and cancellation; browser never supplies executable, argv, cwd, environment or shell",state:"terminalStudioState holds selected template/project, preview, pending grant/submission and active job in browser memory; owner CSRF token held in projectImportState",tests:["tests/test_dashboard_contract.py::test_terminal_studio_dashboard_uses_app_authorized_fixed_template_execution","tests/test_cloud_gateway_terminal_catalog.py","tests/test_terminal_grants.py","tests/test_terminal_executor.py","tests/browser_smoke.mjs"],evidence:"Dashboard authorization and Job lifecycle UI are implemented. All built-in templates remain execution_enabled=false, so no template can currently be queued; this is a fail-closed gate, not an enabled execution feature or OS sandbox."},
 
+
+{id:"work-playlist",label:"Work Playlist",path:"workflow",target:"work-playlist",file:"dashboard/work-playlist.js",elements:["work-playlist","wp-refresh","wp-play","wp-pause","wp-resume","wp-stop","wp-next","wp-reset-review","wp-queue","wp-status","wp-current","wp-active-task","wp-plannable"],handlers:["refresh","play","pause","resume","stop","nextEligible","selectIssue","toggleReviewed"],service:"Public GitHub REST API GET /issues, GET /pulls and GET /git/ref/heads/main; Owner-only Gateway GET /api/automation/tasks and same-origin/CSRF-protected POST /api/automation/tasks/plan",state:"Local planner selection/review marks remain browser-local; explicit READY Issues are idempotently persisted as durable ELIGIBLE planning tasks in the existing JobStore database",tests:["tests/work_playlist.test.cjs","tests/test_cloud_gateway.py::AutomationWorkerHTTPTests","tests/test_worker_tasks.py","tests/test_dashboard_contract.py::test_code_navigator_covers_all_dashboard_views"],evidence:"Play creates durable planning records only for explicit dcp:automation-ready Issues with no unresolved/missing dependencies or linked PR. No code execution, repository mutation, branch/PR creation, Runner/Terminal, approval or merge authority. Pause/Resume/Stop/Next remain local planner controls."},
 
 ];
 let codeNavSelected="home";
@@ -2588,7 +2634,7 @@ document.querySelector('[data-tab="infrastructure"]')?.addEventListener("click",
  if(!nav||!search||!report)return;
  const tabs=[...nav.querySelectorAll('button[data-tab]')];
  const groups={
-  home:'START',account:'IDENTITY','project-import':'PROJECTS', 'code-navigator':'DEVELOPMENT','cloud-runners':'DEVELOPMENT',infrastructure:'INFRASTRUCTURE',
+  home:'START','work-playlist':'GITHUB',account:'IDENTITY','project-import':'PROJECTS', 'code-navigator':'DEVELOPMENT','cloud-runners':'DEVELOPMENT',infrastructure:'INFRASTRUCTURE',
   'dev-tools':'DEVELOPMENT','terminal-studio':'DEVELOPMENT','ui-routes':'DESIGN & SIMULATION','ui-simulator':'DESIGN & SIMULATION',
   'route-colors':'DESIGN & SIMULATION','github-api':'INTEGRATIONS','repo-selector':'GITHUB',
   repo:'GITHUB',pr:'GITHUB',user:'GITHUB',workspace:'GITHUB',
@@ -2638,4 +2684,4 @@ document.querySelector('[data-tab="infrastructure"]')?.addEventListener("click",
  if(initial&&initial.dataset.tab!=='home')initial.click();
 })();
 
-</script></body></html>
+</script><script src="./work-playlist.js" defer></script></body></html>
