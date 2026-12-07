@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/tenant.schema.json",
+  "title": "DCP Tenant",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tenant_id", "tenant_type", "status", "created_at", "version"],
+  "properties": {
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "tenant_type": { "type": "string", "enum": ["personal", "organization"] },
+    "status": { "type": "string", "enum": ["active", "suspended", "archived"] },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "version": { "type": "integer", "minimum": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "tenant_type": { "const": "personal" } }, "required": ["tenant_type"] },
+      "then": { "required": ["display_name"] }
+    },
+    {
+      "if": { "properties": { "tenant_type": { "const": "organization" } }, "required": ["tenant_type"] },
+      "then": { "required": ["display_name"] }
+    }
+  ]
+}
