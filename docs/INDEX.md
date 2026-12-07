@@ -139,3 +139,8 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WP00-A Source/API/Dashboard/Test Traceability (2026-12-04)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — first source-backed Gateway/Proxy route-family, Dashboard view, test and workflow mapping; explicitly records incomplete acceptance.
 
 - [WP00-A Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — inspected Gateway route branches with explicit authentication, role, store, tenant, audit and test evidence boundaries; partial, not acceptance.
+
+
+## Current WP00-A baseline — 2026-12-07
+
+- [DCP-WP00A-LIVE-INVENTORY-2026-12-07.md](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) is the authoritative exact-current-main inventory and route delta for main@df375e593d64e089fb2f1c585841ca54ff58d230.
