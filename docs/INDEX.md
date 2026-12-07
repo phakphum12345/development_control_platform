@@ -39,7 +39,6 @@
 
 
 ## Historical WP-00 reference material
-- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
 - [2026-11-19 Repository Inventory](archive/DCP-REPOSITORY-INVENTORY-2026-11-19-HISTORICAL.md) — detailed historical path and source inventory; counts are not current.
 - [2026-11-19 Architecture and Dependency Map](archive/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP-2026-11-19-HISTORICAL.md) — preserved component and dependency analysis.
 - [2026-11-19 Implementation Status](archive/DCP-IMPLEMENTATION-STATUS-2026-11-19-HISTORICAL.md) — historical capability and blocker register.
@@ -55,12 +54,12 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
+- [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
+- [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
 - [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
 - [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
 - [WSP-01C Verified Identity Resolution](WSP-01C-IDENTITY-RESOLUTION.md) — synthetic identity resolution only; no Gateway runtime wiring.
-- [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
-- [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
-- [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
