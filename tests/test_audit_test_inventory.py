@@ -128,6 +128,28 @@ class AuditTestInventoryTests(unittest.TestCase):
         self.assertEqual(child["overridden_test_methods"], ["test_override"])
         self.assertEqual(child["unittest_discovery_method_count"], 3)
 
+    def test_inventory_collapses_duplicate_test_method_definitions(self):
+        root = self._root()
+        (root / "tests" / "test_duplicate.py").write_text(
+            "import unittest\n"
+            "class DuplicateTests(unittest.TestCase):\n"
+            "    def test_same(self): pass\n"
+            "    def test_same(self): pass\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+        module = report["modules"][0]
+
+        self.assertEqual(report["test_definition_count"], 2)
+        self.assertEqual(module["unittest_test_method_definition_count"], 2)
+        self.assertEqual(module["unittest_duplicate_test_definition_count"], 1)
+        self.assertEqual(module["unittest_discovery_test_count"], 1)
+        self.assertEqual(module["unittest_duplicate_test_definitions"], [
+            {"class": "DuplicateTests", "method": "test_same", "definition_count": 2}
+        ])
+        self.assertTrue(report["test_count_reconciliation"]["arithmetic_reconciles"])
+
     def test_inventory_does_not_claim_collection_or_execution(self):
         root = self._root()
         (root / "tests" / "test_empty.py").write_text(
