@@ -29,6 +29,7 @@ from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
 from .job_control import JobConflict, JobNotFound, JobStore
 from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
+from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
 from .runner_registry import RunnerRegistry, WorkerNotFound
 from .scheduler import RunnerScheduler, RunnerNotEligible, RunnerNotRegistered
@@ -935,8 +936,12 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                         return self.send_json(400, {"error": "valid source SHA is required"})
                     if not isinstance(queue, dict):
                         return self.send_json(400, {"error": "planner queue object is required"})
+                    verified_queue = verify_playlist_queue(
+                        queue, source_sha,
+                        repository="phakphum12345/development_control_platform",
+                    )
                     rows = tasks.enqueue(
-                        queue, repository="phakphum12345/development_control_platform",
+                        verified_queue, repository="phakphum12345/development_control_platform",
                         source_sha=source_sha,
                     )
                     return self.send_json(200, {
@@ -945,6 +950,8 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                         "accepted": len(rows),
                         "tasks": [self.public_worker_task(row) for row in rows],
                     })
+                except PlaylistVerificationError as exc:
+                    return self.send_json(exc.status_code, {"error": str(exc)})
                 except WorkerTaskPolicyError as exc:
                     return self.send_json(400, {"error": str(exc)})
                 except JobConflict:
