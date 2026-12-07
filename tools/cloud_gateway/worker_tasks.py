@@ -75,6 +75,7 @@ class WorkerTaskStore:
                     lease_until TEXT,
                     lease_generation INTEGER NOT NULL DEFAULT 0,
                     checkpoint_json TEXT,
+                    checkpoint_seq INTEGER NOT NULL DEFAULT 0,
                     checkpoint_sha256 TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -89,6 +90,9 @@ class WorkerTaskStore:
                     created_at TEXT NOT NULL
                 );
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
+            if "checkpoint_seq" not in columns:
+                db.execute("ALTER TABLE automation_tasks ADD COLUMN checkpoint_seq INTEGER NOT NULL DEFAULT 0")
 
     @staticmethod
     def _decode(row):
@@ -295,7 +299,9 @@ class WorkerTaskStore:
             return self._decode(updated)
 
     def checkpoint(self, task_id: str, worker: str, lease_generation: int,
-                   checkpoint: dict):
+                   sequence: int, checkpoint: dict):
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise ValueError("checkpoint sequence must be a positive integer")
         if not isinstance(checkpoint, dict) or set(checkpoint) != {"version", "step", "safe_to_resume", "data"}:
             raise ValueError("checkpoint must contain version, step, safe_to_resume, and data only")
         if checkpoint.get("version") != 1 or isinstance(checkpoint.get("version"), bool):
@@ -322,14 +328,15 @@ class WorkerTaskStore:
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = self._assert_lease(db, task_id, worker, lease_generation)
-            if row["checkpoint_sha256"] == digest:
+            if sequence == row["checkpoint_seq"] and row["checkpoint_sha256"] == digest:
                 db.execute("COMMIT")
                 return self._decode(row)
-            db.execute(
-                "UPDATE automation_tasks SET checkpoint_json=?,checkpoint_sha256=?,version=version+1,updated_at=? WHERE task_id=?",
-                (encoded, digest, now, task_id),
-            )
-            self._event(db, task_id, "checkpoint", {"sha256": digest, "lease_generation": lease_generation})
+            if sequence != row["checkpoint_seq"] + 1:
+                db.execute("ROLLBACK")
+                raise JobConflict("checkpoint sequence must advance exactly once")
+            db.execute("UPDATE automation_tasks SET checkpoint_json=?,checkpoint_seq=?,checkpoint_sha256=?,version=version+1,updated_at=? WHERE task_id=?",
+                       (encoded, sequence, digest, now, task_id))
+            self._event(db, task_id, "checkpoint", {"sequence": sequence, "sha256": digest, "lease_generation": lease_generation})
             updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             db.execute("COMMIT")
             return self._decode(updated)
