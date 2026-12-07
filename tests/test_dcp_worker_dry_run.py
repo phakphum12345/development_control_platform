@@ -74,6 +74,11 @@ class WorkerDryRunTests(unittest.TestCase):
         with self.assertRaisesRegex(PolicyError, "not read-only"):
             plan_queue(self.queue, source_sha="a" * 40, repository="acme/dcp")
 
+    def test_merge_enabled_queue_is_rejected(self):
+        self.queue["policy"]["merge_enabled"] = True
+        with self.assertRaisesRegex(PolicyError, "not read-only"):
+            plan_queue(self.queue, source_sha="a" * 40, repository="acme/dcp")
+
     def test_duplicate_issue_is_rejected(self):
         self.queue["ready_queue"].append(dict(self.queue["ready_queue"][0]))
         with self.assertRaisesRegex(PolicyError, "duplicate issue"):
