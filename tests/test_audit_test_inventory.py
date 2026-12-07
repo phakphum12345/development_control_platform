@@ -103,6 +103,30 @@ class AuditTestInventoryTests(unittest.TestCase):
         self.assertEqual(report["parse_error_count"], 1)
         self.assertIn("SyntaxError", report["modules"][0]["parse_error"])
 
+    def test_inventory_estimates_unittest_inherited_test_methods(self):
+        root = self._root()
+        (root / "tests" / "test_inheritance.py").write_text(
+            "import unittest\\n"
+            "class BaseTests(unittest.TestCase):\\n"
+            "    def test_base(self): pass\\n"
+            "    def test_override(self): pass\\n"
+            "class ChildTests(BaseTests):\\n"
+            "    def test_override(self): pass\\n"
+            "    def test_child(self): pass\\n",
+            encoding="utf-8",
+        )
+
+        report = inventory_repository(root)
+        module = report["modules"][0]
+
+        self.assertEqual(report["test_definition_count"], 4)
+        self.assertEqual(module["unittest_test_case_class_count"], 2)
+        self.assertEqual(module["unittest_discovery_test_count"], 5)
+        self.assertEqual(module["inherited_test_method_count"], 1)
+        child = next(item for item in module["unittest_test_classes"] if item["class"] == "ChildTests")
+        self.assertEqual(child["inherited_test_methods"], ["test_base"])
+        self.assertEqual(child["unittest_discovery_method_count"], 3)
+
     def test_inventory_does_not_claim_collection_or_execution(self):
         root = self._root()
         (root / "tests" / "test_empty.py").write_text(
