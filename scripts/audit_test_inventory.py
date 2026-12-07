@@ -65,9 +65,32 @@ class _ModuleInventory(ast.NodeVisitor):
         self.subprocess_calls: list[dict[str, Any]] = []
         self.pytest_fixtures: list[dict[str, Any]] = []
         self.parametrize_decorators: list[dict[str, Any]] = []
+        self.classes: list[dict[str, Any]] = []
+        self.module_aliases: dict[str, str] = {}
+        self.base_aliases: dict[str, str] = {}
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for item in node.names:
+            if item.name == "unittest":
+                self.module_aliases[item.asname or "unittest"] = "unittest"
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module in {"unittest", "unittest.case"}:
+            for item in node.names:
+                if item.name in {"TestCase", "IsolatedAsyncioTestCase"}:
+                    self.base_aliases[item.asname or item.name] = (
+                        f"unittest.{item.name}"
+                    )
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         qualified = ".".join([*self.class_stack, node.name])
+        self.classes.append({
+            "name": qualified,
+            "simple_name": node.name,
+            "module_level": not self.class_stack,
+            "bases": [_call_name(base) for base in node.bases],
+            "line": node.lineno,
+        })
         for decorator in node.decorator_list:
             name = _decorator_name(decorator)
             if name.rsplit(".", 1)[-1] in SKIP_DECORATORS:
@@ -131,6 +154,130 @@ class _ModuleInventory(ast.NodeVisitor):
                     })
 
 
+
+
+
+def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
+    """Estimate unittest discovery, including inherited test methods.
+
+    unittest loads every module-level TestCase subclass and includes inherited
+    test_* methods. AST declaration counts alone undercount this common pattern.
+    Dynamic load_tests hooks and externally defined TestCase bases are reported
+    separately because static analysis cannot safely resolve them.
+    """
+    classes = {
+        item["simple_name"]: item
+        for item in visitor.classes
+        if item["module_level"]
+    }
+    own_methods: dict[str, set[str]] = {name: set() for name in classes}
+    for item in visitor.tests:
+        if "." not in item["name"]:
+            continue
+        owner, method = item["name"].rsplit(".", 1)
+        if owner in own_methods:
+            own_methods[owner].add(method)
+
+    direct_test_bases = {
+        "TestCase",
+        "unittest.TestCase",
+        "unittest.case.TestCase",
+        "IsolatedAsyncioTestCase",
+        "unittest.IsolatedAsyncioTestCase",
+    }
+
+    def normalize_base(base: str) -> str:
+        if base in visitor.base_aliases:
+            return visitor.base_aliases[base]
+        first, separator, rest = base.partition(".")
+        if separator and first in visitor.module_aliases:
+            return visitor.module_aliases[first] + "." + rest
+        return base
+
+    unresolved: set[str] = set()
+    testcase_cache: dict[str, bool] = {}
+
+    def is_test_case(name: str, active: set[str] | None = None) -> bool:
+        if name in testcase_cache:
+            return testcase_cache[name]
+        active = set() if active is None else active
+        if name in active or name not in classes:
+            return False
+        active.add(name)
+        result = False
+        for raw_base in classes[name]["bases"]:
+            base = normalize_base(raw_base)
+            if base in direct_test_bases:
+                result = True
+                break
+            simple = base.rsplit(".", 1)[-1]
+            if simple in classes and is_test_case(simple, active):
+                result = True
+                break
+            if simple.endswith("TestCase") or "Test" in simple:
+                unresolved.add(f"{name}:{base}")
+        active.remove(name)
+        testcase_cache[name] = result
+        return result
+
+    methods_cache: dict[str, set[str]] = {}
+
+    def discovered_methods(name: str, active: set[str] | None = None) -> set[str]:
+        if name in methods_cache:
+            return set(methods_cache[name])
+        active = set() if active is None else active
+        if name in active:
+            return set(own_methods.get(name, set()))
+        active.add(name)
+        methods = set(own_methods.get(name, set()))
+        for raw_base in classes[name]["bases"]:
+            base = normalize_base(raw_base)
+            simple = base.rsplit(".", 1)[-1]
+            if simple in classes and is_test_case(simple):
+                methods.update(discovered_methods(simple, active))
+        active.remove(name)
+        methods_cache[name] = set(methods)
+        return methods
+
+    test_case_names = sorted(name for name in classes if is_test_case(name))
+    class_records = []
+    inherited_total = 0
+    discovery_total = 0
+    for name in test_case_names:
+        all_methods = discovered_methods(name)
+        own = own_methods[name]
+        inherited = all_methods - own
+        inherited_total += len(inherited)
+        discovery_total += len(all_methods)
+        class_records.append({
+            "class": name,
+            "bases": classes[name]["bases"],
+            "line": classes[name]["line"],
+            "own_test_methods": sorted(own),
+            "inherited_test_methods": sorted(inherited),
+            "unittest_discovery_method_count": len(all_methods),
+        })
+
+    load_tests_hooks = [
+        item["name"] for item in visitor.tests
+        if item["name"] == "load_tests"
+    ]
+    return {
+        "unittest_test_case_class_count": len(test_case_names),
+        "unittest_discovery_test_count": discovery_total,
+        "inherited_test_method_count": inherited_total,
+        "unresolved_test_case_bases": sorted(unresolved),
+        "unittest_test_classes": class_records,
+        "has_load_tests_hook": "load_tests" in load_tests_hooks,
+        "estimate_kind": "static_local_inheritance",
+        "estimate_limit": (
+            "Static estimate includes module-level local TestCase inheritance; "
+            "dynamic load_tests hooks, metaclass generation and external bases "
+            "may change actual unittest collection."
+        ),
+    }
+
+
 def inventory_repository(root: Path) -> dict[str, Any]:
     """Inventory tests/test_*.py without importing or executing repository code."""
     root = root.resolve()
@@ -156,6 +303,7 @@ def inventory_repository(root: Path) -> dict[str, Any]:
 
         visitor = _ModuleInventory()
         visitor.visit(tree)
+        unittest_inventory = _unittest_discovery_inventory(visitor)
         modules.append({
             "path": relative,
             "class_count": sum(isinstance(node, ast.ClassDef) for node in ast.walk(tree)),
@@ -167,6 +315,7 @@ def inventory_repository(root: Path) -> dict[str, Any]:
             "pytest_fixtures": sorted(visitor.pytest_fixtures, key=lambda item: (item["line"], item["function"])),
             "parametrize_decorators": sorted(visitor.parametrize_decorators, key=lambda item: (item["line"], item["function"])),
             "subprocess_calls": sorted(visitor.subprocess_calls, key=lambda item: (item["line"], item["function"])),
+            **unittest_inventory,
         })
 
     valid_modules = [item for item in modules if "parse_error" not in item]
@@ -183,10 +332,14 @@ def inventory_repository(root: Path) -> dict[str, Any]:
         "pytest_fixture_count": sum(len(item["pytest_fixtures"]) for item in valid_modules),
         "parametrize_decorator_count": sum(len(item["parametrize_decorators"]) for item in valid_modules),
         "subprocess_call_count": sum(len(item["subprocess_calls"]) for item in valid_modules),
+        "unittest_test_case_class_count": sum(item["unittest_test_case_class_count"] for item in valid_modules),
+        "unittest_discovery_test_count": sum(item["unittest_discovery_test_count"] for item in valid_modules),
+        "inherited_test_method_count": sum(item["inherited_test_method_count"] for item in valid_modules),
+        "unresolved_test_case_base_count": sum(len(item["unresolved_test_case_bases"]) for item in valid_modules),
         "modules": modules,
         "evidence_limit": (
-            "AST declarations do not establish test-runner collection, workflow selection, "
-            "execution, pass/fail, or target-host acceptance."
+            "AST declarations and static local-inheritance estimates do not establish actual "
+            "test-runner collection, workflow selection, execution, pass/fail, or target-host acceptance."
         ),
     }
 
