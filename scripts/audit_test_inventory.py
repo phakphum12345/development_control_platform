@@ -243,6 +243,23 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
         return methods
 
     test_case_names = sorted(name for name in classes if is_test_case(name))
+    test_method_counts: dict[tuple[str, str], int] = {}
+    for item in visitor.tests:
+        if "." not in item["name"]:
+            continue
+        owner, method = item["name"].rsplit(".", 1)
+        if owner in test_case_names:
+            key = (owner, method)
+            test_method_counts[key] = test_method_counts.get(key, 0) + 1
+    duplicate_test_definitions = [
+        {"class": owner, "method": method, "definition_count": count}
+        for (owner, method), count in sorted(test_method_counts.items())
+        if count > 1
+    ]
+    unittest_test_method_definition_count = sum(test_method_counts.values())
+    unittest_duplicate_test_definition_count = sum(
+        count - 1 for count in test_method_counts.values() if count > 1
+    )
     class_records = []
     inherited_total = 0
     overridden_total = 0
@@ -273,6 +290,9 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
 
     return {
         "unittest_test_case_class_count": len(test_case_names),
+        "unittest_test_method_definition_count": unittest_test_method_definition_count,
+        "unittest_duplicate_test_definition_count": unittest_duplicate_test_definition_count,
+        "unittest_duplicate_test_definitions": duplicate_test_definitions,
         "unittest_discovery_test_count": discovery_total,
         "inherited_test_method_count": inherited_total,
         "overridden_test_method_count": overridden_total,
@@ -343,10 +363,29 @@ def inventory_repository(root: Path) -> dict[str, Any]:
         "parametrize_decorator_count": sum(len(item["parametrize_decorators"]) for item in valid_modules),
         "subprocess_call_count": sum(len(item["subprocess_calls"]) for item in valid_modules),
         "unittest_test_case_class_count": sum(item["unittest_test_case_class_count"] for item in valid_modules),
+        "unittest_test_method_definition_count": sum(item["unittest_test_method_definition_count"] for item in valid_modules),
+        "unittest_duplicate_test_definition_count": sum(item["unittest_duplicate_test_definition_count"] for item in valid_modules),
+        "unittest_duplicate_test_definitions": [
+            {"path": item["path"], **duplicate}
+            for item in valid_modules
+            for duplicate in item["unittest_duplicate_test_definitions"]
+        ],
         "unittest_discovery_test_count": sum(item["unittest_discovery_test_count"] for item in valid_modules),
         "inherited_test_method_count": sum(item["inherited_test_method_count"] for item in valid_modules),
         "overridden_test_method_count": sum(item["overridden_test_method_count"] for item in valid_modules),
         "unresolved_test_case_base_count": sum(len(item["unresolved_test_case_bases"]) for item in valid_modules),
+        "test_count_reconciliation": {
+            "unittest_test_method_definitions": sum(item["unittest_test_method_definition_count"] for item in valid_modules),
+            "duplicate_definitions_collapsed": sum(item["unittest_duplicate_test_definition_count"] for item in valid_modules),
+            "inherited_methods_added": sum(item["inherited_test_method_count"] for item in valid_modules),
+            "static_unittest_discovery_count": sum(item["unittest_discovery_test_count"] for item in valid_modules),
+            "arithmetic_reconciles": (
+                sum(item["unittest_test_method_definition_count"] for item in valid_modules)
+                - sum(item["unittest_duplicate_test_definition_count"] for item in valid_modules)
+                + sum(item["inherited_test_method_count"] for item in valid_modules)
+                == sum(item["unittest_discovery_test_count"] for item in valid_modules)
+            ),
+        },
         "modules": modules,
         "evidence_limit": (
             "AST declarations and static local-inheritance estimates do not establish actual "
