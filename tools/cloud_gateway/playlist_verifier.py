@@ -318,11 +318,19 @@ def verify_playlist_queue(
                 or not _has_acceptance_criteria(current.get("body") or "")
                 or _dependencies(current.get("body") or "") != item["dependencies"]):
             raise PlaylistVerificationError("GitHub Issue changed during verification; refresh and retry", 409)
+        for dependency in item["dependencies"]:
+            current_dependency = fetch("/issues/" + str(dependency))
+            if not isinstance(current_dependency, dict) or current_dependency.get("state") != "closed":
+                raise PlaylistVerificationError("Dependency changed during verification; refresh and retry", 409)
     final_pulls = _pull_requests(fetch)
     for item in verified:
         current = fetch("/issues/" + str(item["number"]))
         if _linked_pull_requests(current, final_pulls):
             raise PlaylistVerificationError("Issue acquired a linked Pull Request during verification", 409)
+    last_ref = fetch("/git/ref/heads/main")
+    last_obj = last_ref.get("object") if isinstance(last_ref, dict) else None
+    if not isinstance(last_obj, dict) or last_obj.get("sha") != source_sha:
+        raise PlaylistVerificationError("Repository main changed during final verification; refresh and retry", 409)
 
     return {
         "schema_version": 1,

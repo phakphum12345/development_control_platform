@@ -39,14 +39,24 @@ class FakeGitHub:
             },
         }
         self.pulls = []
+        self.ref_reads = 0
+        self.dependency_reads = 0
+        self.flip_main_after_first_read = False
+        self.reopen_dependency_after_first_read = False
 
     def __call__(self, path):
         if path == "/git/ref/heads/main":
-            return {"object": {"sha": MAIN}}
+            self.ref_reads += 1
+            sha = "b" * 40 if self.flip_main_after_first_read and self.ref_reads > 1 else MAIN
+            return {"object": {"sha": sha}}
         if path.startswith("/issues/"):
             number = int(path.rsplit("/", 1)[1])
             if number not in self.issues:
                 raise PlaylistVerificationError("not found", 409)
+            if number == 41:
+                self.dependency_reads += 1
+                if self.reopen_dependency_after_first_read and self.dependency_reads > 1:
+                    return {**self.issues[number], "state": "open"}
             return self.issues[number]
         if path.startswith("/pulls?"):
             return self.pulls
@@ -154,6 +164,17 @@ class PlaylistVerifierTests(unittest.TestCase):
             "state": "closed",
         }]
         with self.assertRaisesRegex(PlaylistVerificationError, "linked Pull Request"):
+            self.verify()
+
+    def test_rejects_dependency_reopened_during_verification(self):
+        self.github.issues[42]["body"] += "\n## Dependencies\n- #41\n"
+        self.github.reopen_dependency_after_first_read = True
+        with self.assertRaisesRegex(PlaylistVerificationError, "Dependency changed during verification"):
+            self.verify(queue_for(dependencies=[41]))
+
+    def test_rejects_main_sha_change_during_verification(self):
+        self.github.flip_main_after_first_read = True
+        with self.assertRaisesRegex(PlaylistVerificationError, "main changed during verification"):
             self.verify()
 
     def test_rejects_client_fabricated_title_even_when_issue_exists(self):
