@@ -6,6 +6,9 @@ on:
       - ".github/workflows/dcp-automation-controller.yml"
       - "tools/dcp_automation_controller.py"
       - "tests/test_dcp_automation_controller.py"
+      - "tests/test_worker_tasks.py"
+      - "tools/cloud_gateway/worker_tasks.py"
+      - "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md"
       - "tests/work_playlist.test.cjs"
       - "dashboard/index.html"
       - "dashboard/work-playlist.js"
@@ -46,6 +49,9 @@ jobs:
 
       - name: Test queue planner
         run: python -m unittest tests.test_dcp_automation_controller -v
+
+      - name: Test durable worker task store
+        run: python -m unittest tests.test_worker_tasks -v
 
       - name: Test Work Playlist controls and queue logic
         run: node --test tests/work_playlist.test.cjs
