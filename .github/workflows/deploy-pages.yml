@@ -1,12 +1,13 @@
 name: Deploy Development Control Platform to GitHub Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "dashboard/**"
-      - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
+    inputs:
+      confirm_deployment:
+        description: "I explicitly approve publishing the current main Dashboard to GitHub Pages"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +18,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ inputs.confirm_deployment == true }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

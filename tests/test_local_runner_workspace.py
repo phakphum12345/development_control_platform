@@ -180,7 +180,7 @@ class WorkspaceManagerTests(unittest.TestCase):
         self.assertEqual(self.manager.get(job["id"], "runner-e2e"), workspace)
         self.manager.cleanup(job["id"], "runner-e2e")
         self.assertFalse(workspace.exists())
-        completed = store.finish(job["id"], "runner-e2e", "cancelled",
+        completed = store.finish(job["id"], "runner-e2e", claimed["lease_generation"], "cancelled",
                                  {"workspace_cleaned": True})
         self.assertEqual(completed["state"], "cancelled")
 
