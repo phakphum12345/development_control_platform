@@ -71,7 +71,7 @@ def plan_queue(queue: dict[str, Any], *, source_sha: str,
     if queue.get("mode") != "read-only-planning":
         raise PolicyError("input is not the approved read-only #267 queue format")
     policy = queue.get("policy") or {}
-    if policy.get("mutations_enabled") is not False or policy.get("code_execution_enabled") is not False:
+    if (policy.get("mutations_enabled") is not False\n            or policy.get("code_execution_enabled") is not False\n            or policy.get("merge_enabled") is not False):
         raise PolicyError("queue policy is not read-only; refusing input")
     ready = queue.get("ready_queue")
     if not isinstance(ready, list):
