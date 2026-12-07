@@ -70,6 +70,20 @@
     if (!response.ok) throw new Error("GitHub API HTTP " + response.status);
     return response.json();
   }
+  function durableStatus(tasks) {
+    if (!tasks.length) return "No durable tasks";
+    const states = [...new Set(tasks.map((task) => String(task.state || "UNKNOWN")))];
+    const sources = [...new Set(tasks.map((task) => task.source_sha)
+      .filter((sha) => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha)))];
+    const updated = tasks.map((task) => task.updated_at)
+      .filter((value) => typeof value === "string" && Number.isFinite(Date.parse(value)))
+      .sort().at(-1);
+    const status = states.join(", ");
+    const source = sources.length === 1 ? "main " + sources[0].slice(0, 12)
+      : sources.length > 1 ? sources.length + " source snapshots" : "source unavailable";
+    const timestamp = updated ? "task updated " + new Date(updated).toLocaleString() : "update time unavailable";
+    return status + " · " + source + " · " + timestamp;
+  }
   async function refreshDurableTasks() {
     const response = await fetch("/api/automation/tasks", {
       method: "GET", credentials: "same-origin", cache: "no-store",
@@ -84,9 +98,10 @@
     const metric = $("wp-durable-tasks");
     if (metric) metric.textContent = String(durableTaskCount);
     const status = $("wp-durable-state");
-    if (status) status.textContent = data.tasks.length
-      ? [...new Set(data.tasks.map((task) => task.state))].join(", ")
-      : "No durable tasks";
+    if (status) {
+      status.textContent = durableStatus(data.tasks);
+      status.title = [...new Set(data.tasks.map((task) => task.source_sha).filter(Boolean))].join("\n");
+    }
     return data.tasks;
   }
   function labelsOf(issue) {
@@ -409,7 +424,10 @@
       persist(); render();
       durableTaskCount = data.tasks.length;
       if ($("wp-durable-tasks")) $("wp-durable-tasks").textContent = String(durableTaskCount);
-      if ($("wp-durable-state")) $("wp-durable-state").textContent = "ELIGIBLE";
+      if ($("wp-durable-state")) {
+        $("wp-durable-state").textContent = durableStatus(data.tasks);
+        $("wp-durable-state").title = [...new Set(data.tasks.map((task) => task.source_sha).filter(Boolean))].join("\n");
+      }
       setMessage("Persisted " + data.accepted + " durable planning task(s). This does not execute code or modify the repository.", "ready");
     } catch (error) {
       setMessage("Durable planning was not started: " + error.message, "error");

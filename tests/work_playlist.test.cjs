@@ -71,7 +71,10 @@ function harness() {
       calls.push({ url, options, payload: JSON.parse(options.body) });
       return { ok: true, status: 200, json: async () => ({
         execution_enabled: false, accepted: 2,
-        tasks: [{ task_id: "task-1", state: "ELIGIBLE" }, { task_id: "task-2", state: "ELIGIBLE" }]
+        tasks: [
+          { task_id: "task-1", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" },
+          { task_id: "task-2", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" }
+        ]
       }) };
     }
     const data = url.includes("/issues?") ? issues : pulls;
@@ -104,6 +107,9 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
   assert.equal(calls[0].payload.queue.policy.code_execution_enabled, false);
   assert.equal(elements["wp-durable-tasks"].textContent, "2");
+  assert.match(elements["wp-durable-state"].textContent, /ELIGIBLE · main a{12}/);
+  assert.match(elements["wp-durable-state"].textContent, /task updated/);
+  assert.equal(elements["wp-durable-state"].title, "a".repeat(40));
   elements["wp-pause"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PAUSED");
   elements["wp-resume"].listeners.click();
