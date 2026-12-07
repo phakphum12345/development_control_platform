@@ -190,3 +190,11 @@ This append-only checkpoint supersedes none of the historical counts above. Earl
 - Dashboard Code Navigator has 24 mapped views after Work Playlist PR #280.
 - Work Playlist is a public-read-only Issue/PR planner with browser-local checkpoint; it does not execute code or mutate GitHub.
 - WP00-A remains IN_PROGRESS; see [current inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md).
+
+
+## Current-main delivery checkpoint — 2026-12-07
+
+- Exact main: df375e593d64e089fb2f1c585841ca54ff58d230. Recursive tree: 395 files / 29 directories. Open register: 39 Issues / 32 PRs.
+- Post-merge main CI: Validate, Recovery, CEEP and Local-first all SUCCESS. CEEP: 1,184 tests, 43 skipped, 0 failures.
+- WP00-A #231 remains IN_PROGRESS; #232 remains gated. PR #282 is synchronized and exact-head CI green. PR #289 is the active code/test inventory correction and is not merged.
+- Tenant/resource authorization remains UNKNOWN at documented routes; do not promote role checks or focused test names to tenant-isolation PASS.
