@@ -28,6 +28,8 @@ from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
 from .job_control import JobConflict, JobNotFound, JobStore
+from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
+from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
 from .runner_registry import RunnerRegistry, WorkerNotFound
 from .scheduler import RunnerScheduler, RunnerNotEligible, RunnerNotRegistered
@@ -186,6 +188,16 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
         def job_store(self):
             return getattr(service, "job_store", None)
 
+        def worker_task_store(self):
+            jobs = self.job_store()
+            if jobs is None:
+                return None
+            store = getattr(service, "worker_task_store", None)
+            if store is None:
+                store = WorkerTaskStore(jobs)
+                service.worker_task_store = store
+            return store
+
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
 
@@ -272,7 +284,16 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
             return {key: row.get(key) for key in keys}
 
         @staticmethod
-        def public_job(row, include_checkpoint=False):
+        def public_worker_task(row):
+            return {key: row.get(key) for key in (
+                "task_id", "repository", "issue_number", "title", "issue_url",
+                "revision", "source_sha", "policy_version", "dependencies",
+                "state", "version", "lease_generation", "checkpoint_seq",
+                "checkpoint_sha256", "checkpoint_integrity", "created_at", "updated_at",
+            )}
+
+        @staticmethod
+        def public_job(row, include_checkpoint=False, include_lease_generation=False):
             keys = ("id", "repository", "commit_sha", "target", "state",
                     "created_at", "updated_at", "worker", "last_worker",
                     "lease_until", "cancel_at", "result", "error_code",
@@ -281,6 +302,8 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
             public = {key: row.get(key) for key in keys}
             if include_checkpoint:
                 public["checkpoint"] = row.get("checkpoint")
+            if include_lease_generation:
+                public["lease_generation"] = row.get("lease_generation")
             payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
             public["source_type"] = payload.get("source_type", "github")
             public["source_id"] = payload.get("source_id", row.get("repository"))
@@ -332,6 +355,24 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if path == "/api/automation/tasks":
+                identity = self.proxy_identity()
+                if not identity:
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    return self.send_json(403, {"error": "owner role required"})
+                tasks = self.worker_task_store()
+                if tasks is None:
+                    return self.send_json(503, {"error": "automation task store unavailable"})
+                try:
+                    rows = tasks.list_recent(200)
+                    return self.send_json(200, {
+                        "mode": "durable-planning-only",
+                        "execution_enabled": False,
+                        "tasks": [self.public_worker_task(row) for row in rows],
+                    })
+                except Exception:
+                    return self.send_json(503, {"error": "automation task read failed"})
             if path.startswith("/api/recon/"):
                 identity = self.proxy_identity()
                 if not identity:
@@ -872,6 +913,55 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path == "/api/automation/tasks/plan":
+                identity = self.proxy_identity()
+                if not identity:
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    return self.send_json(403, {"error": "owner role required"})
+                if not self.same_origin():
+                    return self.send_json(403, {"error": "same-origin request required"})
+                if not self.csrf_valid(identity):
+                    return self.send_json(403, {"error": "CSRF validation failed"})
+                tasks = self.worker_task_store()
+                if tasks is None:
+                    return self.send_json(503, {"error": "automation task store unavailable"})
+                try:
+                    body = self.body(max_bytes=131072)
+                    if set(body) != {"source_sha", "queue"}:
+                        return self.send_json(400, {"error": "request must contain source_sha and queue only"})
+                    source_sha = body.get("source_sha")
+                    queue = body.get("queue")
+                    if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+                        return self.send_json(400, {"error": "valid source SHA is required"})
+                    if not isinstance(queue, dict):
+                        return self.send_json(400, {"error": "planner queue object is required"})
+                    # Browser data selects candidates only; eligibility is rebuilt from GitHub truth.
+                    # The bounded verifier fails closed before any durable enqueue or task-state change.
+                    verified_queue = verify_playlist_queue(
+                        queue, source_sha,
+                        repository="phakphum12345/development_control_platform",
+                    )
+                    rows = tasks.enqueue(
+                        verified_queue, repository="phakphum12345/development_control_platform",
+                        source_sha=source_sha,
+                    )
+                    return self.send_json(200, {
+                        "mode": "durable-planning-only",
+                        "execution_enabled": False,
+                        "accepted": len(rows),
+                        "tasks": [self.public_worker_task(row) for row in rows],
+                    })
+                except PlaylistVerificationError as exc:
+                    return self.send_json(exc.status_code, {"error": str(exc)})
+                except WorkerTaskPolicyError as exc:
+                    return self.send_json(400, {"error": str(exc)})
+                except JobConflict:
+                    return self.send_json(409, {"error": "automation task idempotency conflict"})
+                except PolicyDenied as exc:
+                    return self.send_json(exc.status_code, {"error": str(exc)})
+                except Exception:
+                    return self.send_json(503, {"error": "automation task planning failed"})
             if path == "/api/terminal/jobs":
                 identity = self.proxy_identity()
                 if not identity:
@@ -1457,49 +1547,40 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                                 return self.send_json(409, {"error": "Runner is offline or draining"})
                         else:
                             return self.send_json(503, {"error": "Runner Registry unavailable; refusing unfiltered job claim"})
-                        return self.send_json(200, {"job": self.public_job(row, include_checkpoint=True) if row else None})
+                        return self.send_json(200, {"job": self.public_job(row, include_checkpoint=True, include_lease_generation=True) if row else None})
                     parts = path[len("/v1/runner/"):].split("/")
                     if len(parts) != 2 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
                         return self.send_json(404, {"error": "not found"})
                     job_id, action = parts
                     if action == "terminal-grant":
                         payload = self.body()
-                        if set(payload) != {"authorization_id"}:
+                        if set(payload) != {"authorization_id", "lease_generation"}:
                             return self.send_json(400, {"error": "Terminal grant verification fields are invalid"})
-                        job = jobs.get(job_id)
-                        now_iso = datetime.now(timezone.utc).isoformat()
-                        if (not job or job.get("state") != "running"
-                                or job.get("worker") != worker
-                                or not job.get("lease_until")
-                                or job["lease_until"] <= now_iso):
-                            return self.send_json(409, {"error": "active Runner Job lease required"})
-                        job_payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
-                        if (job.get("target") != "terminal_script"
-                                or job_payload.get("source_type") != "terminal_script"):
-                            return self.send_json(409, {"error": "Job is not a Terminal execution job"})
-                        grant_id = payload.get("authorization_id")
-                        if grant_id != job_payload.get("authorization_id"):
-                            return self.send_json(403, {"error": "grant reference does not match the queued Job"})
-                        grants = self.terminal_grant_store()
-                        if grants is None:
-                            return self.send_json(503, {"error": "Terminal grant storage unavailable"})
                         try:
-                            grants.bind_job(grant_id, job_id=job_id, worker_id=worker)
-                            result = grants.consume_for_job(
-                                grant_id, job_id=job_id, worker_id=worker,
-                                project_id=job_payload.get("project_id"),
-                                workspace_id=job_payload.get("workspace_id"),
-                                snapshot_sha256=job_payload.get("snapshot_sha256"),
-                                template_id=job_payload.get("template_id"),
-                                template_digest=job_payload.get("template_digest"),
-                                parameters_sha256=job_payload.get("parameters_sha256"),
-                                action="terminal.read_only",
-                            )
-                            return self.send_json(200, {"grant": result})
+                            with jobs.lease_guard(job_id, worker, payload.get("lease_generation")):
+                                job = jobs.get(job_id)
+                                if not job or job.get("state") != "running":
+                                    return self.send_json(409, {"error": "active Runner Job lease required"})
+                                job_payload = job.get("payload") if isinstance(job.get("payload"), dict) else {}
+                                if (job.get("target") != "terminal_script" or job_payload.get("source_type") != "terminal_script"):
+                                    return self.send_json(409, {"error": "Job is not a Terminal execution job"})
+                                grant_id = payload.get("authorization_id")
+                                if grant_id != job_payload.get("authorization_id"):
+                                    return self.send_json(403, {"error": "grant reference does not match the queued Job"})
+                                grants = self.terminal_grant_store()
+                                if grants is None:
+                                    return self.send_json(503, {"error": "Terminal grant storage unavailable"})
+                                grants.bind_job(grant_id, job_id=job_id, worker_id=worker)
+                                result = grants.consume_for_job(
+                                    grant_id, job_id=job_id, worker_id=worker,
+                                    project_id=job_payload.get("project_id"), workspace_id=job_payload.get("workspace_id"),
+                                    snapshot_sha256=job_payload.get("snapshot_sha256"), template_id=job_payload.get("template_id"),
+                                    template_digest=job_payload.get("template_digest"), parameters_sha256=job_payload.get("parameters_sha256"),
+                                    action="terminal.read_only",
+                                )
+                                return self.send_json(200, {"grant": result})
                         except TerminalGrantError as exc:
                             return self.send_json(403, {"error": str(exc)})
-                        except ValueError as exc:
-                            return self.send_json(400, {"error": str(exc)})
                     if action == "artifacts":
                         artifacts = self.artifact_store()
                         if artifacts is None:
@@ -1513,8 +1594,13 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                         if not 1 <= size <= artifacts.max_artifact_bytes:
                             return self.send_json(413, {"error": "artifact size is outside allowed bounds"})
                         try:
+                            raw_generation = self.headers.get("X-DCP-Lease-Generation", "")
+                            try:
+                                lease_generation = int(raw_generation)
+                            except (TypeError, ValueError):
+                                return self.send_json(400, {"error": "valid lease generation required"})
                             metadata = artifacts.store(
-                                jobs, job_id, worker,
+                                jobs, job_id, worker, lease_generation,
                                 self.headers.get("X-DCP-Artifact-Name", ""),
                                 self.rfile, size,
                             )
@@ -1523,18 +1609,18 @@ def make_handler(service, token, proxy_secret=None, public_origin=None, runner_t
                             return self.send_json(409, {"error": str(exc)})
                     payload = self.body(max_bytes=40 * 1024) if action == "checkpoint" else self.body()
                     if action == "heartbeat":
-                        row = jobs.heartbeat(job_id, worker, payload.get("lease_seconds", 30))
+                        row = jobs.heartbeat(job_id, worker, payload.get("lease_generation"), payload.get("lease_seconds", 30))
                         return self.send_json(200, self.public_job(row))
                     if action == "checkpoint":
                         row = jobs.checkpoint(
-                            job_id, worker, payload.get("sequence"), payload.get("checkpoint")
+                            job_id, worker, payload.get("lease_generation"), payload.get("sequence"), payload.get("checkpoint")
                         )
                         return self.send_json(200, self.public_job(row, include_checkpoint=True))
                     if action == "logs":
-                        jobs.append_log(job_id, worker, payload.get("message"), payload.get("stream", "stdout"))
+                        jobs.append_log(job_id, worker, payload.get("lease_generation"), payload.get("message"), payload.get("stream", "stdout"))
                         return self.send_json(202, {"accepted": True})
                     if action == "finish":
-                        row = jobs.finish(job_id, worker, payload.get("outcome"),
+                        row = jobs.finish(job_id, worker, payload.get("lease_generation"), payload.get("outcome"),
                                           payload.get("result"), payload.get("error_code"))
                         return self.send_json(200, self.public_job(row))
                     return self.send_json(404, {"error": "not found"})

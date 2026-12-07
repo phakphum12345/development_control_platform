@@ -6,6 +6,17 @@ on:
       - ".github/workflows/dcp-automation-controller.yml"
       - "tools/dcp_automation_controller.py"
       - "tests/test_dcp_automation_controller.py"
+      - "tests/test_worker_tasks.py"
+      - "tests/test_playlist_verifier.py"
+      - "tests/test_cloud_gateway.py"
+      - "tools/cloud_gateway/worker_tasks.py"
+      - "tools/cloud_gateway/playlist_verifier.py"
+      - "tools/cloud_gateway/server.py"
+      - "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md"
+      - "tests/work_playlist.test.cjs"
+      - "dashboard/index.html"
+      - "dashboard/work-playlist.js"
+      - "docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md"
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -36,8 +47,25 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
       - name: Test queue planner
         run: python -m unittest tests.test_dcp_automation_controller -v
+
+      - name: Test durable worker task store
+        run: python -m unittest tests.test_worker_tasks -v
+
+      - name: Test server-verified Play readiness and adversarial cases
+        run: python -m unittest tests.test_playlist_verifier -v
+
+      - name: Test authenticated durable Play API
+        run: python -m unittest tests.test_cloud_gateway.AutomationWorkerHTTPTests -v
+
+      - name: Test Work Playlist controls and queue logic
+        run: node --test tests/work_playlist.test.cjs
 
       - name: Build work queue
         env:
