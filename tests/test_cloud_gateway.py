@@ -236,13 +236,13 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
  def headers(self,method,path,role="owner",csrf=True):
   subject="owner@example.test"; session="session-id-0123456789"; timestamp=str(int(time.time())); nonce=uuid.uuid4().hex
-  canonical="\\n".join((method,path,subject,role,session,timestamp,nonce)).encode()
+  canonical="\n".join((method,path,subject,role,session,timestamp,nonce)).encode()
   signature=hmac.new(self.secret.encode(),canonical,hashlib.sha256).hexdigest()
   headers={"Origin":self.origin,"X-DCP-User":subject,"X-DCP-Role":role,
    "X-DCP-Session":session,"X-DCP-Auth-Timestamp":timestamp,"X-DCP-Auth-Nonce":nonce,
    "X-DCP-Auth-Signature":signature,"Accept":"application/json"}
   if csrf:
-   message="csrf\\n"+subject+"\\n"+session
+   message="csrf\n"+subject+"\n"+session
    headers["X-CSRF-Token"]=hmac.new(self.secret.encode(),message.encode(),hashlib.sha256).hexdigest()
   return headers
  def request(self,method,path,payload=None,role="owner",csrf=True,origin=None):
