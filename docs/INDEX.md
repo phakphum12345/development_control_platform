@@ -39,7 +39,6 @@
 
 
 ## Historical WP-00 reference material
-- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
 - [2026-11-19 Repository Inventory](archive/DCP-REPOSITORY-INVENTORY-2026-11-19-HISTORICAL.md) — detailed historical path and source inventory; counts are not current.
 - [2026-11-19 Architecture and Dependency Map](archive/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP-2026-11-19-HISTORICAL.md) — preserved component and dependency analysis.
 - [2026-11-19 Implementation Status](archive/DCP-IMPLEMENTATION-STATUS-2026-11-19-HISTORICAL.md) — historical capability and blocker register.
