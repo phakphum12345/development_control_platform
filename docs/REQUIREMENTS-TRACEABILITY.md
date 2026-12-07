@@ -244,3 +244,10 @@ Do not change any RQ or requirement status to PASS based only on source presence
 | Autonomous code execution / branch authoring | Not implemented | #274/#276 gates | NOT IMPLEMENTED; separate approval required |
 
 WP00-A full route/auth/tenant/source-to-test matrix remains open; see current inventory.
+
+
+## Current-main requirements evidence — 2026-12-07
+
+- Current source-to-test evidence and exact source blob SHAs are in DCP-WP00A-LIVE-INVENTORY-2026-12-07.md.
+- Work Playlist server-verified readiness and durable planning-only API are present on main; zero open Issues currently carry dcp:automation-ready. Issue #288 remains open for live Dashboard → Play → durable-plan E2E evidence.
+- Route/tenant ownership gaps remain assigned to #233–#235. No tenant-isolation PASS is claimed.
