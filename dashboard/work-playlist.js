@@ -16,6 +16,7 @@
   });
   let state = loadState();
   let refreshing = false;
+  let durableTaskCount = null;
 
   function loadState() {
     try {
@@ -60,6 +61,33 @@
     }
     if (url) throw new Error("GitHub pagination exceeded the safe 10-page limit");
     return items;
+  }
+  async function githubGet(path) {
+    const response = await fetch(API + path, {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error("GitHub API HTTP " + response.status);
+    return response.json();
+  }
+  async function refreshDurableTasks() {
+    const response = await fetch("/api/automation/tasks", {
+      method: "GET", credentials: "same-origin", cache: "no-store",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) throw new Error("Dashboard task API HTTP " + response.status);
+    const data = await response.json();
+    if (data.execution_enabled !== false || !Array.isArray(data.tasks)) {
+      throw new Error("Dashboard returned an invalid worker task status");
+    }
+    durableTaskCount = data.tasks.length;
+    const metric = $("wp-durable-tasks");
+    if (metric) metric.textContent = String(durableTaskCount);
+    const status = $("wp-durable-state");
+    if (status) status.textContent = data.tasks.length
+      ? [...new Set(data.tasks.map((task) => task.state))].join(", ")
+      : "No durable tasks";
+    return data.tasks;
   }
   function labelsOf(issue) {
     return (issue.labels || []).map((label) => typeof label === "string" ? label : label.name || "");
@@ -204,7 +232,7 @@
     $("wp-mode").textContent = state.mode;
     $("wp-current").textContent = state.selected ? "#" + state.selected : "None";
     $("wp-refreshed").textContent = state.refreshedAt ? new Date(state.refreshedAt).toLocaleString() : "Not refreshed";
-    $("wp-play").disabled = refreshing || !summary || !(summary.ready + summary.plannable);
+    $("wp-play").disabled = refreshing || !summary || !summary.ready;
     $("wp-pause").disabled = state.mode !== "PLAYING";
     $("wp-resume").disabled = state.mode !== "PAUSED";
     $("wp-stop").disabled = state.mode === "STOPPED";
@@ -214,7 +242,9 @@
       ? "#" + active.number + " — " + active.title
       : "No eligible task selected";
     $("wp-worker-note").textContent =
-      "Planner mode only. No code, branch, issue, PR, runner, or deployment actions are performed. Worker execution is not connected yet.";
+      "Play persists durable planning tasks only for Issues with the explicit dcp:automation-ready label and no unresolved dependencies or linked PR. It does not execute code, change repository files, create branches/PRs, operate Runners, or merge. Pause/Resume/Stop/Next remain local planner controls.";
+    const durableMetric = $("wp-durable-tasks");
+    if (durableMetric && durableTaskCount !== null) durableMetric.textContent = String(durableTaskCount);
     if (!summary) {
       $("wp-queue").innerHTML = '<div class="empty">Load live GitHub data to build the playlist.</div>';
       return;
@@ -295,6 +325,13 @@
         state.selected = null; state.cursor = -1;
       }
       persist(); render();
+      refreshDurableTasks().catch(() => {
+        durableTaskCount = null;
+        const metric = $("wp-durable-tasks");
+        if (metric) metric.textContent = "Unavailable";
+        const durableState = $("wp-durable-state");
+        if (durableState) durableState.textContent = "Owner API unavailable";
+      });
       setMessage("Live GitHub snapshot loaded. " + queue.summary.openIssues + " open issues and " +
         queue.summary.openPRs + " open PRs; " + (queue.summary.ready + queue.summary.plannable) +
         " items available for human planning (" + queue.summary.ready + " automation-labeled, " +
@@ -307,14 +344,78 @@
       render();
     }
   }
-  function play() {
-    if (!state.summary || !(state.summary.ready + state.summary.plannable)) return;
-    state.mode = "PLAYING";
-    if (!state.selected || !state.readyOrder.includes(state.selected)) {
-      state.cursor = 0; state.selected = state.readyOrder[0];
+  async function play() {
+    if (!state.summary || !state.summary.ready) return;
+    const readyRows = state.issues.filter((row) => row.status === "READY");
+    if (!readyRows.length) {
+      setMessage("No Issues have the explicit dcp:automation-ready label. Human triage is required; nothing was enqueued.", "unknown");
+      return;
     }
-    persist(); render();
-    setMessage("Playlist started in planner mode. Use Next Eligible to advance; no worker is connected.", "ready");
+    const button = $("wp-play");
+    button.disabled = true;
+    setMessage("Preparing a durable, read-only planning snapshot…", "unknown");
+    try {
+      const [ref, sessionResponse] = await Promise.all([
+        githubGet("/git/ref/heads/main"),
+        fetch("/api/auth/session", { method: "GET", credentials: "same-origin", cache: "no-store",
+          headers: { Accept: "application/json" } })
+      ]);
+      if (!ref.object || !/^[0-9a-f]{40}$/.test(ref.object.sha || "")) {
+        throw new Error("GitHub main reference is invalid");
+      }
+      if (!sessionResponse.ok) throw new Error("Owner session is required for durable planning");
+      const session = await sessionResponse.json();
+      if (session.authenticated !== true || typeof session.csrfToken !== "string" || session.csrfToken.length < 16) {
+        throw new Error("Owner sign-in and server-issued CSRF token are required");
+      }
+      const queue = {
+        schema_version: 1,
+        mode: "read-only-planning",
+        policy: {
+          ready_label: "dcp:automation-ready",
+          mutations_enabled: false,
+          code_execution_enabled: false,
+          merge_enabled: false
+        },
+        summary: { ready_candidates: readyRows.length },
+        ready_queue: readyRows.map((row) => ({
+          number: row.number, title: row.title, url: row.url,
+          revision: row.updatedAt, dependencies: row.dependencies,
+          labels: row.labels, status: row.status,
+          openDependencies: row.openDependencies,
+          missingDependencies: row.missingDependencies,
+          pullRequests: row.pullRequests
+        }))
+      };
+      const response = await fetch("/api/automation/tasks/plan", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: {
+          "Content-Type": "application/json", Accept: "application/json",
+          "X-CSRF-Token": session.csrfToken
+        },
+        body: JSON.stringify({ source_sha: ref.object.sha, queue })
+      });
+      let data = {};
+      try { data = await response.json(); } catch (_) {}
+      if (!response.ok) throw new Error(data.error || ("Dashboard task API HTTP " + response.status));
+      if (data.execution_enabled !== false || !Array.isArray(data.tasks)) {
+        throw new Error("Dashboard did not confirm planning-only mode");
+      }
+      state.mode = "PLAYING";
+      if (!state.selected || !state.readyOrder.includes(state.selected)) {
+        state.cursor = state.readyOrder.indexOf(readyRows[0].number);
+        state.selected = readyRows[0].number;
+      }
+      persist(); render();
+      durableTaskCount = data.tasks.length;
+      if ($("wp-durable-tasks")) $("wp-durable-tasks").textContent = String(durableTaskCount);
+      if ($("wp-durable-state")) $("wp-durable-state").textContent = "ELIGIBLE";
+      setMessage("Persisted " + data.accepted + " durable planning task(s). This does not execute code or modify the repository.", "ready");
+    } catch (error) {
+      setMessage("Durable planning was not started: " + error.message, "error");
+    } finally {
+      button.disabled = !state.summary || !state.summary.ready;
+    }
   }
   function pause() {
     if (state.mode !== "PLAYING") return;
