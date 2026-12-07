@@ -55,6 +55,7 @@
 
 ## Gateway, identity and cloud runners
 - [WSP-01C Identity Persistence and Safe Migration](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — additive principal/tenant schema, idempotent provisioning, legacy quarantine, synthetic migration tests and target-host gates.
+- [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
