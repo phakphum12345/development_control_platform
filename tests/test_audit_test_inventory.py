@@ -106,13 +106,13 @@ class AuditTestInventoryTests(unittest.TestCase):
     def test_inventory_estimates_unittest_inherited_test_methods(self):
         root = self._root()
         (root / "tests" / "test_inheritance.py").write_text(
-            "import unittest\\n"
-            "class BaseTests(unittest.TestCase):\\n"
-            "    def test_base(self): pass\\n"
-            "    def test_override(self): pass\\n"
-            "class ChildTests(BaseTests):\\n"
-            "    def test_override(self): pass\\n"
-            "    def test_child(self): pass\\n",
+            "import unittest\n"
+            "class BaseTests(unittest.TestCase):\n"
+            "    def test_base(self): pass\n"
+            "    def test_override(self): pass\n"
+            "class ChildTests(BaseTests):\n"
+            "    def test_override(self): pass\n"
+            "    def test_child(self): pass\n",
             encoding="utf-8",
         )
 
