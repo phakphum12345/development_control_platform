@@ -36,6 +36,7 @@ class JobStore:
                     repository TEXT NOT NULL, commit_sha TEXT NOT NULL, target TEXT NOT NULL,
                     state TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL, worker TEXT, last_worker TEXT, lease_until TEXT,
+                    lease_generation INTEGER NOT NULL DEFAULT 0,
                     cancel_at TEXT, result TEXT, error_code TEXT,
                     attempt_count INTEGER NOT NULL DEFAULT 0,
                     max_attempts INTEGER NOT NULL DEFAULT 3,
@@ -58,6 +59,9 @@ class JobStore:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
             if "last_worker" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN last_worker TEXT")
+            if "lease_generation" not in columns:
+                # Additive-only migration preserves every pre-existing job row.
+                db.execute("ALTER TABLE jobs ADD COLUMN lease_generation INTEGER NOT NULL DEFAULT 0")
             if "attempt_count" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0")
             if "max_attempts" not in columns:
@@ -297,6 +301,37 @@ class JobStore:
         jitter_byte = hashlib.sha256(f"{job_id}:{attempt_count}".encode("utf-8")).digest()[0]
         return min(300, base + (jitter_byte / 255.0) * 2.0)
 
+    @staticmethod
+    def _validate_lease_generation(lease_generation):
+        if (isinstance(lease_generation, bool) or not isinstance(lease_generation, int)
+                or lease_generation < 1):
+            raise ValueError("Lease generation must be a positive integer")
+
+    @contextmanager
+    def lease_guard(self, job_id, worker, lease_generation):
+        """Hold the JobStore write lock while a lease-bound side effect commits."""
+        self._validate_lease_generation(lease_generation)
+        current = utcnow().isoformat()
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if (row["state"] not in ("running", "cancel_requested")
+                    or row["worker"] != worker
+                    or row["lease_generation"] != lease_generation
+                    or not row["lease_until"] or row["lease_until"] <= current):
+                db.execute("ROLLBACK")
+                raise JobConflict("Worker does not own the current fenced Job lease")
+            try:
+                yield self._decode(row)
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+            else:
+                db.execute("COMMIT")
+
     def recover_expired_leases(self):
         """Recover only from a declared safe checkpoint; otherwise preserve UNKNOWN."""
         current_dt = utcnow()
@@ -391,7 +426,7 @@ class JobStore:
                 db.execute("COMMIT")
                 return None
             changed = db.execute(
-                "UPDATE jobs SET state='running',worker=?,lease_until=?,updated_at=?,attempt_count=attempt_count+1,"
+                "UPDATE jobs SET state='running',worker=?,lease_until=?,lease_generation=lease_generation+1,updated_at=?,attempt_count=attempt_count+1,"
                 "retry_after=NULL WHERE id=? AND state IN ('queued','retry_wait')",
                 (worker, expiry, current.isoformat(), row["id"]),
             ).rowcount
@@ -402,11 +437,13 @@ class JobStore:
                 "worker": worker,
                 "attempt_count": row["attempt_count"] + 1,
                 "max_attempts": row["max_attempts"],
+                "lease_generation": row["lease_generation"] + 1,
             })
             db.execute("COMMIT")
         return self.get(row["id"])
 
-    def checkpoint(self, job_id, worker, sequence, checkpoint):
+    def checkpoint(self, job_id, worker, lease_generation, sequence, checkpoint):
+        self._validate_lease_generation(lease_generation)
         if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
             raise ValueError("Checkpoint sequence must be a positive integer")
         if not isinstance(checkpoint, dict) or set(checkpoint) != {"version", "step", "safe_to_resume", "data"}:
@@ -438,12 +475,13 @@ class JobStore:
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT state,worker,lease_until,checkpoint_seq,checkpoint_sha256 FROM jobs WHERE id=?",
+                "SELECT state,worker,lease_until,lease_generation,checkpoint_seq,checkpoint_sha256 FROM jobs WHERE id=?",
                 (job_id,),
             ).fetchone()
             if row is None:
                 raise JobNotFound(job_id)
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
+                    or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= current):
                 raise JobConflict("Worker does not own an active job lease")
             if row["state"] == "cancel_requested" and checkpoint["safe_to_resume"]:
@@ -455,8 +493,8 @@ class JobStore:
             if sequence != current_seq + 1:
                 raise JobConflict("Checkpoint sequence must advance by exactly one")
             db.execute(
-                "UPDATE jobs SET checkpoint_json=?,checkpoint_seq=?,checkpoint_sha256=?,updated_at=? WHERE id=?",
-                (encoded, sequence, digest, current, job_id),
+                "UPDATE jobs SET checkpoint_json=?,checkpoint_seq=?,checkpoint_sha256=?,updated_at=? WHERE id=? AND lease_generation=?",
+                (encoded, sequence, digest, current, job_id, lease_generation),
             )
             self._event(db, job_id, "checkpoint_saved", {
                 "sequence": sequence, "sha256": digest,
@@ -491,15 +529,16 @@ class JobStore:
             db.execute("COMMIT")
         return self.get(job_id)
 
-    def heartbeat(self, job_id, worker, lease_seconds=30):
+    def heartbeat(self, job_id, worker, lease_generation, lease_seconds=30):
+        self._validate_lease_generation(lease_generation)
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
             raise ValueError("Invalid lease")
         current = utcnow()
         expiry = (current + timedelta(seconds=lease_seconds)).isoformat()
         with self.lock, self.db() as db:
             changed = db.execute(
-                "UPDATE jobs SET lease_until=?,updated_at=? WHERE id=? AND state IN ('running','cancel_requested') AND worker=? AND lease_until>?",
-                (expiry, current.isoformat(), job_id, worker, current.isoformat()),
+                "UPDATE jobs SET lease_until=?,updated_at=? WHERE id=? AND state IN ('running','cancel_requested') AND worker=? AND lease_generation=? AND lease_until>?",
+                (expiry, current.isoformat(), job_id, worker, lease_generation, current.isoformat()),
             ).rowcount
             if not changed:
                 raise JobConflict("Worker does not own active job lease")
@@ -524,7 +563,8 @@ class JobStore:
             db.execute("COMMIT")
         return self.get(job_id)
 
-    def finish(self, job_id, worker, outcome, result=None, error_code=None):
+    def finish(self, job_id, worker, lease_generation, outcome, result=None, error_code=None):
+        self._validate_lease_generation(lease_generation)
         if outcome not in ("succeeded", "failed", "cancelled"):
             raise ValueError("Invalid terminal outcome")
         if result is not None and not isinstance(result, dict):
@@ -537,33 +577,40 @@ class JobStore:
             if row is None:
                 raise JobNotFound(job_id)
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
+                    or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= utcnow().isoformat()):
                 raise JobConflict("Worker does not own an active job lease")
             if row["state"] == "cancel_requested" and outcome == "succeeded":
                 raise JobConflict("Cancellation must be acknowledged")
             db.execute(
-                "UPDATE jobs SET state=?,updated_at=?,worker=NULL,last_worker=?,lease_until=NULL,result=?,error_code=? WHERE id=?",
+                "UPDATE jobs SET state=?,updated_at=?,worker=NULL,last_worker=?,lease_until=NULL,result=?,error_code=? WHERE id=? AND lease_generation=?",
                 (outcome, utcnow().isoformat(), worker,
-                 json.dumps(result) if result is not None else None, error_code, job_id),
+                 json.dumps(result) if result is not None else None, error_code, job_id, lease_generation),
             )
             self._event(db, job_id, outcome, {"error_code": error_code} if error_code else {})
             db.execute("COMMIT")
         return self.get(job_id)
 
-    def append_log(self, job_id, worker, message, stream="stdout"):
+    def append_log(self, job_id, worker, lease_generation, message, stream="stdout"):
+        self._validate_lease_generation(lease_generation)
         if stream not in ("stdout", "stderr", "system"):
             raise ValueError("Invalid stream")
         if not isinstance(message, str) or not message or len(message.encode("utf-8")) > 8192:
             raise ValueError("Log message must be 1..8192 bytes")
         with self.lock, self.db() as db:
-            row = db.execute("SELECT state,worker,lease_until FROM jobs WHERE id=?", (job_id,)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state,worker,lease_until,lease_generation FROM jobs WHERE id=?", (job_id,)).fetchone()
             if row is None:
+                db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
+                    or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= utcnow().isoformat()):
-                raise JobConflict("Worker does not own an active job lease")
+                db.execute("ROLLBACK")
+                raise JobConflict("Worker does not own the current fenced Job lease")
             db.execute("INSERT INTO job_logs(job_id,stream,message,created_at) VALUES(?,?,?,?)",
                        (job_id, stream, message, utcnow().isoformat()))
+            db.execute("COMMIT")
 
     def events(self, job_id):
         with self.lock, self.db() as db:
