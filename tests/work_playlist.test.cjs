@@ -8,7 +8,7 @@ function harness() {
     "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
     "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
     "wp-ready", "wp-plannable", "wp-blocked", "wp-linked-prs", "wp-mode", "wp-current",
-    "wp-refreshed", "wp-active-task", "wp-worker-note", "wp-queue"
+    "wp-refreshed", "wp-active-task", "wp-worker-note", "wp-durable-tasks", "wp-durable-state", "wp-queue"
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, {
     id, textContent: "", innerHTML: "", dataset: {}, disabled: false,
@@ -56,18 +56,35 @@ function harness() {
     { number: 31, title: "Related implementation", body: "Related: #5",
       html_url: "https://github.com/x/y/pull/31", draft: true, state: "open" }
   ];
-  const fetch = async (url) => {
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    if (url.includes("/git/ref/heads/main")) {
+      return { ok: true, status: 200, json: async () => ({ object: { sha: "a".repeat(40) } }) };
+    }
+    if (url === "/api/auth/session") {
+      return { ok: true, status: 200, json: async () => ({ authenticated: true, csrfToken: "c".repeat(64) }) };
+    }
+    if (url === "/api/automation/tasks" && (!options.method || options.method === "GET")) {
+      return { ok: true, status: 200, json: async () => ({ execution_enabled: false, tasks: [] }) };
+    }
+    if (url === "/api/automation/tasks/plan" && options.method === "POST") {
+      calls.push({ url, options, payload: JSON.parse(options.body) });
+      return { ok: true, status: 200, json: async () => ({
+        execution_enabled: false, accepted: 2,
+        tasks: [{ task_id: "task-1", state: "ELIGIBLE" }, { task_id: "task-2", state: "ELIGIBLE" }]
+      }) };
+    }
     const data = url.includes("/issues?") ? issues : pulls;
     return { ok: true, status: 200, headers: { get() { return "59"; } }, json: async () => data };
   };
   const context = { document, localStorage, fetch, Date, Promise, console };
   vm.runInNewContext(fs.readFileSync("dashboard/work-playlist.js", "utf8"), context);
   documentListeners.DOMContentLoaded();
-  return { elements, storage };
+  return { elements, storage, calls };
 }
 
 test("live playlist builds dependency-aware fail-closed statuses and controls persist", async () => {
-  const { elements, storage } = harness();
+  const { elements, storage, calls } = harness();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(elements["wp-open-issues"].textContent, 10);
   assert.equal(elements["wp-open-prs"].textContent, 2);
@@ -78,10 +95,15 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   assert.match(elements["wp-queue"].innerHTML, /DEPENDENCY_CYCLE/);
   assert.match(elements["wp-queue"].innerHTML, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(elements["wp-queue"].innerHTML, /<img src=x onerror=alert\(1\)>/);
-  assert.match(elements["wp-worker-note"].textContent, /Worker execution is not connected/i);
+  assert.match(elements["wp-worker-note"].textContent, /durable planning tasks only/i);
 
-  elements["wp-play"].listeners.click();
+  await elements["wp-play"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLAYING");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].payload.queue.ready_queue.length, 2);
+  assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
+  assert.equal(calls[0].payload.queue.policy.code_execution_enabled, false);
+  assert.equal(elements["wp-durable-tasks"].textContent, "2");
   elements["wp-pause"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PAUSED");
   elements["wp-resume"].listeners.click();
