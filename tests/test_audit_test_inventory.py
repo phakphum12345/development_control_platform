@@ -138,7 +138,7 @@ class AuditTestInventoryTests(unittest.TestCase):
         encoded = json.dumps(report)
 
         self.assertEqual(report["test_definition_count"], 0)
-        self.assertIn("do not establish test-runner collection", encoded)
+        self.assertIn("do not establish actual test-runner collection", encoded)
         self.assertEqual(report["inventory_kind"], "source_declarations_only")
 
 
