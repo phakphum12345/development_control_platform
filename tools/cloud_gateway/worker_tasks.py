@@ -158,7 +158,6 @@ class WorkerTaskStore:
             labels = item.get("labels")
             if (item.get("status") != "READY" or not isinstance(labels, list)
                     or "dcp:automation-ready" not in labels
-                    or item.get("hasAcceptanceCriteria") is not True
                     or item.get("openDependencies") != []
                     or item.get("missingDependencies") != []
                     or item.get("pullRequests") != []):
