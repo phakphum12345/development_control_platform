@@ -61,6 +61,12 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(WorkerTaskPolicyError):
                 self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
 
+    def test_issue_url_must_match_repository_and_issue_number(self):
+        invalid_item = {**self.queue["ready_queue"][0], "url": "https://github.com/other/repo/issues/42"}
+        invalid = {**self.queue, "ready_queue": [invalid_item]}
+        with self.assertRaisesRegex(WorkerTaskPolicyError, "URL does not match"):
+            self.tasks.enqueue(invalid, repository="acme/dcp", source_sha=self.source_sha)
+
     def test_issue_must_meet_explicit_automation_ready_gate(self):
         invalid_item = {**self.queue["ready_queue"][0], "labels": []}
         invalid = {**self.queue, "ready_queue": [invalid_item]}
