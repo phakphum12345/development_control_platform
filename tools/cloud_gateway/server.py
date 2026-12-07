@@ -768,6 +768,12 @@ def make_handler(
                     except Exception:
                         return self.send_json(503, {"error": "GitHub repository refs unavailable"})
                     return self.send_json(200, {"repository": repository, "kind": kinds[0], "refs": refs})
+                cloud_runner_read = (
+                    path in ("/api/cloud-runners/status", "/api/cloud-runners")
+                    or path.startswith("/api/cloud-runners/")
+                )
+                if cloud_runner_read and identity.get("role") not in ("owner", "operator"):
+                    return self.send_json(403, {"error": "dashboard role required"})
                 if path == "/api/cloud-runners/status":
                     return self.send_json(200, self.control_status())
                 if path == "/api/cloud-runners":
@@ -1801,6 +1807,15 @@ def _start_expiry_reconciler(service, interval_seconds):
     return worker
 
 
+def validate_server_host(host):
+    """Reject IPv6 literals because ThreadingHTTPServer uses AF_INET here."""
+    if not isinstance(host, str) or not host or host != host.strip():
+        raise ValueError("DCP_GATEWAY_HOST must be a non-empty hostname or IPv4 address")
+    if ":" in host:
+        raise ValueError("IPv6 bind addresses are unsupported by this server; use an IPv4 loopback or hostname")
+    return host
+
+
 def configured_port(env=None):
     """Return a valid TCP port; zero asks the OS to allocate an available port."""
     values = os.environ if env is None else env
@@ -1819,8 +1834,8 @@ def main():
     settings.validate_configuration()
     if not settings.api_token:
         raise SystemExit("DCP_GATEWAY_API_TOKEN required; refusing unauthenticated startup")
-    host = os.getenv("DCP_GATEWAY_HOST", "127.0.0.1")
     try:
+        host = validate_server_host(os.getenv("DCP_GATEWAY_HOST", "127.0.0.1"))
         port = configured_port()
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
@@ -1830,7 +1845,7 @@ def main():
     expected_issuer = os.getenv("DCP_OIDC_ISSUER", "")
     expected_audience = os.getenv("DCP_OIDC_AUDIENCE", "")
     if proxy_secret:
-        host_is_loopback = host in ("127.0.0.1", "localhost", "::1")
+        host_is_loopback = host in ("127.0.0.1", "localhost")
         try:
             origin = urlparse(public_origin)
             _ = origin.port
