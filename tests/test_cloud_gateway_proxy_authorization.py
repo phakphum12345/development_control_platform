@@ -190,7 +190,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         session = secrets.token_urlsafe(24)
         timestamp = str(int(time.time()))
         nonce = secrets.token_urlsafe(24)
-        canonical = "\\n".join((
+        canonical = "\n".join((
             "2", self.ISSUER, self.AUDIENCE, method, path,
             subject, role, session, timestamp, nonce,
         )).encode("utf-8")
