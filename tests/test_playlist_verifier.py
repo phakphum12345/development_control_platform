@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.cloud_gateway.job_control import JobStore
 from tools.cloud_gateway.playlist_verifier import (
@@ -190,6 +191,20 @@ class PlaylistVerifierTests(unittest.TestCase):
             raise PlaylistVerificationError("upstream unavailable", 503)
         with self.assertRaisesRegex(PlaylistVerificationError, "upstream unavailable"):
             verify_playlist_queue(queue_for(), MAIN, repository=REPOSITORY, fetch_json=unavailable)
+
+    def test_interrupted_enqueue_rolls_back_and_recovers_after_reopen(self):
+        verified = self.verify()
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "jobs.sqlite3")
+            tasks = WorkerTaskStore(JobStore(path))
+            with patch.object(WorkerTaskStore, "_event", side_effect=RuntimeError("simulated interruption")):
+                with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
+                    tasks.enqueue(verified, repository=REPOSITORY, source_sha=MAIN)
+            reopened = WorkerTaskStore(JobStore(path))
+            self.assertEqual(reopened.list_recent(200), [])
+            recovered = reopened.enqueue(verified, repository=REPOSITORY, source_sha=MAIN)
+            self.assertEqual(len(recovered), 1)
+            self.assertEqual(len(reopened.list_recent(200)), 1)
 
     def test_sequential_and_concurrent_play_reuse_one_durable_plan(self):
         with tempfile.TemporaryDirectory() as directory:
