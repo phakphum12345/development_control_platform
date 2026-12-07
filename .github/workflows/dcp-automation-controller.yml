@@ -8,6 +8,7 @@ on:
       - "tests/test_dcp_automation_controller.py"
       - "tests/test_worker_tasks.py"
       - "tools/cloud_gateway/worker_tasks.py"
+      - "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md"
       - "tests/work_playlist.test.cjs"
       - "dashboard/index.html"
       - "dashboard/work-playlist.js"
