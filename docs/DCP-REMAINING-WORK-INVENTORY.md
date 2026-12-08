@@ -223,3 +223,80 @@ Current main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; tree is complete w
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+
+## 2026-12-04 current-main reconciliation — exact SHA e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4
+
+This checkpoint supersedes neither the 2026-11-14 nor 2026-12-04 earlier baselines recorded above. The preceding 2026-12-04 section at a9d5896 is now historical because main advanced.
+
+- Recursive tree: 410 entries = 381 files + 29 directories; 94 docs, 125 tests, 107 tools and 10 workflow files; complete response (truncated=false).
+- Open register at this observation: 35 Issues and 38 PRs before PR #272 was included in the open-PR snapshot; refresh counts before any subsequent action.
+- Current WP00-A evidence: [live inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) and [source/API/Dashboard/test traceability](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md). Both are first-tranche evidence, not final acceptance.
+- Current-main required workflows: Validate 47317755522, Local-first Emulator 47317755502, Recovery 47317755552 — all SUCCESS on the exact main SHA. Hosted CI does not substitute for target-host acceptance.
+- PR #272 is Draft, based on this exact main SHA, and its three repository workflows passed on exact head 0773ca3a58eff40ca326f2aaea6c76edcfa020c4. Optional self-hosted Windows acceptance was SKIPPED. Do not merge this partial inventory as though #231 were complete.
+- Work order remains dependency-driven: #231 before #232; #232 + #248 and #233 before #234; #235/#236 after authorization/store prerequisites; #237/#238/#239 before #240; #241–#245 and #248–#261 before final gate #246. Issue bodies and #230's graph are authoritative; this summary is navigational.
+- #266 is a focused runtime test gap for the existing GET /v1/runners/{id} handler, not a missing handler. Its acceptance depends on #231 and #234.
+- #231 still requires exact route/method authorization and ownership mapping, every Dashboard DOM action/API mapping, complete production-module/test/workflow trace, runtime collection/skip evidence, stale-doc reconciliation and all open PR exact-head/review/thread classification.
+
+
+## 2026-12-05 current-main reconciliation
+
+- 37 open Issues and 31 open PRs at main `7fce61318e62593371de888e08b5b676e17ee12a`.
+- All 31 open PR heads show 7/7 required contexts passing, but 19 target stale main bases and 12 are stacked; no open PR targets the current main SHA. Do not merge until rebase, fresh exact-head CI and review gates pass.
+- Five unresolved review threads remain on #188/#190. Seven PRs have dismissed reviews; twelve have no review submission.
+- WP00-A remains a prerequisite for Worker Phase 1. See `DCP-WP00A-LIVE-INVENTORY-2026-12-05.md`.
+
+
+## Current-main remaining-work checkpoint — 2026-12-07
+
+- #231 WP00-A remains the active inventory gate; #232 is not started until #231 acceptance is complete.
+- #233–#235 remain the owning work for tenant schema/store ownership, Gateway/Proxy enforcement and adversarial two-principal HTTP tests.
+- #242 owns Dashboard route/handler/permission/evidence mapping. #288 owns live Play durable-plan acceptance. PR #289 owns the test-inventory inheritance/duplicate-definition correction.
+- Do not duplicate or merge stale/stacked PRs; preserve all unrelated backlog.
+
+
+## 2026-12-08 — Current-main remaining-work reconciliation (append-only)
+
+**Baseline:** main@b908f35daec496a6ed40d80fffcce1a35bbcee17  
+**Tree:** 442 entries / 413 files / 29 directories; 105 docs, 134 tests, 113 tools, 11 workflows, 6 Dashboard files, 7 schemas.  
+**Open register:** 38 Issues / 29 PRs.
+
+### Current dependency-first queue
+
+1. #231 WP00-A — complete recursive tree, document ingestion, route/method and DOM/action traceability, test/workflow/skip reconciliation, stale docs and all-PR review/check classification. IN_PROGRESS.
+2. #232 WSP-01 — identity/tenant contract integration. BLOCKED by #231.
+3. #233 WSP-02 — tenant-scoped JobStore/ArtifactStore/InfrastructureStore and ownership migration. BLOCKED by #232.
+4. #234 WSP-03 — Gateway/Local Auth Proxy owner predicate and audit integration. BLOCKED by #232/#233.
+5. #235 WSP-04 — two-tenant adversarial HTTP denial/non-disclosure/no-side-effect tests. BLOCKED by #233/#234.
+6. #236 WSP-05 — membership revocation, stream serialization, lease-generation fencing and concurrency races. BLOCKED by identity/store/Gateway prerequisites.
+7. #237/#238 — Windows protected bootstrap and PSEC target-host acceptance; hosted SKIPPED is not target-host PASS.
+8. #239/#251 — Runner enrollment, host preflight and explicit connection-mode acceptance; no live enrollment until approved.
+9. #240 — cross-platform Terminal OS isolation/process cleanup; templates remain inert and execution disabled.
+10. #241/#242/#252 — project import/build/preview/test, Dashboard route/action mapping, browser/accessibility/responsive evidence.
+11. #243/#244/#245 — backup/restore/DR/SLO/capacity, supply-chain/SBOM/signing/release, Research OS/VCCC/Calendar integration boundaries.
+12. #249/#250 and #253–#261 — application control, adaptive reasoning, developer experience, workflow, data, QA/performance, collaboration, extension and scaling capabilities; each retains its own prerequisites.
+13. #246 — final integration/release audit only after applicable predecessor acceptance.
+
+### Open PR disposition
+
+- Current-main candidate PRs: #224 (4/4 green, no review), #282 (documentation inventory, exact-head CI pending), #289 (test inventory, later classifier fix pending exact-head CI), #290 (5/5 green, no review).
+- #188 is now current-main based with OIDC v2/role/IPv6 fixes; 4/5 checks completed at last observation and two review threads remain open.
+- ARPS #206–#209 is a stacked chain and 50 commits behind main; merge in dependency order only after reconciliation.
+- WSP/OIDC #184–#196 and RCEP #199/#204 are stale/stacked; #190 has three unresolved security/schema review threads; #188 has two OIDC review threads.
+- Historical docs/design packs #200/#214/#217/#225–#229/#275 are 120–127 commits behind; preserve as source material, ingest and classify before deciding superseded vs reusable.
+- Full exact head/base, ahead/behind, review and workflow register is in DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md.
+
+### Explicit non-acceptance
+
+No issue is complete because it exists, has a document, has a green stale-head workflow or has a passing unit test alone. No native GitHub dependency edges are claimed unless verified. No direct main edits, force-push, branch protection bypass, production migration, secret change, cloud provisioning, deployment, Runner enrollment or Terminal execution.
+
+
+## 2026-12-08 latest PR evidence delta
+
+- #224 head 387d8fdbacad7ef4427d55f8fb06656e414d4e1f: 4/4 required workflows SUCCESS; ready for review; no review approval.
+- #282 inventory branch: latest head is time-varying because this PR carries the snapshot; latest observed head a142d0a0d1747f51033948df2da2fc7c93328dcb, 60 ahead / 0 behind main, mergeable true; exact-head Recovery #47987391389 pending, Local-first #47987391380 queued, Validate #47987391395 in progress, CEEP #47987391407 in progress.
+- #289 head a8dac28ed5984a50cd1d57cde6e9b239ae13ceab: 4/4 SUCCESS (Validate #47986395361, Local-first #47986395450, Recovery #47986395310, CEEP #47986395340); 1,258 static discoveries = 1,235 definitions + 23 inherited; 0 unresolved TestCase-like bases; 9 standard external bases; runtime 1,258 tests, 43 skipped, 0 failures; artifact #16135501602. No review approval.
+- #290 head 051f04764184af5505c7c6b0d91f6550752bfe47: 5/5 SUCCESS (Recovery #47982365195, Local-first #47982365227, Validate #47982365148, CEEP #47982365151, Controller #47982365167); hourly monitor candidate; no review approval.
+- #188 head 9900304f20c6ad46cf5f78038f93e58526487a21: 5/5 SUCCESS (CEEP #47985380913, Local-first #47985380665, Validate #47985380740, Recovery #47985380697, Controller #47985380677); both review threads resolved; prior review dismissed, fresh review requested, no approval.
+- Main remains b908f35daec496a6ed40d80fffcce1a35bbcee17; its four post-merge push workflows #47886825066, #47886825110, #47886825109, #47886825189 SUCCESS.
+- No PR is merged solely on CI; all candidates without current independent approval remain open.
