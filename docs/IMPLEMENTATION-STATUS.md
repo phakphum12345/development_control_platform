@@ -198,3 +198,8 @@ This append-only checkpoint supersedes none of the historical counts above. Earl
 - Post-merge main CI: Validate, Recovery, CEEP and Local-first all SUCCESS. CEEP: 1,184 tests, 43 skipped, 0 failures.
 - WP00-A #231 remains IN_PROGRESS; #232 remains gated. PR #282 is synchronized and exact-head CI green. PR #289 is the active code/test inventory correction and is not merged.
 - Tenant/resource authorization remains UNKNOWN at documented routes; do not promote role checks or focused test names to tenant-isolation PASS.
+
+
+## Historical baseline notice — 2026-12-08
+
+This file retains its original 2026-11-14 baseline at main@62d72bddd028399d0b96cd9c2f6e3b16a704b758 and must not be read as the current implementation status. The current append-only status register is docs/DCP-IMPLEMENTATION-STATUS.md at main@b908f35daec496a6ed40d80fffcce1a35bbcee17. The current requirements, test/acceptance and remaining-work registers are docs/DCP-REQUIREMENTS-TRACEABILITY.md, docs/DCP-TEST-AND-ACCEPTANCE-MATRIX.md and docs/DCP-REMAINING-WORK-INVENTORY.md. Historical evidence above is preserved; refresh live SHA/check/review data before any acceptance or merge decision.
