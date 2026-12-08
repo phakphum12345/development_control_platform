@@ -158,6 +158,34 @@ class IdentityMigrationTests(unittest.TestCase):
                 ("m1", "t1", "p1", "member", "revoked", None, 1, None),
             )
 
+    def test_identity_connection_helper_enables_foreign_keys_per_connection(self):
+        from tools.cloud_gateway.identity_migrations import configure_identity_connection
+
+        self.migrate()
+        second = sqlite3.connect(":memory:", isolation_level=None)
+        try:
+            self.assertEqual(second.execute("PRAGMA foreign_keys").fetchone()[0], 0)
+            configure_identity_connection(second)
+            self.assertEqual(second.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            with self.assertRaises(sqlite3.IntegrityError):
+                second.execute(
+                    "INSERT INTO identity_tenants "
+                    "(tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at) "
+                    "VALUES('orphan','personal','Personal','active','missing-principal',1)"
+                )
+        finally:
+            second.close()
+
+    def test_identity_connection_helper_rejects_late_configuration(self):
+        from tools.cloud_gateway.identity_migrations import (
+            IdentityMigrationError, configure_identity_connection,
+        )
+
+        self.db.execute("BEGIN")
+        with self.assertRaises(IdentityMigrationError):
+            configure_identity_connection(self.db)
+        self.db.rollback()
+
     def test_foreign_key_violation_is_rejected(self):
         self.migrate()
         with self.assertRaises(sqlite3.IntegrityError):
