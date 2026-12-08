@@ -77,3 +77,35 @@ At main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127`, post-merge runs Validate
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+
+## 2026-12-08 — Current-main and candidate evidence refresh (append-only)
+
+**Current main:** b908f35daec496a6ed40d80fffcce1a35bbcee17  
+**Main post-merge push workflows:** #47886825066, #47886825110, #47886825109, #47886825189 — SUCCESS at the recorded exact main SHA.
+
+### Current candidate evidence
+
+| PR | Exact head | Evidence | Acceptance status |
+|---:|---|---|---|
+| #224 | 387d8fdbacad7ef4427d55f8fb06656e414d4e1f | Four required workflows #47887169265, #47887169427, #47887169337, #47887169312 SUCCESS | Ready for review; no approval. |
+| #282 | Dynamic current head; last observed c66ad3d9bdc3c90b2ed3757e891ff3fd2c030681 | Exact-head CI queued/in progress at last observation | Documentation inventory only; not accepted until latest head checks and review. |
+| #289 | a8dac28ed5984a50cd1d57cde6e9b239ae13ceab | Prior head e5fd508 had four workflows SUCCESS; CEEP run #47984448518, artifact #16133524236 | Later classifier fix is unverified until exact-head CI completes. |
+| #290 | 051f04764184af5505c7c6b0d91f6550752bfe47 | Five workflows #47982365195, #47982365227, #47982365148, #47982365151, #47982365167 SUCCESS | Hourly monitor candidate; no approval. |
+| #188 | 9900304f20c6ad46cf5f78038f93e58526487a21 | Recovery #47985380697, Local-first #47985380665, CEEP #47985380913, Controller #47985380677 SUCCESS; Validate #47985380740 IN_PROGRESS at last observation | OIDC candidate; two review threads remain unresolved; no approval. |
+
+### Test inventory runtime/static reconciliation
+
+On PR #289 head e5fd508e2f04eddd1ca088f0c31e20250d043ab7:
+- 126 test modules; 0 parse errors; 1,235 AST test definitions.
+- 159 unittest TestCase classes; 1,235 TestCase method definitions; 0 duplicate definitions.
+- Static discovery 1,258 = 1,235 definitions + 23 inherited mixin/base methods.
+- Runtime suite 1,258 tests in 118.516 seconds; 43 skipped; no failures.
+- 9 unresolved external bases are non-TestCase standard/library types (io.BytesIO, HTMLParser, BaseHTTPRequestHandler, ctypes.Structure).
+- A false-positive unresolved-TestCase classifier was corrected on later head a8dac28; exact-head CI is pending and prior green evidence does not transfer.
+
+### Skip policy
+
+- 43 runtime skipped tests are recorded as SKIPPED, not PASS.
+- Optional self-hosted Windows Runner acceptance and Windows PSEC target-host acceptance remain distinct gates; hosted CI does not substitute for the user's target host.
+- No production deployment, cloud provisioning, secret changes, Runner enrollment or Terminal execution is implied by these results.
