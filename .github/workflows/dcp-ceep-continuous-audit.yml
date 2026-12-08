@@ -37,8 +37,9 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           python - <<'PY'
-          import json, os, subprocess
+          import os, subprocess
           from pathlib import Path
+          from scripts.audit_metadata import read_audit_metadata, write_audit_metadata
           metadata = {
               "event": os.environ.get("GITHUB_EVENT_NAME", ""),
               "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -46,7 +47,16 @@ jobs:
               "pr_base_sha": os.environ.get("PR_BASE_SHA", ""),
           }
           output = Path(os.environ["RUNNER_TEMP"]) / "dcp-audit-metadata.json"
-          output.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          write_audit_metadata(output, metadata)
+          validated = read_audit_metadata(
+              output,
+              expected_event=metadata["event"],
+              expected_checkout_sha=metadata["checkout_sha"],
+              expected_pr_head_sha=metadata["pr_head_sha"],
+              expected_pr_base_sha=metadata["pr_base_sha"],
+          )
+          if validated != metadata:
+              raise SystemExit("Audit metadata round-trip changed the recorded values")
           print("DCP_AUDIT_REVISION=" + metadata["checkout_sha"])
           print("DCP_PR_HEAD_SHA=" + metadata["pr_head_sha"])
           print("DCP_PR_BASE_SHA=" + metadata["pr_base_sha"])
