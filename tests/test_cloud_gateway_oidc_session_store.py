@@ -319,6 +319,78 @@ class OIDCSessionStoreTests(unittest.TestCase):
         with self.assertRaises(OIDCSessionError):
             self.store.create_session("https://idp.example.test/tenant", "", "owner", now=1000)
 
+    def test_migration_rejects_issuer_with_wrong_type_or_not_null(self):
+        for declaration in ("issuer INTEGER", "issuer TEXT NOT NULL"):
+            with self.subTest(declaration=declaration):
+                database = str(Path(self.temp.name) / ("bad-" + str(abs(hash(declaration))) + ".sqlite"))
+                db = sqlite3.connect(database)
+                try:
+                    db.execute(f"""
+                        CREATE TABLE oidc_sessions (
+                            session_hash TEXT PRIMARY KEY,
+                            issuer {declaration.split(" ", 1)[1]},
+                            subject TEXT NOT NULL,
+                            role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                            csrf_secret TEXT NOT NULL,
+                            created_at INTEGER NOT NULL,
+                            expires_at INTEGER NOT NULL,
+                            revoked_at INTEGER
+                        )
+                    """)
+                    db.commit()
+                finally:
+                    db.close()
+                with self.assertRaises(RuntimeError):
+                    migrate_oidc_session_database(database)
+                self.assertFalse(Path(database + ".pre-issuer.bak").exists())
+
+    def test_migration_rejects_missing_or_unexpected_legacy_columns(self):
+        database = str(Path(self.temp.name) / "malformed-legacy.sqlite")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+        with self.assertRaises(RuntimeError):
+            migrate_oidc_session_database(database)
+        self.assertFalse(Path(database + ".pre-issuer.bak").exists())
+
+    def test_runtime_fails_closed_on_malformed_current_schema(self):
+        database = str(Path(self.temp.name) / "malformed-current.sqlite")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    issuer TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        self.assertIsNone(malformed_store.get_session("any-session-handle", now=1001))
+        with self.assertRaises(OIDCSessionError):
+            malformed_store.create_session(
+                "https://idp.example.test/tenant", "subject", "owner", now=1001
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
