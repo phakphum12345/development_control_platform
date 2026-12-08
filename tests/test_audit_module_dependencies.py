@@ -36,7 +36,7 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         runner = modules["scripts.runner"]
         self.assertEqual(runner["local_imports"][0]["target"], "tools.pkg.a")
 
-    def test_reports_external_and_dynamic_imports_without_executing(self):
+    def test_reports_unmapped_and_dynamic_imports_without_executing(self):
         report = build_inventory(self.root, ("tools", "scripts"))
         a = next(item for item in report["modules"] if item["module"] == "tools.pkg.a")
         self.assertIn("json", report["unmapped_import_names"])
@@ -59,6 +59,10 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         report = build_inventory(self.root, ("not-present",))
         self.assertEqual(report["file_count"], 0)
         self.assertEqual(report["module_count"], 0)
+
+    def test_include_path_cannot_escape_the_root(self):
+        with self.assertRaisesRegex(ValueError, "stay inside the root"):
+            build_inventory(self.root, ("../outside",))
 
 
 if __name__ == "__main__":
