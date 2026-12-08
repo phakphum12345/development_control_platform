@@ -66,6 +66,7 @@ class _ModuleInventory(ast.NodeVisitor):
         self.pytest_fixtures: list[dict[str, Any]] = []
         self.parametrize_decorators: list[dict[str, Any]] = []
         self.classes: list[dict[str, Any]] = []
+        self.class_methods: list[dict[str, str]] = []
         self.module_aliases: dict[str, str] = {}
         self.base_aliases: dict[str, str] = {}
         self.has_load_tests_hook = False
@@ -116,6 +117,11 @@ class _ModuleInventory(ast.NodeVisitor):
         if not self.class_stack and node.name == "load_tests":
             self.has_load_tests_hook = True
         decorators = [_decorator_name(item) for item in node.decorator_list]
+        if self.class_stack:
+            self.class_methods.append({
+                "class": self.class_stack[-1] if len(self.class_stack) == 1 else "",
+                "method": node.name,
+            })
         if node.name.startswith("test_"):
             self.tests.append({
                 "name": qualified,
@@ -161,25 +167,23 @@ class _ModuleInventory(ast.NodeVisitor):
 
 
 def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
-    """Estimate unittest discovery, including inherited test methods.
+    """Statically estimate unittest discovery through the local class MRO.
 
-    unittest loads every module-level TestCase subclass and includes inherited
-    test_* methods. AST declaration counts alone undercount this common pattern.
-    Dynamic load_tests hooks and externally defined TestCase bases are reported
-    separately because static analysis cannot safely resolve them.
+    unittest discovers callable test_* attributes visible on each TestCase
+    subclass. Such methods can be inherited from ordinary mixins as well as
+    TestCase subclasses. Local C3 MRO resolution models that behavior; external
+    bases and dynamic/class-level attribute assignment remain explicit limits.
     """
     classes = {
         item["simple_name"]: item
         for item in visitor.classes
         if item["module_level"]
     }
-    own_methods: dict[str, set[str]] = {name: set() for name in classes}
-    for item in visitor.tests:
-        if "." not in item["name"]:
-            continue
-        owner, method = item["name"].rsplit(".", 1)
-        if owner in own_methods:
-            own_methods[owner].add(method)
+    methods_by_class: dict[str, list[str]] = {name: [] for name in classes}
+    for item in visitor.class_methods:
+        owner = item["class"]
+        if owner in methods_by_class:
+            methods_by_class[owner].append(item["method"])
 
     direct_test_bases = {
         "TestCase",
@@ -197,50 +201,69 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
             return visitor.module_aliases[first] + "." + rest
         return base
 
-    unresolved: set[str] = set()
-    testcase_cache: dict[str, bool] = {}
+    normalized_bases = {
+        name: [normalize_base(base) for base in item["bases"]]
+        for name, item in classes.items()
+    }
+    mro_cache: dict[str, list[str]] = {}
+    unresolved_external: set[str] = set()
+    unresolved_test_case: set[str] = set()
 
-    def is_test_case(name: str, active: set[str] | None = None) -> bool:
-        if name in testcase_cache:
-            return testcase_cache[name]
-        active = set() if active is None else active
-        if name in active or name not in classes:
-            return False
-        active.add(name)
-        result = False
-        for raw_base in classes[name]["bases"]:
-            base = normalize_base(raw_base)
-            if base in direct_test_bases:
-                result = True
-                break
-            simple = base.rsplit(".", 1)[-1]
-            if simple in classes and is_test_case(simple, active):
-                result = True
-                break
-            if simple.endswith("TestCase") or "Test" in simple:
-                unresolved.add(f"{name}:{base}")
-        active.remove(name)
-        testcase_cache[name] = result
-        return result
-
-    methods_cache: dict[str, set[str]] = {}
-
-    def discovered_methods(name: str, active: set[str] | None = None) -> set[str]:
-        if name in methods_cache:
-            return set(methods_cache[name])
+    def class_mro(name: str, active: set[str] | None = None) -> list[str]:
+        if name in mro_cache:
+            return list(mro_cache[name])
         active = set() if active is None else active
         if name in active:
-            return set(own_methods.get(name, set()))
+            return [name]
         active.add(name)
-        methods = set(own_methods.get(name, set()))
-        for raw_base in classes[name]["bases"]:
-            base = normalize_base(raw_base)
+        bases = normalized_bases.get(name, [])
+        sequences: list[list[str]] = []
+        for base in bases:
             simple = base.rsplit(".", 1)[-1]
-            if simple in classes and is_test_case(simple):
-                methods.update(discovered_methods(simple, active))
+            if simple in classes:
+                sequences.append(class_mro(simple, active))
+            else:
+                sequences.append([base])
+                if base not in direct_test_bases:
+                    unresolved_external.add(f"{name}:{base}")
+                if simple.endswith("TestCase") or "Test" in simple:
+                    unresolved_test_case.add(f"{name}:{base}")
+        sequences.append(list(bases))
+        merged: list[str] = []
+        while any(sequences):
+            sequences = [sequence for sequence in sequences if sequence]
+            candidate = None
+            for sequence in sequences:
+                head = sequence[0]
+                if not any(head in other[1:] for other in sequences):
+                    candidate = head
+                    break
+            if candidate is None:
+                unresolved_external.add(f"{name}:inconsistent-mro")
+                break
+            merged.append(candidate)
+            for sequence in sequences:
+                if sequence and sequence[0] == candidate:
+                    sequence.pop(0)
         active.remove(name)
-        methods_cache[name] = set(methods)
-        return methods
+        result = [name, *merged]
+        mro_cache[name] = result
+        return list(result)
+
+    def is_test_case(name: str) -> bool:
+        return any(base in direct_test_bases for base in class_mro(name)[1:])
+
+    def effective_test_methods(name: str) -> set[str]:
+        resolved: set[str] = set()
+        for owner in class_mro(name):
+            if owner not in methods_by_class:
+                continue
+            # First definition in the Python MRO wins. Duplicate definitions
+            # within one class are collapsed to the final class-body binding.
+            for method in methods_by_class[owner]:
+                if method.startswith("test_"):
+                    resolved.add(method)
+        return resolved
 
     test_case_names = sorted(name for name in classes if is_test_case(name))
     test_method_counts: dict[tuple[str, str], int] = {}
@@ -260,27 +283,34 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
     unittest_duplicate_test_definition_count = sum(
         count - 1 for count in test_method_counts.values() if count > 1
     )
+
     class_records = []
     inherited_total = 0
     overridden_total = 0
     discovery_total = 0
     for name in test_case_names:
-        own = own_methods[name]
+        own = {
+            method
+            for (owner, method) in test_method_counts
+            if owner == name
+        }
         parent_methods: set[str] = set()
-        for raw_base in classes[name]["bases"]:
-            base = normalize_base(raw_base)
-            simple = base.rsplit(".", 1)[-1]
-            if simple in classes and is_test_case(simple):
-                parent_methods.update(discovered_methods(simple))
+        for ancestor in class_mro(name)[1:]:
+            if ancestor in methods_by_class:
+                parent_methods.update(
+                    method for method in methods_by_class[ancestor]
+                    if method.startswith("test_")
+                )
         inherited = parent_methods - own
         overridden = parent_methods & own
-        all_methods = own | parent_methods
+        all_methods = effective_test_methods(name)
         inherited_total += len(inherited)
         overridden_total += len(overridden)
         discovery_total += len(all_methods)
         class_records.append({
             "class": name,
             "bases": classes[name]["bases"],
+            "mro": class_mro(name),
             "line": classes[name]["line"],
             "own_test_methods": sorted(own),
             "inherited_test_methods": sorted(inherited),
@@ -296,14 +326,16 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
         "unittest_discovery_test_count": discovery_total,
         "inherited_test_method_count": inherited_total,
         "overridden_test_method_count": overridden_total,
-        "unresolved_test_case_bases": sorted(unresolved),
+        "unresolved_test_case_bases": sorted(unresolved_test_case),
+        "unresolved_external_bases": sorted(unresolved_external),
         "unittest_test_classes": class_records,
         "has_load_tests_hook": visitor.has_load_tests_hook,
-        "estimate_kind": "static_local_inheritance",
+        "estimate_kind": "static_local_c3_mro",
         "estimate_limit": (
-            "Static estimate includes module-level local TestCase inheritance; "
-            "dynamic load_tests hooks, metaclass generation and external bases "
-            "may change actual unittest collection."
+            "Static estimate resolves local C3 inheritance, including callable "
+            "test_* methods inherited from ordinary local mixins. External base "
+            "implementations, dynamic load_tests hooks, metaclass generation and "
+            "class-level/dynamic attribute assignment may change actual collection."
         ),
     }
 
