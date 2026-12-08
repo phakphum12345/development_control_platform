@@ -148,3 +148,13 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [Live Inventory Snapshot (2026-12-07)](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical main baseline.
 - [Live Inventory Snapshot (2026-12-08, prior main baseline)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — historical snapshot at main@88458f9; superseded by the b908f35 snapshot above.
 - [Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — historical audit baseline.
+
+
+## Current-main status and acceptance registers (2026-12-08)
+
+- [DCP Implementation Status](DCP-IMPLEMENTATION-STATUS.md) — current-main implementation boundaries and verified merge state at b908f35.
+- [DCP Requirements Traceability](DCP-REQUIREMENTS-TRACEABILITY.md) — requirement-to-source/test/evidence map and current known ownership/authentication gaps.
+- [DCP Test and Acceptance Matrix](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — exact SHA/run evidence, static/runtime test reconciliation and skipped/unknown acceptance gates.
+- [DCP Remaining Work Inventory](DCP-REMAINING-WORK-INVENTORY.md) — dependency-first open WBS and non-acceptance boundaries.
+- [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
+- [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
