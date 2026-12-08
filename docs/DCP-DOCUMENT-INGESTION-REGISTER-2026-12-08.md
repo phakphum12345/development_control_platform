@@ -112,3 +112,27 @@ Additional capability requirements map to #249 Application Control Center, #250 
 **Ingestion status:** CONTENT REVIEWED / REQUIREMENT GROUPS EXTRACTED / MAIN INTEGRATION PENDING.
 
 The five PR packs were reviewed by file, heading and requirement/security/dependency/acceptance content. Their requirements are mapped to existing WBS issues above. Any requirement that cannot be evidenced in source/tests remains a gap; no implementation or operational PASS is inferred from the documents. WP00-A #231 remains IN_PROGRESS.
+
+## 6. Current-main revalidation — 2026-12-08 (append-only)
+
+**Revalidation baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856`.
+
+The earlier source baseline `b908f35daec496a6ed40d80fffcce1a35bbcee17` is historical. Re-fetched the complete recursive tree on the new baseline (`truncated=false`) and compared all file paths from PRs #225–#229 against it:
+
+- All 29 document files in the five packs are still absent from current main.
+- PR #225 also modifies `docs/INDEX.md`; the file exists on main, so that patch must be reconciled as an index delta, not treated as a missing document.
+- These 29 files remain design/plan/runbook inputs, not implementation or acceptance evidence.
+- Current PRs remain OPEN / DRAFT and have no review submissions at this checkpoint:
+  - #225 base main@b805b4acad967116d124ed0b8b4ef49e451c4d6a; head 0ab770e87196825a4c3a938ba88d0e89fd3a7ac3; current-main comparison 9 ahead / 294 behind.
+  - #226 base main@b805b4acad967116d124ed0b8b4ef49e451c4d6a; head 2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12; 6 ahead / 294 behind.
+  - #227 base main@b805b4acad967116d124ed0b8b4ef49e451c4d6a; head 20ef90338169a58ea04a8e863cb8e7ec75ac1580; 8 ahead / 294 behind.
+  - #228 base main@b805b4acad967116d124ed0b8b4ef49e451c4d6a; head 1d1b0c67b21433ed4d3c2675f38f11a5d457f299; 10 ahead / 294 behind.
+  - #229 base main@b805b4acad967116d124ed0b8b4ef49e451c4d6a; head 7554c8f10a3bbbe6b0640baab0c820aa145fa4a6; 7 ahead / 294 behind.
+- Exact-head check-runs for these five PRs show all seven required main contexts SUCCESS; optional self-hosted Windows runner acceptance is SKIPPED. This does not substitute for review, content reconciliation, or target-host acceptance.
+- All five PRs have zero inline review threads, but also no independent review submissions. They are not ready to merge solely because CI is green.
+
+### Current document handling decision
+
+Do not merge the five old PR branches or retarget them blindly. After #231 completes the authoritative document/source trace, transplant reviewed unique documents onto a fresh current-main branch (or update the existing files where overlap exists), reconcile the #228 change-management policy to the adopted Master Execution Protocol, update the authoritative INDEX, then create a fresh PR with exact-head CI and independent review. Close #225–#229 as superseded only after the replacement content is merged and verified.
+
+The original sections above remain the historical 29-document requirement extraction. No source document is declared implemented or accepted by this revalidation.
