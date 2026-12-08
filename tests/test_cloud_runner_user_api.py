@@ -55,7 +55,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             ("127.0.0.1", 0),
             make_handler(self.service, "internal-gateway-token", SECRET, ORIGIN,
                          {"worker-test-01": self.runner_token,
-                          "worker-test-02": self.runner_token_2}),
+                          "worker-test-02": self.runner_token_2}, identity_mode="test-legacy"),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -171,10 +171,53 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status?view=compact"
             def __init__(self, headers):
                 self.headers = headers
-        verifier = ProxyIdentityVerifier(SECRET)
+        verifier = ProxyIdentityVerifier(SECRET, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
         identity = verifier.verify(Handler(headers))
         self.assertEqual(identity["subject"], "oidc-subject-123")
         self.assertEqual(identity["role"], "operator")
+
+
+    def test_oidc_member_assertion_binds_issuer_and_audience_without_platform_privilege(self):
+        claims = {
+            "iss": "https://idp.example.test/",
+            "aud": "dcp-web",
+            "sub": "ordinary-account-123",
+            "groups": [],
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 300,
+        }
+        headers = sign_verified_oidc_assertion(
+            "GET", "/api/auth/session", claims, "session_member_1234567890",
+            SECRET, "https://idp.example.test/", "dcp-web",
+            ["dcp-owners"], ["dcp-operators"],
+        )
+        self.assertEqual(headers["X-DCP-Identity-Version"], "2")
+        self.assertEqual(headers["X-DCP-Issuer"], "https://idp.example.test/")
+        self.assertEqual(headers["X-DCP-Audience"], "dcp-web")
+        self.assertEqual(headers["X-DCP-Role"], "member")
+
+        class Handler:
+            command = "GET"
+            path = "/api/auth/session"
+            def __init__(self, value):
+                self.headers = value
+
+        verifier = ProxyIdentityVerifier(
+            SECRET, identity_mode="oidc",
+            expected_issuer="https://idp.example.test/",
+            expected_audience="dcp-web",
+        )
+        identity = verifier.verify(Handler(headers))
+        self.assertEqual(identity["role"], "member")
+        self.assertEqual(identity["issuer"], "https://idp.example.test/")
+        self.assertEqual(identity["audience"], "dcp-web")
+        self.assertEqual(identity["identity_version"], 2)
+
+        tampered = dict(headers)
+        tampered["X-DCP-Issuer"] = "https://attacker.example/"
+        self.assertIsNone(verifier.verify(Handler(tampered)))
+        downgraded = signed_headers("GET", "/api/auth/session", "nonce_downgrade_0001")
+        self.assertIsNone(verifier.verify(Handler(downgraded)))
 
     def test_oidc_owner_group_has_owner_role_and_invalid_claims_fail_closed(self):
         claims = {
@@ -239,7 +282,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners"
             def __init__(self, value):
                 self.headers = value
-        self.assertIsNone(ProxyIdentityVerifier(SECRET).verify(Handler(headers)))
+        self.assertIsNone(ProxyIdentityVerifier(SECRET, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web").verify(Handler(headers)))
 
     def test_durable_nonce_replay_is_rejected_across_verifier_instances(self):
         claims = {
@@ -258,8 +301,8 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status"
             def __init__(self, value):
                 self.headers = value
-        first = ProxyIdentityVerifier(SECRET, nonce_store=self.store)
-        second = ProxyIdentityVerifier(SECRET, nonce_store=self.store)
+        first = ProxyIdentityVerifier(SECRET, nonce_store=self.store, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
+        second = ProxyIdentityVerifier(SECRET, nonce_store=self.store, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
         self.assertIsNotNone(first.verify(Handler(headers)))
         self.assertIsNone(second.verify(Handler(headers)))
 
@@ -273,7 +316,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status"
             def __init__(self, value):
                 self.headers = value
-        verifier = ProxyIdentityVerifier(SECRET, nonce_store=BrokenStore())
+        verifier = ProxyIdentityVerifier(SECRET, nonce_store=BrokenStore(), identity_mode="test-legacy")
         self.assertIsNone(verifier.verify(Handler(headers)))
 
     def test_proxy_nonce_replay_is_rejected(self):
