@@ -23,6 +23,12 @@ DEPENDENCY_LINE = re.compile(
 )
 ISSUE_REF = re.compile(r"#(\d+)")
 READY_LABEL = "dcp:automation-ready"
+REQUIRED_WORKFLOWS = (
+    "Validate Control Plane",
+    "Cross-platform Recovery Acceptance",
+    "Local-first Minimal Emulator",
+    "DCP CEEP Continuous Audit",
+)
 FAILURE_CONCLUSIONS = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
 
 
@@ -144,17 +150,20 @@ def build_pr_inventory(
             if str(run.get("head_sha") or "") == head_sha
         ]
         runs = _latest_runs(exact_head_runs)
-        if not runs:
-            checks_state = "unknown"
-        elif any(run["conclusion"] in FAILURE_CONCLUSIONS for run in runs):
+        runs_by_name = {run["name"]: run for run in runs}
+        missing_required = sorted(set(REQUIRED_WORKFLOWS) - set(runs_by_name))
+        required_runs = [runs_by_name[name] for name in REQUIRED_WORKFLOWS if name in runs_by_name]
+        if any(run["conclusion"] in FAILURE_CONCLUSIONS for run in runs):
             checks_state = "failed"
         elif any(run["status"] != "completed" for run in runs):
             checks_state = "pending"
-        elif all(run["conclusion"] == "success" for run in runs):
+        elif missing_required:
+            # A partial set of successful workflows is not a green PR.
+            checks_state = "unknown"
+        elif all(run["conclusion"] == "success" for run in required_runs):
             checks_state = "success"
         else:
-            # Skipped, neutral, absent, or mixed conclusions are never promoted
-            # to PASS by the tracker.
+            # Skipped, neutral, or absent required workflows are never PASS.
             checks_state = "completed_non_green"
         inventory.append({
             "number": int(pr["number"]),
@@ -169,6 +178,8 @@ def build_pr_inventory(
             "mergeable": pr.get("mergeable"),
             "merge_state_status": pr.get("mergeable_state"),
             "checks_state": checks_state,
+            "required_workflows": list(REQUIRED_WORKFLOWS),
+            "missing_required_workflows": missing_required,
             "workflow_runs": runs,
         })
     return inventory
