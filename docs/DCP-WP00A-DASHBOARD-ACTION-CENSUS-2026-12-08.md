@@ -93,3 +93,29 @@ This table groups capabilities; it is not yet a complete DOM-element ID → hand
 - Owner/Operator role checks are not tenant/resource ownership predicates.
 - Terminal execution remains disabled pending #240 acceptance; preview/import/review remain inert by design.
 - Cloud provisioning remains disabled absent explicit approval and all provider/budget gates.
+
+
+## 5. Dynamic and generated control register — source-level addendum
+
+**Exact source baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856`. This section records controls created or rebound by JavaScript at runtime. It is not a browser execution result.
+
+| Surface | Source anchors | Generated controls / event behavior | API or effect boundary | Acceptance gap |
+|---|---:|---|---|---|
+| UI Route Manager | `dashboard/index.html` 883–911 | Rebuilds route-target options, route edit/delete buttons, drag/drop route nodes, keyboard connection, edge-delete buttons | Local route registry and browser storage; simulated route preview only | No evidence that registry metadata is server-authoritative; dynamic controls need keyboard/browser tests |
+| Route Color Manager | same file 992–994 | Generates color inputs and attaches input handlers; save/reset/export handlers | Browser localStorage and Blob download; no Gateway mutation | Accessibility, persistence failure and visual regression paths need browser evidence |
+| Code Navigator | same file 1188–1198 | Generates route buttons and mapping/inspector content; handlers for trace UI/calls, show UI, compare, DOM checks and checkpoint download | Local DOM inspection and Markdown download; CI/deployment status explicitly UNKNOWN in panel | Static mappings are not a runtime call graph; each generated control and claim needs test/evidence mapping |
+| Terminal Studio | same file 1662–1689 and 1978–1999 | Builds typed parameter fields from selected template and binds preview, grant, run, revoke, history, refresh, cancel, import and review actions | `/api/terminal/*`, `/api/jobs/*`; Owner approval/grant and disabled-template safety gates | Must map each template/action to server-side grant, actor, audit, OS-isolation and negative tests; no execution readiness implied |
+| Runner and job lists | same file 2148, 2168, 2225–2228, 2456–2483 | Generates stop/local-runner action, preview/stop/resume/cancel, OS selectors and runner create/list controls | `/api/runners*`, `/api/jobs*`, `/api/local-projects*` | Exact action→route→capability→tenant owner→store→audit/test map remains incomplete |
+| Infrastructure inventory | same file 2577, 2622–2627 | Generates per-resource action buttons and gate toggles | `/api/infrastructure*`, `/api/infrastructure/gates*` | Global-vs-tenant resource visibility, provisioning gates and no-side-effect denial paths need complete trace |
+| Work Playlist | `dashboard/work-playlist.js` lines 264–287, 375–459 | Renders dynamic issue rows; binds select/review buttons; binds refresh, Play, pause, resume, stop, next and reset-review | `/api/automation/tasks`, `/api/automation/tasks/plan`, `/api/auth/session`; server re-verifies readiness and persists a dry-run plan only | Browser journey, server readiness freshness, stale revision, repeated Play and recovery acceptance remain |
+| Recon Back Box | `dashboard/recon-back-box/index.html` lines 30, 38–43 | Creates config cards/textareas dynamically and fetches named config records | `/api/recon/*`, `/api/recon/config/{name}` | Config editor write/save semantics and authorization/side-effect boundary require explicit verification |
+| Navigation search/grouping | `dashboard/index.html` lines 2635–2678 | Builds grouped nav labels, search filtering, quick-tab controls, reset and keyboard navigation | Local UI state only | Keyboard focus, hidden-state discoverability and mobile/responsive behavior require browser/accessibility tests |
+
+### Important source-to-evidence distinctions
+
+- The static census records 24 data-tab views, 358 unique DOM IDs and event registration counts. Those counts do not enumerate every runtime-created element instance.
+- Several generated lists rebind listeners after every render; test coverage must exercise the generated control after the data is loaded, not only assert the static HTML ID exists.
+- The Work Playlist is a durable planning/readiness flow, not permission to execute code, merge PRs or change repository files.
+- Terminal Studio imports and previews remain inert unless separate policy gates are satisfied; this inventory does not enable them.
+- Recon and Dashboard local registries/config editors must not be described as server-side authorization or persistence without route/store evidence.
+- Browser-driven evidence is still required for each critical generated-control journey. Mark unexecuted paths UNKNOWN, not PASS.
