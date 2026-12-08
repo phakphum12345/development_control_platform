@@ -136,9 +136,11 @@ def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scri
         if include_path.is_absolute() or ".." in include_path.parts:
             raise ValueError(f"include path must stay inside the root: {relative_dir}")
         start = base / include_path
+        if start.is_symlink():
+            raise ValueError(f"include path must be a real directory: {relative_dir}")
         if not start.exists():
             continue
-        if start.is_symlink() or not start.is_dir():
+        if not start.is_dir():
             raise ValueError(f"include path must be a real directory: {relative_dir}")
         for current, dirs, files in os.walk(start, followlinks=False):
             current_path = Path(current)
