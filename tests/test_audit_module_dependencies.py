@@ -47,7 +47,6 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         # module_count includes implicit namespace packages as well as
         # source-backed modules: tools, tools.pkg, tools.pkg.a, tools.pkg.b.
         self.assertEqual(report["module_count"], 4)
-        self.assertIn("tools", report["unmapped_import_names"] if False else {"tools"})
         self.assertIn("tools.pkg", modules)
         self.assertIn("tools.pkg.a", modules)
         self.assertIn("tools.pkg.b", modules)
