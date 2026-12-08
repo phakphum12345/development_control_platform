@@ -265,3 +265,7 @@ The CEEP run and runtime tests passed on the exact main SHA, but a separate arti
 - Finding tracked as Issue #292; corrective Draft PR #293 adds a strict writer/reader, full-SHA and event/PR-pair validation, round-trip parsing and regression tests for the literal suffix.
 
 This does not invalidate the runtime unittest result or Project Intelligence JSON, but it means the original CEEP artifact as a whole is not fully valid evidence until #293 passes exact-head CI and the new artifact is downloaded and all three JSON files parse. Keep the original artifact immutable; preserve its hash and link as the defect reproduction.
+
+### Live register after the CEEP fix work was opened
+
+After Issue #292 and Draft PR #293 were created, the live repository register re-fetched from GitHub reports 24 open PRs and 40 open Issues. This is 22 original workstream PRs (after verified closures #192/#195) plus new evidence PR #291 and corrective PR #293. Earlier counts in Sections 2 and 10 are historical snapshots and remain intentionally unchanged.
