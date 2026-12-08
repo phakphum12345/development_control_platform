@@ -161,10 +161,12 @@ class IdentityMigrationTests(unittest.TestCase):
     def test_identity_connection_helper_enables_foreign_keys_per_connection(self):
         from tools.cloud_gateway.identity_migrations import configure_identity_connection
 
-        self.migrate()
         second = sqlite3.connect(":memory:", isolation_level=None)
         try:
             self.assertEqual(second.execute("PRAGMA foreign_keys").fetchone()[0], 0)
+            apply_identity_migrations(second, now=1_800_000_000)
+            self.assertEqual(second.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            second.execute("PRAGMA foreign_keys=OFF")
             configure_identity_connection(second)
             self.assertEqual(second.execute("PRAGMA foreign_keys").fetchone()[0], 1)
             with self.assertRaises(sqlite3.IntegrityError):
