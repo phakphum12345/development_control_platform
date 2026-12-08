@@ -11,7 +11,10 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from tools.cloud_gateway.identity_migrations import validate_identity_schema
+from tools.cloud_gateway.identity_migrations import (
+    configure_identity_connection,
+    validate_identity_schema,
+)
 
 
 class IdentityResolutionError(RuntimeError):
@@ -85,9 +88,10 @@ def resolve_verified_identity(
     if connection.in_transaction:
         raise IdentityResolutionError("Identity resolution requires a connection outside a transaction")
 
-    connection.execute("PRAGMA foreign_keys=ON")
-    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
-        raise IdentityResolutionError("SQLite foreign-key enforcement is unavailable")
+    try:
+        configure_identity_connection(connection)
+    except RuntimeError as exc:
+        raise IdentityResolutionError("SQLite foreign-key enforcement is unavailable") from exc
 
     connection.execute("BEGIN IMMEDIATE")
     try:
