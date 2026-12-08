@@ -135,7 +135,8 @@ class DocumentWorkflowHTTPTests(unittest.TestCase):
   self.secret="proxy-secret-for-document-workflow-tests-32"
   self.origin="https://dcp.example.test"
   self.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(
-   self.service,"test-secret",proxy_secret=self.secret,public_origin=self.origin
+   self.service,"test-secret",proxy_secret=self.secret,public_origin=self.origin,
+   identity_mode="test-legacy",
   ))
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
   self.url=f"http://127.0.0.1:{self.server.server_port}"
@@ -215,7 +216,8 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   self.secret="proxy-secret-for-automation-tests-32"
   self.origin="https://dcp.example.test"
   self.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(
-   self.service,"test-secret",proxy_secret=self.secret,public_origin=self.origin
+   self.service,"test-secret",proxy_secret=self.secret,public_origin=self.origin,
+   identity_mode="test-legacy",
   ))
   self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start()
   self.url=f"http://127.0.0.1:{self.server.server_port}"
