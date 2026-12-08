@@ -201,3 +201,12 @@ This reconciliation tranche does **not** close #231. Still required:
 ## 9. Audit limitations
 
 This file records the exact main tree, merge chain, workflow results, open-PR ancestry and open-Issue count. It is not a full patch/review/thread audit for all 24 PRs, not an exhaustive route/Dashboard/test crosswalk, and not an operational acceptance certificate. All mutable GitHub state must be re-fetched before the next decision.
+
+## 10. Post-audit duplicate disposition (append-only)
+
+After the 24-PR snapshot above, two duplicate candidates were safely closed after exact file-content reconciliation:
+
+- **PR #195 — CLOSED / superseded by merged #223.** Its entire three-file change set was compared with current main; all three blobs are identical to files already merged through #223. No unique file/content was lost. This does not claim tenant authorization is wired into Gateway routes.
+- **PR #192 — CLOSED / superseded by merged #219.** Its only two changed files are present on main with the later #219 versions. Current-main blobs exactly match the merged #219 blobs; the later versions preserve the migration API and add stricter validation/adversarial cases. This does not imply live/automatic identity migration.
+
+Therefore the live open-PR count after these closures is expected to be 22 (re-fetch before the next decision). The 24-row register above is intentionally retained as the exact initial audit snapshot; do not rewrite its historical count. Open Issues remain a separate register and were not closed by these PR dispositions.
