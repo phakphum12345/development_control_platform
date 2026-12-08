@@ -226,7 +226,9 @@ def _unittest_discovery_inventory(visitor: _ModuleInventory) -> dict[str, Any]:
                 sequences.append([base])
                 if base not in direct_test_bases:
                     unresolved_external.add(f"{name}:{base}")
-                if simple.endswith("TestCase") or "Test" in simple:
+                if base not in direct_test_bases and (
+                    simple.endswith("TestCase") or "Test" in simple
+                ):
                     unresolved_test_case.add(f"{name}:{base}")
         sequences.append(list(bases))
         merged: list[str] = []
