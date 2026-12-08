@@ -253,3 +253,39 @@ This checkpoint supersedes neither the 2026-11-14 nor 2026-12-04 earlier baselin
 - #233–#235 remain the owning work for tenant schema/store ownership, Gateway/Proxy enforcement and adversarial two-principal HTTP tests.
 - #242 owns Dashboard route/handler/permission/evidence mapping. #288 owns live Play durable-plan acceptance. PR #289 owns the test-inventory inheritance/duplicate-definition correction.
 - Do not duplicate or merge stale/stacked PRs; preserve all unrelated backlog.
+
+
+## 2026-12-08 — Current-main remaining-work reconciliation (append-only)
+
+**Baseline:** main@b908f35daec496a6ed40d80fffcce1a35bbcee17  
+**Tree:** 442 entries / 413 files / 29 directories; 105 docs, 134 tests, 113 tools, 11 workflows, 6 Dashboard files, 7 schemas.  
+**Open register:** 38 Issues / 29 PRs.
+
+### Current dependency-first queue
+
+1. #231 WP00-A — complete recursive tree, document ingestion, route/method and DOM/action traceability, test/workflow/skip reconciliation, stale docs and all-PR review/check classification. IN_PROGRESS.
+2. #232 WSP-01 — identity/tenant contract integration. BLOCKED by #231.
+3. #233 WSP-02 — tenant-scoped JobStore/ArtifactStore/InfrastructureStore and ownership migration. BLOCKED by #232.
+4. #234 WSP-03 — Gateway/Local Auth Proxy owner predicate and audit integration. BLOCKED by #232/#233.
+5. #235 WSP-04 — two-tenant adversarial HTTP denial/non-disclosure/no-side-effect tests. BLOCKED by #233/#234.
+6. #236 WSP-05 — membership revocation, stream serialization, lease-generation fencing and concurrency races. BLOCKED by identity/store/Gateway prerequisites.
+7. #237/#238 — Windows protected bootstrap and PSEC target-host acceptance; hosted SKIPPED is not target-host PASS.
+8. #239/#251 — Runner enrollment, host preflight and explicit connection-mode acceptance; no live enrollment until approved.
+9. #240 — cross-platform Terminal OS isolation/process cleanup; templates remain inert and execution disabled.
+10. #241/#242/#252 — project import/build/preview/test, Dashboard route/action mapping, browser/accessibility/responsive evidence.
+11. #243/#244/#245 — backup/restore/DR/SLO/capacity, supply-chain/SBOM/signing/release, Research OS/VCCC/Calendar integration boundaries.
+12. #249/#250 and #253–#261 — application control, adaptive reasoning, developer experience, workflow, data, QA/performance, collaboration, extension and scaling capabilities; each retains its own prerequisites.
+13. #246 — final integration/release audit only after applicable predecessor acceptance.
+
+### Open PR disposition
+
+- Current-main candidate PRs: #224 (4/4 green, no review), #282 (documentation inventory, exact-head CI pending), #289 (test inventory, later classifier fix pending exact-head CI), #290 (5/5 green, no review).
+- #188 is now current-main based with OIDC v2/role/IPv6 fixes; 4/5 checks completed at last observation and two review threads remain open.
+- ARPS #206–#209 is a stacked chain and 50 commits behind main; merge in dependency order only after reconciliation.
+- WSP/OIDC #184–#196 and RCEP #199/#204 are stale/stacked; #190 has three unresolved security/schema review threads; #188 has two OIDC review threads.
+- Historical docs/design packs #200/#214/#217/#225–#229/#275 are 120–127 commits behind; preserve as source material, ingest and classify before deciding superseded vs reusable.
+- Full exact head/base, ahead/behind, review and workflow register is in DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md.
+
+### Explicit non-acceptance
+
+No issue is complete because it exists, has a document, has a green stale-head workflow or has a passing unit test alone. No native GitHub dependency edges are claimed unless verified. No direct main edits, force-push, branch protection bypass, production migration, secret change, cloud provisioning, deployment, Runner enrollment or Terminal execution.
