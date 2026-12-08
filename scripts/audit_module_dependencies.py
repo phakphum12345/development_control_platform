@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a read-only AST graph of local Python module imports.
 
-The report does not import or execute project code. External imports are listed
+The report does not import or execute project code. Imports outside the selected module scope are listed
 separately; unresolved local/package semantics remain explicit rather than
 being guessed from runtime behavior.
 """
@@ -70,13 +70,13 @@ def _scan_file(path: Path, root: Path, module: str, modules: set[str]) -> dict[s
             "module": module,
             "parse_error": f"{type(exc).__name__}: {exc}",
             "local_imports": [],
-            "external_imports": [],
+            "unmapped_imports": [],
             "dynamic_imports": [],
         }
 
     is_package = path.name == "__init__.py"
     local: set[tuple[str, int, str]] = set()
-    external: set[tuple[str, int]] = set()
+    unmapped: set[tuple[str, int]] = set()
     dynamic: set[tuple[str, int]] = set()
 
     for node in ast.walk(tree):
@@ -85,7 +85,7 @@ def _scan_file(path: Path, root: Path, module: str, modules: set[str]) -> dict[s
                 if alias.name in modules:
                     local.add((alias.name, node.lineno, "import"))
                 else:
-                    external.add((alias.name, node.lineno))
+                    unmapped.add((alias.name, node.lineno))
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 base = _resolve_relative(module, is_package, node.level, node.module)
@@ -97,7 +97,7 @@ def _scan_file(path: Path, root: Path, module: str, modules: set[str]) -> dict[s
                 for target in targets:
                     local.add((target, node.lineno, "from"))
             elif base:
-                external.add((base, node.lineno))
+                unmapped.add((base, node.lineno))
         elif isinstance(node, ast.Call):
             name = _call_name(node.func)
             if name in {"__import__", "importlib.import_module", "importlib.util.find_spec"}:
@@ -111,9 +111,9 @@ def _scan_file(path: Path, root: Path, module: str, modules: set[str]) -> dict[s
             {"target": target, "line": line, "kind": kind}
             for target, line, kind in sorted(local)
         ],
-        "external_imports": [
+        "unmapped_imports": [
             {"module": name, "line": line}
-            for name, line in sorted(external)
+            for name, line in sorted(unmapped)
         ],
         "dynamic_imports": [
             {"call": name, "line": line}
@@ -132,7 +132,10 @@ def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scri
 
     paths: list[Path] = []
     for relative_dir in include:
-        start = base / relative_dir
+        include_path = Path(relative_dir)
+        if include_path.is_absolute() or ".." in include_path.parts:
+            raise ValueError(f"include path must stay inside the root: {relative_dir}")
+        start = base / include_path
         if not start.exists():
             continue
         if start.is_symlink() or not start.is_dir():
@@ -167,8 +170,8 @@ def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scri
         for name, values in sorted(module_paths.items()) if len(values) > 1
     ]
     local_edge_count = sum(len(r["local_imports"]) for r in records)
-    external_names = sorted({
-        item["module"] for record in records for item in record["external_imports"]
+    unmapped_names = sorted({
+        item["module"] for record in records for item in record["unmapped_imports"]
     })
     dynamic_count = sum(len(r["dynamic_imports"]) for r in records)
 
@@ -186,10 +189,10 @@ def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scri
         "parse_error_count": len(parse_errors),
         "module_name_collision_count": len(collisions),
         "local_import_edge_count": local_edge_count,
-        "external_import_name_count": len(external_names),
+        "unmapped_import_name_count": len(unmapped_names),
         "dynamic_import_call_count": dynamic_count,
         "module_name_collisions": collisions,
-        "external_import_names": external_names,
+        "unmapped_import_names": unmapped_names,
         "modules": records,
     }
 
