@@ -64,3 +64,37 @@ Current main is `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; recursive tree is co
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+
+## 2026-12-08 — Current-main status refresh (append-only)
+
+**Current baseline:** main@b908f35daec496a6ed40d80fffcce1a35bbcee17  
+**Recursive tree:** 442 entries, 413 files, 29 directories, complete (not truncated).  
+**Area counts:** 105 docs, 134 test files, 113 tools files, 11 workflows, 6 Dashboard files, 7 schemas.  
+**Live register:** 38 open Issues, 29 open PRs at observation time.
+
+### Verified implementation boundaries
+
+- WSP-01A identity contract (#218), WSP-01B SQLite migration foundation (#219), WSP-01C Identity Resolver (#222) and WSP-01C.5 Tenant Authorization primitives (#223) are merged.
+- #223 adds tenant authorization primitives but does not integrate them into Gateway routes or prove cross-tenant runtime isolation.
+- #224 WSP-01D resource ownership inventory is ready for review, 4/4 exact-head required workflows SUCCESS; no review approval.
+- #282 WP00-A live inventory, route/method and Dashboard action inventory is a documentation evidence PR; current head changes during its own updates and exact-head CI must be refreshed before acceptance.
+- #289 test inventory now resolves local C3 MRO and inherited mixin methods. On prior head e5fd508e2f04eddd1ca088f0c31e20250d043ab7, static discovery 1,258 matched 1,258 runtime tests (43 skipped, 0 failures); a false-positive unittest.TestCase base classification was corrected on later head a8dac28ed5984a50cd1d57cde6e9b239ae13ceab, whose CI is pending.
+- #290 hourly read-only repository monitor is configured at 0 * * * * and all five workflows passed on head 051f04764184af5505c7c6b0d91f6550752bfe47. It does not implement, commit, approve or merge tasks; hourly schedule is not active on main until review and merge.
+- #188 OIDC v2 assertion candidate is reconciled to main; Owner/Operator Cloud Runner read checks, IPv6 bind rejection and test-only legacy mode are included. Four workflows passed and Validate remained in progress at last observation; two review threads remain unresolved.
+
+### Current open implementation gaps
+
+- WP00-A #231 remains IN_PROGRESS; #232 is blocked until #231 acceptance.
+- JobStore, ArtifactStore and Infrastructure resources still expose global ID/list paths without canonical tenant ownership in inspected schema/calls. #233–#236 remain blocked/dependency-gated.
+- GET/DELETE /v1/runners/{id} handlers exist; runtime HTTP GET/DELETE test coverage is incomplete (#266).
+- Dashboard static inventory records 24 views and 173 event bindings across surfaces, but complete dynamic DOM action → handler → API → authorization → owner predicate → store → audit → test coverage and browser evidence remain open (#231/#242/#252).
+- Windows protected bootstrap and PSEC target-host acceptance remain open (#237/#238); hosted SKIPPED is not target-host PASS.
+- Terminal OS isolation and process cleanup remain open (#240); Terminal execution stays disabled.
+- Cloud provisioning, production deployment, secret rotation and live Runner enrollment remain disabled absent explicit approvals and acceptance.
+
+### Current-main verification boundary
+
+Post-merge push workflows on main SHA b908f35daec496a6ed40d80fffcce1a35bbcee17 all completed SUCCESS: #47886825066, #47886825110, #47886825109 and #47886825066? The last workflow register must be refreshed before citing run IDs; prior checkpoint lists four runs #47886825066, #47886825110, #47886825109 and #47886825189. No target-host acceptance is implied.
+
+This status is a current-main snapshot, not a release-readiness or full-project completion claim.
