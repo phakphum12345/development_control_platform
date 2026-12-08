@@ -180,5 +180,32 @@ class AutomationQueueTests(unittest.TestCase):
         self.assertEqual(inventory[0]["checks_state"], "success")
 
 
+    def test_pr_inventory_ignores_runs_with_missing_or_mismatched_head_sha(self):
+        head = "1" * 40
+        stale = "2" * 40
+        inventory = build_pr_inventory(
+            [pull(24, head)],
+            {head: [
+                {
+                    "id": 501,
+                    "name": "Validate",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "head_sha": stale,
+                    "created_at": "2026-12-08T10:00:00Z",
+                },
+                {
+                    "id": 502,
+                    "name": "Recovery",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "created_at": "2026-12-08T10:01:00Z",
+                },
+            ]},
+        )
+        self.assertEqual(inventory[0]["checks_state"], "unknown")
+        self.assertEqual(inventory[0]["workflow_runs"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
