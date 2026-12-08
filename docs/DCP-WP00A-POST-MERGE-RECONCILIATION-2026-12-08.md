@@ -269,3 +269,31 @@ This does not invalidate the runtime unittest result or Project Intelligence JSO
 ### Live register after the CEEP fix work was opened
 
 After Issue #292 and Draft PR #293 were created, the live repository register re-fetched from GitHub reports 24 open PRs and 40 open Issues. This is 22 original workstream PRs (after verified closures #192/#195) plus new evidence PR #291 and corrective PR #293. Earlier counts in Sections 2 and 10 are historical snapshots and remain intentionally unchanged.
+
+
+## 12. Live PR/Issue delta after opening this reconciliation PR — 2026-12-08
+
+**Refresh baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856`. The main branch did not move during this refresh.
+
+The live GitHub API now returns **24 open PRs and 40 open Issues**. This is reconciled as 22 carry-over PRs after the verified closures of #192 and #195, plus this WP00-A evidence PR #291 and the CEEP correction PR #293. The 40 open Issues include the newly filed #292 evidence-integrity defect. The historical 24-row register and its 39-issue snapshot above are retained unchanged.
+
+### New PRs in the live register
+
+| PR | Base SHA | Exact head SHA | Current exact-head checks | Review |
+|---:|---|---|---|---|
+| #291 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | `6d7562db7f82ba6f81be43cfbceb7a0f5c376777` | Seven required contexts SUCCESS; optional self-hosted Windows runner SKIPPED | No review submissions; 0 inline threads; remains Draft |
+| #293 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | `dcb27cf107468f39b59feec1ac4dbbd48bd2654b` | Fresh exact-head workflows are running; no prior-head result transfers | Reviewer requested; no review submissions; 0 inline threads; remains Draft |
+
+PR #293 addresses Issue #292. On its preceding head `1692b490abeb1786359966ee0a2d4e2a650e4d72`, CEEP run [48006759232](https://github.com/phakphum12345/development_control_platform/actions/runs/48006759232) passed and artifact [16143941192](https://github.com/phakphum12345/development_control_platform/actions/runs/48006759232/artifacts/16143941192) was downloaded and inspected: all three JSON files parsed successfully. Artifact size was 54,010 bytes and ZIP SHA-256 was `aea31733403c92b56ab6f8ceb5586834093efd28467854a97e7f93517c4aa286`. The metadata recorded event `pull_request`, checkout SHA `7abaa2620b90048c401dedbd19b3deca94b394c1`, PR head SHA `1692b490abeb1786359966ee0a2d4e2a650e4d72`, and base SHA `8800e90e941ef8179cb94274bb2b5fc2a5da0856`.
+
+A review finding identified that the workflow compared the checkout SHA to itself rather than to the trusted Actions event SHA. Commit `dcb27cf107468f39b59feec1ac4dbbd48bd2654b` now requires `git rev-parse HEAD == GITHUB_SHA` and passes `GITHUB_SHA` as the expected checkout SHA to the metadata reader. This creates a new head; the artifact verification above is evidence for the previous head only. Re-inspect the new exact-head artifact after its CEEP run completes.
+
+### Issue register delta
+
+- Issue #292 is OPEN: CEEP metadata artifact JSON was malformed on main run #48003786209 despite a successful workflow. The previous PR #293 head fixed the serialization defect and its artifact was inspected; the GITHUB_SHA provenance assertion was then strengthened on the new PR head.
+- Issue #231 remains IN_PROGRESS. PR #291 is a partial documentation/evidence tranche, not final acceptance.
+- Issue #232 remains BLOCKED until all #231 acceptance criteria are satisfied.
+
+### Current decision
+
+Do not merge #291 or #293 yet. #291 has green required checks but no independent review and remains a partial inventory tranche. #293's previous-head artifact is valid, but its updated exact head requires fresh complete checks and a new artifact inspection; the GITHUB_SHA comparison finding must be verified on that exact head. Optional self-hosted/target-host SKIPPED results remain UNKNOWN for target-host acceptance. The 22 carry-over PRs retain their earlier exact-head evidence only while their head SHAs remain unchanged; re-fetch before any update, review, or merge.
