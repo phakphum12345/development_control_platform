@@ -7,14 +7,14 @@
 
 ## Implemented mapping coverage
 
-- Dashboard navigation contains 24 distinct `data-tab` values.
-- `CODE_NAV_MAPPINGS` contains all 24 views; no navigation tab is unmapped.
+- Dashboard navigation contains 23 distinct `data-tab` values.
+- `CODE_NAV_MAPPINGS` contains all 23 views; no navigation tab is unmapped.
 - The missing `project-import` and `document-generator` entries are now explicit.
 - Project Import mapping: 18/18 declared DOM IDs exist.
 - Document Generator mapping: 25/25 declared DOM IDs exist.
 - Mapping registry declares 57 test references across 14 test files.
 - Source contract audit found no unresolved declared test file/function/class references.
-- Initial navigation count is 24 and is asserted by the Dashboard contract test.
+- Initial navigation count is 23 and is asserted by the Dashboard contract test.
 
 ## Evidence boundary
 
@@ -36,9 +36,10 @@ These figures establish source registry and reference integrity. They do not pro
 - Do not treat source mapping coverage as product-wide Dashboard acceptance.
 
 
-## 2026-12-05 addendum — Work Playlist
+## Work Playlist view update — current-main integration
 
-- Dashboard navigation and Code Navigator now include the 24th view, `work-playlist`.
-- The view is a read-only planner over public GitHub Issues/PRs with browser-local checkpoint; it does not execute tasks or write to GitHub.
-- Tests: `tests/work_playlist.test.cjs` and `tests/test_dashboard_contract.py`.
-- Current-main inventory: `DCP-WP00A-LIVE-INVENTORY-2026-12-05.md`.
+- The Dashboard now includes the `work-playlist` view as the 24th navigation view.
+- The view is a read-only planner over public GitHub Issues/PRs with browser-local checkpoint state; it does not execute tasks or write to GitHub.
+- Relevant source: `dashboard/index.html`, `dashboard/work-playlist.js`.
+- Relevant tests: `tests/work_playlist.test.cjs`, `tests/test_dashboard_contract.py`.
+- This view-level mapping does not establish full event → handler → service → API → authorization → evidence coverage; that remains in WP00-A #231.

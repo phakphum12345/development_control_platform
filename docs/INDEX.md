@@ -1,16 +1,5 @@
 # DCP Documentation Index
-- [WP00-A Route-to-Test Function Crosswalk 2026-12-05](DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md) — exact test-function anchors for artifact, job, runner, infrastructure, Document Workflow and Proxy routes, with explicit cross-tenant coverage gaps.
-- [WP00-A Test Collection and Workflow Evidence 2026-12-05](DCP-WP00A-TEST-COLLECTION-WORKFLOW-EVIDENCE-2026-12-05.md) — exact-head AST census, full-suite run counts, workflow-to-test selection and explicit skip/target-host boundaries.
-- [WP00-A Live Inventory 2026-12-05](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — current exact-main tree, all open Issues/PRs, exact head/base, required CI, reviews and blockers.
-- [WP00-A Gateway / Proxy Method and Authorization Matrix 2026-12-05](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — current-main Gateway and Local Auth Proxy dispatch by method, source-line anchors, visible auth/role gates, candidate tests and explicit tenant/resource/audit UNKNOWNs; partial evidence only.
-- [WP00-A Route Authorization / Test Gap Matrix 2026-12-05](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — route-family controls, source-level ownership predicates, current test evidence and adversarial cross-principal gaps.
-- [WP00-A Store / Schema / Ownership / Audit Trace 2026-12-05](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — source-level persistence crosswalk for Jobs, Artifacts, Runners, Infrastructure, Document Workflow and Terminal grants; explicit tenant/owner/audit gaps and follow-up acceptance items.
-- [WP00-A Dashboard DOM and Dynamic Action Inventory 2026-12-05](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — exact 24-view inventory, static DOM/data-action counts, dynamic action families and handler line anchors; grouped first pass only, not full per-action authorization acceptance.
-- [WP00-A Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — current canonical evidence set, stale-baseline documents and historical snapshot handling; does not close #231.
-- [WP00-A Live Inventory and PR Reconciliation (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — exact main SHA, whole-project Issue/PR snapshot and dependency register.
-- [WP00-A Current-main Inventory and PR Reconciliation (2026-12-08)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — exact main@88458f9, recursive tree counts, all 39 open Issues/31 open PRs, dependency and stale-branch classification.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
-- [DCP Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — preserved historical source/PR/issue audit; superseded by the 2026-12-04 current-main snapshot for live status.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
@@ -21,7 +10,7 @@
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
 - [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and HOLD criteria for PR #179.
 
-- [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 24 Dashboard navigation views and Code Navigator mapping contract.
+- [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
 
 **Repository:** `phakphum12345/development_control_platform`  
 **Protocol:** DCP-CEEP v1.0 — Adopted  
@@ -65,7 +54,11 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
+- [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
 - [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
+- [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
+- [WSP-01C Verified Identity Resolution](WSP-01C-IDENTITY-RESOLUTION.md) — synthetic identity resolution only; no Gateway runtime wiring.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
@@ -137,12 +130,19 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WP-00C Test and Workflow Inventory (2026-11-25)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — source-level test census, repeatable read-only AST inventory tool, exact CI collection evidence and remaining requirement/workflow traceability gaps.
 
 
-- [WP00-A Live Inventory (2026-12-04)](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) — exact-main tree, open Issue/PR snapshot, CI evidence and PR reconciliation gaps.
-- [WP00-A Source/API/Dashboard/Test Traceability (2026-12-04)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — first source-backed Gateway/Proxy route-family, Dashboard view, test and workflow mapping; explicitly records incomplete acceptance.
+## WP00-A inventory and traceability evidence (2026-12-08)
 
-- [WP00-A Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — inspected Gateway route branches with explicit authentication, role, store, tenant, audit and test evidence boundaries; partial, not acceptance.
-
-
-## Current WP00-A baseline — 2026-12-07
-
-- [DCP-WP00A-LIVE-INVENTORY-2026-12-07.md](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical exact-main snapshot for main@df375e593d64e089fb2f1c585841ca54ff58d230; superseded for live status by the 2026-12-08 inventory.
+- [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
+- [Dashboard DOM and Dynamic Action Inventory (2026-12-05)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — historical source inventory; 24 views and dynamic action crosswalk, not proof of authorization coverage.
+- [Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — historical document classification rules and supersession decisions.
+- [Source/API/Dashboard Traceability (historical baseline)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — route, handler, store, test and workflow evidence; refresh against current main before relying on status.
+- [Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — partial handler-level authentication, ownership and audit evidence.
+- [Route Authorization Test Gap Matrix (2026-12-05)](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — historical positive/negative test gaps.
+- [Route Method Authorization Matrix (2026-12-05)](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — method-level route inventory; refresh before treating as current.
+- [Route/Test Function Crosswalk (2026-12-05)](DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md) — source/test anchors and uncovered branches.
+- [Store Schema Ownership Audit (2026-12-05)](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — historical tenant ownership gap evidence.
+- [Live Inventory Snapshot (2026-12-04)](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-07)](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-08, prior main baseline)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — historical snapshot at main@88458f9; superseded by the b908f35 snapshot above.
+- [Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — historical audit baseline.
