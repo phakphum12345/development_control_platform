@@ -210,3 +210,47 @@ After the 24-PR snapshot above, two duplicate candidates were safely closed afte
 - **PR #192 — CLOSED / superseded by merged #219.** Its only two changed files are present on main with the later #219 versions. Current-main blobs exactly match the merged #219 blobs; the later versions preserve the migration API and add stricter validation/adversarial cases. This does not imply live/automatic identity migration.
 
 Therefore the live open-PR count after these closures is expected to be 22 (re-fetch before the next decision). The 24-row register above is intentionally retained as the exact initial audit snapshot; do not rewrite its historical count. Open Issues remain a separate register and were not closed by these PR dispositions.
+
+## 11. Exact-main CEEP test-source and runtime evidence
+
+The post-merge CEEP run was inspected beyond the workflow conclusion:
+
+- Workflow run: [48003786209](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786209)
+- Job: DCP repository inventory and evidence; job ID `147264983525`; SUCCESS.
+- Checkout/audit revision printed by the job: `8800e90e941ef8179cb94274bb2b5fc2a5da0856`.
+- Evidence artifact: [dcp-ceep-audit-evidence-8800e90e941ef8179cb94274bb2b5fc2a5da0856](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786209/artifacts/16143005371), artifact ID `16143005371`, 53,717 bytes, ZIP SHA-256 `09c25e2871e7766708f820292de2952e61f815ca1ec40569a6e198afc7cac72b`.
+
+### Project Intelligence
+- Status PASS; schema 1.
+- Framework/language: Python/Python; package manager pip.
+- Root manifests: requirements-cloud-gateway.txt, requirements-mcp.txt, requirements-windows-psec.txt.
+- Reported gaps: 0 (bounded Project Intelligence result; not a complete project acceptance claim).
+
+### Static test-source inventory
+| Metric | Value |
+|---|---:|
+| Test modules | 126 |
+| Parse errors | 0 |
+| Test definitions | 1,251 |
+| unittest TestCase classes | 161 |
+| unittest method definitions | 1,251 |
+| Duplicate unittest definitions collapsed | 0 |
+| Inherited unittest methods | 23 |
+| Static unittest discovery estimate | 1,274 |
+| Unresolved TestCase-like bases | 0 |
+| Unresolved external bases | 9 |
+| Lifecycle hooks | 124 |
+| Skip decorators | 30 |
+| Runtime skip calls | 29 |
+| pytest fixtures / parametrize decorators | 0 / 0 |
+| Subprocess calls in test methods | 19 |
+
+The inventory arithmetic reconciles: 1,251 definitions + 23 inherited methods = 1,274 static unittest discoveries. The nine unresolved external bases are ordinary external/helper bases (for example io.BytesIO, HTMLParser, BaseHTTPRequestHandler and ctypes.Structure), not unresolved TestCase-like bases.
+
+### Runtime regression
+The same exact CEEP job ran `python -m unittest discover -s tests -v`:
+- 1,274 tests ran in 120.818 seconds.
+- Result: OK; 43 skipped; 0 failures/errors.
+- This is GitHub-hosted Ubuntu CI evidence for the exact main SHA. It is not a Windows user-host, macOS host, target-runner, Terminal OS-isolation or production acceptance result.
+
+**Reconciliation with PR #289:** the prior PR #289 inventory reported 1,258 discoveries (1,235 definitions + 23 inherited). The current-main CEEP result is 1,274 (1,251 definitions + 23 inherited), a +16 definition/discovery increase on the later merged main baseline. The current-main static and runtime counts agree exactly. Preserve both as separate exact-SHA snapshots; do not rewrite the historical PR #289 result.
