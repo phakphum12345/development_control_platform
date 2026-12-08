@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .sqlite_security import prepare_private_sqlite_file
+from .oidc_session_migrations import validate_oidc_sessions_schema
 
 
 class OIDCSessionError(ValueError):
@@ -69,9 +70,11 @@ class OIDCSessionStore:
 
     def _has_issuer_column(self) -> bool:
         with closing(self._connect()) as db:
-            return "issuer" in {
-                row["name"] for row in db.execute("PRAGMA table_info(oidc_sessions)")
-            }
+            try:
+                validate_oidc_sessions_schema(db, require_issuer=True)
+            except (sqlite3.DatabaseError, RuntimeError, TypeError, ValueError) as exc:
+                raise OIDCSessionError("OIDC session schema is invalid; refusing session operation") from exc
+        return True
 
     def _connect(self):
         db = sqlite3.connect(self.database, timeout=10, isolation_level=None)
@@ -125,8 +128,7 @@ class OIDCSessionStore:
                 or not subject or not subject.isascii() or len(subject) > 255
                 or role not in ("owner", "operator")):
             raise OIDCSessionError("Verified issuer, subject, and authorized role are required")
-        if not self._has_issuer_column():
-            raise OIDCSessionError("OIDC session schema migration required before login")
+        self._has_issuer_column()
         current = int(time.time()) if now is None else int(now)
         session_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
@@ -145,7 +147,9 @@ class OIDCSessionStore:
         if not isinstance(session_id, str) or not session_id:
             return None
         current = int(time.time()) if now is None else int(now)
-        if not self._has_issuer_column():
+        try:
+            self._has_issuer_column()
+        except OIDCSessionError:
             return None
         with closing(self._connect()) as db:
             row = db.execute(
@@ -166,8 +170,7 @@ class OIDCSessionStore:
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
-        if not self._has_issuer_column():
-            raise OIDCSessionError("OIDC session schema migration required before rotation")
+        self._has_issuer_column()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
@@ -198,6 +201,10 @@ class OIDCSessionStore:
         if not isinstance(session_id, str) or not session_id:
             return False
         current = int(time.time()) if now is None else int(now)
+        try:
+            self._has_issuer_column()
+        except OIDCSessionError:
+            return False
         with closing(self._connect()) as db:
             result = db.execute(
                 "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
