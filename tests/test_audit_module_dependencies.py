@@ -16,13 +16,13 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         (self.root / "scripts").mkdir()
         (self.root / "tools" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
         (self.root / "tools" / "pkg" / "a.py").write_text(
-            "import json\\nfrom . import b\\nfrom tools.pkg import b as local_b\\n"
-            "import importlib\\nimportlib.import_module('tools.pkg.b')\\n",
+            "import json\nfrom . import b\nfrom tools.pkg import b as local_b\n"
+            "import importlib\nimportlib.import_module('tools.pkg.b')\n",
             encoding="utf-8",
         )
-        (self.root / "tools" / "pkg" / "b.py").write_text("VALUE = 1\\n", encoding="utf-8")
+        (self.root / "tools" / "pkg" / "b.py").write_text("VALUE = 1\n", encoding="utf-8")
         (self.root / "scripts" / "runner.py").write_text(
-            "from tools.pkg.a import VALUE\\n", encoding="utf-8"
+            "from tools.pkg.a import VALUE\n", encoding="utf-8"
         )
 
     def test_resolves_absolute_and_relative_local_imports(self):
@@ -52,7 +52,7 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         self.assertIn("tools.pkg.b", modules)
 
     def test_parse_errors_are_reported_and_fail_the_inventory(self):
-        (self.root / "tools" / "pkg" / "broken.py").write_text("def broken(:\\n", encoding="utf-8")
+        (self.root / "tools" / "pkg" / "broken.py").write_text("def broken(:\n", encoding="utf-8")
         report = build_inventory(self.root, ("tools",))
         self.assertEqual(report["parse_error_count"], 1)
         broken = next(item for item in report["modules"] if item["module"] == "tools.pkg.broken")
