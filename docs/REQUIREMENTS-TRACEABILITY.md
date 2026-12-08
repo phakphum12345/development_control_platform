@@ -251,3 +251,8 @@ WP00-A full route/auth/tenant/source-to-test matrix remains open; see current in
 - Current source-to-test evidence and exact source blob SHAs are in DCP-WP00A-LIVE-INVENTORY-2026-12-07.md.
 - Work Playlist server-verified readiness and durable planning-only API are present on main; zero open Issues currently carry dcp:automation-ready. Issue #288 remains open for live Dashboard → Play → durable-plan E2E evidence.
 - Route/tenant ownership gaps remain assigned to #233–#235. No tenant-isolation PASS is claimed.
+
+
+## Historical baseline notice — 2026-12-08
+
+This file retains its original 2026-11-14 baseline at main@62d72bddd028399d0b96cd9c2f6e3b16a704b758 and must not be read as the current requirements traceability register. The current append-only register is docs/DCP-REQUIREMENTS-TRACEABILITY.md at main@b908f35daec496a6ed40d80fffcce1a35bbcee17. Current source-to-route, Dashboard DOM/action and open-PR evidence is linked from docs/INDEX.md and the WP00-A inventory documents. Historical evidence above is preserved; source presence or stale CI is never acceptance PASS.
