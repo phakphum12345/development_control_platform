@@ -143,7 +143,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 CREATE TABLE oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
                     subject TEXT NOT NULL,
-                    role TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
@@ -182,7 +182,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 CREATE TABLE oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
                     subject TEXT NOT NULL,
-                    role TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
@@ -234,7 +234,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 CREATE TABLE oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
                     subject TEXT NOT NULL,
-                    role TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
