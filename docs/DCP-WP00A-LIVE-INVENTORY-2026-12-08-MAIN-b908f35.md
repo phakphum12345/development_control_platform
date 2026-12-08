@@ -77,3 +77,57 @@ This file records a consistent main/tree baseline and the open-PR title register
 ## Acceptance status
 
 **WP00-A: IN_PROGRESS.** Remaining work includes complete route → handler → service → store → schema → test → workflow mapping; Dashboard view/DOM action → API → authorization → evidence mapping; test fixtures/skips/runtime reconciliation; stale-document classification and index reconciliation; all-open-PR exact-SHA/review/dependency classification; and atomic WBS completion for #249–#252. No production mutation, secrets, cloud provisioning, Runner enrollment, Terminal enablement, deployment, or target-host acceptance is implied by this snapshot.
+
+
+## Complete open Issue register — 2026-12-08 observation
+
+This register is an observation of the GitHub open-Issue search at the capture time (38 open Issues). It preserves duplicate/reopened work items as separate records; issue numbers and relationships must be reconciled against parent/dependency bodies before closing or superseding anything.
+
+| Issue | Title | Workstream / disposition |
+|---:|---|---|
+| #231 | WP00-A — Refresh current-main inventory and source-to-test traceability | Active first acceptance gate; IN_PROGRESS |
+| #266 | API contract parity: add runtime coverage for implemented GET /v1/runners/{id} | Test-only gap; handler already exists; blocked by #231/#234 |
+| #174 | UB-02: implement all-account tenancy and cross-tenant isolation | Tenancy umbrella; reconcile with WSP-02 #233–#236 |
+| #232 | WSP-01 — Identity and tenant contract integration gate | Blocked until #231 acceptance |
+| #230 | DCP Master Delivery Program: current-main reconciliation, complete WBS and dependency graph | Master parent |
+| #288 | PLAY-READY — Server-verified readiness and durable Play acceptance | Product/security acceptance; do not infer from local UI |
+| #284 | E2E-DELIVERY — End-to-end DCP user journeys, dependency orchestration and acceptance | Product integration acceptance |
+| #274 | DCP Autonomous Repository Worker — event-driven, fenced and human-gated execution | Architecture/safety; no autonomous mutation without approval gates |
+| #242 | Dashboard — Complete route, handler, permission and evidence mapping | Depends on WP00-A evidence |
+| #246 | WP31 — Final integration audit, release readiness and post-merge verification | Final downstream gate |
+| #233 | WSP-02 — Tenant-scoped store migrations and ownership enforcement | Blocked by identity/ownership prerequisites |
+| #234 | WSP-03 — Gateway and Local Auth Proxy authorization coverage | Depends on #232/#233 |
+| #276 | WP-TRACE — Governed Work Item to Code/PR Traceability Engine | Governance/traceability |
+| #240 | WP-18 — Cross-platform Terminal OS isolation and process cleanup | Safety prerequisite; Terminal remains disabled |
+| #235 | WSP-04 — Adversarial HTTP and cross-tenant negative test suite | Depends on #233/#234 |
+| #261 | SCALE — Multi-runner scheduling and provider adapter readiness (cloud remains disabled) | Capacity/runner design; cloud remains disabled |
+| #260 | COLLAB — Collaboration, bug tracking and release coordination scope | Product capability |
+| #259 | QA-API-PERF — API contract, performance and bounded load testing | Quality/performance |
+| #258 | TERM-AUTHORING — Inert Command Pack Import and Visual Command Builder | Terminal authoring; inert-only until #240 |
+| #257 | EXT — Signed, permission-scoped Plugin and Adapter System | Extension security |
+| #256 | OPS-UPGRADE — DCP self-test, safe upgrade, rollback and recovery point | Operations/recovery |
+| #255 | DATA — Isolated Test Database and Environment Studio | Data/environment isolation |
+| #254 | FLOW — Typed Visual Workflow Builder and governed execution graph | Product workflow capability |
+| #253 | DEVX — File Explorer, Code Editor and visual Git workspace | Developer experience |
+| #251 | RCEP-UI — Runner discovery, host preflight and explicit connection-mode acceptance | Runner UI/preflight; depends on host/Runner prerequisites |
+| #239 | RCEP — Runner enrollment, connection, collaboration and execution authority | Runner trust/authority; enrollment remains gated |
+| #245 | DCP Integration — Research OS, Virtual Cloud Control Center and Calendar adapters | Integration boundaries |
+| #244 | SEC/REL — Supply-chain, SBOM, signing, release and rollback pipeline | Supply-chain/release security |
+| #243 | OPS — Backup, restore, disaster recovery, observability, SLO and capacity | Operations and resilience |
+| #241 | IMP/BUILD/TEST — End-to-end project import, build, preview and test acceptance | End-to-end project lifecycle |
+| #236 | WSP-05 — Membership revocation, lease fencing and concurrency races | Depends on identity/store/Gateway work |
+| #252 | UXQA — Browser, accessibility, responsive and visual-regression acceptance | Dashboard/browser quality |
+| #250 | ARPS — Adaptive reasoning and problem-solving workflow integration | Reasoning workflow; authority-bounded |
+| #249 | APPCTRL — Application Control Center lifecycle and end-to-end acceptance | Application Control Center |
+| #248 | WSP-01L — OIDC issuer/audience-bound identity and session integration | Identity/session trust |
+| #165 | WP-06: prove handle-relative Windows protection against reparse/path races | Legacy acceptance record; reconcile with reopened #237 |
+| #166 | WP-PSEC: obtain supported Windows target-host acceptance evidence | Legacy acceptance record; reconcile with #238 |
+| #238 | WP-PSEC — Windows trusted runtime and target-host acceptance | Current target-host gate; no local substitute for supported host evidence |
+| #237 | WP-06 — Windows protected bootstrap target-host acceptance (reopen) | Reopened target-host gate; preserve #165 history |
+
+## Issue register caveats
+
+- This list contains all 38 open Issues returned by the search at observation time. It is not proof of native GitHub dependency edges; #230 states dependencies are textual issue references unless independently verified.
+- #165/#237 and #166/#238 are related legacy/reopened records, not duplicates to close automatically. Preserve history and determine authoritative acceptance records.
+- #174 is an older all-account tenancy umbrella. Reconcile its scope with the newer WSP-01/WSP-02 decomposition; do not silently supersede it.
+- #231 remains IN_PROGRESS; #232 remains blocked. All downstream work must respect the explicit issue prerequisites.
