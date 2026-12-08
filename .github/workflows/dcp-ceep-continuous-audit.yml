@@ -143,6 +143,8 @@ jobs:
                   "unresolved_test_case_base_count", "unresolved_external_base_count"
               )
           ))
+          print("UNRESOLVED_TEST_CASE_BASE_EXAMPLES " + json.dumps(report["unresolved_test_case_base_examples"]))
+          print("UNRESOLVED_EXTERNAL_BASE_EXAMPLES " + json.dumps(report["unresolved_external_base_examples"]))
           if report["parse_error_count"]:
               raise SystemExit("Test source inventory contains Python parse errors.")
           PY
