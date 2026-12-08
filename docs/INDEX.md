@@ -135,6 +135,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 
 - [Post-merge Current-Main Reconciliation (2026-12-08)](DCP-WP00A-POST-MERGE-RECONCILIATION-2026-12-08.md) — exact main@8800e90 merge chain, complete tree counts, post-merge CI, active branch rules, 24 open PR ancestry/review/check register, 39 open Issues and remaining #231 acceptance gates.
 - [Gateway and Local Auth Proxy Route/Method Trace (2026-12-08)](DCP-WP00A-GATEWAY-ROUTE-METHOD-TRACE-2026-12-08.md) — current-main GET/POST/DELETE route families, authority classes, store/test anchors and explicit tenant/resource ownership gaps.
+- [Dashboard DOM and API Action Census (2026-12-08)](DCP-WP00A-DASHBOARD-ACTION-CENSUS-2026-12-08.md) — current-main view IDs, event/DOM census, API literal inventory, grouped view-to-server map and browser acceptance gaps.
 
 - [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
 - [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
