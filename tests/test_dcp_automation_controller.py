@@ -165,12 +165,12 @@ class AutomationQueueTests(unittest.TestCase):
             [pull(23, head)],
             {head: [
                 {
-                    "id": 401, "name": "Validate", "status": "completed",
+                    "id": 401, "name": "Validate Control Plane", "status": "completed",
                     "conclusion": "failure", "head_sha": head,
                     "created_at": "2026-12-08T09:00:00Z",
                 },
                 {
-                    "id": 402, "name": "Validate", "status": "completed",
+                    "id": 402, "name": "Validate Control Plane", "status": "completed",
                     "conclusion": "success", "head_sha": head,
                     "created_at": "2026-12-08T10:00:00Z",
                 },
@@ -192,7 +192,7 @@ class AutomationQueueTests(unittest.TestCase):
             ]},
         )
         self.assertEqual(len(inventory[0]["workflow_runs"]), 4)
-        validate = next(run for run in inventory[0]["workflow_runs"] if run["name"] == "Validate")
+        validate = next(run for run in inventory[0]["workflow_runs"] if run["name"] == "Validate Control Plane")
         self.assertEqual(validate["run_id"], 402)
         self.assertEqual(inventory[0]["checks_state"], "success")
         self.assertEqual(inventory[0]["missing_required_workflows"], [])
