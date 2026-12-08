@@ -14,7 +14,6 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "tools" / "pkg").mkdir(parents=True)
         (self.root / "scripts").mkdir()
-        (self.root / "tools" / "__init__.py").write_text("", encoding="utf-8")
         (self.root / "tools" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
         (self.root / "tools" / "pkg" / "a.py").write_text(
             "import json\nfrom . import b\nfrom tools.pkg import b as local_b\n"
