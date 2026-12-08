@@ -297,3 +297,34 @@ A review finding identified that the workflow compared the checkout SHA to itsel
 ### Current decision
 
 Do not merge #291 or #293 yet. #291 has green required checks but no independent review and remains a partial inventory tranche. #293's previous-head artifact is valid, but its updated exact head requires fresh complete checks and a new artifact inspection; the GITHUB_SHA comparison finding must be verified on that exact head. Optional self-hosted/target-host SKIPPED results remain UNKNOWN for target-host acceptance. The 22 carry-over PRs retain their earlier exact-head evidence only while their head SHAs remain unchanged; re-fetch before any update, review, or merge.
+
+
+## 13. Live PR/Issue delta after test-coverage PR #294 — 2026-12-08
+
+**Refresh baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856` (unchanged). Live API now reports **25 open PRs and 40 open Issues**: 22 carry-over PRs after #192/#195 were closed as verified superseded duplicates, plus #291, #293 and #294. The 40 Issues include #292; #231 remains open and #232 remains blocked.
+
+### Current evidence PRs
+
+| PR | Exact base SHA | Exact head SHA | Required CI at this checkpoint | Review / disposition |
+|---:|---|---|---|---|
+| #291 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | `b388dbc9cf38a32ce46391615df84015db6947ff` | 7/7 SUCCESS; optional Windows runner SKIPPED | Draft; reviewer requested; no review submissions or inline threads; partial WP00-A evidence |
+| #293 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | `dcb27cf107468f39b59feec1ac4dbbd48bd2654b` | 7/7 SUCCESS; optional Windows runner SKIPPED | Draft; reviewer requested; no review submissions or inline threads; fixes #292 artifact/provenance defect |
+| #294 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | `b89e600f8656a7b50c24915d45ce4e8ce607dcfe` | Six required contexts SUCCESS; `validate` still IN_PROGRESS at this checkpoint; optional Windows runner SKIPPED | Draft; reviewer requested; no review submissions or inline threads; partial #266 HTTP test slice |
+
+### #293 exact-head artifact confirmation
+
+The CEEP artifact on #293 head `dcb27cf107468f39b59feec1ac4dbbd48bd2654b` was downloaded and inspected:
+- CEEP run [48007612381](https://github.com/phakphum12345/development_control_platform/actions/runs/48007612381), job `147277503497`, SUCCESS.
+- Artifact [16142749233](https://github.com/phakphum12345/development_control_platform/actions/runs/48007612381/artifacts/16142749233), 54,010 bytes.
+- ZIP SHA-256: `2aa22871d710aa434c0d326659dfe100d067d0f2b93b4d515b782b2014db1c15`.
+- All three JSON files parse successfully.
+- Metadata checkout SHA `5157e791bcf8c065125972837fdd439434d57a11` matches the checkout ref / Actions `GITHUB_SHA`; PR head `dcb27cf107468f39b59feec1ac4dbbd48bd2654b`; PR base `8800e90e941ef8179cb94274bb2b5fc2a5da0856`.
+- This resolves the prior self-comparison gap for the exact recorded head. Review and merge remain separate gates.
+
+### #294 dependency boundary
+
+PR #294 adds five HTTP tests to `tests/test_cloud_gateway.py` for Gateway Bearer denial, existing-runner public projection/redaction, unknown runner, extra path segment and no persisted lifecycle/audit mutation during an online status read. It deliberately does not auto-close #266: #231 must record the source trace and #234 must confirm the canonical authorization contract before #266 is accepted.
+
+### Current action
+
+No PR is merge-ready solely from this table. Wait for #294's exact-head `validate` result, then review all current-head diffs and reviewer submissions/threads. Do not transfer checks from previous heads. Keep #231 IN_PROGRESS and #232 BLOCKED until the full WP00-A acceptance list in §7 is satisfied.
