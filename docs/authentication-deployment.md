@@ -53,3 +53,90 @@ gates are documented in [OIDC ingress](oidc-ingress.md). The assertion helper
 accepts claims only after a trusted upstream OIDC middleware has validated the
 JWT signature, issuer, audience, state, nonce, expiry, and redirect URI. It
 does not implement a public OIDC callback or create browser sessions by itself.
+
+
+## OIDC server-session issuer migration (required before upgraded hosts serve traffic)
+
+The server-side OIDC session schema now binds every authenticated session to the
+verified issuer. A database created before issuer binding has no `issuer`
+column. The application deliberately fails closed against that schema: existing
+sessions cannot authenticate, and new login/session rotation is rejected until
+the explicit migration has completed. **Do not deploy the new application and
+then leave an upgraded host serving traffic against the old schema.** Schedule
+a maintenance window and complete this migration before reopening the Gateway.
+
+The migration is an offline, operator-invoked command. It is not run at process
+startup and must not be wired into automatic service startup.
+
+### Pre-migration gate
+
+1. Identify the exact OIDC session database path from the host's existing
+   service configuration. Do not guess a path or point this command at the
+   identity database, Runner database, or another SQLite store.
+2. Stop the Gateway/authentication service and confirm no process has the
+   OIDC session database open for writes. Keep the service stopped until the
+   post-migration checks below pass.
+3. Confirm the database file exists and is the intended OIDC session store.
+   If the path is missing or the `oidc_sessions` table is absent, stop and
+   investigate; the migration intentionally refuses to create a database.
+4. Check available disk space and filesystem permissions. Ensure the operator
+   can preserve the original database and its sidecar/journal state. Do not
+   delete, rename, or overwrite an existing backup.
+
+### Create a separate pre-migration backup
+
+Before running the migration, create and verify an independently stored,
+access-controlled backup using the site's approved SQLite backup procedure.
+Preserve the database's consistency requirements and any relevant WAL/SHM
+state; do not copy a live SQLite main file while writers are active. The
+migration itself also creates a no-overwrite sibling backup named
+`<database>.pre-issuer.bak`. If that exact backup path already exists, the
+migration refuses to proceed. Preserve both backups until recovery and
+retention policy permit their removal.
+
+### Run the explicit migration
+
+From the repository root, with the service still stopped:
+
+Linux:
+
+```sh
+python -m tools.cloud_gateway.oidc_session_migrations --database "/absolute/path/to/the/configured/oidc-sessions.sqlite"
+```
+
+Windows PowerShell:
+
+```powershell
+python -m tools.cloud_gateway.oidc_session_migrations --database "C:\\absolute\\path\\to\\the\\configured\\oidc-sessions.sqlite"
+```
+
+Replace the example with the exact configured database path. Do not paste
+credentials, tokens, or database contents into logs or support tickets. A
+successful first run reports that the issuer column was added; a repeat run
+reports that the column already exists and makes no schema change. A backup
+collision or any migration error is a stop condition, not permission to remove
+the backup or retry against another guessed path.
+
+### Verify before reopening traffic
+
+Using the site's approved SQLite inspection procedure, verify all of the
+following against the exact database that was migrated:
+
+- `PRAGMA integrity_check` returns `ok`.
+- `PRAGMA table_info(oidc_sessions)` includes the nullable `issuer` column.
+- The sibling `.pre-issuer.bak` exists, is readable only by the intended
+  service/administrator principals, and passes its own `PRAGMA integrity_check`.
+- Existing session rows are preserved with `issuer IS NULL`; they must remain
+  unauthenticated. Do not backfill issuer values from email, subject, or
+  assumptions about the identity provider.
+- A new controlled login after service restart creates a session with the
+  expected configured issuer, and session rotation preserves that issuer.
+  Validate using the normal test/acceptance procedure; never inspect or print
+  raw session handles, CSRF secrets, cookies, or token values.
+
+Only reopen the service after the schema and backup checks pass and the
+deployment's required authentication tests are green. Users with legacy
+sessions must authenticate again. If any check fails, keep the service stopped,
+retain both original and migration backups, and follow the approved restore
+procedure. This repository change and its synthetic CI tests do not authorize
+or prove a live-host migration.
