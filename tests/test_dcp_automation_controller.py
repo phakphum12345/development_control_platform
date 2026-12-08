@@ -174,6 +174,21 @@ class AutomationQueueTests(unittest.TestCase):
                     "conclusion": "success", "head_sha": head,
                     "created_at": "2026-12-08T10:00:00Z",
                 },
+                {
+                    "id": 403, "name": "Cross-platform Recovery Acceptance",
+                    "status": "completed", "conclusion": "success",
+                    "head_sha": head, "created_at": "2026-12-08T10:01:00Z",
+                },
+                {
+                    "id": 404, "name": "Local-first Minimal Emulator",
+                    "status": "completed", "conclusion": "success",
+                    "head_sha": head, "created_at": "2026-12-08T10:02:00Z",
+                },
+                {
+                    "id": 405, "name": "DCP CEEP Continuous Audit",
+                    "status": "completed", "conclusion": "success",
+                    "head_sha": head, "created_at": "2026-12-08T10:03:00Z",
+                },
             ]},
         )
         self.assertEqual(len(inventory[0]["workflow_runs"]), 4)
