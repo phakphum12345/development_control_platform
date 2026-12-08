@@ -131,13 +131,13 @@ class AuditTestInventoryTests(unittest.TestCase):
     def test_inventory_includes_test_methods_in_non_testcase_mixins(self):
         root = self._root()
         (root / "tests" / "test_mixins.py").write_text(
-            "import unittest\\n"
-            "class SharedAssertions:\\n"
-            "    def test_shared(self): pass\\n"
-            "    def test_overridden(self): pass\\n"
-            "class ConcreteTests(unittest.TestCase, SharedAssertions):\\n"
-            "    def test_overridden(self): pass\\n"
-            "    def test_concrete(self): pass\\n",
+            "import unittest\n"
+            "class SharedAssertions:\n"
+            "    def test_shared(self): pass\n"
+            "    def test_overridden(self): pass\n"
+            "class ConcreteTests(unittest.TestCase, SharedAssertions):\n"
+            "    def test_overridden(self): pass\n"
+            "    def test_concrete(self): pass\n",
             encoding="utf-8",
         )
 
@@ -160,14 +160,14 @@ class AuditTestInventoryTests(unittest.TestCase):
     def test_inventory_respects_mro_precedence_across_multiple_mixins(self):
         root = self._root()
         (root / "tests" / "test_mixin_order.py").write_text(
-            "import unittest\\n"
-            "class FirstMixin:\\n"
-            "    def test_precedence(self): pass\\n"
-            "class SecondMixin:\\n"
-            "    def test_precedence(self): pass\\n"
-            "    def test_second(self): pass\\n"
-            "class ConcreteTests(unittest.TestCase, FirstMixin, SecondMixin):\\n"
-            "    def test_concrete(self): pass\\n",
+            "import unittest\n"
+            "class FirstMixin:\n"
+            "    def test_precedence(self): pass\n"
+            "class SecondMixin:\n"
+            "    def test_precedence(self): pass\n"
+            "    def test_second(self): pass\n"
+            "class ConcreteTests(unittest.TestCase, FirstMixin, SecondMixin):\n"
+            "    def test_concrete(self): pass\n",
             encoding="utf-8",
         )
 
