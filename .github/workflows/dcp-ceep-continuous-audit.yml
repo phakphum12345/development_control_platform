@@ -134,7 +134,13 @@ jobs:
                   "module_count", "parse_error_count", "test_definition_count",
                   "lifecycle_hook_count", "skip_decorator_count",
                   "runtime_skip_call_count", "pytest_fixture_count",
-                  "parametrize_decorator_count", "subprocess_call_count"
+                  "parametrize_decorator_count", "subprocess_call_count",
+                  "unittest_test_case_class_count",
+                  "unittest_test_method_definition_count",
+                  "unittest_duplicate_test_definition_count",
+                  "unittest_discovery_test_count",
+                  "inherited_test_method_count", "overridden_test_method_count",
+                  "unresolved_test_case_base_count", "unresolved_external_base_count"
               )
           ))
           if report["parse_error_count"]:
