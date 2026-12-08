@@ -156,6 +156,7 @@ class AuditTestInventoryTests(unittest.TestCase):
         self.assertEqual(concrete["inherited_test_methods"], ["test_shared"])
         self.assertEqual(concrete["overridden_test_methods"], ["test_overridden"])
         self.assertIn("SharedAssertions", concrete["mro"])
+        self.assertEqual(module["unresolved_test_case_bases"], [])
 
     def test_inventory_respects_mro_precedence_across_multiple_mixins(self):
         root = self._root()
