@@ -357,3 +357,45 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - Current open register: 37 Issues / 31 PRs. All 31 open PR heads had 7/7 required contexts pass, but all are stale/stacked and review blockers remain.
 - Next: finish WP00-A issue #231 and refresh #272; then rebase/review #275 architecture; only then start #274 Phase 1 dry-run.
 - Do not merge stale PRs, close Issues without acceptance evidence, or change secrets/permissions/deployments/DB/Runner/Terminal authority.
+
+
+## Master Execution Protocol checkpoint — 2026-12-08
+
+**Current main:** b908f35daec496a6ed40d80fffcce1a35bbcee17  
+**Governing protocol:** READ → INVENTORY → DOCUMENT INGESTION → RECON → GAP ANALYSIS → DEPENDENCY PLAN → IMPLEMENT → TEST → SECURITY AUDIT → CREATE PR → CI → REVIEW → MERGE → VERIFY → NEXT ISSUE → FINAL DELIVERY.
+
+### Current-main inventory
+
+- Recursive tree complete: 442 entries, 413 files, 29 directories.
+- 105 docs, 134 tests, 113 tools, 11 workflow files, 6 Dashboard files, 7 schemas.
+- Live open register: 38 Issues and 29 PRs.
+- WP00-A #231 remains IN_PROGRESS; #232 remains blocked.
+
+### Merged identity work
+
+- #218 WSP-01A identity contract merged.
+- #219 WSP-01B SQLite migration foundation merged.
+- #222 WSP-01C Identity Resolver merged.
+- #223 WSP-01C.5 Tenant Authorization primitives merged.
+- #223 does not wire tenant enforcement into Gateway routes; no cross-tenant HTTP acceptance is claimed.
+
+### Current candidate PRs
+
+- #224 resource ownership inventory: 4/4 required workflows SUCCESS, ready for review, no approval.
+- #282 WP00-A inventory: current-main docs only; exact-head checks pending at latest observed head.
+- #289 test inventory: previous head e5fd508 had 4/4 SUCCESS and runtime/static discovery reconciliation 1,258; latest direct-base classifier fix awaits exact-head CI.
+- #290 hourly read-only repository monitor: 5/5 SUCCESS on head 051f047; no review approval. Cron is hourly on the PR branch; schedule is not active on main until merge.
+- #188 OIDC v2 candidate: current-main based; role gate and IPv6 fixes are in source, 4 workflows passed and Validate was in progress at last observation; two review threads remain unresolved.
+
+### Security and dependency gaps
+
+- JobStore/ArtifactStore/Infrastructure resource ownership remains global/UNKNOWN; #233–#236 are downstream of #232.
+- #190 has unresolved SQLite FK, quarantined-principal denial and personal-tenant uniqueness/race findings.
+- #266 GET/DELETE /v1/runners/{id} handlers exist; HTTP test coverage remains incomplete.
+- Windows WP-06/PSEC target-host gates #237/#238 remain open; hosted skips do not count as target-host acceptance.
+- Terminal OS isolation #240 remains open; templates remain disabled and no execution is enabled.
+- Cloud provisioning, production deployment, secret changes and live Runner enrollment remain disabled absent explicit authorization.
+
+### Latest exact-head evidence boundary
+
+The PR register and per-PR exact head/base/check/review/thread details are in DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md. The inventory PR's own head changes as the document is updated; always refresh live GitHub metadata before a merge decision. A successful workflow on an older head is historical, and skipped/missing/pending/unknown checks are never PASS.
