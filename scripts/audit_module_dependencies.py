@@ -123,8 +123,11 @@ def _scan_file(path: Path, root: Path, module: str, modules: set[str]) -> dict[s
 
 
 def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scripts")) -> dict[str, Any]:
-    base = Path(root).expanduser().resolve(strict=True)
-    if not base.is_dir() or base.is_symlink():
+    requested_root = Path(root).expanduser()
+    if requested_root.is_symlink():
+        raise ValueError("root must not be a symbolic link")
+    base = requested_root.resolve(strict=True)
+    if not base.is_dir():
         raise ValueError("root must be an existing real directory")
 
     paths: list[Path] = []
