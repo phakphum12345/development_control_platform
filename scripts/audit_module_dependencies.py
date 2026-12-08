@@ -159,6 +159,11 @@ def build_inventory(root: str | Path, include: tuple[str, ...] = ("tools", "scri
         if module:
             module_paths[module].append(path.relative_to(base).as_posix())
     modules = set(module_paths)
+    # Parent directories are importable namespace packages even without __init__.py.
+    for path in paths:
+        parent_parts = path.relative_to(base).parts[:-1]
+        for index in range(1, len(parent_parts) + 1):
+            modules.add(".".join(parent_parts[:index]))
 
     records = [
         _scan_file(path, base, _module_name(path.relative_to(base)), modules)
