@@ -315,3 +315,31 @@ Never infer PASS from missing, skipped, stale or different-SHA evidence. Re-chec
 - RCEP explicitly separates discovery, enrollment, connection, authorization, project writes and backend execution; Connect Only is read-only; file-write and execution grants are distinct and per-request.
 - No Runner implementation, execution enablement, installation, provisioning, secrets, production changes, or merge was performed in this checkpoint.
 - Next exact action: verify the documentation diff and links, run the repository's applicable validation, open a PR, inspect exact-head CI/reviews, and continue the next work package only after the relevant gates.
+
+
+---
+
+## 2026-11-30 — Master Product Specification and repository audit checkpoint
+
+- Canonical repository: `phakphum12345/development_control_platform`.
+- Exact main baseline: `911ce6147e7c08a6e782bbb85ee8a90e91a99051`.
+- Work branch: `docs/dcp-master-product-spec-20261130`; created from the exact main SHA above. No changes were made directly to main.
+- User authorized three deliverables: (1) full repository audit, (2) complete product specification, and (3) requirement-to-source/test/evidence traceability.
+- Added draft documents on the work branch: `docs/DCP-MASTER-PRODUCT-SPECIFICATION.md`, `docs/DCP-CAPABILITY-CATALOG.md`, `docs/DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md`, `docs/DCP-REPOSITORY-AUDIT-2026-11-30.md`.
+- Exact recursive tree: 400 entries, 371 files, 29 tree entries, response not truncated; 91 docs, 105 tools, 121 tests, 9 workflows, 5 dashboard files, 3 schemas.
+- Dashboard source: 23 navigation views and 152 static button elements. Button count is not evidence that every control is a complete backend operation.
+- Current main exact-head runs: Validate 46440709425; Local-first Emulator 46440709322; Cross-platform Recovery 46440709469; PSEC hosted probe 46440709358. Four active required contexts pass; optional Windows Runner acceptance is skipped. PSEC workflow success is not target-host acceptance.
+- WP-06 PR #179 is merged at this main SHA; exact head 514dbf88... reports 37 native tests and bounded Windows 11 NTFS target-host acceptance PASS. AppContainer effective access remains NOT_TESTED; optional Windows Runner acceptance is SKIPPED; do not generalize beyond the documented scope. Issue #165 remains administratively open and requires reconciliation.
+- PSEC issue #166 remains BLOCKED. UB-02 issue #174 remains open and multi-account runtime isolation is not verified.
+- Open Draft PRs at audit: #172 (stale WP-06 integration candidate, mergeable=false), #173 (PSEC candidate), #180 (Application Control plan), #181 (typed schema/tests). PR #180/#181 exact-head Validate, Local-first and Recovery workflows passed, but neither implements runtime Application Control.
+- Issue #171 is closed by merged PR #175, but its inventory baseline 0cf72f1 predates PR #179 and the current 911ce main tree; the present audit refreshes the baseline again.
+- Static GitHub Pages publication is Dashboard-only; it does not deploy Gateway, Auth Proxy, Runner or domain databases.
+- This checkpoint is documentation-only. No credentials, secrets, roles, tenant memberships, cloud resources, deployment, production settings, Terminal execution flags or branch protection changed. No existing PR/issue was merged or closed.
+- Remaining work: validate Markdown/link consistency, run relevant documentation/source inventory tests, inspect exact-head CI on this branch, update index and WP-00 operating docs, then open a Draft PR. Do not merge without a separate explicit authorization and all applicable gates.
+
+
+## 2026-12-01 — Master specification branch reconciliation
+
+- Preserved the RCEP checkpoint now present on current main and appended the 2026-11-30 master product specification checkpoint from its original work branch.
+- The master specification audit baseline remains historically pinned to `911ce6147e7c08a6e782bbb85ee8a90e91a99051`; current main subsequently advanced to `249560f1b8a63c1c7f50609149898453afe43eb5` through the RCEP documentation merge.
+- This reconciliation updates documentation ancestry only. It does not claim the product specification or capability catalog has been independently reviewed or accepted.
