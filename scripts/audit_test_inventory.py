@@ -407,6 +407,16 @@ def inventory_repository(root: Path) -> dict[str, Any]:
         "overridden_test_method_count": sum(item["overridden_test_method_count"] for item in valid_modules),
         "unresolved_test_case_base_count": sum(len(item["unresolved_test_case_bases"]) for item in valid_modules),
         "unresolved_external_base_count": sum(len(item["unresolved_external_bases"]) for item in valid_modules),
+        "unresolved_test_case_base_examples": [
+            {"path": item["path"], "base": base}
+            for item in valid_modules
+            for base in item["unresolved_test_case_bases"]
+        ][:30],
+        "unresolved_external_base_examples": [
+            {"path": item["path"], "base": base}
+            for item in valid_modules
+            for base in item["unresolved_external_bases"]
+        ][:30],
         "test_count_reconciliation": {
             "unittest_test_method_definitions": sum(item["unittest_test_method_definition_count"] for item in valid_modules),
             "duplicate_definitions_collapsed": sum(item["unittest_duplicate_test_definition_count"] for item in valid_modules),
