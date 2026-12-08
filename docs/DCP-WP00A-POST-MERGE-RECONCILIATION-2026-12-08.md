@@ -254,3 +254,14 @@ The same exact CEEP job ran `python -m unittest discover -s tests -v`:
 - This is GitHub-hosted Ubuntu CI evidence for the exact main SHA. It is not a Windows user-host, macOS host, target-runner, Terminal OS-isolation or production acceptance result.
 
 **Reconciliation with PR #289:** the prior PR #289 inventory reported 1,258 discoveries (1,235 definitions + 23 inherited). The current-main CEEP result is 1,274 (1,251 definitions + 23 inherited), a +16 definition/discovery increase on the later merged main baseline. The current-main static and runtime counts agree exactly. Preserve both as separate exact-SHA snapshots; do not rewrite the historical PR #289 result.
+
+## 12. CEEP evidence artifact integrity finding
+
+The CEEP run and runtime tests passed on the exact main SHA, but a separate artifact-integrity defect was found by downloading and parsing the ZIP:
+
+- Run #48003786209; artifact #16143005371; ZIP SHA-256 `09c25e2871e7766708f820292de2952e61f815ca1ec40569a6e198afc7cac72b`.
+- `dcp-project-intelligence.json` and `dcp-test-inventory.json` parse successfully.
+- `dcp-audit-metadata.json` is malformed: the file ends in the literal two-character backslash+n suffix after the JSON closing brace. A normal JSON parse fails with Extra data (line 6, column 2). Removing only the two-character suffix allows the metadata object to parse, proving the defect is the writer's line-terminator encoding.
+- Finding tracked as Issue #292; corrective Draft PR #293 adds a strict writer/reader, full-SHA and event/PR-pair validation, round-trip parsing and regression tests for the literal suffix.
+
+This does not invalidate the runtime unittest result or Project Intelligence JSON, but it means the original CEEP artifact as a whole is not fully valid evidence until #293 passes exact-head CI and the new artifact is downloaded and all three JSON files parse. Keep the original artifact immutable; preserve its hash and link as the defect reproduction.
