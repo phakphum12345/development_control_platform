@@ -131,3 +131,50 @@ This register is an observation of the GitHub open-Issue search at the capture t
 - #165/#237 and #166/#238 are related legacy/reopened records, not duplicates to close automatically. Preserve history and determine authoritative acceptance records.
 - #174 is an older all-account tenancy umbrella. Reconcile its scope with the newer WSP-01/WSP-02 decomposition; do not silently supersede it.
 - #231 remains IN_PROGRESS; #232 remains blocked. All downstream work must respect the explicit issue prerequisites.
+
+
+## Open PR exact head/base, review and CI register — 2026-12-08
+
+All rows are open PRs returned by the live REST pull request list. Ahead/behind is a compare against current main b908f35 (not necessarily the PR's own base). Run IDs refer to the PR head SHA shown in the table. Old branch-head success does not mean the branch is current with main or mergeable. A review marked APPROVED is still stale if the branch later changes; dismissed approvals are not approval.
+
+| PR | Head SHA | PR base SHA | Compare main ahead/behind | Draft | Review state | Unresolved threads | Exact-head CI observation |
+|---:|---|---|---:|---|---|---:|---|
+| #290 | 051f04764184 | b908f35daec4 | 10 / 0 | No | None | 0 | 5/5 SUCCESS: 47982365195, 47982365227, 47982365148, 47982365151, 47982365167 |
+| #289 | e5fd508e2f04 | b908f35daec4 | 21 / 0 | No | None | 0 | No runs visible yet on latest head; previous head 9c8459c had 4/4 SUCCESS, but results do not transfer |
+| #282 | cef4fc0a8cfd | b908f35daec4 | 45 / 0 | No | None | 0 | No runs visible yet on latest head; previous head 6be2376 had no runs |
+| #275 | 0d974a68bd1f | c47564aea53f | 3 / 120 | Yes | None | 0 | 4/4 SUCCESS: 47520981068, 47520981037, 47520981061, 47520981036 |
+| #229 | 7554c8f10a3b | b805b4acad96 | 7 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47176046008, 47176045949, 47176046050 |
+| #228 | 1d1b0c67b214 | b805b4acad96 | 10 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47175565875, 47175565932, 47175565871 |
+| #227 | 20ef90338169 | b805b4acad96 | 8 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47175553719, 47175553588, 47175553533 |
+| #226 | 2ed2031cd6a9 | b805b4acad96 | 6 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47175546838, 47175546758, 47175546552 |
+| #225 | 0ab770e87196 | b805b4acad96 | 9 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47179598028, 47179597951, 47179597943 |
+| #224 | 387d8fdbacad | b908f35daec4 | 10 / 0 | No (ready) | None | 0 | 4/4 SUCCESS: 47887169265, 47887169427, 47887169337, 47887169312 |
+| #217 | ee62976a3866 | b805b4acad96 | 6 / 127 | Yes | DISMISSED | 0 | 4/4 SUCCESS: 47071643341, 47071643156, 47071643565, 47071643184 |
+| #214 | c30a14e87484 | c47564aea53f | 5 / 120 | No | DISMISSED | 0 | 4/4 SUCCESS: 47521167841, 47521167839, 47521167863, 47521167837 |
+| #209 | 8ccc452c7b5c | 030f3a716f8f | 60 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880771346, 47880771459, 47880771431, 47880771349 |
+| #208 | 030f3a716f8f | 4a01c16d7680 | 38 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880717697, 47880717661, 47880717286, 47880717159 |
+| #207 | 4a01c16d7680 | 4491b7c49f5d | 29 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880659224, 47880659223, 47880659181, 47880659184 |
+| #206 | 4491b7c49f5d | 88458f9fa826 | 20 / 50 | No | DISMISSED | 0 | 4/4 SUCCESS: 47880589025, 47880588782, 47880588941, 47880588775 |
+| #196 | 599919f5e634 | 88458f9fa826 | 21 / 50 | No | DISMISSED | 0 | 4/4 SUCCESS: 47882136355, 47882136530, 47882136240, 47882136211 |
+| #190 | 6709e0e8626f | 88458f9fa826 | 10 / 50 | No | DISMISSED + COMMENTED | 3 | 4/4 SUCCESS: 47882073284, 47882073313, 47882073452, 47882073330; 3 unresolved current review threads |
+| #187 | 0bae093ffa13 | ceabeb70886a | 48 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880427477, 47880427514, 47880427709, 47880427461 |
+| #186 | 66efbb77b9ba | b9d4456e8616 | 20 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880372994, 47880372850, 47880372855, 47880372824 |
+| #184 | b9d4456e8616 | 88458f9fa826 | 15 / 50 | No | DISMISSED | 0 | 4/4 SUCCESS: 47880266633, 47880266340, 47880266442, 47880266241 |
+| #188 | 89cf48b191a6 | 88458f9fa826 | 45 / 50 | No | DISMISSED + COMMENTED | 2 | 1/5 SUCCESS, 4/5 FAILURE: 47882440407, 47882440128, 47882440191, 47882440183, 47882440129; one active and one outdated unresolved thread |
+| #185 | ceabeb70886a | b9d4456e8616 | 33 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880346529, 47880346571, 47880346621, 47880346550 |
+| #195 | 68d312c82168 | e12f00716f1d | 10 / 123 | No | APPROVED | 0 | 3/3 SUCCESS: 47473447055, 47473447126, 47473447089 |
+| #192 | dfc4d4ec5c58 | e12f00716f1d | 22 / 123 | No | APPROVED | 0 | 3/3 SUCCESS: 47473438243, 47473438232, 47473438340 |
+| #200 | f93b7abe31ce | e12f00716f1d | 14 / 123 | No | DISMISSED | 0 | 3/3 SUCCESS: 47473637127, 47473637192, 47473637186 |
+| #199 | 4b99b62b713f | e12f00716f1d | 10 / 123 | No | APPROVED | 0 | 4/4 SUCCESS: 47473458956, 47473458954, 47473459015, 47473458946 |
+| #204 | 3606a3953811 | dddc5add5869 | 30 / 138 | Yes | APPROVED | 0 | 4/4 SUCCESS: 46807407317, 46807407340, 46807407293, 46807407309 |
+| #181 | af92d59c20d8 | e12f00716f1d | 9 / 123 | No | DISMISSED | 0 | 3/3 SUCCESS: 47473419335, 47473419301, 47473419307 |
+
+### PR register disposition
+
+- **Current-main candidates, review still required:** #224, #282, #289, #290. All have base main@b908f35; #224/#290 exact-head CI is green, #282/#289 are waiting for fresh exact-head CI. None has review approval or inline review threads.
+- **Stacked ARPS chain:** #206 → #207 → #208 → #209. #207–#209 have approvals and exact-head CI, but all are 50 commits behind current main and branch ancestry is stacked. #206 has a dismissed review. Reconcile in dependency order; do not merge child PRs first.
+- **WSP-01B/OIDC chain:** #184 → (#185, #186) → #187, plus #188/#190/#192/#195/#196. Branches are 50–123 commits behind; #188 has four failed workflows and unresolved role/IPv6 review findings; #190 has three unresolved security/schema review threads. #192/#195 are approved but old-head and have only three workflow runs. Do not merge until current-main integration, review threads and missing checks are resolved.
+- **RCEP chain:** #199 → #204. #204 is stacked on #199 and 138 commits behind main; both have old approvals/checks. Preserve dependency order and refresh after upstream acceptance.
+- **Historical product/architecture docs:** #200, #214, #217, #275 and #225–#229 are 120–127 commits behind current main; #214/#200/#217 reviews are dismissed, #275 and #225–#229 have no reviews. Treat as historical/proposal sources until reconciled with current WBS; do not merge based on old CI.
+- **Review blockers:** #190 has 3 unresolved review threads: SQLite FK enforcement on every connection; quarantined-principal denial test; uniqueness/atomic creation for one personal tenant per principal. #188 has 1 active unresolved role-gate finding (Cloud Runner status/inventory must be Owner/Operator) and 1 outdated unresolved IPv6 bind finding. The PRs remain open; no threads were resolved by this inventory.
+- **Global observation:** all 29 PRs were individually enumerated; all have 0 or more exact-head runs recorded above. Branches behind main are stale/stacked even when their old head workflows are green. No PR was merged, force-pushed, closed or blindly retargeted during this register refresh.
