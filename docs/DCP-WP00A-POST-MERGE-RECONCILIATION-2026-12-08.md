@@ -180,7 +180,7 @@ This grouping is a navigation index, not a replacement for reading each issue's 
 
 This reconciliation tranche does **not** close #231. Still required:
 
-1. Per-route and per-method endpoint matrix for every Gateway and Local Auth Proxy route: identity source, role, tenant/principal scope, resource owner predicate, store/schema, side effects, audit event, positive/negative test, workflow evidence.
+1. Continue and validate the partial current-main route/method matrix in [Gateway and Local Auth Proxy Route/Method Trace](DCP-WP00A-GATEWAY-ROUTE-METHOD-TRACE-2026-12-08.md): every endpoint still needs identity source, role, tenant/principal scope, resource owner predicate, store/schema, side effects, audit event, positive/negative test and workflow evidence.
 2. Complete Dashboard action inventory, including dynamically generated/template controls: DOM action → handler → state → API → route → authorization → store → audit → tests. Static event counts alone are insufficient.
 3. Production module/import/dependency graph → test modules and test methods → workflow/job/runner graph. Separate static discovery, test collection, runtime executed, skipped, and failed counts.
 4. Resolve static/runtime test-count deltas and fixture/subprocess/skip semantics on exact SHA; retain artifacts and hashes.
