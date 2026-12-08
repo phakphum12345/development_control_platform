@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from tools.cloud_gateway.policy import GatewaySettings
-from tools.cloud_gateway.server import make_handler
+from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
 
@@ -47,6 +47,7 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                 token="unused-server-token",
                 proxy_secret=self.secret,
                 public_origin=self.origin,
+                identity_mode="test-legacy",
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -148,6 +149,87 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                     self.assertEqual(caught.exception.code, 501)
                 finally:
                     caught.exception.close()
+
+
+class ProxyReadAuthorizationTests(unittest.TestCase):
+    ISSUER = "https://identity.example.test/"
+    AUDIENCE = "dcp-dashboard"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.secret = "oidc-member-read-test-secret-" + ("x" * 32)
+        service = GatewayService(
+            GatewaySettings(),
+            RunnerStore(str(Path(self.temp.name) / "gateway.sqlite")),
+            NeverCalledProvider(),
+        )
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(
+                service,
+                token="unused-server-token",
+                proxy_secret=self.secret,
+                public_origin="https://dcp.example.test",
+                identity_mode="oidc",
+                expected_issuer=self.ISSUER,
+                expected_audience=self.AUDIENCE,
+            ),
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = "http://127.0.0.1:" + str(self.server.server_port)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def headers(self, method, path, role):
+        subject = "verified-member@example.test"
+        session = secrets.token_urlsafe(24)
+        timestamp = str(int(time.time()))
+        nonce = secrets.token_urlsafe(24)
+        canonical = "\n".join((
+            "2", self.ISSUER, self.AUDIENCE, method, path,
+            subject, role, session, timestamp, nonce,
+        )).encode("utf-8")
+        signature = hmac.new(self.secret.encode(), canonical, hashlib.sha256).hexdigest()
+        return {
+            "X-DCP-Identity-Version": "2",
+            "X-DCP-Issuer": self.ISSUER,
+            "X-DCP-Audience": self.AUDIENCE,
+            "X-DCP-User": subject,
+            "X-DCP-Role": role,
+            "X-DCP-Session": session,
+            "X-DCP-Auth-Timestamp": timestamp,
+            "X-DCP-Auth-Nonce": nonce,
+            "X-DCP-Auth-Signature": signature,
+        }
+
+    def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
+        for path in (
+            "/api/cloud-runners/status",
+            "/api/cloud-runners",
+            "/api/cloud-runners/runner-123",
+        ):
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "member"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 403)
+            finally:
+                caught.exception.close()
+
+    def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
+        for host in ("::1", "2001:db8::1"):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, "IPv6"):
+                validate_server_host(host)
+        self.assertEqual(validate_server_host("127.0.0.1"), "127.0.0.1")
+        self.assertEqual(validate_server_host("localhost"), "localhost")
 
 
 if __name__ == "__main__":
