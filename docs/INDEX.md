@@ -128,7 +128,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WP-01B Gateway/Proxy Route Crosswalk](DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md) — source-derived method/path families, Proxy exposure differences, and prioritized positive/negative test matrix.
 - [WP-01–WP-17 Atomic Acceptance Map (2026-11-25)](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — decomposes the broad WP-01–17 range, identifies confirmed crosswalks and explicitly marks unassigned scopes for source verification.
 - [PR #150 Historical Content Reconciliation (2026-11-25)](DCP-PR150-HISTORICAL-CONTENT-RECONCILIATION-2026-11-25.md) — identifies reusable architecture/acceptance content and stale historical status that must not be merged wholesale.
-- [WP-00C Test and Workflow Inventory (2026-11-25)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — source-level test census, repeatable read-only AST inventory tool, exact CI collection evidence and remaining requirement/workflow traceability gaps.
+- [WP-00C Test and Workflow Inventory (2026-11-25; current-main addendum 2026-12-08)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — historical source census plus current-main 1,274 static/runtime test reconciliation, 11 workflow files, 15 declared jobs and remaining traceability gaps.
 
 
 ## WP00-A inventory and traceability evidence (2026-12-08)
@@ -136,6 +136,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [Post-merge Current-Main Reconciliation (2026-12-08)](DCP-WP00A-POST-MERGE-RECONCILIATION-2026-12-08.md) — exact main@8800e90 merge chain, complete tree counts, post-merge CI, active branch rules, 24 open PR ancestry/review/check register, 39 open Issues and remaining #231 acceptance gates.
 - [Gateway and Local Auth Proxy Route/Method Trace (2026-12-08)](DCP-WP00A-GATEWAY-ROUTE-METHOD-TRACE-2026-12-08.md) — current-main GET/POST/DELETE route families, authority classes, store/test anchors and explicit tenant/resource ownership gaps.
 - [Dashboard DOM and API Action Census (2026-12-08)](DCP-WP00A-DASHBOARD-ACTION-CENSUS-2026-12-08.md) — current-main view IDs, event/DOM census, API literal inventory, grouped view-to-server map and browser acceptance gaps.
+- [WP00-C Test/Workflow Revalidation (2026-12-08)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — exact main CEEP source/runtime counts and all current workflow/job boundaries.
 
 - [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
 - [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
