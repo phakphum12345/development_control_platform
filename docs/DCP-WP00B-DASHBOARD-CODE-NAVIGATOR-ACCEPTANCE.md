@@ -34,3 +34,12 @@ These figures establish source registry and reference integrity. They do not pro
 - Keep import read-only and document writes Owner-approved.
 - Inspect exact-head Validate, browser and packaging workflow results for the final integration commit.
 - Do not treat source mapping coverage as product-wide Dashboard acceptance.
+
+
+## Work Playlist view update — current-main integration
+
+- The Dashboard now includes the `work-playlist` view as the 24th navigation view.
+- The view is a read-only planner over public GitHub Issues/PRs with browser-local checkpoint state; it does not execute tasks or write to GitHub.
+- Relevant source: `dashboard/index.html`, `dashboard/work-playlist.js`.
+- Relevant tests: `tests/work_playlist.test.cjs`, `tests/test_dashboard_contract.py`.
+- This view-level mapping does not establish full event → handler → service → API → authorization → evidence coverage; that remains in WP00-A #231.

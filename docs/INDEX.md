@@ -129,3 +129,34 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WP-01–WP-17 Atomic Acceptance Map (2026-11-25)](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — decomposes the broad WP-01–17 range, identifies confirmed crosswalks and explicitly marks unassigned scopes for source verification.
 - [PR #150 Historical Content Reconciliation (2026-11-25)](DCP-PR150-HISTORICAL-CONTENT-RECONCILIATION-2026-11-25.md) — identifies reusable architecture/acceptance content and stale historical status that must not be merged wholesale.
 - [WP-00C Test and Workflow Inventory (2026-11-25)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — source-level test census, repeatable read-only AST inventory tool, exact CI collection evidence and remaining requirement/workflow traceability gaps.
+
+
+## WP00-A inventory and traceability evidence (2026-12-08)
+
+- [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
+- [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
+- [Dashboard View and DOM Action Inventory (2026-12-08)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-08.md) — current-main 24-view register, 173 event bindings across Dashboard surfaces, API/action crosswalk and explicit browser/tenant/security gaps.
+- [Dashboard DOM and Dynamic Action Inventory (2026-12-05)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — historical source inventory; 24 views and dynamic action crosswalk, not proof of authorization coverage.
+- [Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — historical document classification rules and supersession decisions.
+- [Source/API/Dashboard Traceability (historical baseline)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — route, handler, store, test and workflow evidence; refresh against current main before relying on status.
+- [Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — partial handler-level authentication, ownership and audit evidence.
+- [Route Authorization Test Gap Matrix (2026-12-05)](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — historical positive/negative test gaps.
+- [Route Method Authorization Matrix (2026-12-05)](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — method-level route inventory; refresh before treating as current.
+- [Route/Test Function Crosswalk (2026-12-05)](DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md) — source/test anchors and uncovered branches.
+- [Store Schema Ownership Audit (2026-12-05)](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — historical tenant ownership gap evidence.
+- [Live Inventory Snapshot (2026-12-04)](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-07)](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-08, prior main baseline)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — historical snapshot at main@88458f9; superseded by the b908f35 snapshot above.
+- [Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — historical audit baseline.
+
+
+## Current-main status and acceptance registers (2026-12-08)
+
+- [DCP Implementation Status](DCP-IMPLEMENTATION-STATUS.md) — current-main implementation boundaries and verified merge state at b908f35.
+- [DCP Requirements Traceability](DCP-REQUIREMENTS-TRACEABILITY.md) — requirement-to-source/test/evidence map and current known ownership/authentication gaps.
+- [DCP Test and Acceptance Matrix](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — exact SHA/run evidence, static/runtime test reconciliation and skipped/unknown acceptance gates.
+- [DCP Remaining Work Inventory](DCP-REMAINING-WORK-INVENTORY.md) — dependency-first open WBS and non-acceptance boundaries.
+- [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
+- [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
+- [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
