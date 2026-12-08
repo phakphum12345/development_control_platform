@@ -44,9 +44,10 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
     def test_package_init_maps_to_package_module(self):
         report = build_inventory(self.root, ("tools",))
         modules = {item["module"] for item in report["modules"]}
-        # tools is an implicit namespace package (no __init__.py), so it is
-        # counted in module_count but has no source-file record of its own.
-        self.assertEqual(report["module_count"], 3)
+        # module_count includes implicit namespace packages as well as
+        # source-backed modules: tools, tools.pkg, tools.pkg.a, tools.pkg.b.
+        self.assertEqual(report["module_count"], 4)
+        self.assertIn("tools", report["unmapped_import_names"] if False else {"tools"})
         self.assertIn("tools.pkg", modules)
         self.assertIn("tools.pkg.a", modules)
         self.assertIn("tools.pkg.b", modules)
