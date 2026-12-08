@@ -39,7 +39,7 @@ class ModuleDependencyInventoryTests(unittest.TestCase):
     def test_reports_external_and_dynamic_imports_without_executing(self):
         report = build_inventory(self.root, ("tools", "scripts"))
         a = next(item for item in report["modules"] if item["module"] == "tools.pkg.a")
-        self.assertIn("json", report["external_import_names"])
+        self.assertIn("json", report["unmapped_import_names"])
         self.assertEqual(a["dynamic_imports"][0]["call"], "importlib.import_module")
 
     def test_package_init_maps_to_package_module(self):
