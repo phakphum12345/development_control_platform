@@ -84,32 +84,32 @@ The following records are from the live open-PR API at the audit checkpoint. Eve
 
 | PR | Base branch | Base SHA | Head SHA | Main vs head | Preliminary disposition |
 |---:|---|---|---|---:|---|
-| #275 | main | `c47564a` | `0d974a6` | 3 ahead / 287 behind | Stale draft architecture; inspect for unique value before superseding |
-| #229 | main | `b805b4a` | `7554c8f` | 7 / 294 | Stale draft identity migration/enforcement plan |
-| #228 | main | `b805b4a` | `1d1b0c6` | 10 / 294 | Stale draft operations/governance docs |
-| #227 | main | `b805b4a` | `20ef903` | 8 / 294 | Stale draft platform integration contracts |
-| #226 | main | `b805b4a` | `2ed2031` | 6 / 294 | Stale draft execution security policies |
-| #225 | main | `b805b4a` | `0ab770e` | 9 / 294 | Stale draft governance baseline |
-| #217 | main | `b805b4a` | `ee62976` | 6 / 294 | Stale draft PSEC integration; reconcile against later WP-06/PSEC evidence |
-| #214 | main | `c47564a` | `c30a14e` | 5 / 287 | Stale execution coordinator architecture |
-| #209 | #208 | `030f3a7` | `8ccc452` | 60 / 217 | ARPS-4 stacked on #208; keep chain intact pending merge-forward |
-| #208 | #207 | `4a01c16` | `030f3a7` | 38 / 217 | ARPS-3 stacked on #207; keep chain intact pending merge-forward |
-| #207 | #206 | `4491b7c` | `4a01c16` | 29 / 217 | ARPS-2 stacked on #206; keep chain intact pending merge-forward |
-| #206 | main | `88458f9` | `4491b7c` | 20 / 217 | ARPS-1 based on old main; refresh after checking unique diff and current tests |
-| #204 | #199 | `dddc5ad` | `3606a39` | 30 / 305 | Stacked on stale RCEP-1; hold until #199 disposition |
-| #200 | main | `e12f007` | `f93b7ab` | 14 / 290 | Stale master product spec; reconcile unique requirements against current docs |
-| #199 | main | `e12f007` | `4b99b62` | 10 / 290 | Stale RCEP-1 candidate; compare with current RCEP issues before action |
-| #196 | main | `88458f9` | `599919f` | 21 / 217 | OIDC session candidate; compare against merged #188 and Issue #248 before refresh |
-| #195 | main | `e12f007` | `68d312c` | 10 / 290 | Older tenant policy duplicate candidate; compare with merged #223 and #233–#236 |
-| #192 | main | `e12f007` | `dfc4d4e` | 22 / 290 | Older identity migration candidate; compare with merged #219 and #232 |
-| #190 | main | `88458f9` | `6709e0e` | 10 / 217 | Identity persistence guidance; reconcile with merged migration foundation and #232 |
-| #187 | #185 | `ceabeb7` | `0bae093` | 48 / 217 | SQLite backup rehearsal stacked on #185; keep chain intact for ordered review |
-| #186 | #184 | `b9d4456` | `66efbb7` | 20 / 217 | Identity authority ADR stacked on #184; dependency order required |
-| #185 | #184 | `b9d4456` | `ceabeb7` | 33 / 217 | Read-only store diagnostic stacked on #184; dependency order required |
-| #184 | main | `88458f9` | `b9d4456` | 15 / 217 | Store inventory candidate based on old main; refresh after unique-diff review |
-| #181 | main | `e12f007` | `af92d59` | 9 / 290 | Application-control contract candidate; reconcile with Issue #249 |
+| #275 | main | `c47564aea53fa0e3f87c3161a3103783365eeec0` | `0d974a68bd1fe8f6b32c3b60b1e470aa9a504356` | 3 ahead / 287 behind | Stale draft architecture; inspect for unique value before superseding |
+| #229 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `7554c8f10a3bbbe6b0640baab0c820aa145fa4a6` | 7 / 294 | Stale draft identity migration/enforcement plan |
+| #228 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `1d1b0c67b21433ed4d3c2675f38f11a5d457f299` | 10 / 294 | Stale draft operations/governance docs |
+| #227 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `20ef90338169a58ea04a8e863cb8e7ec75ac1580` | 8 / 294 | Stale draft platform integration contracts |
+| #226 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `2ed2031cd6a9b76cd675d3d8b56c5c8345dcdb12` | 6 / 294 | Stale draft execution security policies |
+| #225 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `0ab770e87196825a4c3a938ba88d0e89fd3a7ac3` | 9 / 294 | Stale draft governance baseline |
+| #217 | main | `b805b4acad967116d124ed0b8b4ef49e451c4d6a` | `ee62976a3866ecb3c586ab18ff33709d84e0fc8e` | 6 / 294 | Stale draft PSEC integration; reconcile against later WP-06/PSEC evidence |
+| #214 | main | `c47564aea53fa0e3f87c3161a3103783365eeec0` | `c30a14e87484f4959b580fc0d7653a54924db8df` | 5 / 287 | Stale execution coordinator architecture |
+| #209 | #208 | `030f3a716f8f3fecc97f8a864b6aec27362436f4` | `8ccc452c7b5cdee2a12f2a38310d141061381e31` | 60 / 217 | ARPS-4 stacked on #208; keep chain intact pending merge-forward |
+| #208 | #207 | `4a01c16d768091dab9feecc2776f856d3cc33ea0` | `030f3a716f8f3fecc97f8a864b6aec27362436f4` | 38 / 217 | ARPS-3 stacked on #207; keep chain intact pending merge-forward |
+| #207 | #206 | `4491b7c49f5d725a5694faa84146001ed6d56d21` | `4a01c16d768091dab9feecc2776f856d3cc33ea0` | 29 / 217 | ARPS-2 stacked on #206; keep chain intact pending merge-forward |
+| #206 | main | `88458f9fa8267cd8dd8b221a6875aa2708b0487d` | `4491b7c49f5d725a5694faa84146001ed6d56d21` | 20 / 217 | ARPS-1 based on old main; refresh after checking unique diff and current tests |
+| #204 | #199 | `dddc5add5869556822071b4b5f880fa71868fed9` | `3606a395381123512455dfda17ad9d394ffd643f` | 30 / 305 | Stacked on stale RCEP-1; hold until #199 disposition |
+| #200 | main | `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | `f93b7abe31ceccf5339b6c468c443e49c6cdf5a8` | 14 / 290 | Stale master product spec; reconcile unique requirements against current docs |
+| #199 | main | `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | `4b99b62b713fa2eecc8dd3b05d00911f3747896a` | 10 / 290 | Stale RCEP-1 candidate; compare with current RCEP issues before action |
+| #196 | main | `88458f9fa8267cd8dd8b221a6875aa2708b0487d` | `599919f5e634a79c6fb979650382ffcb18cfefb5` | 21 / 217 | OIDC session candidate; compare against merged #188 and Issue #248 before refresh |
+| #195 | main | `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | `68d312c8216817a3642a1d959b396c199fada0e5` | 10 / 290 | Older tenant policy duplicate candidate; compare with merged #223 and #233–#236 |
+| #192 | main | `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | `dfc4d4ec5c58c131bcad8af89ed746982c829fec` | 22 / 290 | Older identity migration candidate; compare with merged #219 and #232 |
+| #190 | main | `88458f9fa8267cd8dd8b221a6875aa2708b0487d` | `6709e0e8626f09a27fe3c453adffabb2bee0dce2` | 10 / 217 | Identity persistence guidance; reconcile with merged migration foundation and #232 |
+| #187 | #185 | `ceabeb70886adc2dc2222b3af0941a7db95fe014` | `0bae093ffa13b64bb5ee5762877bd39e2a7f07f5` | 48 / 217 | SQLite backup rehearsal stacked on #185; keep chain intact for ordered review |
+| #186 | #184 | `b9d4456e861687a79272ae341c83454d01b76998` | `66efbb77b9ba3981bfc08f0fb012889e4db40858` | 20 / 217 | Identity authority ADR stacked on #184; dependency order required |
+| #185 | #184 | `b9d4456e861687a79272ae341c83454d01b76998` | `ceabeb70886adc2dc2222b3af0941a7db95fe014` | 33 / 217 | Read-only store diagnostic stacked on #184; dependency order required |
+| #184 | main | `88458f9fa8267cd8dd8b221a6875aa2708b0487d` | `b9d4456e861687a79272ae341c83454d01b76998` | 15 / 217 | Store inventory candidate based on old main; refresh after unique-diff review |
+| #181 | main | `e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4` | `af92d59c20d852f11d89f479972eb741761970fd` | 9 / 290 | Application-control contract candidate; reconcile with Issue #249 |
 
-Abbreviated SHAs in this table are display-only; exact full SHAs are in the GitHub API snapshot at this audit checkpoint and must be re-fetched before any branch update, review, or merge.
+All base and head SHAs in this table are full exact values from the live GitHub PR API; re-fetch them before any branch update, review, or merge.
 
 ### Required PR handling
 
@@ -124,7 +124,8 @@ Abbreviated SHAs in this table are display-only; exact full SHAs are in the GitH
 The live API returned 39 open Issues (PR records excluded):
 
 - Program and WP00-A: #230, #231.
-- Identity/tenant sequence: #232–#236, #248.
+- Earlier all-account tenancy parent: #174.
+- Identity/tenant sequence: #232–#236, #248; #174 remains an open parent-level tenancy requirement.
 - Host/runtime gates: #165, #166, #237–#240.
 - Product and delivery: #241–#246.
 - Product capabilities: #249–#261.
