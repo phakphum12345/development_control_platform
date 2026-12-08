@@ -18,10 +18,11 @@ on:
       - "dashboard/work-playlist.js"
       - "docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md"
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: read
   pull-requests: read
