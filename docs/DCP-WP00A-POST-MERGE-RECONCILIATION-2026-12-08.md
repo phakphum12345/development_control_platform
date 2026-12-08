@@ -119,6 +119,48 @@ All base and head SHAs in this table are full exact values from the live GitHub 
 - Preserve stacked dependency order: ARPS #206 → #207 → #208 → #209; store chain #184 → (#185, #186) → #187; RCEP #199 → #204.
 - For #195/#192/#196/#190/#181 and stale doc PRs #225–#229/#200/#214/#217/#275, identify unique requirements and content first. Close as superseded only after the replacement is merged and evidence confirms no unique work is lost.
 
+
+## 5A. Exact-head CI, review and thread audit for all 24 open PRs
+
+The GitHub check-runs API was queried against each exact head SHA in the PR register. At this checkpoint all seven required main ruleset contexts are completed SUCCESS on all 24 PR heads. The optional self-hosted Windows runner acceptance check is SKIPPED on all 24 heads; this is not target-host acceptance. A few PRs have an additional CEEP/inventory/PSEC check, also SUCCESS where present.
+
+| PR | Check runs | Required contexts | Optional Windows runner | Review state on recorded commit | Inline threads |
+|---:|---:|---|---|---|---:|
+| #275 | 9 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #229 | 8 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #228 | 8 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #227 | 8 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #226 | 8 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #225 | 8 | 7/7 SUCCESS | SKIPPED | No review | 0 |
+| #217 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-03) | 0 |
+| #214 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+| #209 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED, but review commit does not match current head | 0 |
+| #208 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #207 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #206 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+| #204 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #200 | 8 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+| #199 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #196 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+| #195 | 8 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #192 | 8 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #190 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED; additional bot COMMENTED review is on an old commit | 3 unresolved |
+| #187 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #186 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #185 | 9 | 7/7 SUCCESS | SKIPPED | APPROVED on exact head | 0 |
+| #184 | 9 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+| #181 | 8 | 7/7 SUCCESS | SKIPPED | DISMISSED (2026-12-02) | 0 |
+
+**Review quality caveat:** several APPROVED review bodies are aggregate review checklists spanning multiple PR numbers (for example ARPS #205–#209 and identity/store #183–#187), not a clean single-PR review narrative. Record the GitHub review state and commit anchor, but do not infer detailed scope approval without validating the relevant section of the review body. Exact-head approval records exist for #207, #208, #204, #199, #195, #192, #187, #186 and #185. #209's approval is anchored to a different commit than its current head.
+
+**PR #190 unresolved review threads (all P2):**
+1. Enable SQLite foreign-key enforcement on identity connections.
+2. Add a negative test proving quarantined principals are denied.
+3. Define/enforce one personal tenant per principal uniqueness.
+These threads remain unresolved and the review evidence is not current-head approval.
+
+**Interpretation:** exact-head CI is green for the seven required contexts, but CI alone does not make a PR merge-ready. Most open PRs are hundreds of commits behind current main or are stacked on an old predecessor. Review state, unresolved threads, content overlap, current dependency and safe merge-forward still govern disposition. Do not mass-merge.
+
 ## 6. Current open Issue register
 
 The live API returned 39 open Issues (PR records excluded):
