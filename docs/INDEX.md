@@ -133,6 +133,8 @@ Every Work Package must update the relevant implementation, requirements, test a
 
 ## WP00-A inventory and traceability evidence (2026-12-08)
 
+- [Post-merge Current-Main Reconciliation (2026-12-08)](DCP-WP00A-POST-MERGE-RECONCILIATION-2026-12-08.md) — exact main@8800e90 merge chain, complete tree counts, post-merge CI, active branch rules, 24 open PR ancestry register, 39 open Issues and remaining #231 acceptance gates.
+
 - [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
 - [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
 - [Dashboard View and DOM Action Inventory (2026-12-08)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-08.md) — current-main 24-view register, 173 event bindings across Dashboard surfaces, API/action crosswalk and explicit browser/tenant/security gaps.
