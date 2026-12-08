@@ -133,6 +133,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 ## WP00-A inventory and traceability evidence (2026-12-08)
 
 - [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
+- [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
 - [Dashboard DOM and Dynamic Action Inventory (2026-12-05)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — historical source inventory; 24 views and dynamic action crosswalk, not proof of authorization coverage.
 - [Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — historical document classification rules and supersession decisions.
 - [Source/API/Dashboard Traceability (historical baseline)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — route, handler, store, test and workflow evidence; refresh against current main before relying on status.
