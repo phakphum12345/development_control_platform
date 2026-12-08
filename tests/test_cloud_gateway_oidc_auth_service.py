@@ -79,6 +79,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
         session_id, identity = self.auth.complete_callback(callback, "browser-binding")
         self.assertEqual(identity["subject"], "user-123")
         self.assertEqual(identity["role"], "operator")
+        self.assertEqual(self.sessions.get_session(session_id)["issuer"], self.issuer)
         self.assertEqual(self.sessions.get_session(session_id)["subject"], "user-123")
         self.assertEqual(self.token_form["code"], "one-time-code")
         self.assertEqual(self.token_form["code_verifier"] != "", True)
@@ -96,7 +97,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
             self.auth.complete_callback(callback, "browser-binding")
 
     def test_secure_cookie_and_logout_revoke_session(self):
-        sid, _ = self.sessions.create_session("user-123", "owner")
+        sid, _ = self.sessions.create_session(self.issuer, "user-123", "owner")
         cookie = self.auth.session_cookie(sid)
         self.assertIn("Secure", cookie)
         self.assertIn("HttpOnly", cookie)
@@ -106,7 +107,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertIn("Max-Age=0", self.auth.clear_session_cookie())
 
     def test_session_rotation_invalidates_old_handle(self):
-        old, _ = self.sessions.create_session("user-123", "owner")
+        old, _ = self.sessions.create_session(self.issuer, "user-123", "owner")
         new, identity = self.auth.rotate_session(old)
         self.assertNotEqual(old, new)
         self.assertIsNone(self.sessions.get_session(old))
