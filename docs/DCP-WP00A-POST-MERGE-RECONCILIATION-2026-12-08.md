@@ -1,0 +1,160 @@
+# WP00-A — Post-merge reconciliation and current-main execution checkpoint (2026-12-08)
+
+**Repository:** `phakphum12345/development_control_platform`  
+**Issue:** #231 (parent #230)  
+**Audit baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856`  
+**Branch:** `docs/wp00a-post-merge-reconciliation-20261208`  
+**Status:** IN_PROGRESS — post-merge inventory delta only; not WP00-A acceptance.
+
+## 1. Exact post-merge chain
+
+The five PRs confirmed merged, in order:
+
+| PR | Merge commit | Merged at (UTC) | Scope |
+|---:|---|---|---|
+| #188 | `f82ca0680a93d50187f671268037319d91be0359` | 2026-12-08 05:13:34 | OIDC issuer/audience assertions and related security fixes |
+| #224 | `c54e213aabe7d4002392fba8a9150476643e926b` | 2026-12-08 05:35:56 | WSP-01D resource ownership inventory |
+| #282 | `e01480719f9fa4032506168c2c2da4378acae28a` | 2026-12-08 05:44:46 | WP00-A inventory and reconciliation |
+| #289 | `15f644350e1ab32064b16c778d19a553e8e0be17` | 2026-12-08 06:19:18 | unittest inherited-method inventory correction |
+| #290 | `8800e90e941ef8179cb94274bb2b5fc2a5da0856` | 2026-12-08 06:37:39 | Read-only hourly PR/check monitor |
+
+Current main is the final merge commit above. No PR was re-created.
+
+## 2. Exact main inventory
+
+Recursive Git tree for the exact baseline returned `truncated=false`:
+
+| Measure | Count |
+|---|---:|
+| Tree entries | 460 |
+| Files (blobs) | 431 |
+| Directories | 29 |
+| `docs/` files | 123 |
+| `tests/` files | 134 |
+| `tools/` files | 113 |
+| `.github/workflows/` files | 11 |
+| Open PRs | 24 |
+| Open Issues (excluding PRs) | 39 |
+
+Workflow files:
+- `.github/workflows/cloud-gateway-live-smoke.yml`
+- `.github/workflows/cross-platform-recovery.yml`
+- `.github/workflows/dcp-automation-controller.yml`
+- `.github/workflows/dcp-ceep-continuous-audit.yml`
+- `.github/workflows/deploy-pages.yml`
+- `.github/workflows/local-first-emulator.yml`
+- `.github/workflows/macos-cloud-runner.yml`
+- `.github/workflows/package-release.yml`
+- `.github/workflows/static.yml`
+- `.github/workflows/validate-control-plane.yml`
+- `.github/workflows/windows-psec-host-acceptance.yml`
+
+Counts are exact for this Git tree, not runtime test totals or operational acceptance.
+
+## 3. Post-merge workflow evidence on exact main SHA
+
+All four observed push workflows completed SUCCESS on `8800e90e941ef8179cb94274bb2b5fc2a5da0856`:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Validate Control Plane | [48003786708](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786708) | SUCCESS |
+| DCP CEEP Continuous Audit | [48003786209](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786209) | SUCCESS |
+| Local-first Minimal Emulator | [48003786293](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786293) | SUCCESS |
+| Cross-platform Recovery Acceptance | [48003786246](https://github.com/phakphum12345/development_control_platform/actions/runs/48003786246) | SUCCESS |
+
+The Validate run also reports the optional self-hosted Windows runner acceptance job as SKIPPED. This does not invalidate the required hosted CI result, but it is not target-host acceptance and must remain UNKNOWN for the target-host gate.
+
+## 4. Active main protection contract
+
+Ruleset `protect-main-required-ci` (ID `27894637`) is active on `refs/heads/main`. It prohibits deletion and non-fast-forward updates, requires strict status checks, requires review-thread resolution, allows merge/squash/rebase, and has no bypass actors. The seven required status contexts are:
+
+1. `validate`
+2. `Linux Minimal Emulator (Gateway + health + safe defaults)`
+3. `Windows 11 local Auth Proxy + Gateway end-to-end`
+4. `Recovery tests (ubuntu-latest)`
+5. `Recovery tests (windows-latest)`
+6. `WP-06 native Windows handle-relative file operations`
+7. `Windows dynamic-port launcher integration`
+
+The ruleset requires zero approving reviews; this does not waive required review-thread resolution or the seven required status checks. Never bypass these controls.
+
+## 5. Live open PR register and ancestry classification
+
+The following records are from the live open-PR API at the audit checkpoint. Every comparison below is `main@8800e90...` versus the exact PR head SHA. “Ahead/behind” is commit ancestry, not a mergeability or content-equivalence judgment.
+
+| PR | Base branch | Base SHA | Head SHA | Main vs head | Preliminary disposition |
+|---:|---|---|---|---:|---|
+| #275 | main | `c47564a` | `0d974a6` | 3 ahead / 287 behind | Stale draft architecture; inspect for unique value before superseding |
+| #229 | main | `b805b4a` | `7554c8f` | 7 / 294 | Stale draft identity migration/enforcement plan |
+| #228 | main | `b805b4a` | `1d1b0c6` | 10 / 294 | Stale draft operations/governance docs |
+| #227 | main | `b805b4a` | `20ef903` | 8 / 294 | Stale draft platform integration contracts |
+| #226 | main | `b805b4a` | `2ed2031` | 6 / 294 | Stale draft execution security policies |
+| #225 | main | `b805b4a` | `0ab770e` | 9 / 294 | Stale draft governance baseline |
+| #217 | main | `b805b4a` | `ee62976` | 6 / 294 | Stale draft PSEC integration; reconcile against later WP-06/PSEC evidence |
+| #214 | main | `c47564a` | `c30a14e` | 5 / 287 | Stale execution coordinator architecture |
+| #209 | #208 | `030f3a7` | `8ccc452` | 60 / 217 | ARPS-4 stacked on #208; keep chain intact pending merge-forward |
+| #208 | #207 | `4a01c16` | `030f3a7` | 38 / 217 | ARPS-3 stacked on #207; keep chain intact pending merge-forward |
+| #207 | #206 | `4491b7c` | `4a01c16` | 29 / 217 | ARPS-2 stacked on #206; keep chain intact pending merge-forward |
+| #206 | main | `88458f9` | `4491b7c` | 20 / 217 | ARPS-1 based on old main; refresh after checking unique diff and current tests |
+| #204 | #199 | `dddc5ad` | `3606a39` | 30 / 305 | Stacked on stale RCEP-1; hold until #199 disposition |
+| #200 | main | `e12f007` | `f93b7ab` | 14 / 290 | Stale master product spec; reconcile unique requirements against current docs |
+| #199 | main | `e12f007` | `4b99b62` | 10 / 290 | Stale RCEP-1 candidate; compare with current RCEP issues before action |
+| #196 | main | `88458f9` | `599919f` | 21 / 217 | OIDC session candidate; compare against merged #188 and Issue #248 before refresh |
+| #195 | main | `e12f007` | `68d312c` | 10 / 290 | Older tenant policy duplicate candidate; compare with merged #223 and #233–#236 |
+| #192 | main | `e12f007` | `dfc4d4e` | 22 / 290 | Older identity migration candidate; compare with merged #219 and #232 |
+| #190 | main | `88458f9` | `6709e0e` | 10 / 217 | Identity persistence guidance; reconcile with merged migration foundation and #232 |
+| #187 | #185 | `ceabeb7` | `0bae093` | 48 / 217 | SQLite backup rehearsal stacked on #185; keep chain intact for ordered review |
+| #186 | #184 | `b9d4456` | `66efbb7` | 20 / 217 | Identity authority ADR stacked on #184; dependency order required |
+| #185 | #184 | `b9d4456` | `ceabeb7` | 33 / 217 | Read-only store diagnostic stacked on #184; dependency order required |
+| #184 | main | `88458f9` | `b9d4456` | 15 / 217 | Store inventory candidate based on old main; refresh after unique-diff review |
+| #181 | main | `e12f007` | `af92d59` | 9 / 290 | Application-control contract candidate; reconcile with Issue #249 |
+
+Abbreviated SHAs in this table are display-only; exact full SHAs are in the GitHub API snapshot at this audit checkpoint and must be re-fetched before any branch update, review, or merge.
+
+### Required PR handling
+
+- Do not merge any of these 24 PRs based only on their open state or the ancestry table.
+- First fetch exact PR metadata, patch/file list, reviews, unresolved review threads, required status contexts and current head/base SHA.
+- Refresh only after the content delta is understood; use normal merge-forward commits or a new branch/PR. Never force-push or overwrite user work.
+- Preserve stacked dependency order: ARPS #206 → #207 → #208 → #209; store chain #184 → (#185, #186) → #187; RCEP #199 → #204.
+- For #195/#192/#196/#190/#181 and stale doc PRs #225–#229/#200/#214/#217/#275, identify unique requirements and content first. Close as superseded only after the replacement is merged and evidence confirms no unique work is lost.
+
+## 6. Current open Issue register
+
+The live API returned 39 open Issues (PR records excluded):
+
+- Program and WP00-A: #230, #231.
+- Identity/tenant sequence: #232–#236, #248.
+- Host/runtime gates: #165, #166, #237–#240.
+- Product and delivery: #241–#246.
+- Product capabilities: #249–#261.
+- API parity: #266.
+- Automation and traceability: #274, #276, #284, #288.
+
+This grouping is a navigation index, not a replacement for reading each issue's full acceptance criteria and dependency links. Re-fetch full issue bodies/comments before changing status or generating work.
+
+## 7. Remaining WP00-A acceptance work
+
+This reconciliation tranche does **not** close #231. Still required:
+
+1. Per-route and per-method endpoint matrix for every Gateway and Local Auth Proxy route: identity source, role, tenant/principal scope, resource owner predicate, store/schema, side effects, audit event, positive/negative test, workflow evidence.
+2. Complete Dashboard action inventory, including dynamically generated/template controls: DOM action → handler → state → API → route → authorization → store → audit → tests. Static event counts alone are insufficient.
+3. Production module/import/dependency graph → test modules and test methods → workflow/job/runner graph. Separate static discovery, test collection, runtime executed, skipped, and failed counts.
+4. Resolve static/runtime test-count deltas and fixture/subprocess/skip semantics on exact SHA; retain artifacts and hashes.
+5. Classify every project document as current, historical, proposal, superseded or acceptance evidence; reconcile INDEX and authoritative status documents without rewriting historical evidence.
+6. Complete per-PR exact-head checks, approvals/comments, review threads, patch overlap, dependency, stale/duplicate/superseded disposition.
+7. Ensure every requirement and capability in #230 and #248–#252 maps to implementation, tests, CI and acceptance evidence or explicit UNKNOWN.
+8. Produce atomic WBS/dependency graph for any uncovered requirement; do not silently drop or duplicate work.
+
+## 8. Dependency gate and safety boundary
+
+- #232 remains blocked until #231 is fully accepted.
+- After #231: #232 identity contract integration → #233 tenant-scoped stores → #234 Gateway/Proxy authorization → #235 two-tenant adversarial HTTP tests → #236 membership revocation, lease fencing and concurrency races.
+- Keep #237/#238 target-host acceptance, #239 Runner authority, #240 OS isolation and #241 import/build/preview/test behind their stated acceptance dependencies.
+- Terminal templates remain disabled until #240 has genuine cross-platform isolation/process-cleanup acceptance.
+- Cloud provisioning, production deployment, live Runner enrollment, production DB/credential changes and external provider spend remain disabled absent their explicit approval and acceptance gates.
+- Hosted SKIPPED, absent check, queued check, stale-head green check or source-only evidence is not PASS.
+
+## 9. Audit limitations
+
+This file records the exact main tree, merge chain, workflow results, open-PR ancestry and open-Issue count. It is not a full patch/review/thread audit for all 24 PRs, not an exhaustive route/Dashboard/test crosswalk, and not an operational acceptance certificate. All mutable GitHub state must be re-fetched before the next decision.
