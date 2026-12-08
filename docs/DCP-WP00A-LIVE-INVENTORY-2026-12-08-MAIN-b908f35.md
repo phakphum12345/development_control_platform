@@ -178,3 +178,15 @@ All rows are open PRs returned by the live REST pull request list. Ahead/behind 
 - **Historical product/architecture docs:** #200, #214, #217, #275 and #225–#229 are 120–127 commits behind current main; #214/#200/#217 reviews are dismissed, #275 and #225–#229 have no reviews. Treat as historical/proposal sources until reconciled with current WBS; do not merge based on old CI.
 - **Review blockers:** #190 has 3 unresolved review threads: SQLite FK enforcement on every connection; quarantined-principal denial test; uniqueness/atomic creation for one personal tenant per principal. #188 has 1 active unresolved role-gate finding (Cloud Runner status/inventory must be Owner/Operator) and 1 outdated unresolved IPv6 bind finding. The PRs remain open; no threads were resolved by this inventory.
 - **Global observation:** all 29 PRs were individually enumerated; all have 0 or more exact-head runs recorded above. Branches behind main are stale/stacked even when their old head workflows are green. No PR was merged, force-pushed, closed or blindly retargeted during this register refresh.
+
+
+### Post-capture PR-head deltas
+
+The 29-PR table above is a time-bounded snapshot captured before the final documentation and test fixes in this PR. Subsequent observed deltas:
+- PR #282 itself advanced from the table's captured head as this inventory was expanded; its current head must be read from live GitHub metadata because this document is delivered by PR #282.
+- PR #188 advanced to 9900304f20c6ad46cf5f78038f93e58526487a21, base main@b908f35, ahead 47 / behind 0; five exact-head workflows were queued/in progress at the latest checkpoint. The Owner/Operator Cloud Runner read gate, IPv6 bind rejection and explicit legacy test fixture are included; two review threads remain unresolved pending CI/reviewer confirmation.
+- PR #289 advanced to a8dac28ed5984a50cd1d57cde6e9b239ae13ceab, base main@b908f35, ahead 23 / behind 0; exact-head CI was queued/in progress. It includes local C3-MRO mixin discovery, unresolved-base sample output and the fix excluding recognized unittest.TestCase from unresolved classification.
+- PR #290 remains at 051f04764184af5505c7c6b0d91f6550752bfe47 with 5/5 exact-head workflows SUCCESS and no review approval.
+- PR #224 remains at 387d8fdbacad7ef4427d55f8fb06656e414d4e1f, ready for review, 4/4 exact-head workflows SUCCESS and no review approval.
+
+This appendix does not replace the live GitHub API. Always refresh the exact head/base, checks and review state before any merge decision.
