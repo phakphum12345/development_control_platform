@@ -191,7 +191,9 @@ def configure_identity_connection(connection: sqlite3.Connection) -> sqlite3.Con
         raise IdentityMigrationError(
             "Identity connection must enable foreign keys before a transaction"
         )
-    configure_identity_connection(connection)
+    connection.execute("PRAGMA foreign_keys=ON")
+    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+        raise IdentityMigrationError("SQLite foreign-key enforcement is unavailable")
     return connection
 
 
@@ -210,9 +212,7 @@ def apply_identity_migrations(
     if connection.in_transaction:
         raise IdentityMigrationError("Migration requires a connection outside a transaction")
 
-    connection.execute("PRAGMA foreign_keys=ON")
-    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
-        raise IdentityMigrationError("SQLite foreign-key enforcement is unavailable")
+    configure_identity_connection(connection)
 
     connection.execute("BEGIN IMMEDIATE")
     try:
