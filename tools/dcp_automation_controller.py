@@ -137,7 +137,13 @@ def build_pr_inventory(
         head = pr.get("head") or {}
         base = pr.get("base") or {}
         head_sha = str(head.get("sha") or "")
-        runs = _latest_runs(workflow_runs_by_sha.get(head_sha, []))
+        # Do not trust the lookup key alone: retain only run records that explicitly
+        # identify this exact PR head. Missing/mismatched SHAs stay UNKNOWN.
+        exact_head_runs = [
+            run for run in workflow_runs_by_sha.get(head_sha, [])
+            if str(run.get("head_sha") or "") == head_sha
+        ]
+        runs = _latest_runs(exact_head_runs)
         if not runs:
             checks_state = "unknown"
         elif any(run["conclusion"] in FAILURE_CONCLUSIONS for run in runs):
