@@ -95,6 +95,6 @@ Current main is `a2213b3d6bb4ee23abe19040c7b00fddd3447127`; recursive tree is co
 
 ### Current-main verification boundary
 
-Post-merge push workflows on main SHA b908f35daec496a6ed40d80fffcce1a35bbcee17 all completed SUCCESS: #47886825066, #47886825110, #47886825109 and #47886825066? The last workflow register must be refreshed before citing run IDs; prior checkpoint lists four runs #47886825066, #47886825110, #47886825109 and #47886825189. No target-host acceptance is implied.
+Post-merge push workflows on main SHA b908f35daec496a6ed40d80fffcce1a35bbcee17 all completed SUCCESS: #47886825066, #47886825110, #47886825109 and #47886825189. No target-host acceptance is implied.
 
 This status is a current-main snapshot, not a release-readiness or full-project completion claim.
