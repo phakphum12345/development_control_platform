@@ -103,8 +103,8 @@ class LifecycleTests(unittest.TestCase):
   self.assertNotIn("sensitive endpoint token",json.dumps(self.store.audit_events(row["id"])))
 class HTTPTests(unittest.TestCase):
  def setUp(self):
-  self.tmp=tempfile.TemporaryDirectory(); p=FakeProvider(); svc=GatewayService(settings(),RunnerStore(str(Path(self.tmp.name)/"http.sqlite")),p)
-  self.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(svc,"test-secret")); self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start(); self.url=f"http://127.0.0.1:{self.server.server_port}"
+  self.tmp=tempfile.TemporaryDirectory(); self.provider=FakeProvider(); self.service=GatewayService(settings(),RunnerStore(str(Path(self.tmp.name)/"http.sqlite")),self.provider)
+  self.server=ThreadingHTTPServer(("127.0.0.1",0),make_handler(self.service,"test-secret")); self.thread=threading.Thread(target=self.server.serve_forever,daemon=True); self.thread.start(); self.url=f"http://127.0.0.1:{self.server.server_port}"
  def tearDown(self): self.server.shutdown(); self.server.server_close(); self.thread.join(timeout=2); self.tmp.cleanup()
  def test_auth_and_health(self):
   with urlopen(self.url+"/healthz") as r: self.assertEqual(r.status,200)
@@ -119,6 +119,58 @@ class HTTPTests(unittest.TestCase):
   with urlopen(req) as r: self.assertEqual(r.status,202); first=json.loads(r.read())
   with urlopen(req) as r: self.assertEqual(r.status,200); second=json.loads(r.read())
   self.assertEqual(first["id"],second["id"])
+ def _seed_online_runner(self):
+  row,created=self.service.create(payload(),"http-get-key-001")
+  self.assertTrue(created)
+  self.service.store.transition(row["id"],"online")
+  self.provider.calls.clear()
+  return row["id"]
+ def _get_runner(self,path,authorized=True):
+  headers={"Authorization":"Bearer test-secret"} if authorized else {}
+  req=Request(self.url+path,method="GET",headers=headers)
+  try:
+   with urlopen(req) as response:
+    return response.status,json.loads(response.read())
+  except HTTPError as error:
+   try: return error.code,json.loads(error.read())
+   finally: error.close()
+ def test_runner_get_requires_gateway_bearer(self):
+  status,body=self._get_runner("/v1/runners/unknown",authorized=False)
+  self.assertEqual(status,401)
+  self.assertEqual(body,{"error":"unauthorized"})
+  self.assertEqual(self.provider.calls,[])
+ def test_runner_get_existing_returns_only_public_lifecycle_fields(self):
+  runner_id=self._seed_online_runner()
+  status,body=self._get_runner("/v1/runners/"+runner_id)
+  self.assertEqual(status,200)
+  self.assertEqual(body["id"],runner_id)
+  self.assertEqual(body["state"],"online")
+  self.assertEqual(body["target_os"],"linux")
+  self.assertEqual(body["runner_name"],"runner-1")
+  self.assertEqual(set(body),{"id","state","target_os","created_at","updated_at","expires_at","runner_name","labels"})
+  self.assertFalse({"provider_id","registration_token","api_token","token","credentials","secret"} & set(body))
+ def test_runner_get_unknown_id_returns_not_found(self):
+  status,body=self._get_runner("/v1/runners/00000000-0000-4000-8000-000000000000")
+  self.assertEqual(status,404)
+  self.assertEqual(body,{"error":"not found"})
+  self.assertEqual(self.provider.calls,[])
+ def test_runner_get_rejects_extra_path_segment(self):
+  status,body=self._get_runner("/v1/runners/runner-id/extra")
+  self.assertEqual(status,400)
+  self.assertEqual(body,{"error":"invalid runner id"})
+  self.assertEqual(self.provider.calls,[])
+ def test_runner_get_does_not_create_terminate_or_mutate_online_lifecycle(self):
+  runner_id=self._seed_online_runner()
+  before=self.service.store.get(runner_id)
+  audit_before=self.service.store.audit_events(runner_id)
+  status,body=self._get_runner("/v1/runners/"+runner_id)
+  after=self.service.store.get(runner_id)
+  audit_after=self.service.store.audit_events(runner_id)
+  self.assertEqual(status,200)
+  self.assertEqual(after["state"],before["state"])
+  self.assertEqual(after["updated_at"],before["updated_at"])
+  self.assertEqual(audit_after,audit_before)
+  self.assertEqual([name for name,_ in self.provider.calls],["status"])
 
 class DocumentWorkflowHTTPTests(unittest.TestCase):
  def setUp(self):
