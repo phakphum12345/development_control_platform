@@ -141,7 +141,8 @@ class AutomationQueueTests(unittest.TestCase):
             },
         )
         self.assertEqual(inventory[0]["checks_state"], "unknown")
-        self.assertEqual(inventory[1]["checks_state"], "completed_non_green")
+        self.assertEqual(inventory[1]["checks_state"], "unknown")
+        self.assertEqual(len(inventory[1]["missing_required_workflows"]), 4)
 
     def test_failed_workflow_is_reported_as_failed(self):
         head = "e" * 40
@@ -175,10 +176,50 @@ class AutomationQueueTests(unittest.TestCase):
                 },
             ]},
         )
-        self.assertEqual(len(inventory[0]["workflow_runs"]), 1)
-        self.assertEqual(inventory[0]["workflow_runs"][0]["run_id"], 402)
+        self.assertEqual(len(inventory[0]["workflow_runs"]), 4)
+        validate = next(run for run in inventory[0]["workflow_runs"] if run["name"] == "Validate")
+        self.assertEqual(validate["run_id"], 402)
         self.assertEqual(inventory[0]["checks_state"], "success")
+        self.assertEqual(inventory[0]["missing_required_workflows"], [])
 
+
+    def test_partial_success_does_not_report_required_workflows_green(self):
+        head = "9" * 40
+        inventory = build_pr_inventory(
+            [pull(25, head)],
+            {head: [{
+                "id": 601,
+                "name": "Validate Control Plane",
+                "status": "completed",
+                "conclusion": "success",
+                "head_sha": head,
+                "created_at": "2026-12-08T10:00:00Z",
+            }]},
+        )
+        self.assertEqual(inventory[0]["checks_state"], "unknown")
+        self.assertEqual(len(inventory[0]["missing_required_workflows"]), 3)
+
+    def test_required_skipped_workflow_is_non_green(self):
+        head = "8" * 40
+        names = [
+            "Validate Control Plane",
+            "Cross-platform Recovery Acceptance",
+            "Local-first Minimal Emulator",
+            "DCP CEEP Continuous Audit",
+        ]
+        runs = []
+        for index, name in enumerate(names):
+            runs.append({
+                "id": 700 + index,
+                "name": name,
+                "status": "completed",
+                "conclusion": "skipped" if index == 3 else "success",
+                "head_sha": head,
+                "created_at": f"2026-12-08T10:0{index}:00Z",
+            })
+        inventory = build_pr_inventory([pull(26, head)], {head: runs})
+        self.assertEqual(inventory[0]["checks_state"], "completed_non_green")
+        self.assertEqual(inventory[0]["missing_required_workflows"], [])
 
     def test_pr_inventory_ignores_runs_with_missing_or_mismatched_head_sha(self):
         head = "1" * 40
