@@ -140,7 +140,7 @@ All rows are open PRs returned by the live REST pull request list. Ahead/behind 
 | PR | Head SHA | PR base SHA | Compare main ahead/behind | Draft | Review state | Unresolved threads | Exact-head CI observation |
 |---:|---|---|---:|---|---|---:|---|
 | #290 | 051f04764184 | b908f35daec4 | 10 / 0 | No | None | 0 | 5/5 SUCCESS: 47982365195, 47982365227, 47982365148, 47982365151, 47982365167 |
-| #289 | e5fd508e2f04 | b908f35daec4 | 21 / 0 | No | None | 0 | No runs visible yet on latest head; previous head 9c8459c had 4/4 SUCCESS, but results do not transfer |
+| #289 | a8dac28ed598 | b908f35daec4 | 23 / 0 | No | None | 0 | 4/4 SUCCESS: 47986395361, 47986395450, 47986395310, 47986395340 |
 | #282 | cef4fc0a8cfd | b908f35daec4 | 45 / 0 | No | None | 0 | No runs visible yet on latest head; previous head 6be2376 had no runs |
 | #275 | 0d974a68bd1f | c47564aea53f | 3 / 120 | Yes | None | 0 | 4/4 SUCCESS: 47520981068, 47520981037, 47520981061, 47520981036 |
 | #229 | 7554c8f10a3b | b805b4acad96 | 7 / 127 | Yes | None | 0 | 3/3 SUCCESS: 47176046008, 47176045949, 47176046050 |
@@ -160,7 +160,7 @@ All rows are open PRs returned by the live REST pull request list. Ahead/behind 
 | #187 | 0bae093ffa13 | ceabeb70886a | 48 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880427477, 47880427514, 47880427709, 47880427461 |
 | #186 | 66efbb77b9ba | b9d4456e8616 | 20 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880372994, 47880372850, 47880372855, 47880372824 |
 | #184 | b9d4456e8616 | 88458f9fa826 | 15 / 50 | No | DISMISSED | 0 | 4/4 SUCCESS: 47880266633, 47880266340, 47880266442, 47880266241 |
-| #188 | 9900304f20c6 | b908f35daec4 | 47 / 0 | No | DISMISSED + COMMENTED | 2 | 5 workflows QUEUED on latest head; prior 89cf48b run set had 1/5 SUCCESS and 4/5 FAILURE and is historical |
+| #188 | 9900304f20c6 | b908f35daec4 | 47 / 0 | No | DISMISSED + COMMENTED; fresh review requested | 0 | 5/5 SUCCESS: 47985380913, 47985380665, 47985380740, 47985380697, 47985380677; both review threads resolved |
 | #185 | ceabeb70886a | b9d4456e8616 | 33 / 50 | No | APPROVED | 0 | 4/4 SUCCESS: 47880346529, 47880346571, 47880346621, 47880346550 |
 | #195 | 68d312c82168 | e12f00716f1d | 10 / 123 | No | APPROVED | 0 | 3/3 SUCCESS: 47473447055, 47473447126, 47473447089 |
 | #192 | dfc4d4ec5c58 | e12f00716f1d | 22 / 123 | No | APPROVED | 0 | 3/3 SUCCESS: 47473438243, 47473438232, 47473438340 |
@@ -190,3 +190,10 @@ The 29-PR table above is a time-bounded snapshot captured before the final docum
 - PR #224 remains at 387d8fdbacad7ef4427d55f8fb06656e414d4e1f, ready for review, 4/4 exact-head workflows SUCCESS and no review approval.
 
 This appendix does not replace the live GitHub API. Always refresh the exact head/base, checks and review state before any merge decision.
+
+
+### Latest exact-head PR evidence — 2026-12-08
+
+- #289 latest head a8dac28ed5984a50cd1d57cde6e9b239ae13ceab is 23 ahead / 0 behind main and has all four required workflows SUCCESS. CEEP #47986395340 reports static discovery 1,258 (1,235 definitions + 23 inherited), zero unresolved TestCase-like bases, nine ordinary external bases, and runtime 1,258 tests / 43 skipped / 0 failures. Artifact #16135501602, SHA-256 979d0c2dd28d8c19a49d470a841532d8f0d53c834600dbae2d60a55dd7fb80d2.
+- #188 latest head 9900304f20c6ad46cf5f78038f93e58526487a21 is 47 ahead / 0 behind main and has all five workflows SUCCESS. Cloud Runner Owner/Operator role-gate and IPv6 bind review threads are resolved; previous review is DISMISSED and fresh review is requested. No new approval is recorded.
+- #282's own head continues to advance as this inventory is updated; always use live PR metadata for its current exact SHA and checks.
