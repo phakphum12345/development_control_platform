@@ -169,3 +169,37 @@ This dated section supersedes no historical baseline above. It records the curre
 - Current open PR snapshot: #138, #149, #150, #151, #152 and #155. Exact heads and CI states are recorded in [Live Repository Audit 2026-11-25](DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md).
 - WP-00A is PASS for recursive path enumeration only. WP-00B, WP-00C and WP-00D remain PARTIAL; WP-00E remains IN_PROGRESS.
 - This is not a semantic completion or release-readiness claim. Full source/API/Dashboard/test-function/workflow/acceptance trace and target-host validation remain open.
+
+
+## 2026-12-04 current-main reconciliation — main SHA e12f00716f1d0cf2c2a10c621e1155ae1cf3d1e4
+
+This append-only checkpoint supersedes none of the historical counts above. Earlier sections remain tied to their explicitly named baselines and must not be presented as current.
+
+- Exact current-main recursive inventory: 410 tree entries = 381 files + 29 directories; 94 docs, 125 tests, 107 tools and 10 workflows; response complete (truncated=false). Counts are path inventory only.
+- Exact-main required workflows at this baseline: Validate Control Plane run 47317755522 PASS; Local-first Minimal Emulator run 47317755502 PASS; Cross-platform Recovery Acceptance run 47317755552 PASS. The optional self-hosted Windows acceptance is not inferred from these hosted workflow results.
+- WP00-A #231 remains IN_PROGRESS. Current source/API/Dashboard/test trace is the first mapping slice in [WP00-A Source/API/Dashboard/Test Traceability](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md); exact-main metadata is in [WP00-A Live Inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md).
+- The trace is currently route-family level, not a complete per-route auth/tenant/resource/store/audit/negative-test matrix. Dashboard mapping covers 23 declared views, not every DOM action. Production-module/test/workflow mapping and PR-by-PR exact-head/review/thread reconciliation remain incomplete.
+- PR #272 is the current-main WP00-A documentation candidate. Its three repository workflows completed successfully on exact head 0773ca3a58eff40ca326f2aaea6c76edcfa020c4; optional self-hosted Windows runner acceptance was SKIPPED. It remains Draft and is not final WP00-A acceptance.
+- WP-18 remains PARTIAL/BLOCKED where target-host evidence is absent. Terminal templates remain disabled. Do not infer Windows PSEC, macOS isolation, live cloud, production identity or Runner execution acceptance from hosted CI.
+- Next: finish exhaustive route/method and Dashboard action mappings, production module/test/workflow trace, stale-doc classification and current exact-head PR reconciliation before closing #231.
+
+
+## Current-main checkpoint — 2026-12-05
+
+- Main: `7fce61318e62593371de888e08b5b676e17ee12a`; tree: `fad68aed38861796b1217e6d752b737c8e7e9c17`; 389 files / 29 directories.
+- Dashboard Code Navigator has 24 mapped views after Work Playlist PR #280.
+- Work Playlist is a public-read-only Issue/PR planner with browser-local checkpoint; it does not execute code or mutate GitHub.
+- WP00-A remains IN_PROGRESS; see [current inventory](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md).
+
+
+## Current-main delivery checkpoint — 2026-12-07
+
+- Exact main: df375e593d64e089fb2f1c585841ca54ff58d230. Recursive tree: 395 files / 29 directories. Open register: 39 Issues / 32 PRs.
+- Post-merge main CI: Validate, Recovery, CEEP and Local-first all SUCCESS. CEEP: 1,184 tests, 43 skipped, 0 failures.
+- WP00-A #231 remains IN_PROGRESS; #232 remains gated. PR #282 is synchronized and exact-head CI green. PR #289 is the active code/test inventory correction and is not merged.
+- Tenant/resource authorization remains UNKNOWN at documented routes; do not promote role checks or focused test names to tenant-isolation PASS.
+
+
+## Historical baseline notice — 2026-12-08
+
+This file retains its original 2026-11-14 baseline at main@62d72bddd028399d0b96cd9c2f6e3b16a704b758 and must not be read as the current implementation status. The current append-only status register is docs/DCP-IMPLEMENTATION-STATUS.md at main@b908f35daec496a6ed40d80fffcce1a35bbcee17. The current requirements, test/acceptance and remaining-work registers are docs/DCP-REQUIREMENTS-TRACEABILITY.md, docs/DCP-TEST-AND-ACCEPTANCE-MATRIX.md and docs/DCP-REMAINING-WORK-INVENTORY.md. Historical evidence above is preserved; refresh live SHA/check/review data before any acceptance or merge decision.
