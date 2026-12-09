@@ -140,7 +140,7 @@ class VirtualRAMContractTests(unittest.TestCase):
 
     def test_rejects_config_id_with_trailing_newline(self):
         candidate = copy.deepcopy(VALID)
-        candidate["config_id"] = "123e4567-e89b-42d3-a456-426614174000\\n"
+        candidate["config_id"] = "123e4567-e89b-42d3-a456-426614174000\n"
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
 
