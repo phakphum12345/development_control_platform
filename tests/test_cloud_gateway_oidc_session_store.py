@@ -63,7 +63,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             self.assertIsNotNone(self.store.get_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
             self.assertTrue(self.store.csrf_valid(session_id, "https://idp.example.test/tenant", "dcp-client", session["csrf_token"], now=1001))
             rotated_id, _ = self.store.rotate_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1002)
-            self.assertTrue(self.store.revoke_session(rotated_id, now=1003))
+            self.assertTrue(self.store.revoke_session(rotated_id, "https://idp.example.test/tenant", "dcp-client", now=1003))
 
         self.assertGreaterEqual(len(connections), 7)
         for connection in connections:
@@ -76,6 +76,8 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_session(first, "https://idp-one.example/tenant", "other-client", now=1001), None)
         self.assertFalse(self.store.csrf_valid(first, "https://idp-one.example/tenant", "other-client", "irrelevant-token", now=1001))
         self.assertIsNone(self.store.get_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001))
+        self.assertFalse(self.store.revoke_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001))
+        self.assertIsNotNone(self.store.get_session(first, "https://idp-one.example/tenant", "dcp-client", now=1001))
         self.assertFalse(self.store.csrf_valid(first, "https://idp-two.example/tenant", "dcp-client", first_session["csrf_token"], now=1001))
         with self.assertRaises(OIDCSessionError):
             self.store.rotate_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001)
