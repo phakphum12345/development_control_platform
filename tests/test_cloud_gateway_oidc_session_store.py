@@ -505,7 +505,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertIsNone(malformed_store.get_session("any-session-handle", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
-                "https://idp.example.test/tenant", "subject", "owner", now=1001
+                "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
             )
 
 
@@ -556,7 +556,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertIsNone(malformed_store.get_session("any-session-handle", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
-                "https://idp.example.test/tenant", "subject", "owner", now=1001
+                "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
             )
 
 
