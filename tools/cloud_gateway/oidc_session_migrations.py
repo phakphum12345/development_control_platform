@@ -188,7 +188,8 @@ def migrate_oidc_session_database(database: str) -> bool:
                 raise RuntimeError("oidc_sessions table does not exist")
             actual_names = {row[1] for row in rows}
             if "issuer" in actual_names:
-                validate_oidc_sessions_schema(db, require_issuer=True)
+                validate_oidc_sessions_schema(db, require_issuer=True,
+                                               require_audience=("audience" in actual_names))
                 db.rollback()
                 return False
 
