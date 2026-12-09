@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import re
 import uuid
 from dataclasses import dataclass
@@ -34,12 +35,13 @@ CAPABILITIES = frozenset({
 })
 GOVERNANCE_KEYS = frozenset({
     "preview_before_apply", "backup_configuration", "rollback",
-    "audit_log", "permission_control",
+    "audit_log_view", "permission_management_ui",
 })
 ROOT_KEYS = frozenset({
     "schema_version", "config_id", "revision", "preset", "deployment_surfaces",
     "interfaces", "modes", "capabilities", "governance", "metadata",
 })
+SET_FIELDS = ("deployment_surfaces", "interfaces", "modes", "capabilities")
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
@@ -50,8 +52,8 @@ class VirtualRAMGovernance:
     preview_before_apply: bool
     backup_configuration: bool
     rollback: bool
-    audit_log: bool
-    permission_control: bool
+    audit_log_view: bool
+    permission_management_ui: bool
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,40 @@ class VirtualRAMConfig:
     governance: VirtualRAMGovernance
     metadata: tuple[tuple[str, str], ...] = ()
 
+    def __post_init__(self) -> None:
+        # Frozen dataclasses are only deeply immutable when every nested value is immutable.
+        for field_name in SET_FIELDS:
+            if not isinstance(getattr(self, field_name), tuple) or any(
+                not isinstance(item, str) for item in getattr(self, field_name)
+            ):
+                raise VirtualRAMConfigError(f"{field_name} must be an immutable tuple of strings")
+        if not isinstance(self.governance, VirtualRAMGovernance):
+            raise VirtualRAMConfigError("governance must be a VirtualRAMGovernance value")
+        if not isinstance(self.metadata, tuple) or any(
+            not isinstance(pair, tuple) or len(pair) != 2
+            or not all(isinstance(item, str) for item in pair)
+            for pair in self.metadata
+        ):
+            raise VirtualRAMConfigError("metadata must be an immutable tuple of string pairs")
+        validate_config({
+            "schema_version": self.schema_version,
+            "config_id": self.config_id,
+            "revision": self.revision,
+            "preset": self.preset,
+            "deployment_surfaces": list(self.deployment_surfaces),
+            "interfaces": list(self.interfaces),
+            "modes": list(self.modes),
+            "capabilities": list(self.capabilities),
+            "governance": {
+                "preview_before_apply": self.governance.preview_before_apply,
+                "backup_configuration": self.governance.backup_configuration,
+                "rollback": self.governance.rollback,
+                "audit_log_view": self.governance.audit_log_view,
+                "permission_management_ui": self.governance.permission_management_ui,
+            },
+            **({"metadata": dict(self.metadata)} if self.metadata else {}),
+        })
+
 
 class VirtualRAMConfigError(ValueError):
     """Raised when a desired configuration violates the versioned contract."""
@@ -79,16 +115,37 @@ def _require_object(value: Any, label: str) -> dict[str, Any]:
 
 
 def _check_keys(value: dict[str, Any], allowed: frozenset[str], label: str) -> None:
+    if any(not isinstance(key, str) for key in value):
+        raise VirtualRAMConfigError(f"{label} keys must be strings")
     unknown = set(value) - allowed
     if unknown:
         raise VirtualRAMConfigError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
+def _check_string(value: Any, label: str) -> None:
+    if not isinstance(value, str):
+        raise VirtualRAMConfigError(f"{label} must be a string")
+    if any(0xD800 <= ord(char) <= 0xDFFF for char in value):
+        raise VirtualRAMConfigError(f"{label} contains invalid Unicode surrogate code points")
+
+
+def _check_integer(value: Any, label: str, minimum: int, maximum: int) -> int:
+    # JSON Schema Draft 2020-12 treats mathematically integral numbers as integers.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise VirtualRAMConfigError(f"{label} must be an integer")
+    if not math.isfinite(value) or not float(value).is_integer():
+        raise VirtualRAMConfigError(f"{label} must be an integer")
+    normalized = int(value)
+    if not minimum <= normalized <= maximum:
+        raise VirtualRAMConfigError(f"{label} must be between {minimum} and {maximum}")
+    return normalized
+
+
 def _check_string_list(value: Any, allowed: frozenset[str], label: str) -> None:
     if not isinstance(value, list):
         raise VirtualRAMConfigError(f"{label} must be an array")
-    if any(not isinstance(item, str) for item in value):
-        raise VirtualRAMConfigError(f"{label} entries must be strings")
+    for item in value:
+        _check_string(item, f"{label} entries")
     if len(value) != len(set(value)):
         raise VirtualRAMConfigError(f"{label} must not contain duplicates")
     unknown = set(value) - allowed
@@ -110,52 +167,62 @@ def validate_config(config: Any) -> dict[str, Any]:
     }) - set(value)
     if missing:
         raise VirtualRAMConfigError(f"config is missing required fields: {', '.join(sorted(missing))}")
-    if type(value["schema_version"]) is not int or value["schema_version"] != SCHEMA_VERSION:
-        raise VirtualRAMConfigError("unsupported schema_version")
+
+    normalized = copy.deepcopy(value)
+    normalized["schema_version"] = _check_integer(
+        value["schema_version"], "schema_version", SCHEMA_VERSION, SCHEMA_VERSION
+    )
     config_id = value["config_id"]
-    if not isinstance(config_id, str) or not UUID_RE.fullmatch(config_id):
+    _check_string(config_id, "config_id")
+    if not UUID_RE.fullmatch(config_id):
         raise VirtualRAMConfigError("config_id must be a canonical lowercase UUID")
     try:
         if str(uuid.UUID(config_id)) != config_id:
             raise ValueError
     except (ValueError, AttributeError):
         raise VirtualRAMConfigError("config_id must be a canonical lowercase UUID") from None
-    revision = value["revision"]
-    if type(revision) is not int or not 1 <= revision <= 2_147_483_647:
-        raise VirtualRAMConfigError("revision must be an integer between 1 and 2147483647")
-    if not isinstance(value["preset"], str) or value["preset"] not in PRESETS:
+    normalized["revision"] = _check_integer(value["revision"], "revision", 1, 2_147_483_647)
+    _check_string(value["preset"], "preset")
+    if value["preset"] not in PRESETS:
         raise VirtualRAMConfigError("preset must be custom")
-    _check_string_list(value["deployment_surfaces"], DEPLOYMENT_SURFACES, "deployment_surfaces")
-    _check_string_list(value["interfaces"], INTERFACES, "interfaces")
-    _check_string_list(value["modes"], MODES, "modes")
-    _check_string_list(value["capabilities"], CAPABILITIES, "capabilities")
+    for field, allowed in (
+        ("deployment_surfaces", DEPLOYMENT_SURFACES),
+        ("interfaces", INTERFACES),
+        ("modes", MODES),
+        ("capabilities", CAPABILITIES),
+    ):
+        _check_string_list(value[field], allowed, field)
 
     governance = _require_object(value["governance"], "governance")
     _check_keys(governance, GOVERNANCE_KEYS, "governance")
     if set(governance) != GOVERNANCE_KEYS:
-        raise VirtualRAMConfigError("governance must define every governance control")
+        raise VirtualRAMConfigError("governance must define every governance preference")
     if any(type(flag) is not bool for flag in governance.values()):
-        raise VirtualRAMConfigError("governance controls must be booleans")
+        raise VirtualRAMConfigError("governance preferences must be booleans")
 
     if "metadata" in value:
         metadata = _require_object(value["metadata"], "metadata")
         _check_keys(metadata, frozenset({"display_name", "description"}), "metadata")
-        if "display_name" in metadata and (
-            not isinstance(metadata["display_name"], str)
-            or not 1 <= len(metadata["display_name"]) <= 80
-        ):
-            raise VirtualRAMConfigError("metadata.display_name must contain 1 to 80 characters")
-        if "description" in metadata and (
-            not isinstance(metadata["description"], str) or len(metadata["description"]) > 500
-        ):
-            raise VirtualRAMConfigError("metadata.description must be at most 500 characters")
-    # Return an isolated snapshot: nested caller-owned mappings must not remain aliased.
-    return copy.deepcopy(value)
+        if "display_name" in metadata:
+            _check_string(metadata["display_name"], "metadata.display_name")
+            if not 1 <= len(metadata["display_name"]) <= 80:
+                raise VirtualRAMConfigError("metadata.display_name must contain 1 to 80 characters")
+        if "description" in metadata:
+            _check_string(metadata["description"], "metadata.description")
+            if len(metadata["description"]) > 500:
+                raise VirtualRAMConfigError("metadata.description must be at most 500 characters")
+    return normalized
 
 
 def canonical_config_json(config: Any) -> str:
-    """Return deterministic canonical JSON after strict validation."""
+    """Return deterministic canonical JSON after strict validation.
+
+    Selection arrays are mathematical sets in version 1, so their order is
+    normalized before serialization and hashing.
+    """
     validated = validate_config(config)
+    for field in SET_FIELDS:
+        validated[field] = sorted(validated[field])
     return json.dumps(validated, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
