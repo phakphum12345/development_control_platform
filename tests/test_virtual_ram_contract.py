@@ -3,7 +3,7 @@ import copy
 import unittest
 
 from tools.virtual_ram.contract import (
-    VirtualRAMConfigError, canonical_config_json, config_digest, validate_config,
+    VirtualRAMConfig, VirtualRAMConfigError, canonical_config_json, config_digest, parse_config, validate_config,
 )
 
 VALID = {
@@ -29,6 +29,15 @@ VALID = {
 class VirtualRAMContractTests(unittest.TestCase):
     def test_accepts_complete_custom_configuration(self):
         self.assertEqual(validate_config(VALID), VALID)
+
+    def test_parses_immutable_typed_configuration(self):
+        parsed = parse_config(VALID)
+        self.assertIsInstance(parsed, VirtualRAMConfig)
+        self.assertEqual(parsed.config_id, VALID["config_id"])
+        self.assertEqual(parsed.capabilities, tuple(VALID["capabilities"]))
+        self.assertTrue(parsed.governance.preview_before_apply)
+        with self.assertRaises((AttributeError, TypeError)):
+            parsed.revision = 2
 
     def test_rejects_unknown_root_and_governance_fields(self):
         for mutate in (
