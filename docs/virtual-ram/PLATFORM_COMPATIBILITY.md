@@ -1,0 +1,54 @@
+# VRAM Platform Compatibility Matrix
+
+**Version:** 0.1.0-draft | **Initial targets:** Windows and Linux
+
+## 1. Compatibility vocabulary
+
+- **Detected:** read-only evidence says a component or feature is present.
+- **Compatible:** known platform/version/prerequisites satisfy the capability contract.
+- **Unsupported:** platform is known not to support the capability.
+- **Unknown:** evidence is absent, stale, malformed or inconclusive.
+- **Blocked:** capability may be supported but policy, permissions, storage headroom or a safety prerequisite prevents use.
+- **Active/effective:** separately observed runtime/effect evidence; never inferred from desired state.
+
+Unknown is fail-closed and must not be presented as supported.
+
+## 2. Initial platform matrix
+
+| Capability | Linux | Windows | MVP behavior |
+|---|---|---|---|
+| Physical RAM telemetry | Read-only OS telemetry | Read-only OS telemetry | Inventory and implement probe with source/freshness |
+| Memory pressure | PSI where available; otherwise supported counters | Platform counters where available | Report unsupported/unknown separately |
+| ZRAM | Linux-specific | Not applicable | Detect only; no setup/change |
+| Disk-backed swap | Linux swap devices/files | Not applicable | Detect only; no create/resize/enable |
+| Pagefile | Not applicable | Windows pagefile configuration/status | Detect only; no change |
+| SSD health | Device/driver-specific interfaces | Device/provider-specific interfaces | Read-only and capability-gated |
+| I/O pressure | Kernel/platform-specific counters | Windows storage/performance counters | Read-only; explicit units |
+| Bounded app cache | VRAM-owned process/application cache only | Same abstract contract | Define bounds/eviction contract; no OS cache clearing |
+| Agent health | Future local agent | Future local agent | Not part of MVP |
+| Cross-platform Core | Shared schema/policy | Shared schema/policy | Portable contracts; adapters remain platform-specific |
+
+The exact probe APIs, OS versions, permission requirements, test runners and supported hardware must be established by #299 and platform acceptance tests. This table is a design target, not a claim of tested support.
+
+## 3. Memory semantics
+
+- Physical RAM is hardware memory; software does not turn SSD capacity into physical RAM.
+- Linux ZRAM stores compressed pages in RAM and consumes some physical RAM for metadata/compressed storage.
+- Linux swap is disk-backed virtual memory. SSD swap may be slower and can increase storage writes.
+- Windows pagefile is disk-backed virtual memory, not extra physical RAM.
+- Memory cache is only counted as reclaimable/free when the source OS metric defines it that way. VRAM-owned cache must be separately measured and bounded.
+- Do not sum physical RAM, ZRAM, swap and pagefile into a single misleading "RAM total".
+
+## 4. Probe contract
+
+Every probe result includes platform ID/version, probe version, timestamp, freshness window, capability ID, observed values, units, source API, permission level, confidence and error/reason code. Do not return secrets or raw environment dumps.
+
+Probes must be read-only, bounded in time/output and safe under partial failure. They must not invoke commands that alter settings, install packages, request elevation or start/stop services. If a probe cannot establish facts safely, return UNKNOWN.
+
+## 5. Storage and health guardrails for future optimization
+
+Before any future storage-backed operation, require measured free-space headroom, target-device identity, filesystem support, SSD health evidence where available, I/O pressure, power/reliability context and explicit policy limits. Missing evidence blocks execution. No such execution is authorized by this document.
+
+## 6. Support lifecycle
+
+A platform/capability combination moves through proposed → probed → tested → supported only with source review, automated tests on supported OS images and documented limitations. Host-specific acceptance is separate from hosted CI. Never infer target-host acceptance from unit tests alone.
