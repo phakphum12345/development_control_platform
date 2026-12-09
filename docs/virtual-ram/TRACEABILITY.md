@@ -9,8 +9,8 @@
 | #298 VRAM-00 | Scope, ownership, safety and roadmap | This document set | Parent #230 | OPEN; scope captured |
 | #299 VRAM-01 | Source inventory and architecture map | Source-backed inventory and overlap register | #231, #232, #234, #242, #243, #245, #248, #252 | IN_PROGRESS |
 | VRAM-02 | Config schema and typed models | JSON Schema, types, negative fixtures | #299 | NOT STARTED |
-| VRAM-03 | Config persistence and recovery | Repository, revisions, presets, backup/restore | #299, #243 | NOT STARTED |
-| VRAM-04 | Platform capability discovery | Windows/Linux read-only probes | #299 | NOT STARTED |
+| VRAM-03 | Config persistence and recovery | Repository, revisions, presets, backup/restore | #299, #301, #243 | NOT STARTED |
+| VRAM-04 | Platform capability discovery | Windows/Linux read-only probes | #299, #301 | NOT STARTED |
 | VRAM-05 | Preview/validation | Pure planner and typed diff | VRAM-02..04 | NOT STARTED |
 | VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #248, #242 | NOT STARTED |
 | VRAM-07 | Research OS/standalone | Client adapters and packaging | #245 | NOT STARTED |
