@@ -71,12 +71,12 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 connection.execute("SELECT 1")
 
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
-        first, _ = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
+        first, first_session = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         self.assertEqual(self.store.get_session(first, "https://idp-one.example/tenant", "other-client", now=1001), None)
         self.assertFalse(self.store.csrf_valid(first, "https://idp-one.example/tenant", "other-client", "irrelevant-token", now=1001))
         self.assertIsNone(self.store.get_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001))
-        self.assertFalse(self.store.csrf_valid(first, "https://idp-two.example/tenant", "dcp-client", "irrelevant-token", now=1001))
+        self.assertFalse(self.store.csrf_valid(first, "https://idp-two.example/tenant", "dcp-client", first_session["csrf_token"], now=1001))
         with self.assertRaises(OIDCSessionError):
             self.store.rotate_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001)
         self.assertEqual(self.store.get_session(first, "https://idp-one.example/tenant", "dcp-client", now=1001)["audience"], "dcp-client")
