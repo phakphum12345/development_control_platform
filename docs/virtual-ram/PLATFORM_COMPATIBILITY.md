@@ -19,8 +19,8 @@ Unknown is fail-closed and must not be presented as supported.
 |---|---|---|---|
 | Physical RAM telemetry | Read-only OS telemetry | Read-only OS telemetry | Inventory and implement probe with source/freshness |
 | Memory pressure | PSI where available; otherwise supported counters | Platform counters where available | Report unsupported/unknown separately |
-| ZRAM | Linux-specific | Not applicable | Detect only; no setup/change |
-| Disk-backed swap | Linux swap devices/files | Not applicable | Detect only; no create/resize/enable |
+| ZRAM | Linux-specific; may also be configured as a swap device | Not applicable | Detect/report ZRAM backing; no setup/change |
+| Disk-backed swap | Linux swap devices/files excluding ZRAM-backed devices | Not applicable | Detect only; no create/resize/enable |
 | Pagefile | Not applicable | Windows pagefile configuration/status | Detect only; no change |
 | SSD health | Device/driver-specific interfaces | Device/provider-specific interfaces | Read-only and capability-gated |
 | I/O pressure | Kernel/platform-specific counters | Windows storage/performance counters | Read-only; explicit units |
@@ -33,15 +33,17 @@ The exact probe APIs, OS versions, permission requirements, test runners and sup
 ## 3. Memory semantics
 
 - Physical RAM is hardware memory; software does not turn SSD capacity into physical RAM.
-- Linux ZRAM stores compressed pages in RAM and consumes some physical RAM for metadata/compressed storage.
-- Linux swap is disk-backed virtual memory. SSD swap may be slower and can increase storage writes.
+- Linux ZRAM stores compressed pages in RAM and consumes some physical RAM for metadata/compressed storage. A ZRAM device may itself be configured as swap; classify that backing as ZRAM, not disk-backed swap.
+- Linux disk-backed swap uses a disk or storage device/file. Identify backing devices before including it in SSD wear/I/O analysis; do not classify ZRAM-backed swap as disk.
 - Windows pagefile is disk-backed virtual memory, not extra physical RAM.
 - Memory cache is only counted as reclaimable/free when the source OS metric defines it that way. VRAM-owned cache must be separately measured and bounded.
-- Do not sum physical RAM, ZRAM, swap and pagefile into a single misleading "RAM total".
+- Do not sum physical RAM, ZRAM, disk-backed swap and pagefile into a single misleading "RAM total".
 
-## 4. Probe contract
+## 4. Probe execution boundary
 
-Every probe result includes platform ID/version, probe version, timestamp, freshness window, capability ID, observed values, units, source API, permission level, confidence and error/reason code. Do not return secrets or raw environment dumps.
+The MVP does not claim remote-device telemetry until a trusted evidence-collection boundary is accepted. A server-side probe reports only the server host; it must never be presented as evidence about a remote endpoint. Any future remote read-only collector must be separately designed with device identity, authenticated evidence provenance, freshness, bounded read-only operations and explicit local trust. It is separate from a privileged apply agent. Until that boundary is accepted, remote capability/telemetry state is UNKNOWN and no caller-supplied claim is trusted.
+
+Every accepted probe result includes platform ID/version, probe version, timestamp, freshness window, capability ID, observed values, units, source API, permission level, confidence and error/reason code. Do not return secrets or raw environment dumps.
 
 Probes must be read-only, bounded in time/output and safe under partial failure. They must not invoke commands that alter settings, install packages, request elevation or start/stop services. If a probe cannot establish facts safely, return UNKNOWN.
 
