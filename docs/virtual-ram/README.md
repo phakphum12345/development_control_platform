@@ -27,7 +27,7 @@ VRAM is a cross-platform, configurable memory observability and policy control p
 
 - **One Core:** DCP owns canonical contracts, policy, compatibility decisions, permissions, audit and lifecycle.
 - **Clients, not competing authorities:** UI, CLI, REST, standalone and Research OS are clients/adapters.
-- **Optional by design:** capabilities, interfaces, modes and deployment surfaces can be enabled/disabled independently.
+- **Optional by design:** non-authority capabilities, interfaces, modes and deployment surfaces can be selected independently. Audit recording and authorization enforcement are mandatory DCP invariants; optional Audit Log View and Permission Management UI preferences cannot disable them.
 - **Fail closed:** unknown platform evidence never means supported or enabled.
 - **Preview first:** initial delivery is read-only discovery, configuration-only persistence and deterministic preview.
 - **No surprise host changes:** actual ZRAM, swap, pagefile, service, package or cache changes are excluded until a separate explicit approval gate.
