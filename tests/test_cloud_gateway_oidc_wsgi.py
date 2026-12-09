@@ -11,17 +11,17 @@ class FakeSessions:
     session_ttl = 3600
     def __init__(self):
         self.rows = {}
-    def get_session(self, sid, audience):
-        return self.rows.get(sid) if audience == "dcp-client" else None
-    def csrf_valid(self, sid, audience, token):
-        return audience == "dcp-client" and sid in self.rows and token == self.rows[sid]["csrf_token"]
+    def get_session(self, sid, issuer, audience):
+        return self.rows.get(sid) if issuer == "https://idp.example.test/tenant" and audience == "dcp-client" else None
+    def csrf_valid(self, sid, issuer, audience, token):
+        return issuer == "https://idp.example.test/tenant" and audience == "dcp-client" and sid in self.rows and token == self.rows[sid]["csrf_token"]
     def revoke_session(self, sid):
         return self.rows.pop(sid, None) is not None
 
 
 class FakeAuth:
     def __init__(self):
-        self.config = SimpleNamespace(redirect_uri="https://dcp.example.test/api/auth/oidc/callback", client_id="dcp-client")
+        self.config = SimpleNamespace(issuer="https://idp.example.test/tenant", redirect_uri="https://dcp.example.test/api/auth/oidc/callback", client_id="dcp-client")
         self.sessions = FakeSessions()
         self.calls = []
     def begin_login(self, binding):
