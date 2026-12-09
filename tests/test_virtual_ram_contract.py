@@ -30,6 +30,22 @@ class VirtualRAMContractTests(unittest.TestCase):
     def test_accepts_complete_custom_configuration(self):
         self.assertEqual(validate_config(VALID), VALID)
 
+    def test_validated_result_isolated_from_nested_caller_mutations(self):
+        candidate = copy.deepcopy(VALID)
+        candidate["governance"]["rollback"] = True
+        candidate["metadata"] = {"display_name": "Primary", "description": "Untrusted label"}
+        validated = validate_config(candidate)
+
+        candidate["governance"]["rollback"] = False
+        candidate["metadata"]["display_name"] = "changed by caller"
+        self.assertTrue(validated["governance"]["rollback"])
+        self.assertEqual(validated["metadata"]["display_name"], "Primary")
+
+        validated["governance"]["audit_log"] = False
+        validated["metadata"]["description"] = "changed in returned snapshot"
+        self.assertTrue(candidate["governance"]["audit_log"])
+        self.assertEqual(candidate["metadata"]["description"], "Untrusted label")
+
     def test_parses_immutable_typed_configuration(self):
         parsed = parse_config(VALID)
         self.assertIsInstance(parsed, VirtualRAMConfig)
@@ -87,10 +103,16 @@ class VirtualRAMContractTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(VirtualRAMConfigError):
                 validate_config(candidate)
 
-    def test_metadata_is_bounded_and_strict(self):
+    def test_metadata_is_bounded_and_strict_but_untrusted(self):
         candidate = copy.deepcopy(VALID)
-        candidate["metadata"] = {"display_name": "Primary"}
+        candidate["metadata"] = {"display_name": "Primary", "description": "not authority"}
         self.assertEqual(validate_config(candidate)["metadata"]["display_name"], "Primary")
+        # Length/key validation does not identify secrets, paths, or commands in free text.
+        candidate["metadata"]["description"] = "review this command: rm -rf /"
+        self.assertEqual(
+            validate_config(candidate)["metadata"]["description"],
+            "review this command: rm -rf /",
+        )
         candidate["metadata"]["unexpected"] = "reject"
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
