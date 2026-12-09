@@ -52,6 +52,17 @@ class OIDCDeploymentFactoryTests(unittest.TestCase):
         with self.assertRaises(OIDCConfigurationError):
             self.build(env)
 
+
+    def test_requires_unique_explicit_environment_id(self):
+        env = dict(self.env)
+        del env["DCP_OIDC_ENVIRONMENT_ID"]
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+        for invalid in ("", "prod / staging", "bad/id", "x" * 129):
+            with self.subTest(environment_id=invalid):
+                with self.assertRaises(OIDCConfigurationError):
+                    self.build(dict(self.env, DCP_OIDC_ENVIRONMENT_ID=invalid))
+
     def test_requires_explicit_trusted_proxy_allowlist(self):
         env = dict(self.env)
         del env["DCP_TRUSTED_PROXY_CIDRS"]
