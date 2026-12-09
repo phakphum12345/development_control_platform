@@ -92,4 +92,4 @@ class OIDCAuthService:
         return "DCP_OIDC_SESSION=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
 
     def logout(self, session_id: str) -> bool:
-        return self.sessions.revoke_session(session_id)
+        return self.sessions.revoke_session(session_id, self.config.issuer, self.config.client_id)
