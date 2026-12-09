@@ -94,7 +94,7 @@ def validate_config(config: Any) -> dict[str, Any]:
     revision = value["revision"]
     if type(revision) is not int or not 1 <= revision <= 2_147_483_647:
         raise VirtualRAMConfigError("revision must be an integer between 1 and 2147483647")
-    if value["preset"] not in PRESETS:
+    if not isinstance(value["preset"], str) or value["preset"] not in PRESETS:
         raise VirtualRAMConfigError("preset must be custom")
     _check_string_list(value["deployment_surfaces"], DEPLOYMENT_SURFACES, "deployment_surfaces")
     _check_string_list(value["interfaces"], INTERFACES, "interfaces")
