@@ -62,7 +62,8 @@ Any operation that creates/resizes/enables ZRAM, swap, pagefile, alters OS cache
 
 ## Dependency policy
 
-- Identity and Gateway authorization (#232/#234) gate authenticated shared clients.
+- Identity, tenant and Gateway authorization (#232/#234) and verified OIDC issuer/audience/session trust (#248) gate every authenticated shared client and protected VRAM route.
+- No route may treat a tenant authorization helper as sufficient until issuer/audience/session verification is enforced at the protected Gateway boundary.
 - Backup/restore/audit foundations (#243) gate durable recovery claims.
 - Research OS boundary (#245) gates Research OS adapter.
 - Dashboard mapping (#242) and UXQA (#252) gate Dashboard acceptance.
