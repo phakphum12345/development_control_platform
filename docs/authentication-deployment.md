@@ -59,6 +59,9 @@ does not implement a public OIDC callback or create browser sessions by itself.
 
 The server-side OIDC session schema binds every authenticated session to the
 verified issuer and the trusted configured OIDC client audience (`client_id`).
+Every session lookup, CSRF validation and rotation also compares both values
+against the exact issuer and client ID configured for that WSGI instance; a
+session from another issuer is rejected even when it shares the same client ID.
 A database created before issuer binding has no `issuer` column; a database
 upgraded only for issuer binding has no `audience` column. The application
 deliberately fails closed against either older schema: existing sessions cannot
