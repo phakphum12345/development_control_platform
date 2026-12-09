@@ -7,12 +7,12 @@
 | Work item | Requirement area | Planned artifact | Dependency / gate | Current state |
 |---|---|---|---|---|
 | #298 VRAM-00 | Scope, ownership, safety and roadmap | This document set | Parent #230 | OPEN; scope captured |
-| #299 VRAM-01 | Source inventory and architecture map | Source-backed inventory and overlap register | #231, #232, #234, #242, #243, #245, #252 | IN_PROGRESS |
+| #299 VRAM-01 | Source inventory and architecture map | Source-backed inventory and overlap register | #231, #232, #234, #242, #243, #245, #248, #252 | IN_PROGRESS |
 | VRAM-02 | Config schema and typed models | JSON Schema, types, negative fixtures | #299 | NOT STARTED |
 | VRAM-03 | Config persistence and recovery | Repository, revisions, presets, backup/restore | #299, #243 | NOT STARTED |
 | VRAM-04 | Platform capability discovery | Windows/Linux read-only probes | #299 | NOT STARTED |
 | VRAM-05 | Preview/validation | Pure planner and typed diff | VRAM-02..04 | NOT STARTED |
-| VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #242 | NOT STARTED |
+| VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #248, #242 | NOT STARTED |
 | VRAM-07 | Research OS/standalone | Client adapters and packaging | #245 | NOT STARTED |
 | VRAM-08 | Full acceptance | Security, concurrency, platform, accessibility | #252 and all prior work | NOT STARTED |
 | VRAM-09 | Host operations | Separate local agent and apply workflow | New explicit approval | OUT OF MVP SCOPE |
@@ -26,9 +26,10 @@
 - #242: Dashboard route/handler/permission/evidence mapping.
 - #243: backup/restore, audit, operations and recovery.
 - #245: Research OS integration boundary.
+- #248: OIDC issuer, audience and session-trust integration gate.
 - #252: UXQA browser/accessibility/responsive/visual regression.
 
-The exact status of each dependency must be refreshed before implementation. Do not infer that an open issue or design document is an accepted runtime capability.
+The exact status of each dependency must be refreshed before implementation. In particular, no authenticated VRAM route may rely on tenant authorization helpers until verified issuer/audience/session trust is integrated at the protected Gateway boundary. Do not infer that an open issue or design document is an accepted runtime capability.
 
 ## 3. Initial source reconnaissance
 
