@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
     name: json.loads((ROOT / "schemas" / filename).read_text(encoding="utf-8"))
     for name, filename in {
-        "identity": "identity-context.schema.json",
+        "identity": "identity-context-v2.schema.json",
+        "identity_v1": "identity-context.schema.json",
         "tenant": "tenant.schema.json",
         "workspace": "workspace.schema.json",
         "membership": "workspace-membership.schema.json",
@@ -29,6 +30,70 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
 
     def test_minimal_verified_identity_has_no_implicit_platform_authority(self):
         identity = {
+            "schema_version": 2,
+            "principal": {
+                "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+                "issuer": "https://identity.example.test/",
+                "subject": "opaque-provider-subject-123",
+            },
+            "session": {
+                "session_id": "session_identifier_123",
+                "issued_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "oidc",
+                "audience": "dcp-client",
+            },
+            "platform_authorities": [],
+        }
+        Draft202012Validator(
+            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
+        ).validate(identity)
+
+
+    def test_oidc_context_requires_trusted_audience_in_session_not_principal(self):
+        identity = {
+            "schema_version": 2,
+            "principal": {
+                "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+                "issuer": "https://identity.example.test/",
+                "subject": "opaque-provider-subject-123",
+            },
+            "session": {
+                "session_id": "session_identifier_123",
+                "issued_at": "2026-12-01T00:00:00Z",
+                "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "oidc",
+                "audience": "dcp-client",
+            },
+            "platform_authorities": [],
+        }
+        validator = Draft202012Validator(
+            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
+        )
+        validator.validate(identity)
+        self.assertIn("audience", SCHEMAS["identity"]["properties"]["session"]["properties"])
+        self.assertNotIn("audience", SCHEMAS["identity"]["properties"]["principal"]["properties"])
+
+        missing_method = json.loads(json.dumps(identity))
+        del missing_method["session"]["authentication_method"]
+        self.assertGreater(len(list(validator.iter_errors(missing_method))), 0)
+
+        missing = json.loads(json.dumps(identity))
+        del missing["session"]["audience"]
+        self.assertGreater(len(list(validator.iter_errors(missing))), 0)
+        for invalid_audience in ("", "x" * 513):
+            with self.subTest(audience_length=len(invalid_audience)):
+                malformed = json.loads(json.dumps(identity))
+                malformed["session"]["audience"] = invalid_audience
+                self.assertGreater(len(list(validator.iter_errors(malformed))), 0)
+
+        trusted_proxy_context = json.loads(json.dumps(identity))
+        trusted_proxy_context["session"]["authentication_method"] = "trusted_proxy"
+        del trusted_proxy_context["session"]["audience"]
+        validator.validate(trusted_proxy_context)
+
+    def test_identity_context_v1_remains_available_for_legacy_contract(self):
+        legacy = {
             "schema_version": 1,
             "principal": {
                 "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
@@ -44,12 +109,12 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
             "platform_authorities": [],
         }
         Draft202012Validator(
-            SCHEMAS["identity"], format_checker=FORMAT_CHECKER
-        ).validate(identity)
+            SCHEMAS["identity_v1"], format_checker=FORMAT_CHECKER
+        ).validate(legacy)
 
     def test_identity_issuer_and_tenant_field_limits_are_enforced(self):
         identity = {
-            "schema_version": 1,
+            "schema_version": 2,
             "principal": {
                 "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
                 "issuer": "http://identity.example.test/",
@@ -59,6 +124,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
                 "session_id": "session_identifier_123",
                 "issued_at": "2026-12-01T00:00:00Z",
                 "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "trusted_proxy",
             },
             "platform_authorities": [],
         }
@@ -93,7 +159,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
 
     def test_identity_contract_rejects_forged_role_and_unknown_claims(self):
         identity = {
-            "schema_version": 1,
+            "schema_version": 2,
             "principal": {
                 "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
                 "issuer": "https://identity.example.test/",
@@ -103,6 +169,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
                 "session_id": "session_identifier_123",
                 "issued_at": "2026-12-01T00:00:00Z",
                 "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "trusted_proxy",
             },
             "platform_authorities": ["owner"],
             "role": "owner",
