@@ -31,7 +31,7 @@
 | Forged capability report | Unsupported operation appears safe | Probe provenance, freshness, schema validation and fail-closed trust |
 | Path traversal or unsafe storage target | Data overwrite or disk exhaustion | No arbitrary paths in MVP; canonical bounded storage roots if introduced later |
 | Preview/apply confusion | Accidental host mutation | Typed preview-only plan; no executable command payload; separate apply authorization |
-| Secret leakage in logs/config | Credential compromise | Secret-free schemas, redaction, bounded audit fields and negative tests |
+| Sensitive content in free-form metadata | Disclosure or unsafe downstream rendering | Treat metadata as untrusted display-only text; schema bounds type/length/keys but cannot detect pasted secrets, paths or commands; escape output and apply explicit logging/forwarding policy |
 | Tenant/device IDOR | Cross-tenant data exposure | Resource-scoped authorization on every operation; adversarial cross-tenant tests |
 | Replay or stale approval | Unauthorized future operation | Expiring, scoped, one-time approval bound to actor/device/revision/plan digest |
 | Compromised local agent | Host damage | Separate trust domain, least privilege, allowlisted typed operations, local approval and kill switch |
@@ -46,12 +46,13 @@
 2. No host write operation is reachable in the MVP.
 3. Unknown platform or capability evidence is not compatible.
 4. A selected feature is not considered active.
-5. No secret, token, private key, password or recovery code is stored in VRAM configuration or audit.
-6. Config backup/rollback never restores OS state, production DB state or user data.
-7. UI, CLI and REST cannot bypass Core policy.
-8. Research OS cannot grant itself DCP permissions or become VRAM policy authority.
-9. No arbitrary shell, command string, executable path or privileged flag appears in the preview contract.
-10. Emergency stop and watchdog are not advertised as operational until tested at the local execution boundary.
+5. Free-form metadata is untrusted display-only text; the schema does not guarantee that permitted strings are free of secrets, paths or command text.
+6. Consumers escape metadata for its output context and do not interpret it as authority or executable input; logging/forwarding requires an explicit data-handling policy.
+7. Config backup/rollback never restores OS state, production DB state or user data.
+8. UI, CLI and REST cannot bypass Core policy.
+9. Research OS cannot grant itself DCP permissions or become VRAM policy authority.
+10. No arbitrary shell, command string, executable path or privileged flag appears in the preview contract.
+11. Emergency stop and watchdog are not advertised as operational until tested at the local execution boundary.
 
 ## 5. Security verification
 
