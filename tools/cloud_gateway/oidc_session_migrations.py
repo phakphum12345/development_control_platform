@@ -80,6 +80,67 @@ def _without_sql_comments(statement: str) -> str:
     return "".join(result)
 
 
+def _has_supported_role_check(statement: str) -> bool:
+    """Match the effective CHECK expression using SQL tokens, not quoted text."""
+    sql = _without_sql_comments(statement)
+    tokens = []
+    index = 0
+    while index < len(sql):
+        char = sql[index]
+        if char.isspace():
+            index += 1
+            continue
+        if char == "'":
+            index += 1
+            value = []
+            while index < len(sql):
+                if sql[index] == "'":
+                    if index + 1 < len(sql) and sql[index + 1] == "'":
+                        value.append("'")
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                value.append(sql[index])
+                index += 1
+            else:
+                raise RuntimeError("oidc_sessions schema contains an unterminated SQL string")
+            tokens.append(("STRING", "".join(value).lower()))
+            continue
+        if char in (chr(34), chr(96), "["):
+            closing = "]" if char == "[" else char
+            index += 1
+            value = []
+            while index < len(sql):
+                if sql[index] == closing:
+                    if closing != "]" and index + 1 < len(sql) and sql[index + 1] == closing:
+                        value.append(closing)
+                        index += 2
+                        continue
+                    index += 1
+                    break
+                value.append(sql[index])
+                index += 1
+            else:
+                raise RuntimeError("oidc_sessions schema contains an unterminated quoted identifier")
+            tokens.append(("IDENT", "".join(value).lower()))
+            continue
+        if char.isalnum() or char == "_":
+            end = index + 1
+            while end < len(sql) and (sql[end].isalnum() or sql[end] == "_"):
+                end += 1
+            tokens.append(("WORD", sql[index:end].lower()))
+            index = end
+            continue
+        tokens.append(("PUNCT", char))
+        index += 1
+    expected = [("WORD", "check"), ("PUNCT", "("), ("WORD", "role"),
+                ("WORD", "in"), ("PUNCT", "("), ("STRING", "owner"),
+                ("PUNCT", ","), ("STRING", "operator"), ("PUNCT", ")"),
+                ("PUNCT", ")")]
+    return any(tokens[pos:pos + len(expected)] == expected
+               for pos in range(len(tokens) - len(expected) + 1))
+
 def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: bool) -> None:
     """Reject unknown or malformed session schemas without changing the database."""
     rows = db.execute("PRAGMA table_info(oidc_sessions)").fetchall()
@@ -97,8 +158,7 @@ def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: boo
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='oidc_sessions'"
     ).fetchone()
     definition = table[0] if table and table[0] else ""
-    normalized = re.sub(r"\s+", " ", _without_sql_comments(definition)).lower()
-    if not re.search(r"check\s*\(\s*role\s+in\s*\(\s*'owner'\s*,\s*'operator'\s*\)\s*\)", normalized):
+    if not _has_supported_role_check(definition):
         raise RuntimeError("oidc_sessions role constraint does not match the supported contract")
 
 
