@@ -51,7 +51,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
             "https://idp.example.test/jwks": {"keys": [jwk]},
         }
         self.provider = OIDCProvider(self.issuer, lambda url: self.documents[url])
-        self.sessions = OIDCSessionStore(str(Path(self.temp.name) / "oidc.sqlite"))
+        self.sessions = OIDCSessionStore(str(Path(self.temp.name) / "oidc.sqlite"), environment_id="test-main")
         self.config = OIDCProviderConfig(self.issuer, self.client_id, self.redirect)
         self.token_form = {}
 
