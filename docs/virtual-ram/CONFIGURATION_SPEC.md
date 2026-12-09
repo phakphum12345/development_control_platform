@@ -11,25 +11,23 @@
 - No arbitrary filesystem paths as structured fields in the MVP.
 - Schema migration is explicit and lossless where possible; unknown future versions fail closed.
 - Every update carries an expected revision and yields a new immutable revision/digest.
-- Metadata strings are untrusted display-only text, never authority or executable input; consumers must escape them for the output context and apply explicit logging/forwarding rules.
+- Version 1 contains no metadata field. Any future metadata addition requires a new schema revision and explicit rejection/redaction rules before persistence, backup, restore, logging, forwarding or display; secret-bearing values must never be retained.
 
 ## 2. Proposed top-level model
 
 | Field | Type | Rule |
 |---|---|---|
-| schemaVersion | integer | Required; initial value 1 |
-| configId | UUID | Stable configuration identity |
-| revision | integer | Monotonically increasing |
-| presetId | enum/string | Built-in or user-owned named preset |
-| platformTarget | enum | windows, linux, or portable |
-| capabilities | object/map | Stable capability IDs and desired settings |
-| modes | object | manual, automatic, scheduled, adaptive selections |
-| interfaces | object | graphical, cli, rest, automatic-control selections |
-| deployments | object | standalone, research-os, dcp-panel, universal-core selections |
-| governance | object | preview, backup, rollback, audit, permission preferences |
-| policy | object | Bounded, declarative, non-executable preferences |
-| createdAt/updatedAt | timestamp | UTC |
-| provenance | server-derived context | Actor/device/source are resolved from trusted DCP identity and evidence; never accepted from caller config |
+| schema_version | integer | Required; fixed at 1 in this contract |
+| config_id | UUID | Stable configuration identity |
+| revision | integer | Monotonically increasing positive revision |
+| preset | enum | `custom` in v1 |
+| deployment_surfaces | unique string array | Stable IDs for selected client/deployment surfaces |
+| interfaces | unique string array | Stable IDs for selected interfaces |
+| modes | unique string array | Stable IDs for selected modes; selection does not activate behavior |
+| capabilities | unique string array | Stable capability IDs; desired intent only |
+| governance | object | Optional UI preferences only; mandatory authorization and audit are not configurable |
+
+Identity, tenant, actor and evidence provenance are derived from trusted DCP context and are not fields in caller-supplied v1 configuration.
 
 Exact field names and constraints are subject to schema review and current DCP conventions. Descriptive metadata, if later required, needs a new schema revision plus explicit redaction, storage, backup, restore and output-escaping policy.
 

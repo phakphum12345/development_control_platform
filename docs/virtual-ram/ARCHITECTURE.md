@@ -12,7 +12,7 @@ DCP is the sole owner of the canonical Virtual RAM Core, configuration schema, c
 2. **Authenticated interface layer:** versioned REST contracts, request validation, authentication, CSRF where applicable, rate limits and tenant/resource authorization.
 3. **VRAM Core (DCP):** configuration validation, capability registry, policy evaluation, preset handling, preview planner, state model and lifecycle orchestration.
 4. **Persistence adapter:** atomic versioned configuration storage, bounded revision history and configuration-only backup/restore. Reuse an existing DCP store only after #299 confirms ownership, transaction and lifecycle boundaries.
-5. **Telemetry/capability adapters:** read-only Windows/Linux probes. They return typed evidence and never receive write authority in the MVP.
+5. **Telemetry/capability adapters:** read-only probes may report only the host on which they execute. The MVP does not claim remote-device telemetry; remote capability state remains UNKNOWN until a trusted, authenticated, provenance-verified read-only collector is separately designed and accepted. No probe receives write authority.
 6. **Future local host agent:** separate trust domain, not part of the cloud/control-plane process. It is deferred and cannot be activated by the MVP.
 7. **Audit integration:** use the existing DCP audit/event contract after source inventory confirms the authoritative sink.
 
@@ -24,7 +24,7 @@ DCP is the sole owner of the canonical Virtual RAM Core, configuration schema, c
 | Dashboard / standalone UI | Read state, submit typed config/preview requests | Bypass Core or assert effective state |
 | CLI | Invoke the same authenticated/versioned APIs | Invoke privileged adapter directly |
 | REST API | Validate and authorize client requests | Trust caller-supplied role/device capability |
-| Read-only host probe | Read platform facts and return evidence | Change host configuration or elevate |
+| Read-only host probe | Read facts only from its own explicitly scoped host and return provenance-bearing evidence | Claim remote-device state without a trusted collector; change host configuration or elevate |
 | Research OS adapter | Translate and consume DCP contracts | Own memory policy, duplicate Core or write DCP internals |
 | Future local agent | Only separately approved local actions under narrow scope | Accept arbitrary shell commands or cloud-originated ambient authority |
 

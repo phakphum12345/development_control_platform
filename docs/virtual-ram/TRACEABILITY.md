@@ -12,7 +12,7 @@
 | VRAM-03 | Config persistence and recovery | Repository, revisions, presets, backup/restore | #299, #301, #243 | NOT STARTED |
 | VRAM-04 | Platform capability discovery | Windows/Linux read-only probes | #299, #301 | NOT STARTED |
 | VRAM-05 | Preview/validation | Pure planner and typed diff | VRAM-02..04 | NOT STARTED |
-| VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #248, #242 | NOT STARTED |
+| VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #243, #248, #242 | NOT STARTED |
 | VRAM-07 | Research OS/standalone | Client adapters and packaging | #245 | NOT STARTED |
 | VRAM-08 | Full acceptance | Security, concurrency, platform, accessibility | #252 and all prior work | NOT STARTED |
 | VRAM-09 | Host operations | Separate local agent and apply workflow | New explicit approval | OUT OF MVP SCOPE |
