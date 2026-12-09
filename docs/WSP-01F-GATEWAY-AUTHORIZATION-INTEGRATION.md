@@ -12,7 +12,7 @@ Connect verified identity and tenant membership to every protected Gateway and L
 
 The server constructs a typed immutable request context containing:
 - principal ID resolved from verified issuer+subject; OIDC session also carries exact configured issuer, client audience and deployment environment namespace;
-- active session ID and authentication time;
+- active session ID, authentication time, configured issuer/client audience and trusted deployment environment namespace;
 - selected tenant ID (selector only);
 - current membership status and role/capabilities;
 - request/correlation ID;
