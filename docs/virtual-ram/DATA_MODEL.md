@@ -14,8 +14,10 @@ This is a version-1 desired-configuration contract. It records user intent only;
 | interfaces | unique enum array | UI, CLI, REST and automatic-control interface selection |
 | modes | unique enum array | Manual, automatic, scheduled and adaptive mode selection |
 | capabilities | unique enum array | Independently selected capability identifiers |
-| governance | strict object | Preview, config backup, rollback, audit and permission-control preferences |
+| governance | strict object | Preview, config backup, rollback, audit-log viewing and permission-management UI preferences only |
 | metadata | optional strict object | Untrusted display-only text; never authority or executable input |
+
+The `audit_log_view` and `permission_management_ui` flags control optional user-facing features only. They cannot disable mandatory DCP audit recording, authentication, tenant checks or authorization on protected operations.
 
 ## State separation
 
@@ -32,11 +34,11 @@ A selected feature is not enabled. Unknown detection evidence must not be treate
 ## Memory semantics
 
 - Physical RAM is host physical memory and must not be conflated with disk-backed virtual memory.
-- Linux ZRAM is compressed block storage backed by physical RAM; it consumes RAM.
-- Linux swap and Windows pagefile are disk-backed paging mechanisms.
+- Linux ZRAM is compressed block storage backed by physical RAM; it consumes RAM and may itself be configured as swap.
+- Linux disk-backed swap and Windows pagefile are storage-backed paging mechanisms.
 - Application memory cache is bounded application-managed cache, not extra physical RAM.
 - SSD health and I/O pressure are observations, not authorization to change storage policy.
 
 ## Security boundary
 
-The schema rejects unknown metadata keys and bounds the lengths and types of permitted fields. It cannot detect secrets, credentials, filesystem paths, shell commands, or other sensitive content pasted into permitted free-form strings. Treat all metadata as untrusted display text: escape it for the output context, do not interpret it as authority or executable input, and do not forward or log it without an explicit data-handling policy. Identity and permissions remain owned by DCP's existing trusted identity and authorization layers.
+The schema rejects unknown metadata keys and bounds the lengths and types of permitted fields. It cannot detect secrets, credentials, filesystem paths, shell commands, or other sensitive content pasted into permitted free-form strings. Treat all metadata as untrusted display text: escape it for the output context, do not interpret it as authority or executable input, and do not forward or log it without an explicit data-handling policy. Identity, authorization and mandatory audit remain owned by DCP's existing trusted layers.
