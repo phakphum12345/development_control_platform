@@ -9,7 +9,7 @@
 
 ## 1. Why this slice is required
 
-The current gateway's `ProxyIdentityVerifier.verify()` validates a trusted-ingress HMAC assertion and returns only `subject`, `role` and `session_id`. The accepted role values are `owner` and `operator`. It does not currently establish a stable internal principal UUID, identity issuer, personal tenant, organization membership, or tenant-scoped authorization context.
+The current gateway's `ProxyIdentityVerifier.verify()` validates a trusted-ingress HMAC assertion and, in OIDC mode, returns the verified `issuer`, `audience`, `subject`, `role` and `session_id`. It does not itself resolve the stable internal principal UUID, personal tenant, organization membership, or tenant-scoped authorization context.
 
 The current Local Project API is owner-only and reads from the Local Project Registry. Job records and job events are persisted in the JobStore without a tenant/principal ownership column. Those primitives must not be described as all-account tenancy.
 
@@ -43,6 +43,7 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 - The ID token's `aud` and applicable `azp` are verified against that configured client before the audience is persisted in the durable session. Session lookup, CSRF validation and rotation must enforce the same audience binding.
 - The original `schemas/identity-context.schema.json` remains the v1 compatibility contract. New OIDC identity contexts use v2; a v1 context does not prove an audience-bound session.
 - This is a contract definition only. Wiring the identity resolver into OIDC login and consuming the resulting principal/tenant context on protected Gateway routes remain separate #248 and #234 implementation/acceptance work.
+
 ### Role-domain boundary (normative)
 
 - **Tenant membership** is persisted in `identity_memberships`. The tenant authorization policy accepts only `TENANT_ROLES` and the database-backed authorization service obtains the role only from the joined `identity_memberships.role` row for the verified issuer + subject and selected tenant.
