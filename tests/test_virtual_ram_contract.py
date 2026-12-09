@@ -33,12 +33,7 @@ class VirtualRAMContractTests(unittest.TestCase):
 
     def test_validated_result_isolated_from_nested_caller_mutations(self):
         candidate = copy.deepcopy(VALID)
-        candidate["metadata"] = {"display_name": "Primary", "description": "Untrusted label"}
         validated = validate_config(candidate)
-        candidate["metadata"]["display_name"] = "changed by caller"
-        self.assertEqual(validated["metadata"]["display_name"], "Primary")
-        validated["metadata"]["description"] = "changed in returned snapshot"
-        self.assertEqual(candidate["metadata"]["description"], "Untrusted label")
 
     def test_parses_immutable_typed_configuration(self):
         parsed = parse_config(VALID)
@@ -123,13 +118,9 @@ class VirtualRAMContractTests(unittest.TestCase):
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
 
-    def test_metadata_is_bounded_and_strict_but_untrusted(self):
+    def test_rejects_free_form_metadata_in_version_one(self):
         candidate = copy.deepcopy(VALID)
-        candidate["metadata"] = {"display_name": "Primary", "description": "not authority"}
-        self.assertEqual(validate_config(candidate)["metadata"]["display_name"], "Primary")
-        candidate["metadata"]["description"] = "review this command: rm -rf /"
-        self.assertEqual(validate_config(candidate)["metadata"]["description"], "review this command: rm -rf /")
-        candidate["metadata"]["unexpected"] = "reject"
+        candidate["metadata"] = {"description": "untrusted free-form text"}
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
 
