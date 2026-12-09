@@ -392,5 +392,56 @@ class OIDCSessionStoreTests(unittest.TestCase):
             )
 
 
+    def test_migration_rejects_role_check_hidden_in_sql_comment(self):
+        database = str(Path(self.temp.name) / "commented-role-check.sqlite")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(1) /* CHECK(role IN ('owner','operator')) */,
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        with self.assertRaisesRegex(RuntimeError, "role constraint"):
+            migrate_oidc_session_database(database)
+        self.assertFalse(Path(database + ".pre-issuer.bak").exists())
+
+    def test_runtime_rejects_current_role_check_hidden_in_sql_comment(self):
+        database = str(Path(self.temp.name) / "commented-current-role-check.sqlite")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    issuer TEXT,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(1) /* CHECK(role IN ('owner','operator')) */,
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        self.assertIsNone(malformed_store.get_session("any-session-handle", now=1001))
+        with self.assertRaises(OIDCSessionError):
+            malformed_store.create_session(
+                "https://idp.example.test/tenant", "subject", "owner", now=1001
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
