@@ -15,9 +15,8 @@ This is a version-1 desired-configuration contract. It records user intent only;
 | modes | unique enum array | Manual, automatic, scheduled and adaptive mode selection |
 | capabilities | unique enum array | Independently selected capability identifiers |
 | governance | strict object | Preview, config backup, rollback, audit-log viewing and permission-management UI preferences only |
-| metadata | optional strict object | Untrusted display-only text; never authority or executable input |
 
-The `audit_log_view` and `permission_management_ui` flags control optional user-facing features only. They cannot disable mandatory DCP audit recording, authentication, tenant checks or authorization on protected operations.
+The `audit_log_view` and `permission_management_ui` flags control optional user-facing features only. They cannot disable mandatory DCP audit recording, authentication, tenant checks or authorization on protected operations. Version 1 intentionally has no free-form metadata field; provenance must be derived from trusted DCP context and must not be caller-supplied.
 
 ## State separation
 
@@ -41,4 +40,4 @@ A selected feature is not enabled. Unknown detection evidence must not be treate
 
 ## Security boundary
 
-The schema rejects unknown metadata keys and bounds the lengths and types of permitted fields. It cannot detect secrets, credentials, filesystem paths, shell commands, or other sensitive content pasted into permitted free-form strings. Treat all metadata as untrusted display text: escape it for the output context, do not interpret it as authority or executable input, and do not forward or log it without an explicit data-handling policy. Identity, authorization and mandatory audit remain owned by DCP's existing trusted layers.
+The version-1 schema contains no free-form metadata or provenance fields. Identity, tenant, actor and audit provenance are resolved from trusted DCP context, never from user-supplied configuration. Future descriptive metadata requires a separate schema revision and explicit storage, backup, redaction and output-escaping policy.
