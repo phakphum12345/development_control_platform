@@ -73,15 +73,18 @@ class OIDCSessionStoreTests(unittest.TestCase):
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
         first, _ = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
+        self.assertEqual(self.store.get_session(first, "other-client", now=1001), None)
+        self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["audience"], "dcp-client")
         self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(self.store.get_session(second, "dcp-client", now=1001)["issuer"], "https://idp-two.example/tenant")
         rotated, identity = self.store.rotate_session(first, "dcp-client", now=1001)
         self.assertEqual(identity["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(identity["audience"], "dcp-client")
         self.assertEqual(self.store.get_session(rotated, "dcp-client", now=1002)["issuer"], "https://idp-one.example/tenant")
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("http://idp.example.test", "subject", "owner", now=1000)
+            self.store.create_session("http://idp.example.test", "dcp-client", "subject", "owner", now=1000)
 
     def test_expired_session_is_not_authenticated(self):
         session_id, _ = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "owner", now=1000)
@@ -129,8 +132,10 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.close()
         self.assertEqual(row, ("legacy-subject", None))
         new_id, _ = legacy_store.create_session(
-            "https://idp.example.test/tenant", "new-subject", "owner", now=1002
+            "https://idp.example.test/tenant", "dcp-client", "new-subject", "owner", now=1002
         )
+        self.assertEqual(
+            legacy_store.get_session(new_id, "dcp-client", now=1003)["audience"], "dcp-client")
         self.assertEqual(
             legacy_store.get_session(new_id, "dcp-client", now=1003)["issuer"],
             "https://idp.example.test/tenant",
@@ -314,7 +319,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
     def test_rejects_unverified_role_and_invalid_subject(self):
         for issuer in ("https://idp .example/tenant", "https://idp.example:/tenant"):
             with self.subTest(issuer=issuer), self.assertRaises(OIDCSessionError):
-                self.store.create_session(issuer, "subject", "owner", now=1000)
+                self.store.create_session(issuer, "dcp-client", "subject", "owner", now=1000)
         with self.assertRaises(OIDCSessionError):
             self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject", "admin", now=1000)
         for subject in ("s" * 256, "é"):
