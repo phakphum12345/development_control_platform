@@ -124,7 +124,7 @@ class OIDCWSGIApplication:
             if not self._https_request(environ):
                 return self._json(start_response, "400 Bad Request", {"error": "HTTPS origin required"})
             session_id = self._cookie(environ, self.SESSION_COOKIE)
-            session = self.auth.sessions.get_session(session_id, self.auth.config.client_id)
+            session = self.auth.sessions.get_session(session_id, self.auth.config.issuer, self.auth.config.client_id)
             if session is None:
                 return self._json(start_response, "200 OK", {"authenticated": False})
             return self._json(start_response, "200 OK", {
