@@ -175,7 +175,7 @@ class OIDCSessionStore:
         if (not isinstance(old_session_id, str) or not old_session_id
                 or not self._valid_issuer(issuer)
                 or not isinstance(audience, str) or not audience or audience != audience.strip()):
-            raise OIDCSessionError("Session is invalid, expired, or audience is missing")
+            raise OIDCSessionError("Session is invalid, expired, or issuer/audience mismatch")
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
@@ -206,8 +206,11 @@ class OIDCSessionStore:
                         "role": old["role"], "csrf_token": csrf_secret,
                         "expires_at": new_expiry}
 
-    def revoke_session(self, session_id: str, now: int | None = None) -> bool:
-        if not isinstance(session_id, str) or not session_id:
+    def revoke_session(self, session_id: str, issuer: str, audience: str,
+                       now: int | None = None) -> bool:
+        if (not isinstance(session_id, str) or not session_id
+                or not self._valid_issuer(issuer)
+                or not isinstance(audience, str) or not audience or audience != audience.strip()):
             return False
         current = int(time.time()) if now is None else int(now)
         try:
@@ -216,8 +219,8 @@ class OIDCSessionStore:
             return False
         with closing(self._connect()) as db:
             result = db.execute(
-                "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
-                (current, self._digest(session_id)),
+                "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL",
+                (current, self._digest(session_id), issuer, audience),
             )
         return result.rowcount == 1
 
