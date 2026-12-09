@@ -79,10 +79,10 @@ class OIDCAuthServiceTests(unittest.TestCase):
         session_id, identity = self.auth.complete_callback(callback, "browser-binding")
         self.assertEqual(identity["subject"], "user-123")
         self.assertEqual(identity["role"], "operator")
-        self.assertEqual(self.sessions.get_session(session_id, self.client_id)["issuer"], self.issuer)
-        self.assertEqual(self.sessions.get_session(session_id, "other-client"), None)
-        self.assertEqual(self.sessions.get_session(session_id, self.client_id)["audience"], self.client_id)
-        self.assertEqual(self.sessions.get_session(session_id, self.client_id)["subject"], "user-123")
+        self.assertEqual(self.sessions.get_session(session_id, self.issuer, self.client_id)["issuer"], self.issuer)
+        self.assertEqual(self.sessions.get_session(session_id, self.issuer, "other-client"), None)
+        self.assertEqual(self.sessions.get_session(session_id, self.issuer, self.client_id)["audience"], self.client_id)
+        self.assertEqual(self.sessions.get_session(session_id, self.issuer, self.client_id)["subject"], "user-123")
         self.assertEqual(self.token_form["code"], "one-time-code")
         self.assertEqual(self.token_form["code_verifier"] != "", True)
         self.assertNotIn("access_token", identity)
@@ -105,15 +105,15 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertIn("HttpOnly", cookie)
         self.assertIn("SameSite=Lax", cookie)
         self.assertTrue(self.auth.logout(sid))
-        self.assertIsNone(self.sessions.get_session(sid, self.client_id))
+        self.assertIsNone(self.sessions.get_session(sid, self.issuer, self.client_id))
         self.assertIn("Max-Age=0", self.auth.clear_session_cookie())
 
     def test_session_rotation_invalidates_old_handle(self):
         old, _ = self.sessions.create_session(self.issuer, self.client_id, "user-123", "owner")
         new, identity = self.auth.rotate_session(old)
         self.assertNotEqual(old, new)
-        self.assertIsNone(self.sessions.get_session(old, self.client_id))
-        self.assertEqual(self.sessions.get_session(new, self.client_id)["subject"], identity["subject"])
+        self.assertIsNone(self.sessions.get_session(old, self.issuer, self.client_id))
+        self.assertEqual(self.sessions.get_session(new, self.issuer, self.client_id)["subject"], identity["subject"])
 
 
 if __name__ == "__main__":

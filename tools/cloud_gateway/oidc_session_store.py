@@ -146,9 +146,11 @@ class OIDCSessionStore:
         return session_id, {"issuer": issuer, "audience": audience, "subject": subject, "role": role,
                              "csrf_token": csrf_secret, "expires_at": current + self.session_ttl}
 
-    def get_session(self, session_id: str, audience: str, now: int | None = None) -> dict | None:
+    def get_session(self, session_id: str, issuer: str, audience: str,
+                    now: int | None = None) -> dict | None:
         if (not isinstance(session_id, str) or not session_id
-                or not isinstance(audience, str) or not audience):
+                or not self._valid_issuer(issuer)
+                or not isinstance(audience, str) or not audience or audience != audience.strip()):
             return None
         current = int(time.time()) if now is None else int(now)
         try:
@@ -158,8 +160,8 @@ class OIDCSessionStore:
         with closing(self._connect()) as db:
             row = db.execute(
                 "SELECT issuer,audience,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
-                "WHERE session_hash=? AND issuer IS NOT NULL AND audience=? AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(session_id), audience, current),
+                "WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
+                (self._digest(session_id), issuer, audience, current),
             ).fetchone()
         if row is None:
             return None
@@ -167,11 +169,13 @@ class OIDCSessionStore:
                 "csrf_token": row["csrf_secret"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"]}
 
-    def rotate_session(self, old_session_id: str, audience: str, now: int | None = None) -> tuple[str, dict]:
+    def rotate_session(self, old_session_id: str, issuer: str, audience: str,
+                       now: int | None = None) -> tuple[str, dict]:
         current = int(time.time()) if now is None else int(now)
         if (not isinstance(old_session_id, str) or not old_session_id
-                or not isinstance(audience, str) or not audience):
-            raise OIDCSessionError("Session is invalid, expired, or audience is missing")
+                or not self._valid_issuer(issuer)
+                or not isinstance(audience, str) or not audience or audience != audience.strip()):
+            raise OIDCSessionError("Session is invalid, expired, or issuer/audience mismatch")
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
@@ -180,8 +184,8 @@ class OIDCSessionStore:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
                 "SELECT issuer,audience,subject,role FROM oidc_sessions WHERE session_hash=? "
-                "AND issuer IS NOT NULL AND audience=? AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(old_session_id), audience, current),
+                "AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
+                (self._digest(old_session_id), issuer, audience, current),
             ).fetchone()
             if old is None:
                 db.rollback()
@@ -202,8 +206,11 @@ class OIDCSessionStore:
                         "role": old["role"], "csrf_token": csrf_secret,
                         "expires_at": new_expiry}
 
-    def revoke_session(self, session_id: str, now: int | None = None) -> bool:
-        if not isinstance(session_id, str) or not session_id:
+    def revoke_session(self, session_id: str, issuer: str, audience: str,
+                       now: int | None = None) -> bool:
+        if (not isinstance(session_id, str) or not session_id
+                or not self._valid_issuer(issuer)
+                or not isinstance(audience, str) or not audience or audience != audience.strip()):
             return False
         current = int(time.time()) if now is None else int(now)
         try:
@@ -212,13 +219,14 @@ class OIDCSessionStore:
             return False
         with closing(self._connect()) as db:
             result = db.execute(
-                "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
-                (current, self._digest(session_id)),
+                "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL",
+                (current, self._digest(session_id), issuer, audience),
             )
         return result.rowcount == 1
 
-    def csrf_valid(self, session_id: str, audience: str, supplied: str, now: int | None = None) -> bool:
-        session = self.get_session(session_id, audience, now)
+    def csrf_valid(self, session_id: str, issuer: str, audience: str,
+                   supplied: str, now: int | None = None) -> bool:
+        session = self.get_session(session_id, issuer, audience, now)
         if session is None or not isinstance(supplied, str) or not supplied:
             return False
         import hmac
