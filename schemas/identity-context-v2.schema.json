@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/identity-context-v2.schema.json",
+  "title": "DCP Trusted Identity Context v2",
+  "description": "Version 2 trusted identity context. Audience is session/client context and never part of the canonical principal key. This schema is a contract, not an authorization token; all identity values must be created by trusted server-side verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "principal",
+    "session",
+    "platform_authorities"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "principal_id",
+        "issuer",
+        "subject"
+      ],
+      "properties": {
+        "principal_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]://",
+          "maxLength": 2048
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[\\x20-\\x7E]+$"
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16,128}$"
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "authentication_method": {
+          "type": "string",
+          "enum": [
+            "oidc",
+            "trusted_proxy",
+            "local_owner"
+          ]
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Trusted configured OIDC client_id / ID-token audience. Supplied only by server-side configuration after token verification; never selected by request or caller input."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "authentication_method": {
+                "const": "oidc"
+              }
+            },
+            "required": [
+              "authentication_method"
+            ]
+          },
+          "then": {
+            "required": [
+              "audience"
+            ]
+          }
+        }
+      ]
+    },
+    "platform_authorities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "platform.owner",
+          "platform.operator",
+          "platform.audit.read"
+        ]
+      }
+    },
+    "selected_tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Untrusted selection context only. The server must resolve current membership and role from the authoritative tenancy store on every authorization decision."
+    }
+  }
+}
