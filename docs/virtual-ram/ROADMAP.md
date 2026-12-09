@@ -16,18 +16,19 @@ Ship a small, testable configuration-only vertical slice as soon as possible. Ke
 
 ## Phase 1 — Configuration-only MVP
 
-- VRAM-02: JSON Schema and typed configuration contracts.
-- VRAM-03: atomic configuration repository, revision control, presets and config-only backup/restore/rollback.
-- VRAM-04: read-only platform capability model and probe contracts.
-- VRAM-05: pure validation and deterministic preview planner.
+- VRAM-02/#301: JSON Schema and typed configuration contracts.
+- VRAM-03/#302: atomic configuration repository, revision control, presets and config-only backup/restore/rollback; depends on accepted #299, #301 and #243.
+- VRAM-04/#303: read-only platform capability model and probe contracts; depends on accepted #299 and #301.
+- VRAM-05/#304: pure validation and deterministic preview planner; depends on #301–#303.
 - Exit: schema, persistence, compatibility and preview tests pass; host-side-effect tests prove zero mutations.
 
 ## Phase 2 — Shared control surface
 
 - VRAM-06: versioned Core API plus CLI and Dashboard client integration.
-- Integrate existing DCP identity, tenant scope, Gateway authorization and audit.
+- Authenticated routes require #232 canonical identity/tenant, #234 protected Gateway authorization, #248 verified OIDC issuer/audience/session trust, #243 authoritative audit sink/transaction/retention semantics and #242 Dashboard route/permission evidence.
+- No VRAM route may rely on a tenant authorization helper until issuer/audience/session verification is integrated at the protected Gateway boundary.
 - UI surfaces independently selectable capabilities and clearly separated states.
-- Exit: same policy decision across API/CLI/UI; authorization and accessibility tests pass.
+- Exit: same policy decision across API/CLI/UI; authorization, mandatory audit and accessibility tests pass.
 
 ## Phase 3 — Monitoring and intelligence
 
@@ -39,14 +40,14 @@ Ship a small, testable configuration-only vertical slice as soon as possible. Ke
 ## Phase 4 — Policy and optimization
 
 - Workload profiles, application policy and bounded cache management.
-- ZRAM/swap/pagefile optimization recommendations and benchmark/cost reporting.
+- ZRAM/disk-backed swap/pagefile optimization recommendations and benchmark/cost reporting.
 - Recommendations remain preview-only; no host mutation.
 - Exit: deterministic recommendation evidence, safety limits and policy tests.
 
 ## Phase 5 — Automation and resilience
 
-- Scheduled/adaptive/predictive policy proposals, safe mode, watchdog, emergency stop, tamper detection, recovery points and change approval.
-- Reuse existing DCP scheduler/approval/audit services; do not create duplicates.
+- Scheduled/adaptive/predictive policy proposals, safe mode, watchdog, emergency stop, tamper detection, recovery points and change approval remain inert until a dedicated VRAM policy-scheduler ownership decision, device-evidence boundary and approval model are accepted.
+- Do not assume RunnerScheduler is a VRAM policy scheduler; current inventory identifies it as a runner/job lease scheduler.
 - Offline mode with explicit cache freshness and conflict semantics.
 - Exit: bounded operation model, anti-loop tests, stale/replay protection and human approval.
 
