@@ -44,7 +44,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         new, rotated = self.store.rotate_session(old, "https://idp.example.test/tenant", "dcp-client", now=1002)
         self.assertIsNone(self.store.get_session(old, "https://idp.example.test/tenant", "dcp-client", now=1003))
         self.assertEqual(self.store.get_session(new, "https://idp.example.test/tenant", "dcp-client", now=1003)["subject"], "subject-123")
-        self.assertTrue(self.store.revoke_session(new, now=1004))
+        self.assertTrue(self.store.revoke_session(new, "https://idp.example.test/tenant", "dcp-client", now=1004))
         self.assertIsNone(self.store.get_session(new, "https://idp.example.test/tenant", "dcp-client", now=1005))
 
     def test_all_store_operations_close_their_sqlite_connections(self):
