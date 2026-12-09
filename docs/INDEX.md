@@ -71,6 +71,7 @@
 - [Local Runner Manager](local-runner-manager.md)
 - [Local Auth Proxy Dashboard Routes](local-auth-proxy-dashboard-routes.md)
 - [Authentication Deployment](authentication-deployment.md)
+- [OIDC Server-Session Issuer Migration](authentication-deployment.md#oidc-server-session-issuer-migration-required-before-upgraded-hosts-serve-traffic) — mandatory offline migration, backup, verification and service-restart gates for upgraded hosts.
 - [OIDC Ingress](oidc-ingress.md)
 - [Gateway Deployment Preflight](gateway-deployment-preflight.md)
 - [Live Cloud Gateway Acceptance](live-cloud-gateway-acceptance.md)
