@@ -3,6 +3,7 @@ import sqlite3
 import unittest
 
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.tenant_authorization import TENANT_ROLES
 from tools.cloud_gateway.identity_resolver import (
     IdentityResolutionError,
     resolve_verified_identity,
@@ -53,6 +54,7 @@ class IdentityResolverTests(unittest.TestCase):
             now=1_800_000_001, correlation_id="7c7c76d2-0a42-4d93-9e4d-6e0bb9df7a2a",
         )
         self.assertEqual(result.tenant_role, "tenant_admin")
+        self.assertIn(result.tenant_role, TENANT_ROLES)
         self.assertTrue(result.principal_created)
         self.assertTrue(result.personal_tenant_created)
         self.assertTrue(result.membership_created)

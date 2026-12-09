@@ -32,7 +32,18 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 3. A verified account receives a personal tenant through an explicit, idempotent provisioning workflow. This schema does not itself create accounts or tenants.
 4. No default platform Owner or Operator authority. `platform_authorities` may be empty; global platform authority is separate from tenant roles.
 5. The optional selected tenant is a routing/UI selection only. Every request must re-resolve current tenant membership and effective role from the authoritative store. It is not a bearer authorization claim.
-6. Tenant roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles remain separately scoped and do not imply platform-global Owner/Operator powers.
+6. Tenant membership roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles are independently scoped to a Workspace and are `viewer`, `contributor`, `maintainer`, `tenant_admin`. The role labels overlap intentionally, but a matching string is not a role conversion or proof of membership in the other scope. Neither domain grants platform-global Owner/Operator powers.
+
+### Role-domain boundary (normative)
+
+- **Tenant membership** is persisted in `identity_memberships`. The tenant authorization policy accepts only `TENANT_ROLES` and the database-backed authorization service obtains the role only from the joined `identity_memberships.role` row for the verified issuer + subject and selected tenant.
+- **Workspace membership** is a separate contract in `schemas/workspace-membership.schema.json`. A Workspace membership must carry `workspace_id`, `tenant_id` and `principal_id`; its role is interpreted only within that Workspace membership record.
+- `IdentityResolution.tenant_role` describes the principal's personal **tenant membership**. It is not a Workspace role and must not be copied into a Workspace membership.
+- The four shared labels are independently valid in their respective scopes. Their spelling does not make the records interchangeable: authorization must use the authoritative membership row and its scope, never a role string copied from another record or supplied by a request.
+- `member` is tenant-only and is not a Workspace membership role. Workspace roles do not create or imply tenant membership; tenant roles do not create or imply Workspace membership.
+- Platform authorities remain a third, separate domain. No tenant or Workspace role maps to `platform.owner` or `platform.operator`.
+
+The contract tests pin both independent vocabularies, the required Workspace scope fields, and rejection of the tenant-only `member` value by the Workspace schema. Runtime Workspace membership persistence/authorization is not claimed by this contract slice.
 7. Every Workspace is bound to exactly one tenant. Membership carries workspace, tenant and principal IDs; repository constraints and authorization must verify that the referenced Workspace belongs to the same tenant.
 8. Membership revocation and role changes must be effective on the next authorization decision; no long-lived stale role cache without version/revocation enforcement.
 9. Legacy jobs, projects, artifacts, previews and grants without verified ownership remain unassigned/quarantined. Never infer ownership from current owner role, local username, repository name, file path or email.
