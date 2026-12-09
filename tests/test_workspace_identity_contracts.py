@@ -74,6 +74,10 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
         self.assertIn("audience", SCHEMAS["identity"]["properties"]["session"]["properties"])
         self.assertNotIn("audience", SCHEMAS["identity"]["properties"]["principal"]["properties"])
 
+        missing_method = json.loads(json.dumps(identity))
+        del missing_method["session"]["authentication_method"]
+        self.assertGreater(len(list(validator.iter_errors(missing_method))), 0)
+
         missing = json.loads(json.dumps(identity))
         del missing["session"]["audience"]
         self.assertGreater(len(list(validator.iter_errors(missing))), 0)
@@ -120,6 +124,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
                 "session_id": "session_identifier_123",
                 "issued_at": "2026-12-01T00:00:00Z",
                 "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "trusted_proxy",
             },
             "platform_authorities": [],
         }
@@ -164,6 +169,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
                 "session_id": "session_identifier_123",
                 "issued_at": "2026-12-01T00:00:00Z",
                 "expires_at": "2026-12-01T01:00:00Z",
+                "authentication_method": "trusted_proxy",
             },
             "platform_authorities": ["owner"],
             "role": "owner",
