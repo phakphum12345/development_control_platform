@@ -122,7 +122,7 @@ def migrate_job_store_ownership(database: str) -> bool:
             required = {"owner_kind", "tenant_id", "principal_id"}
             if required.issubset(names):
                 ensure_job_owner_schema(db)
-                db.rollback()
+                db.commit()
                 return False
             if required.intersection(names):
                 raise RuntimeError("Partial JobStore owner schema; manual recovery required")
