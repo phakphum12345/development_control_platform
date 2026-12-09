@@ -76,7 +76,7 @@ class VirtualRAMContractTests(unittest.TestCase):
 
     def test_rejects_lone_unicode_surrogates_before_digest(self):
         candidate = copy.deepcopy(VALID)
-        candidate["metadata"] = {"description": "bad-\ud800-value"}
+        candidate["config_id"] = "bad-\ud800-value"
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
         with self.assertRaises(VirtualRAMConfigError):
