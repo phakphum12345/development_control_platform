@@ -69,6 +69,10 @@ class VirtualRAMConfig:
     governance: VirtualRAMGovernance
 
     def __post_init__(self) -> None:
+        # A typed value has one canonical representation; callers must use parse_config
+        # to normalize JSON-compatible integral numeric values before construction.
+        if type(self.schema_version) is not int or type(self.revision) is not int:
+            raise VirtualRAMConfigError("typed schema_version and revision must be integers")
         # Frozen dataclasses are only deeply immutable when every nested value is immutable.
         for field_name in SET_FIELDS:
             if not isinstance(getattr(self, field_name), tuple) or any(
@@ -149,8 +153,8 @@ def _check_string_list(value: Any, allowed: frozenset[str], label: str) -> None:
 def validate_config(config: Any) -> dict[str, Any]:
     """Validate and return a defensive deep copy of inert desired configuration.
 
-    Free-form metadata remains untrusted display text. Callers must escape it for
-    the output context and must not treat it as authority or executable input.
+    Version 1 has no free-form metadata or caller-supplied provenance fields.
+    Identity, tenant, actor and source provenance must come from trusted DCP context.
     """
     value = _require_object(config, "config")
     _check_keys(value, ROOT_KEYS, "config")
