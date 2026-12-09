@@ -5,6 +5,8 @@ by the deployment. This module never creates an HTTP client or reads a client se
 """
 from __future__ import annotations
 
+import re
+
 from .oidc_auth_service import OIDCAuthService
 from .oidc_client import OIDCProvider
 from .oidc_config import OIDCConfigurationError, oidc_config_from_env
@@ -47,6 +49,8 @@ def create_oidc_wsgi_app_from_env(env, *, fetch_json, post_form):
     public_origin = _required(env, "DCP_PUBLIC_ORIGIN")
     database = _required(env, "DCP_OIDC_SESSION_DB_PATH")
     environment_id = _required(env, "DCP_OIDC_ENVIRONMENT_ID")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", environment_id):
+        raise OIDCConfigurationError("DCP_OIDC_ENVIRONMENT_ID must be a stable 1..128 character identifier unique to this environment")
     proxy_cidrs_raw = _required(env, "DCP_TRUSTED_PROXY_CIDRS")
     proxy_cidrs = tuple(part.strip() for part in proxy_cidrs_raw.split(","))
     if not proxy_cidrs or any(not part for part in proxy_cidrs) or len(set(proxy_cidrs)) != len(proxy_cidrs):
