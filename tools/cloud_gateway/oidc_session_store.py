@@ -43,6 +43,7 @@ class OIDCSessionStore:
                 CREATE TABLE IF NOT EXISTS oidc_sessions (
                     session_hash TEXT PRIMARY KEY,
                     issuer TEXT,
+                    audience TEXT,
                     subject TEXT NOT NULL,
                     role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
@@ -68,10 +69,10 @@ class OIDCSessionStore:
                 and not parsed.netloc.endswith(":")
                 and not parsed.query and not parsed.fragment)
 
-    def _has_issuer_column(self) -> bool:
+    def _has_current_session_schema(self) -> bool:
         with closing(self._connect()) as db:
             try:
-                validate_oidc_sessions_schema(db, require_issuer=True)
+                validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
             except (sqlite3.DatabaseError, RuntimeError, TypeError, ValueError) as exc:
                 raise OIDCSessionError("OIDC session schema is invalid; refusing session operation") from exc
         return True
@@ -122,61 +123,65 @@ class OIDCSessionStore:
             raise OIDCSessionError("OIDC state is invalid, expired, replayed, or browser binding mismatched")
         return {"nonce": row["nonce"], "code_verifier": row["code_verifier"]}
 
-    def create_session(self, issuer: str, subject: str, role: str,
+    def create_session(self, issuer: str, audience: str, subject: str, role: str,
                        now: int | None = None) -> tuple[str, dict]:
-        if (not self._valid_issuer(issuer) or not isinstance(subject, str)
+        if (not self._valid_issuer(issuer) or not isinstance(audience, str)
+                or not audience or audience != audience.strip() or len(audience) > 512
+                or not isinstance(subject, str)
                 or not subject or not subject.isascii() or len(subject) > 255
                 or role not in ("owner", "operator")):
-            raise OIDCSessionError("Verified issuer, subject, and authorized role are required")
-        self._has_issuer_column()
+            raise OIDCSessionError("Verified issuer, trusted audience, subject, and authorized role are required")
+        self._has_current_session_schema()
         current = int(time.time()) if now is None else int(now)
         session_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         with closing(self._connect()) as db:
             db.execute(
                 "INSERT INTO oidc_sessions "
-                "(session_hash,issuer,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
-                "VALUES(?,?,?,?,?,?,?,NULL)",
-                (self._digest(session_id), issuer, subject, role, csrf_secret,
+                "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,?,NULL)",
+                (self._digest(session_id), issuer, audience, subject, role, csrf_secret,
                  current, current + self.session_ttl),
             )
-        return session_id, {"issuer": issuer, "subject": subject, "role": role,
+        return session_id, {"issuer": issuer, "audience": audience, "subject": subject, "role": role,
                              "csrf_token": csrf_secret, "expires_at": current + self.session_ttl}
 
-    def get_session(self, session_id: str, now: int | None = None) -> dict | None:
-        if not isinstance(session_id, str) or not session_id:
+    def get_session(self, session_id: str, audience: str, now: int | None = None) -> dict | None:
+        if (not isinstance(session_id, str) or not session_id
+                or not isinstance(audience, str) or not audience):
             return None
         current = int(time.time()) if now is None else int(now)
         try:
-            self._has_issuer_column()
+            self._has_current_session_schema()
         except OIDCSessionError:
             return None
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT issuer,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
-                "WHERE session_hash=? AND issuer IS NOT NULL AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(session_id), current),
+                "SELECT issuer,audience,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
+                "WHERE session_hash=? AND issuer IS NOT NULL AND audience=? AND revoked_at IS NULL AND expires_at>?",
+                (self._digest(session_id), audience, current),
             ).fetchone()
         if row is None:
             return None
-        return {"issuer": row["issuer"], "subject": row["subject"], "role": row["role"],
+        return {"issuer": row["issuer"], "audience": row["audience"], "subject": row["subject"], "role": row["role"],
                 "csrf_token": row["csrf_secret"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"]}
 
-    def rotate_session(self, old_session_id: str, now: int | None = None) -> tuple[str, dict]:
+    def rotate_session(self, old_session_id: str, audience: str, now: int | None = None) -> tuple[str, dict]:
         current = int(time.time()) if now is None else int(now)
-        if not isinstance(old_session_id, str) or not old_session_id:
-            raise OIDCSessionError("Session is invalid or expired")
+        if (not isinstance(old_session_id, str) or not old_session_id
+                or not isinstance(audience, str) or not audience):
+            raise OIDCSessionError("Session is invalid, expired, or audience is missing")
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
-        self._has_issuer_column()
+        self._has_current_session_schema()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
-                "SELECT issuer,subject,role FROM oidc_sessions WHERE session_hash=? "
-                "AND issuer IS NOT NULL AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(old_session_id), current),
+                "SELECT issuer,audience,subject,role FROM oidc_sessions WHERE session_hash=? "
+                "AND issuer IS NOT NULL AND audience=? AND revoked_at IS NULL AND expires_at>?",
+                (self._digest(old_session_id), audience, current),
             ).fetchone()
             if old is None:
                 db.rollback()
@@ -187,13 +192,13 @@ class OIDCSessionStore:
             )
             db.execute(
                 "INSERT INTO oidc_sessions "
-                "(session_hash,issuer,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
-                "VALUES(?,?,?,?,?,?,?,NULL)",
-                (self._digest(new_id), old["issuer"], old["subject"], old["role"],
+                "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,?,NULL)",
+                (self._digest(new_id), old["issuer"], old["audience"], old["subject"], old["role"],
                  csrf_secret, current, new_expiry),
             )
             db.commit()
-        return new_id, {"issuer": old["issuer"], "subject": old["subject"],
+        return new_id, {"issuer": old["issuer"], "audience": old["audience"], "subject": old["subject"],
                         "role": old["role"], "csrf_token": csrf_secret,
                         "expires_at": new_expiry}
 
@@ -202,7 +207,7 @@ class OIDCSessionStore:
             return False
         current = int(time.time()) if now is None else int(now)
         try:
-            self._has_issuer_column()
+            self._has_current_session_schema()
         except OIDCSessionError:
             return False
         with closing(self._connect()) as db:
@@ -212,8 +217,8 @@ class OIDCSessionStore:
             )
         return result.rowcount == 1
 
-    def csrf_valid(self, session_id: str, supplied: str, now: int | None = None) -> bool:
-        session = self.get_session(session_id, now)
+    def csrf_valid(self, session_id: str, audience: str, supplied: str, now: int | None = None) -> bool:
+        session = self.get_session(session_id, audience, now)
         if session is None or not isinstance(supplied, str) or not supplied:
             return False
         import hmac

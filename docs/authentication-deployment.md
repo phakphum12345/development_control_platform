@@ -55,15 +55,19 @@ JWT signature, issuer, audience, state, nonce, expiry, and redirect URI. It
 does not implement a public OIDC callback or create browser sessions by itself.
 
 
-## OIDC server-session issuer migration (required before upgraded hosts serve traffic)
+## OIDC server-session issuer and audience migrations (required before upgraded hosts serve traffic)
 
-The server-side OIDC session schema now binds every authenticated session to the
-verified issuer. A database created before issuer binding has no `issuer`
-column. The application deliberately fails closed against that schema: existing
-sessions cannot authenticate, and new login/session rotation is rejected until
-the explicit migration has completed. **Do not deploy the new application and
-then leave an upgraded host serving traffic against the old schema.** Schedule
-a maintenance window and complete this migration before reopening the Gateway.
+The server-side OIDC session schema binds every authenticated session to the
+verified issuer and the trusted configured OIDC client audience (`client_id`).
+A database created before issuer binding has no `issuer` column; a database
+upgraded only for issuer binding has no `audience` column. The application
+deliberately fails closed against either older schema: existing sessions cannot
+authenticate, and new login/session rotation is rejected until both explicit
+offline migrations have completed. Existing rows retain NULL issuer/audience
+and remain unauthenticated; users must sign in again. **Do not deploy the new
+application and then leave an upgraded host serving traffic against an old
+schema.** Schedule a maintenance window and complete the required migration(s)
+before reopening the Gateway.
 
 The migration is an offline, operator-invoked command. It is not run at process
 startup and must not be wired into automatic service startup.
@@ -89,10 +93,11 @@ Before running the migration, create and verify an independently stored,
 access-controlled backup using the site's approved SQLite backup procedure.
 Preserve the database's consistency requirements and any relevant WAL/SHM
 state; do not copy a live SQLite main file while writers are active. The
-migration itself also creates a no-overwrite sibling backup named
-`<database>.pre-issuer.bak`. If that exact backup path already exists, the
-migration refuses to proceed. Preserve both backups until recovery and
-retention policy permit their removal.
+migration itself also creates no-overwrite sibling backups named `<database>.pre-issuer.bak` and
+`<database>.pre-audience.bak` for the respective stages. If an exact backup path
+already exists, that migration refuses to proceed. Preserve the independent
+backup and both migration backups until recovery and retention policy permit
+their removal.
 
 ### Run the explicit migration
 
@@ -112,10 +117,28 @@ python -m tools.cloud_gateway.oidc_session_migrations --database "C:\\absolute\\
 
 Replace the example with the exact configured database path. Do not paste
 credentials, tokens, or database contents into logs or support tickets. A
-successful first run reports that the issuer column was added; a repeat run
-reports that the column already exists and makes no schema change. A backup
-collision or any migration error is a stop condition, not permission to remove
-the backup or retry against another guessed path.
+For a legacy schema without `issuer`, run the issuer migration first as shown
+above. Then run the audience migration for every issuer-bound database that
+lacks `audience`:
+
+Linux:
+
+```sh
+python -m tools.cloud_gateway.oidc_session_migrations --database "/absolute/path/to/the/configured/oidc-sessions.sqlite" --audience
+```
+
+Windows PowerShell:
+
+```powershell
+python -m tools.cloud_gateway.oidc_session_migrations --database "C:\\absolute\\path\\to\\the\\configured\\oidc-sessions.sqlite" --audience
+```
+
+The issuer command reports that the issuer column was added; the audience
+command reports that the audience column was added. Repeating either completed
+command reports that its column already exists and makes no schema change. The
+audience migration must not be run before issuer binding. A backup collision or
+any migration error is a stop condition, not permission to remove the backup or
+retry against another guessed path.
 
 ### Verify before reopening traffic
 
@@ -123,14 +146,17 @@ Using the site's approved SQLite inspection procedure, verify all of the
 following against the exact database that was migrated:
 
 - `PRAGMA integrity_check` returns `ok`.
-- `PRAGMA table_info(oidc_sessions)` includes the nullable `issuer` column.
-- The sibling `.pre-issuer.bak` exists, is readable only by the intended
-  service/administrator principals, and passes its own `PRAGMA integrity_check`.
-- Existing session rows are preserved with `issuer IS NULL`; they must remain
-  unauthenticated. Do not backfill issuer values from email, subject, or
-  assumptions about the identity provider.
+- `PRAGMA table_info(oidc_sessions)` includes nullable `issuer` and `audience` columns.
+- The sibling `.pre-issuer.bak` and `.pre-audience.bak` files exist, are readable
+  only by the intended service/administrator principals, and each passes its own
+  `PRAGMA integrity_check`.
+- Existing session rows are preserved with `issuer IS NULL` and/or
+  `audience IS NULL`; they must remain unauthenticated. Do not backfill either
+  value from email, subject, callback input, or assumptions about the identity
+  provider/client.
 - A new controlled login after service restart creates a session with the
-  expected configured issuer, and session rotation preserves that issuer.
+  expected configured issuer and `client_id`; session lookup rejects a different
+  client, and session rotation preserves both values.
   Validate using the normal test/acceptance procedure; never inspect or print
   raw session handles, CSRF secrets, cookies, or token values.
 
