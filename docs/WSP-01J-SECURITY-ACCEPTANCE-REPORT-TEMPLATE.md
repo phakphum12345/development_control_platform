@@ -16,6 +16,7 @@
 - Out-of-scope components:
 - Dependencies and prerequisite PRs:
 - Data classification and tenant scope:
+- Trusted deployment environment ID and session namespace:
 
 ## 2. Source and change audit
 
