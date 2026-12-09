@@ -76,7 +76,7 @@ class OIDCAuthService:
 
     def rotate_session(self, session_id: str):
         """Rotate the opaque browser session handle after reauthentication."""
-        return self.sessions.rotate_session(session_id, self.config.client_id)
+        return self.sessions.rotate_session(session_id, self.config.issuer, self.config.client_id)
 
     @staticmethod
     def session_cookie(session_id: str, max_age: int = 43200) -> str:
