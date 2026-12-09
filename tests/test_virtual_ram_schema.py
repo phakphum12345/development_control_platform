@@ -63,6 +63,26 @@ class VirtualRAMSchemaTests(unittest.TestCase):
         }
         self.assertGreater(len(list(Draft202012Validator(SCHEMA).iter_errors(candidate))), 0)
 
+    def test_schema_rejects_uuid_with_trailing_newline(self):
+        candidate = {
+            "schema_version": 1,
+            "config_id": "123e4567-e89b-42d3-a456-426614174000\\n",
+            "revision": 1,
+            "preset": "custom",
+            "deployment_surfaces": [],
+            "interfaces": [],
+            "modes": [],
+            "capabilities": [],
+            "governance": {
+                "preview_before_apply": True,
+                "backup_configuration": True,
+                "rollback": True,
+                "audit_log_view": True,
+                "permission_management_ui": True,
+            },
+        }
+        self.assertGreater(len(list(Draft202012Validator(SCHEMA).iter_errors(candidate))), 0)
+
     def test_schema_rejects_noncanonical_uuid_even_without_format_checker(self):
         candidate = {
             "schema_version": 1,
