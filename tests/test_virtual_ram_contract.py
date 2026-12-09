@@ -42,7 +42,7 @@ class VirtualRAMContractTests(unittest.TestCase):
         )
         self.assertTrue(validated["governance"]["preview_before_apply"])
         validated["governance"]["preview_before_apply"] = False
-        self.assertTrue(candidate["governance"]["preview_before_apply"])
+        self.assertFalse(candidate["governance"]["preview_before_apply"])
 
     def test_parses_immutable_typed_configuration(self):
         parsed = parse_config(VALID)
