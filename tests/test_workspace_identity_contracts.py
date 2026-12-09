@@ -5,6 +5,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
+from tools.cloud_gateway.tenant_authorization import TENANT_ROLES
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = {
@@ -135,6 +137,44 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
         Draft202012Validator(
             SCHEMAS["workspace"], format_checker=FORMAT_CHECKER
         ).validate(workspace)
+
+    def test_tenant_and_workspace_membership_roles_are_independent_domains(self):
+        tenant_roles = set(TENANT_ROLES)
+        workspace_roles = set(SCHEMAS["membership"]["properties"]["role"]["enum"])
+
+        self.assertEqual(
+            tenant_roles,
+            {"member", "viewer", "contributor", "maintainer", "tenant_admin"},
+        )
+        self.assertEqual(
+            workspace_roles,
+            {"viewer", "contributor", "maintainer", "tenant_admin"},
+        )
+        # Shared labels are independently valid in each scope, not convertible
+        # authority. "member" is intentionally tenant-only.
+        self.assertEqual(tenant_roles.intersection(workspace_roles), workspace_roles)
+        self.assertIn("member", tenant_roles)
+        self.assertNotIn("member", workspace_roles)
+
+        membership = {
+            "membership_id": "a9e3f5b1-c4e2-4f6d-8a1b-2c3d4e5f6a70",
+            "workspace_id": "cc68d2c0-7281-4e34-b5e9-5c1d71a19fd4",
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "role": "tenant_admin",
+            "status": "active",
+            "granted_by": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        validator = Draft202012Validator(
+            SCHEMAS["membership"], format_checker=FORMAT_CHECKER
+        )
+        validator.validate(membership)
+        membership["role"] = "member"
+        self.assertGreater(len(list(validator.iter_errors(membership))), 0)
+        membership["role"] = "platform.owner"
+        self.assertGreater(len(list(validator.iter_errors(membership))), 0)
 
     def test_workspace_membership_rejects_global_platform_roles(self):
         membership = {
