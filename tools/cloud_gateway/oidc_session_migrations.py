@@ -105,7 +105,7 @@ def _has_supported_role_check(statement: str) -> bool:
                 index += 1
             else:
                 raise RuntimeError("oidc_sessions schema contains an unterminated SQL string")
-            tokens.append(("STRING", "".join(value).lower()))
+            tokens.append(("STRING", "".join(value)))
             continue
         if char in (chr(34), chr(96), "["):
             closing = "]" if char == "[" else char
