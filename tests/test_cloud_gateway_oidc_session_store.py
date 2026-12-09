@@ -77,10 +77,13 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["audience"], "dcp-client")
         self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(self.store.get_session(second, "dcp-client", now=1001)["issuer"], "https://idp-two.example/tenant")
+        with self.assertRaises(OIDCSessionError):
+            self.store.rotate_session(first, "other-client", now=1001)
         rotated, identity = self.store.rotate_session(first, "dcp-client", now=1001)
         self.assertEqual(identity["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(identity["audience"], "dcp-client")
         self.assertEqual(self.store.get_session(rotated, "dcp-client", now=1002)["issuer"], "https://idp-one.example/tenant")
+        self.assertEqual(self.store.get_session(rotated, "dcp-client", now=1002)["audience"], "dcp-client")
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(OIDCSessionError):
@@ -397,7 +400,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertIsNone(malformed_store.get_session("any-session-handle", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
-                "https://idp.example.test/tenant", "subject", "owner", now=1001
+                "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
             )
 
 
