@@ -9,6 +9,11 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .job_ownership import (
+    JobOwner, JobStoreOwnershipMigrationRequired,
+    ensure_job_owner_schema, scoped_idempotency_key,
+)
+
 from .sqlite_security import prepare_private_sqlite_file
 from .terminal_catalog import preview_template
 from .terminal_execution_contract import template_version_digest
@@ -43,7 +48,12 @@ class JobStore:
                     checkpoint_json TEXT,
                     checkpoint_seq INTEGER NOT NULL DEFAULT 0,
                     checkpoint_sha256 TEXT,
-                    retry_after TEXT
+                    retry_after TEXT,
+                    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('tenant','platform','quarantined')),
+                    tenant_id TEXT,
+                    principal_id TEXT,
+                    CHECK((owner_kind='tenant' AND tenant_id IS NOT NULL AND principal_id IS NOT NULL) OR
+                          (owner_kind IN ('platform','quarantined') AND tenant_id IS NULL AND principal_id IS NULL))
                 );
                 CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(state, created_at);
                 CREATE TABLE IF NOT EXISTS job_events (
@@ -75,11 +85,19 @@ class JobStore:
             if "retry_after" not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN retry_after TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_retry_idx ON jobs(state,retry_after,created_at)")
+            owner_columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
+            self.ownership_ready = {"owner_kind", "tenant_id", "principal_id"}.issubset(owner_columns)
+            if self.ownership_ready:
+                ensure_job_owner_schema(db)
 
     @contextmanager
     def db(self):
         conn = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        if conn.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+            conn.close()
+            raise RuntimeError("JobStore SQLite foreign-key enforcement is unavailable")
         try:
             yield conn
         finally:
