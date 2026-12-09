@@ -28,8 +28,8 @@ Each capability has a stable identifier, independent desired-state setting and e
 |---|---|---|
 | Core monitoring | Physical RAM monitor | Read-only telemetry after inventory |
 | Linux memory | ZRAM | Discover/report; no configure/apply |
-| Linux memory | SSD/disk-backed swap | Discover/report; no configure/apply |
-| Windows memory | Pagefile | Discover/report; no configure/apply |
+| Linux memory | Disk-backed swap | Discover/report; no create/resize/enable |
+| Windows memory | Pagefile | Discover/report; no change |
 | Cache | Bounded memory cache | Contract and metrics first; no OS cache clearing |
 | Intelligence | Memory leak detection | Define evidence and confidence; later |
 | Intelligence | OOM detection | Event/telemetry correlation; later |
@@ -61,9 +61,9 @@ Selected product surfaces and modes:
 - Deployment: Stand-alone Application, Research OS Integration, DCP Control Panel, Universal Core.
 - Interfaces: Graphical UI, CLI, REST API, Automatic Control interface.
 - Modes: Manual, Automatic, Scheduled, Adaptive.
-- Governance: Preview Before Apply, Backup Configuration, Rollback, Audit Log, Permission Control.
+- Governance UI preferences: Preview Before Apply, Backup Configuration, Rollback, Audit Log View, Permission Management UI.
 
-All remain independently selectable. Automatic Control as an interface/mode does not authorize automatic host mutation.
+These selections control optional user-facing views/preferences only. DCP authorization checks and mandatory audit recording are always enforced for protected operations and cannot be disabled by VRAM configuration. Automatic Control as an interface/mode does not authorize automatic host mutation.
 
 ## 4. Functional requirements
 
@@ -77,13 +77,13 @@ All remain independently selectable. Automatic Control as an interface/mode does
 - **FR-008 Preview:** deterministic typed plan and exact diff; no host side effects.
 - **FR-009 Config persistence:** atomic write, revision checks, migration and bounded history.
 - **FR-010 Recovery:** backup/restore/rollback of VRAM configuration only in MVP.
-- **FR-011 Authorization:** UI, CLI and REST enforce the same identity, tenant, permission and policy decisions.
-- **FR-012 Audit:** record actor, action, config revision, decision, evidence digest and timestamp without secrets.
-- **FR-013 Platform semantics:** report ZRAM as compressed physical RAM; swap/pagefile as disk-backed virtual memory; do not claim these add physical RAM.
+- **FR-011 Authorization:** UI, CLI and REST always enforce DCP's canonical identity, tenant, permission and policy decisions; no VRAM setting can disable authorization.
+- **FR-012 Audit:** mandatory protected-operation audit remains enforced by DCP; the selected Audit Log View preference only controls optional visibility, not recording.
+- **FR-013 Platform semantics:** report ZRAM (including ZRAM-backed swap) as compressed physical-RAM-backed storage; distinguish it from disk-backed Linux swap and Windows pagefile; do not claim these add physical RAM.
 - **FR-014 Fail-safe modes:** unsupported/unknown, stale, corrupt or unauthorized state blocks any future apply path.
 - **FR-015 Observability:** telemetry freshness, units, source and confidence are explicit.
 - **FR-016 Research OS integration:** Research OS consumes DCP contracts; it does not own a competing Core or policy.
-- **FR-017 Optionality:** users can independently select, deselect, configure and later re-enable supported features.
+- **FR-017 Optionality:** users can independently select, deselect, configure and later re-enable supported non-authority features.
 - **FR-018 Explicit future apply gate:** host mutation is a separate work package and requires separate owner approval.
 
 ## 5. Non-functional requirements
