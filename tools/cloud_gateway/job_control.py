@@ -327,6 +327,190 @@ class JobStore:
             rows = db.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,))
             return [self._decode(row) for row in rows]
 
+
+    def _require_owner_scope(self, owner):
+        if not isinstance(owner, JobOwner):
+            raise ValueError("Explicit JobOwner is required")
+        owner.validate()
+        if not self.ownership_ready:
+            raise JobStoreOwnershipMigrationRequired("JobStore owner migration is required before scoped access")
+
+    def get_for_owner(self, job_id, owner):
+        self._require_owner_scope(owner)
+        with self.lock, self.db() as db:
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                raise JobNotFound(job_id)
+            return self._decode(row)
+
+    def get_by_idempotency_key_for_owner(self, idempotency_key, owner):
+        self._require_owner_scope(owner)
+        if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,200}", idempotency_key):
+            raise ValueError("Invalid Idempotency-Key")
+        scoped_key = scoped_idempotency_key(owner, idempotency_key)
+        with self.lock, self.db() as db:
+            row = db.execute(
+                "SELECT * FROM jobs WHERE idem=? AND owner_kind=? AND tenant_id IS ?",
+                (scoped_key, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            return self._decode(row)
+
+    def list_for_owner(self, owner, limit=50, *, before_created_at=None, before_id=None,
+                       state=None, target=None, search=None):
+        self._require_owner_scope(owner)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+            raise ValueError("Invalid limit")
+        if (before_created_at is None) != (before_id is None):
+            raise ValueError("Both pagination cursor fields are required")
+        clauses = ["owner_kind=?", "tenant_id IS ?"]
+        params = [owner.owner_kind, owner.tenant_id]
+        if state is not None:
+            if not isinstance(state, str) or state not in {
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "succeeded", "failed", "cancelled"
+            }:
+                raise ValueError("Invalid state filter")
+            clauses.append("state=?")
+            params.append(state)
+        if target is not None:
+            if not isinstance(target, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", target):
+                raise ValueError("Invalid target filter")
+            clauses.append("target=?")
+            params.append(target)
+        if search is not None:
+            if not isinstance(search, str) or not 1 <= len(search) <= 100:
+                raise ValueError("Invalid search")
+            clauses.append("(repository LIKE ? OR target LIKE ?)")
+            params.extend([f"%{search}%", f"%{search}%"])
+        if before_created_at is not None:
+            if not isinstance(before_created_at, str) or not isinstance(before_id, str):
+                raise ValueError("Invalid pagination cursor")
+            clauses.append("(created_at < ? OR (created_at=? AND id < ?))")
+            params.extend([before_created_at, before_created_at, before_id])
+        params.append(limit)
+        with self.lock, self.db() as db:
+            rows = db.execute(
+                "SELECT * FROM jobs WHERE " + " AND ".join(clauses) +
+                " ORDER BY created_at DESC,id DESC LIMIT ?",
+                params,
+            )
+            return [self._decode(row) for row in rows]
+
+    def count_for_owner(self, owner, *, state=None, target=None):
+        self._require_owner_scope(owner)
+        clauses = ["owner_kind=?", "tenant_id IS ?"]
+        params = [owner.owner_kind, owner.tenant_id]
+        if state is not None:
+            clauses.append("state=?")
+            params.append(state)
+        if target is not None:
+            clauses.append("target=?")
+            params.append(target)
+        with self.lock, self.db() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM jobs WHERE " + " AND ".join(clauses), params
+            ).fetchone()[0]
+
+    def events_for_owner(self, job_id, owner):
+        self._require_owner_scope(owner)
+        with self.lock, self.db() as db:
+            rows = db.execute(
+                "SELECT e.id,e.event,e.detail,e.created_at FROM job_events e "
+                "JOIN jobs j ON j.id=e.job_id "
+                "WHERE j.id=? AND j.owner_kind=? AND j.tenant_id IS ? ORDER BY e.id",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchall()
+            if not rows and db.execute(
+                "SELECT 1 FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone() is None:
+                raise JobNotFound(job_id)
+            return [{"id": row["id"], "event": row["event"],
+                     "detail": json.loads(row["detail"]), "created_at": row["created_at"]}
+                    for row in rows]
+
+    def logs_for_owner(self, job_id, owner, after_id=0, limit=500):
+        self._require_owner_scope(owner)
+        if isinstance(after_id, bool) or not isinstance(after_id, int) or after_id < 0:
+            raise ValueError("Invalid after_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("Invalid limit")
+        with self.lock, self.db() as db:
+            parent = db.execute(
+                "SELECT 1 FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if parent is None:
+                raise JobNotFound(job_id)
+            return [dict(row) for row in db.execute(
+                "SELECT l.* FROM job_logs l JOIN jobs j ON j.id=l.job_id "
+                "WHERE j.id=? AND j.owner_kind=? AND j.tenant_id IS ? AND l.id>? "
+                "ORDER BY l.id LIMIT ?",
+                (job_id, owner.owner_kind, owner.tenant_id, after_id, limit),
+            )]
+
+    def cancel_for_owner(self, job_id, owner):
+        self._require_owner_scope(owner)
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] in ("queued", "retry_wait"):
+                db.execute(
+                    "UPDATE jobs SET state='cancelled',retry_after=NULL,updated_at=? "
+                    "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                    (utcnow().isoformat(), job_id, owner.owner_kind, owner.tenant_id),
+                )
+                self._event(db, job_id, "cancelled")
+            elif row["state"] == "running":
+                timestamp = utcnow().isoformat()
+                db.execute(
+                    "UPDATE jobs SET state='cancel_requested',cancel_at=?,updated_at=? "
+                    "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                    (timestamp, timestamp, job_id, owner.owner_kind, owner.tenant_id),
+                )
+                self._event(db, job_id, "cancel_requested")
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
+    def resume_unknown_for_owner(self, job_id, actor, owner):
+        self._require_owner_scope(owner)
+        if (not isinstance(actor, str) or not actor or len(actor) > 200
+                or any(ord(char) < 32 for char in actor)):
+            raise ValueError("Invalid resume actor")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state,attempt_count,max_attempts FROM jobs "
+                "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] != "unknown":
+                db.execute("ROLLBACK")
+                raise JobConflict("Only UNKNOWN jobs can be explicitly resumed")
+            if row["attempt_count"] >= row["max_attempts"]:
+                db.execute("ROLLBACK")
+                raise JobConflict("Job exhausted its maximum attempt count")
+            db.execute(
+                "UPDATE jobs SET state='queued',retry_after=NULL,error_code=NULL,updated_at=? "
+                "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (utcnow().isoformat(), job_id, owner.owner_kind, owner.tenant_id),
+            )
+            self._event(db, job_id, "owner_resumed_unknown", {"actor": actor})
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
     @staticmethod
     def _retry_delay_seconds(job_id, attempt_count):
         base = min(300, 5 * (2 ** max(0, attempt_count - 1)))
