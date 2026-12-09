@@ -110,7 +110,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
 
     def test_identity_issuer_and_tenant_field_limits_are_enforced(self):
         identity = {
-            "schema_version": 1,
+            "schema_version": 2,
             "principal": {
                 "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
                 "issuer": "http://identity.example.test/",
@@ -154,7 +154,7 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
 
     def test_identity_contract_rejects_forged_role_and_unknown_claims(self):
         identity = {
-            "schema_version": 1,
+            "schema_version": 2,
             "principal": {
                 "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
                 "issuer": "https://identity.example.test/",
