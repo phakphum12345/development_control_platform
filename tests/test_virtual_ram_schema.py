@@ -56,6 +56,26 @@ class VirtualRAMSchemaTests(unittest.TestCase):
         }
         self.assertGreater(len(list(Draft202012Validator(SCHEMA).iter_errors(candidate))), 0)
 
+    def test_schema_rejects_noncanonical_uuid_even_without_format_checker(self):
+        candidate = {
+            "schema_version": 1,
+            "config_id": "NOT-A-UUID",
+            "revision": 1,
+            "preset": "custom",
+            "deployment_surfaces": [],
+            "interfaces": [],
+            "modes": [],
+            "capabilities": [],
+            "governance": {
+                "preview_before_apply": True,
+                "backup_configuration": True,
+                "rollback": True,
+                "audit_log": True,
+                "permission_control": True,
+            },
+        }
+        self.assertGreater(len(list(Draft202012Validator(SCHEMA).iter_errors(candidate))), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
