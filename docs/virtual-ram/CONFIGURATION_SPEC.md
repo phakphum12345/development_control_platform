@@ -7,7 +7,7 @@
 - JSON-compatible, versioned and strictly validated.
 - Stable capability identifiers; clients must not invent unknown IDs.
 - Explicit desired state separate from detected/compatible/configured/active/effective state.
-- Credentials, private keys, passwords, tokens, shell commands and executable paths are prohibited as dedicated fields; free-form metadata cannot be guaranteed secret-free by schema validation.
+- Version 1 has no free-form metadata or caller-supplied provenance fields. Credentials, private keys, passwords, tokens, shell commands and executable paths are prohibited from the contract.
 - No arbitrary filesystem paths as structured fields in the MVP.
 - Schema migration is explicit and lossless where possible; unknown future versions fail closed.
 - Every update carries an expected revision and yields a new immutable revision/digest.
@@ -29,9 +29,9 @@
 | governance | object | preview, backup, rollback, audit, permission preferences |
 | policy | object | Bounded, declarative, non-executable preferences |
 | createdAt/updatedAt | timestamp | UTC |
-| provenance | object | Actor/device and source metadata; no secrets |
+| provenance | server-derived context | Actor/device/source are resolved from trusted DCP identity and evidence; never accepted from caller config |
 
-Exact field names and constraints are subject to schema review and current DCP conventions.
+Exact field names and constraints are subject to schema review and current DCP conventions. Descriptive metadata, if later required, needs a new schema revision plus explicit redaction, storage, backup, restore and output-escaping policy.
 
 ## 3. Capability state
 
@@ -95,7 +95,7 @@ Preview must not include executable shell commands, arbitrary file paths, elevat
 
 ## 8. Audit events
 
-Minimum fields: event ID, timestamp, actor/principal, tenant/device scope, action, config ID/revision, before/after digest, decision, reason codes, policy version and evidence digest. Exclude secret values and unnecessary process arguments.
+Minimum fields: event ID, timestamp, actor/principal, tenant/device scope, action, config ID/revision, before/after digest, decision, reason codes, policy version and evidence digest. Exclude secret values and unnecessary process arguments. Actor, tenant, device and source provenance are derived from trusted DCP context, never copied from user-supplied configuration.
 
 ## 9. Open decisions
 
