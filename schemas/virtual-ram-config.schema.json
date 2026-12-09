@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dcp.local/schemas/virtual-ram-config.schema.json",
   "title": "DCP Virtual RAM Manager Configuration",
-  "description": "Inert desired configuration only. Selection does not activate capabilities or authorize host operations. Audit and permission enforcement are mandatory DCP controls and cannot be disabled by VRAM configuration. Version 1 accepts no free-form metadata or caller-supplied provenance; identity, tenant, actor and source provenance must be derived from trusted DCP context.",
+  "description": "Inert desired configuration only. Selection does not activate capabilities or authorize host operations. Audit and permission enforcement are mandatory DCP controls; VRAM configuration cannot disable DCP authorization or mandatory audit recording. Version 1 accepts no free-form metadata or caller-supplied provenance; identity, tenant, actor and source provenance must be derived from trusted DCP context.",
   "type": "object",
   "additionalProperties": false,
   "required": [
