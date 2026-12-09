@@ -550,6 +550,8 @@ class JobStore:
 
     def recover_expired_leases(self):
         """Recover only from a declared safe checkpoint; otherwise preserve UNKNOWN."""
+        if not self.ownership_ready:
+            return []
         current_dt = utcnow()
         current = current_dt.isoformat()
         recovered = []
@@ -557,7 +559,8 @@ class JobStore:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
                 "SELECT id,state,worker,attempt_count,max_attempts,checkpoint_json,checkpoint_seq,checkpoint_sha256 "
-                "FROM jobs WHERE state IN ('running','cancel_requested') "
+                "FROM jobs WHERE owner_kind IN ('tenant','platform') "
+                "AND state IN ('running','cancel_requested') "
                 "AND lease_until IS NOT NULL AND lease_until<=? ORDER BY lease_until,id",
                 (current,),
             ).fetchall()
@@ -606,6 +609,8 @@ class JobStore:
         return recovered
 
     def claim(self, worker, lease_seconds=30, allowed_targets=None):
+        if not self.ownership_ready:
+            return None
         if not isinstance(worker, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", worker):
             raise ValueError("Invalid worker")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
@@ -627,14 +632,16 @@ class JobStore:
             db.execute("BEGIN IMMEDIATE")
             if allowed_targets is None:
                 row = db.execute(
-                    "SELECT * FROM jobs WHERE state IN ('queued','retry_wait') "
+                    "SELECT * FROM jobs WHERE owner_kind IN ('tenant','platform') "
+                    "AND state IN ('queued','retry_wait') "
                     "AND (retry_after IS NULL OR retry_after<=?) ORDER BY created_at,id LIMIT 1",
                     (current.isoformat(),),
                 ).fetchone()
             else:
                 placeholders = ",".join("?" for _ in allowed_targets)
                 row = db.execute(
-                    f"SELECT * FROM jobs WHERE state IN ('queued','retry_wait') AND target IN ({placeholders}) "
+                    f"SELECT * FROM jobs WHERE owner_kind IN ('tenant','platform') "
+                    "AND state IN ('queued','retry_wait') AND target IN ({placeholders}) "
                     "AND (retry_after IS NULL OR retry_after<=?) ORDER BY created_at,id LIMIT 1",
                     (*allowed_targets, current.isoformat()),
                 ).fetchone()
