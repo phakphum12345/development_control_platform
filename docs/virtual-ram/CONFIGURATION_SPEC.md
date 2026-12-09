@@ -7,10 +7,11 @@
 - JSON-compatible, versioned and strictly validated.
 - Stable capability identifiers; clients must not invent unknown IDs.
 - Explicit desired state separate from detected/compatible/configured/active/effective state.
-- No credentials, private keys, passwords, tokens, shell commands, executable paths or arbitrary privileged-operation fields.
-- No arbitrary filesystem paths in the MVP.
+- Credentials, private keys, passwords, tokens, shell commands and executable paths are prohibited as dedicated fields; free-form metadata cannot be guaranteed secret-free by schema validation.
+- No arbitrary filesystem paths as structured fields in the MVP.
 - Schema migration is explicit and lossless where possible; unknown future versions fail closed.
 - Every update carries an expected revision and yields a new immutable revision/digest.
+- Metadata strings are untrusted display-only text, never authority or executable input; consumers must escape them for the output context and apply explicit logging/forwarding rules.
 
 ## 2. Proposed top-level model
 
