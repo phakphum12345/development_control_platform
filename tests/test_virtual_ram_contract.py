@@ -34,6 +34,15 @@ class VirtualRAMContractTests(unittest.TestCase):
     def test_validated_result_isolated_from_nested_caller_mutations(self):
         candidate = copy.deepcopy(VALID)
         validated = validate_config(candidate)
+        candidate["deployment_surfaces"].append("standalone_application")
+        candidate["governance"]["preview_before_apply"] = False
+        self.assertEqual(
+            validated["deployment_surfaces"],
+            VALID["deployment_surfaces"],
+        )
+        self.assertTrue(validated["governance"]["preview_before_apply"])
+        validated["governance"]["preview_before_apply"] = False
+        self.assertTrue(candidate["governance"]["preview_before_apply"])
 
     def test_parses_immutable_typed_configuration(self):
         parsed = parse_config(VALID)
@@ -50,6 +59,10 @@ class VirtualRAMContractTests(unittest.TestCase):
             VirtualRAMConfig(**{**valid.__dict__, "revision": -1})
         with self.assertRaises(VirtualRAMConfigError):
             VirtualRAMConfig(**{**valid.__dict__, "capabilities": ["made_up"]})
+        with self.assertRaises(VirtualRAMConfigError):
+            VirtualRAMConfig(**{**valid.__dict__, "revision": 1.0})
+        with self.assertRaises(VirtualRAMConfigError):
+            VirtualRAMConfig(**{**valid.__dict__, "schema_version": 1.0})
 
     def test_rejects_non_string_mapping_keys_as_contract_errors(self):
         candidate = copy.deepcopy(VALID)
