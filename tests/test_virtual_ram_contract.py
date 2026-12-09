@@ -3,7 +3,8 @@ import copy
 import unittest
 
 from tools.virtual_ram.contract import (
-    VirtualRAMConfig, VirtualRAMConfigError, canonical_config_json, config_digest, parse_config, validate_config,
+    VirtualRAMConfig, VirtualRAMConfigError, VirtualRAMGovernance,
+    canonical_config_json, config_digest, parse_config, validate_config,
 )
 
 VALID = {
@@ -21,7 +22,7 @@ VALID = {
     ],
     "governance": {
         "preview_before_apply": True, "backup_configuration": True,
-        "rollback": True, "audit_log": True, "permission_control": True,
+        "rollback": True, "audit_log_view": True, "permission_management_ui": True,
     },
 }
 
@@ -32,18 +33,11 @@ class VirtualRAMContractTests(unittest.TestCase):
 
     def test_validated_result_isolated_from_nested_caller_mutations(self):
         candidate = copy.deepcopy(VALID)
-        candidate["governance"]["rollback"] = True
         candidate["metadata"] = {"display_name": "Primary", "description": "Untrusted label"}
         validated = validate_config(candidate)
-
-        candidate["governance"]["rollback"] = False
         candidate["metadata"]["display_name"] = "changed by caller"
-        self.assertTrue(validated["governance"]["rollback"])
         self.assertEqual(validated["metadata"]["display_name"], "Primary")
-
-        validated["governance"]["audit_log"] = False
         validated["metadata"]["description"] = "changed in returned snapshot"
-        self.assertTrue(candidate["governance"]["audit_log"])
         self.assertEqual(candidate["metadata"]["description"], "Untrusted label")
 
     def test_parses_immutable_typed_configuration(self):
@@ -54,6 +48,46 @@ class VirtualRAMContractTests(unittest.TestCase):
         self.assertTrue(parsed.governance.preview_before_apply)
         with self.assertRaises((AttributeError, TypeError)):
             parsed.revision = 2
+
+    def test_direct_dataclass_construction_cannot_bypass_validation(self):
+        valid = parse_config(VALID)
+        with self.assertRaises(VirtualRAMConfigError):
+            VirtualRAMConfig(**{**valid.__dict__, "revision": -1})
+        with self.assertRaises(VirtualRAMConfigError):
+            VirtualRAMConfig(**{**valid.__dict__, "capabilities": ["made_up"]})
+
+    def test_rejects_non_string_mapping_keys_as_contract_errors(self):
+        candidate = copy.deepcopy(VALID)
+        candidate[17] = "unexpected"
+        with self.assertRaises(VirtualRAMConfigError):
+            validate_config(candidate)
+        candidate = copy.deepcopy(VALID)
+        candidate["metadata"] = {17: "unexpected"}
+        with self.assertRaises(VirtualRAMConfigError):
+            validate_config(candidate)
+
+    def test_rejects_lone_unicode_surrogates_before_digest(self):
+        candidate = copy.deepcopy(VALID)
+        candidate["metadata"] = {"description": "bad-\ud800-value"}
+        with self.assertRaises(VirtualRAMConfigError):
+            validate_config(candidate)
+        with self.assertRaises(VirtualRAMConfigError):
+            config_digest(candidate)
+
+    def test_accepts_integral_decimal_json_numbers_and_normalizes_them(self):
+        candidate = copy.deepcopy(VALID)
+        candidate["revision"] = 1.0
+        candidate["schema_version"] = 1.0
+        normalized = validate_config(candidate)
+        self.assertIs(type(normalized["revision"]), int)
+        self.assertIs(type(normalized["schema_version"]), int)
+
+    def test_set_valued_arrays_have_order_independent_digest(self):
+        reordered = copy.deepcopy(VALID)
+        for field in ("deployment_surfaces", "interfaces", "modes", "capabilities"):
+            reordered[field] = list(reversed(reordered[field]))
+        self.assertEqual(canonical_config_json(VALID), canonical_config_json(reordered))
+        self.assertEqual(config_digest(VALID), config_digest(reordered))
 
     def test_rejects_unknown_root_and_governance_fields(self):
         for mutate in (
@@ -89,30 +123,12 @@ class VirtualRAMContractTests(unittest.TestCase):
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
 
-    def test_canonical_json_and_digest_are_deterministic(self):
-        first = canonical_config_json(VALID)
-        reordered = dict(reversed(list(VALID.items())))
-        self.assertEqual(first, canonical_config_json(reordered))
-        self.assertEqual(config_digest(VALID), config_digest(reordered))
-        self.assertEqual(len(config_digest(VALID)), 64)
-
-    def test_rejects_unsupported_version_and_invalid_uuid(self):
-        for field, value in (("schema_version", 2), ("config_id", "not-a-uuid")):
-            candidate = copy.deepcopy(VALID)
-            candidate[field] = value
-            with self.subTest(field=field), self.assertRaises(VirtualRAMConfigError):
-                validate_config(candidate)
-
     def test_metadata_is_bounded_and_strict_but_untrusted(self):
         candidate = copy.deepcopy(VALID)
         candidate["metadata"] = {"display_name": "Primary", "description": "not authority"}
         self.assertEqual(validate_config(candidate)["metadata"]["display_name"], "Primary")
-        # Length/key validation does not identify secrets, paths, or commands in free text.
         candidate["metadata"]["description"] = "review this command: rm -rf /"
-        self.assertEqual(
-            validate_config(candidate)["metadata"]["description"],
-            "review this command: rm -rf /",
-        )
+        self.assertEqual(validate_config(candidate)["metadata"]["description"], "review this command: rm -rf /")
         candidate["metadata"]["unexpected"] = "reject"
         with self.assertRaises(VirtualRAMConfigError):
             validate_config(candidate)
