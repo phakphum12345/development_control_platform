@@ -27,11 +27,18 @@ class VirtualRAMSchemaTests(unittest.TestCase):
                 "preview_before_apply": True,
                 "backup_configuration": True,
                 "rollback": True,
-                "audit_log": True,
-                "permission_control": True,
+                "audit_log_view": True,
+                "permission_management_ui": True,
             },
         }
         Draft202012Validator(SCHEMA).validate(candidate)
+
+    def test_governance_preferences_cannot_be_mistaken_for_enforcement_switches(self):
+        governance = SCHEMA["properties"]["governance"]
+        self.assertIn("audit_log_view", governance["required"])
+        self.assertIn("permission_management_ui", governance["required"])
+        self.assertIn("mandatory audit recording", governance["description"])
+        self.assertIn("cannot disable DCP authorization", SCHEMA["description"])
 
     def test_schema_rejects_unknown_authority_and_executor_fields(self):
         candidate = {
@@ -47,8 +54,8 @@ class VirtualRAMSchemaTests(unittest.TestCase):
                 "preview_before_apply": True,
                 "backup_configuration": True,
                 "rollback": True,
-                "audit_log": True,
-                "permission_control": True,
+                "audit_log_view": True,
+                "permission_management_ui": True,
                 "run_as_root": True,
             },
             "tenant_id": "untrusted",
@@ -70,8 +77,8 @@ class VirtualRAMSchemaTests(unittest.TestCase):
                 "preview_before_apply": True,
                 "backup_configuration": True,
                 "rollback": True,
-                "audit_log": True,
-                "permission_control": True,
+                "audit_log_view": True,
+                "permission_management_ui": True,
             },
         }
         self.assertGreater(len(list(Draft202012Validator(SCHEMA).iter_errors(candidate))), 0)
