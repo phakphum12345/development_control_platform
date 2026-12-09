@@ -66,7 +66,7 @@ class VirtualRAMSchemaTests(unittest.TestCase):
     def test_schema_rejects_uuid_with_trailing_newline(self):
         candidate = {
             "schema_version": 1,
-            "config_id": "123e4567-e89b-42d3-a456-426614174000\\n",
+            "config_id": "123e4567-e89b-42d3-a456-426614174000\n",
             "revision": 1,
             "preset": "custom",
             "deployment_surfaces": [],
