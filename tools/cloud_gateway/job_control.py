@@ -152,7 +152,12 @@ class JobStore:
             (job_id, event, json.dumps(detail or {}, sort_keys=True), utcnow().isoformat()),
         )
 
-    def create(self, payload, idempotency_key, *, job_id=None):
+    def create(self, payload, idempotency_key, *, owner: JobOwner, job_id=None):
+        if not isinstance(owner, JobOwner):
+            raise ValueError("Explicit JobOwner is required")
+        owner.validate()
+        if not self.ownership_ready:
+            raise JobStoreOwnershipMigrationRequired("JobStore owner migration is required before creating jobs")
         if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,200}", idempotency_key):
             raise ValueError("Invalid Idempotency-Key")
         if not isinstance(payload, dict):
@@ -275,9 +280,10 @@ class JobStore:
             if str(parsed_job_id) != job_id:
                 raise ValueError("Supplied Job ID must use canonical lowercase UUID form")
         timestamp = utcnow().isoformat()
+        scoped_idem = scoped_idempotency_key(owner, idempotency_key)
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            old = db.execute("SELECT * FROM jobs WHERE idem=?", (idempotency_key,)).fetchone()
+            old = db.execute("SELECT * FROM jobs WHERE idem=?", (scoped_idem,)).fetchone()
             if old:
                 if old["fingerprint"] != fingerprint:
                     raise JobConflict("Idempotency key conflict")
@@ -285,13 +291,21 @@ class JobStore:
                 return self._decode(old), False
             max_attempts = 1 if source_type == "terminal_script" else 3
             db.execute(
-                "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at,max_attempts) VALUES(?,?,?,?,?,?,'queued',?,?,?,?)",
-                (job_id, idempotency_key, fingerprint, repository, sha, target,
-                 json.dumps(normalized), timestamp, timestamp, max_attempts),
+                "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at,max_attempts,owner_kind,tenant_id,principal_id) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?)",
+                (job_id, scoped_idem, fingerprint, repository, sha, target,
+                 json.dumps(normalized), timestamp, timestamp, max_attempts,
+                 owner.owner_kind, owner.tenant_id, owner.principal_id),
             )
             self._event(db, job_id, "queued", {"source_type": normalized["source_type"]})
             db.execute("COMMIT")
-        return self.get(job_id), True
+        return self.get_for_owner(job_id, owner), True
+
+    def create_platform(self, payload, idempotency_key, *, job_id=None):
+        return self.create(payload, idempotency_key, owner=JobOwner.platform(), job_id=job_id)
+
+    def create_for_tenant(self, payload, idempotency_key, *, tenant_id, principal_id, job_id=None):
+        owner = JobOwner.tenant(tenant_id, principal_id)
+        return self.create(payload, idempotency_key, owner=owner, job_id=job_id)
 
     def get_by_idempotency_key(self, idempotency_key):
         """Return the existing durable Job for a validated idempotency key, if any."""
