@@ -15,7 +15,7 @@ This is a version-1 desired-configuration contract. It records user intent only;
 | modes | unique enum array | Manual, automatic, scheduled and adaptive mode selection |
 | capabilities | unique enum array | Independently selected capability identifiers |
 | governance | strict object | Preview, config backup, rollback, audit and permission-control preferences |
-| metadata | optional strict object | Display-only labels |
+| metadata | optional strict object | Untrusted display-only text; never authority or executable input |
 
 ## State separation
 
@@ -39,4 +39,4 @@ A selected feature is not enabled. Unknown detection evidence must not be treate
 
 ## Security boundary
 
-The schema deliberately excludes credentials, tokens, private keys, tenant/principal authority, host paths, shell commands, executable paths, sizes that imply immediate host mutation, and arbitrary policy scripts. Identity and permissions remain owned by DCP's existing trusted identity and authorization layers.
+The schema rejects unknown metadata keys and bounds the lengths and types of permitted fields. It cannot detect secrets, credentials, filesystem paths, shell commands, or other sensitive content pasted into permitted free-form strings. Treat all metadata as untrusted display text: escape it for the output context, do not interpret it as authority or executable input, and do not forward or log it without an explicit data-handling policy. Identity and permissions remain owned by DCP's existing trusted identity and authorization layers.
