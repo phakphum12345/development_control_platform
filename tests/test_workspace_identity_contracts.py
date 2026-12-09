@@ -209,6 +209,37 @@ class WorkspaceIdentityContractTests(unittest.TestCase):
             SCHEMAS["membership"], format_checker=FORMAT_CHECKER
         ).validate(membership)
 
+    def test_membership_requires_workspace_tenant_and_principal_ids(self):
+        membership = {
+            "membership_id": "a9e3f5b1-c4e2-4f6d-8a1b-2c3d4e5f6a70",
+            "workspace_id": "cc68d2c0-7281-4e34-b5e9-5c1d71a19fd4",
+            "tenant_id": "5dca7a5d-73d9-44cc-96fd-6d68d12a70c8",
+            "principal_id": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "role": "contributor",
+            "status": "active",
+            "granted_by": "8c6f4f1a-95f8-4b5c-8d52-cc9c2bcb9f10",
+            "created_at": "2026-12-01T00:00:00Z",
+            "version": 1,
+        }
+        validator = Draft202012Validator(
+            SCHEMAS["membership"], format_checker=FORMAT_CHECKER
+        )
+        validator.validate(membership)
+
+        for required_scope_field in ("workspace_id", "tenant_id", "principal_id"):
+            with self.subTest(missing_required_scope_field=required_scope_field):
+                incomplete_membership = dict(membership)
+                del incomplete_membership[required_scope_field]
+                errors = list(validator.iter_errors(incomplete_membership))
+                self.assertTrue(
+                    any(
+                        error.validator == "required"
+                        and required_scope_field in error.validator_value
+                        for error in errors
+                    ),
+                    f"schema must require {required_scope_field}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
