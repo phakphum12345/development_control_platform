@@ -39,7 +39,7 @@ GOVERNANCE_KEYS = frozenset({
 })
 ROOT_KEYS = frozenset({
     "schema_version", "config_id", "revision", "preset", "deployment_surfaces",
-    "interfaces", "modes", "capabilities", "governance", "metadata",
+    "interfaces", "modes", "capabilities", "governance",
 })
 SET_FIELDS = ("deployment_surfaces", "interfaces", "modes", "capabilities")
 UUID_RE = re.compile(
@@ -67,7 +67,6 @@ class VirtualRAMConfig:
     modes: tuple[str, ...]
     capabilities: tuple[str, ...]
     governance: VirtualRAMGovernance
-    metadata: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         # Frozen dataclasses are only deeply immutable when every nested value is immutable.
@@ -78,14 +77,6 @@ class VirtualRAMConfig:
                 raise VirtualRAMConfigError(f"{field_name} must be an immutable tuple of strings")
         if not isinstance(self.governance, VirtualRAMGovernance):
             raise VirtualRAMConfigError("governance must be a VirtualRAMGovernance value")
-        if not isinstance(self.metadata, tuple) or any(
-            not isinstance(pair, tuple) or len(pair) != 2
-            or not all(isinstance(item, str) for item in pair)
-            for pair in self.metadata
-        ):
-            raise VirtualRAMConfigError("metadata must be an immutable tuple of string pairs")
-        if len({key for key, _ in self.metadata}) != len(self.metadata):
-            raise VirtualRAMConfigError("metadata keys must be unique")
         validate_config({
             "schema_version": self.schema_version,
             "config_id": self.config_id,
@@ -102,7 +93,6 @@ class VirtualRAMConfig:
                 "audit_log_view": self.governance.audit_log_view,
                 "permission_management_ui": self.governance.permission_management_ui,
             },
-            **({"metadata": dict(self.metadata)} if self.metadata else {}),
         })
 
 
@@ -203,17 +193,6 @@ def validate_config(config: Any) -> dict[str, Any]:
     if any(type(flag) is not bool for flag in governance.values()):
         raise VirtualRAMConfigError("governance preferences must be booleans")
 
-    if "metadata" in value:
-        metadata = _require_object(value["metadata"], "metadata")
-        _check_keys(metadata, frozenset({"display_name", "description"}), "metadata")
-        if "display_name" in metadata:
-            _check_string(metadata["display_name"], "metadata.display_name")
-            if not 1 <= len(metadata["display_name"]) <= 80:
-                raise VirtualRAMConfigError("metadata.display_name must contain 1 to 80 characters")
-        if "description" in metadata:
-            _check_string(metadata["description"], "metadata.description")
-            if len(metadata["description"]) > 500:
-                raise VirtualRAMConfigError("metadata.description must be at most 500 characters")
     return normalized
 
 
@@ -238,7 +217,6 @@ def parse_config(config: Any) -> VirtualRAMConfig:
     """Validate input and return an immutable, typed configuration value."""
     value = validate_config(config)
     governance = VirtualRAMGovernance(**value["governance"])
-    metadata = tuple(sorted(value.get("metadata", {}).items()))
     return VirtualRAMConfig(
         schema_version=value["schema_version"],
         config_id=value["config_id"],
@@ -249,5 +227,4 @@ def parse_config(config: Any) -> VirtualRAMConfig:
         modes=tuple(value["modes"]),
         capabilities=tuple(value["capabilities"]),
         governance=governance,
-        metadata=metadata,
     )
