@@ -2,158 +2,60 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dcp.local/schemas/virtual-ram-config.schema.json",
   "title": "DCP Virtual RAM Manager Configuration",
-  "description": "Inert desired configuration only. Selection does not activate capabilities or authorize host operations.",
+  "description": "Inert desired configuration only. Selection does not activate capabilities or authorize host operations. Metadata is untrusted display-only text; schema bounds and key allowlists do not detect secrets, paths, commands, or other sensitive content in permitted strings.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema_version",
-    "config_id",
-    "revision",
-    "preset",
-    "deployment_surfaces",
-    "interfaces",
-    "modes",
-    "capabilities",
-    "governance"
-  ],
+  "required": ["schema_version", "config_id", "revision", "preset", "deployment_surfaces", "interfaces", "modes", "capabilities", "governance"],
   "properties": {
-    "schema_version": {
-      "const": 1
-    },
+    "schema_version": {"const": 1},
     "config_id": {
       "type": "string",
       "format": "uuid",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     },
-    "revision": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 2147483647
-    },
-    "preset": {
-      "type": "string",
-      "enum": [
-        "custom"
-      ]
-    },
+    "revision": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "preset": {"type": "string", "enum": ["custom"]},
     "deployment_surfaces": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": [
-          "standalone_application",
-          "research_os_integration",
-          "dcp_control_panel",
-          "universal_core"
-        ]
-      }
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "enum": ["standalone_application", "research_os_integration", "dcp_control_panel", "universal_core"]}
     },
     "interfaces": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": [
-          "graphical_ui",
-          "command_line",
-          "rest_api",
-          "automatic_control"
-        ]
-      }
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "enum": ["graphical_ui", "command_line", "rest_api", "automatic_control"]}
     },
     "modes": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": [
-          "manual",
-          "automatic",
-          "scheduled",
-          "adaptive"
-        ]
-      }
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "enum": ["manual", "automatic", "scheduled", "adaptive"]}
     },
     "capabilities": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "enum": [
-          "physical_ram_monitor",
-          "linux_zram",
-          "linux_ssd_swap",
-          "windows_pagefile",
-          "memory_cache",
-          "memory_leak_detection",
-          "oom_detection",
-          "memory_pressure_analysis",
-          "predictive_management",
-          "workload_profiles",
-          "application_memory_policy",
-          "zram_optimization",
-          "swap_pagefile_optimization",
-          "cache_management",
-          "emergency_stop",
-          "watchdog",
-          "safe_mode",
-          "tamper_detection",
-          "recovery_points",
-          "change_approval",
-          "ssd_health_monitoring",
-          "io_pressure_monitoring",
-          "performance_benchmarking",
-          "resource_cost_control",
-          "multi_device_management",
-          "centralized_policy",
-          "agent_health",
-          "offline_mode",
-          "cross_platform_compatibility"
-        ]
-      }
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "enum": [
+        "physical_ram_monitor", "linux_zram", "linux_ssd_swap", "windows_pagefile", "memory_cache",
+        "memory_leak_detection", "oom_detection", "memory_pressure_analysis", "predictive_management",
+        "workload_profiles", "application_memory_policy", "zram_optimization", "swap_pagefile_optimization",
+        "cache_management", "emergency_stop", "watchdog", "safe_mode", "tamper_detection", "recovery_points",
+        "change_approval", "ssd_health_monitoring", "io_pressure_monitoring", "performance_benchmarking",
+        "resource_cost_control", "multi_device_management", "centralized_policy", "agent_health",
+        "offline_mode", "cross_platform_compatibility"
+      ]}
     },
     "governance": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "preview_before_apply",
-        "backup_configuration",
-        "rollback",
-        "audit_log",
-        "permission_control"
-      ],
+      "type": "object", "additionalProperties": false,
+      "required": ["preview_before_apply", "backup_configuration", "rollback", "audit_log", "permission_control"],
       "properties": {
-        "preview_before_apply": {
-          "type": "boolean"
-        },
-        "backup_configuration": {
-          "type": "boolean"
-        },
-        "rollback": {
-          "type": "boolean"
-        },
-        "audit_log": {
-          "type": "boolean"
-        },
-        "permission_control": {
-          "type": "boolean"
-        }
+        "preview_before_apply": {"type": "boolean"},
+        "backup_configuration": {"type": "boolean"},
+        "rollback": {"type": "boolean"},
+        "audit_log": {"type": "boolean"},
+        "permission_control": {"type": "boolean"}
       }
     },
     "metadata": {
-      "type": "object",
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
+      "description": "Untrusted display-only strings. Length/type constraints do not detect sensitive content; consumers must escape output and must not use values as authority or executable input.",
       "properties": {
-        "display_name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "description": {
-          "type": "string",
-          "maxLength": 500
-        }
+        "display_name": {"type": "string", "minLength": 1, "maxLength": 80},
+        "description": {"type": "string", "maxLength": 500}
       }
     }
   }
