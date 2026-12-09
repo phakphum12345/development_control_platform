@@ -23,6 +23,7 @@
 | Lease reassignment vs old completion | Old generation fenced; no stale completion |
 | Cancellation vs success | One terminal transition wins; cleanup state is explicit |
 | Duplicate idempotency across tenants | Separate namespaces; no result/data crossover |
+| Session DB shared across environments | Distinct trusted environment IDs isolate transaction/session digests; no handle crossover |
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
@@ -37,6 +38,7 @@ Use deterministic barriers/latches and independent database connections/processe
 - No protected mutation commits using membership revoked before its serialization point.
 - No duplicate request causes duplicate side effects.
 - No cross-tenant idempotency collision.
+- No session or one-time transaction handle crossover when test environments share a database but use distinct environment IDs.
 - No orphan audit or missing mandatory audit for committed protected changes.
 - No data loss or ownership reassignment after interrupted migration.
 
