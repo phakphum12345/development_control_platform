@@ -39,13 +39,13 @@ class OIDCSessionStoreTests(unittest.TestCase):
 
     def test_session_lookup_csrf_rotation_and_logout_revocation(self):
         old, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "operator", now=1000)
-        self.assertTrue(self.store.csrf_valid("https://idp.example.test/tenant", old, "dcp-client", session["csrf_token"], now=1001))
-        self.assertFalse(self.store.csrf_valid("https://idp.example.test/tenant", old, "dcp-client", "attacker-token", now=1001))
-        new, rotated = self.store.rotate_session("https://idp.example.test/tenant", old, "dcp-client", now=1002)
-        self.assertIsNone(self.store.get_session("https://idp.example.test/tenant", old, "dcp-client", now=1003))
-        self.assertEqual(self.store.get_session("https://idp.example.test/tenant", new, "dcp-client", now=1003)["subject"], "subject-123")
+        self.assertTrue(self.store.csrf_valid(old, "https://idp.example.test/tenant", "dcp-client", session["csrf_token"], now=1001))
+        self.assertFalse(self.store.csrf_valid(old, "https://idp.example.test/tenant", "dcp-client", "attacker-token", now=1001))
+        new, rotated = self.store.rotate_session(old, "https://idp.example.test/tenant", "dcp-client", now=1002)
+        self.assertIsNone(self.store.get_session(old, "https://idp.example.test/tenant", "dcp-client", now=1003))
+        self.assertEqual(self.store.get_session(new, "https://idp.example.test/tenant", "dcp-client", now=1003)["subject"], "subject-123")
         self.assertTrue(self.store.revoke_session(new, now=1004))
-        self.assertIsNone(self.store.get_session("https://idp.example.test/tenant", new, "dcp-client", now=1005))
+        self.assertIsNone(self.store.get_session(new, "https://idp.example.test/tenant", "dcp-client", now=1005))
 
     def test_all_store_operations_close_their_sqlite_connections(self):
         connections = []
@@ -60,9 +60,9 @@ class OIDCSessionStoreTests(unittest.TestCase):
             self.store.save_transaction("state-close", "nonce", "verifier", "browser", now=1000)
             self.store.consume_transaction("state-close", "browser", now=1001)
             session_id, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-close", "operator", now=1000)
-            self.assertIsNotNone(self.store.get_session("https://idp.example.test/tenant", session_id, "dcp-client", now=1001))
-            self.assertTrue(self.store.csrf_valid("https://idp.example.test/tenant", session_id, "dcp-client", session["csrf_token"], now=1001))
-            rotated_id, _ = self.store.rotate_session("https://idp.example.test/tenant", session_id, "dcp-client", now=1002)
+            self.assertIsNotNone(self.store.get_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
+            self.assertTrue(self.store.csrf_valid(session_id, "https://idp.example.test/tenant", "dcp-client", session["csrf_token"], now=1001))
+            rotated_id, _ = self.store.rotate_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1002)
             self.assertTrue(self.store.revoke_session(rotated_id, now=1003))
 
         self.assertGreaterEqual(len(connections), 7)
@@ -96,7 +96,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
 
     def test_expired_session_is_not_authenticated(self):
         session_id, _ = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "owner", now=1000)
-        self.assertIsNone(self.store.get_session("https://idp.example.test/tenant", session_id, "dcp-client", now=4600))
+        self.assertIsNone(self.store.get_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=4600))
 
     def test_explicit_migration_preserves_legacy_rows_but_fails_them_closed(self):
         database = str(Path(self.temp.name) / "legacy.sqlite")
@@ -123,7 +123,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             db.close()
         legacy_store = OIDCSessionStore(database, session_ttl=3600)
-        self.assertIsNone(legacy_store.get_session("https://idp.example.test/tenant", legacy_id, "dcp-client", now=1001))
+        self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
         self.assertTrue(migrate_oidc_session_audience_database(database))
         self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
@@ -137,7 +137,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             audience_backup.close()
         self.assertFalse(migrate_oidc_session_database(database))
         self.assertFalse(migrate_oidc_session_audience_database(database))
-        self.assertIsNone(legacy_store.get_session("https://idp.example.test/tenant", legacy_id, "dcp-client", now=1001))
+        self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         db = sqlite3.connect(database)
         try:
             row = db.execute(
@@ -151,9 +151,9 @@ class OIDCSessionStoreTests(unittest.TestCase):
             "https://idp.example.test/tenant", "dcp-client", "new-subject", "owner", now=1002
         )
         self.assertEqual(
-            legacy_store.get_session("https://idp.example.test/tenant", new_id, "dcp-client", now=1003)["audience"], "dcp-client")
+            legacy_store.get_session(new_id, "https://idp.example.test/tenant", "dcp-client", now=1003)["audience"], "dcp-client")
         self.assertEqual(
-            legacy_store.get_session("https://idp.example.test/tenant", new_id, "dcp-client", now=1003)["issuer"],
+            legacy_store.get_session(new_id, "https://idp.example.test/tenant", "dcp-client", now=1003)["issuer"],
             "https://idp.example.test/tenant",
         )
 
@@ -509,7 +509,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             db.close()
         malformed_store = OIDCSessionStore(database, session_ttl=3600)
-        self.assertIsNone(malformed_store.get_session("https://idp.example.test/tenant", "any-session-handle", "dcp-client", now=1001))
+        self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
                 "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
@@ -560,7 +560,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.close()
 
         malformed_store = OIDCSessionStore(database, session_ttl=3600)
-        self.assertIsNone(malformed_store.get_session("https://idp.example.test/tenant", "any-session-handle", "dcp-client", now=1001))
+        self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
                 "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
@@ -614,7 +614,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             db.close()
         malformed_store = OIDCSessionStore(database, session_ttl=3600)
-        self.assertIsNone(malformed_store.get_session("https://idp.example.test/tenant", "any-session-handle", "dcp-client", now=1001))
+        self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
                 "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
@@ -665,7 +665,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.close()
 
         malformed_store = OIDCSessionStore(database, session_ttl=3600)
-        self.assertIsNone(malformed_store.get_session("https://idp.example.test/tenant", "any-session-handle", "dcp-client", now=1001))
+        self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
                 "https://idp.example.test/tenant", "dcp-client", "subject", "owner", now=1001
