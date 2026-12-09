@@ -80,6 +80,8 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertEqual(identity["subject"], "user-123")
         self.assertEqual(identity["role"], "operator")
         self.assertEqual(self.sessions.get_session(session_id, self.client_id)["issuer"], self.issuer)
+        self.assertEqual(self.sessions.get_session(session_id, "other-client"), None)
+        self.assertEqual(self.sessions.get_session(session_id, self.client_id)["audience"], self.client_id)
         self.assertEqual(self.sessions.get_session(session_id, self.client_id)["subject"], "user-123")
         self.assertEqual(self.token_form["code"], "one-time-code")
         self.assertEqual(self.token_form["code_verifier"] != "", True)
