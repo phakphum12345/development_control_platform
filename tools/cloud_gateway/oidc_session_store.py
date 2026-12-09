@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 from contextlib import closing
@@ -19,13 +20,18 @@ class OIDCSessionError(ValueError):
 
 
 class OIDCSessionStore:
-    def __init__(self, database: str, session_ttl: int = 43200, transaction_ttl: int = 600):
+    def __init__(self, database: str, environment_id: str,
+                 session_ttl: int = 43200, transaction_ttl: int = 600):
         if not isinstance(session_ttl, int) or not 300 <= session_ttl <= 86400:
             raise ValueError("OIDC session TTL must be 300..86400 seconds")
         if not isinstance(transaction_ttl, int) or not 60 <= transaction_ttl <= 900:
             raise ValueError("OIDC transaction TTL must be 60..900 seconds")
+        if (not isinstance(environment_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", environment_id)):
+            raise ValueError("OIDC environment ID must be a unique 1..128 character stable identifier")
         if not isinstance(database, str) or database == ":memory:":
             raise ValueError("OIDC session store requires a durable SQLite file")
+        self.environment_id = environment_id
         self.database = database
         self.session_ttl = session_ttl
         self.transaction_ttl = transaction_ttl
@@ -85,7 +91,11 @@ class OIDCSessionStore:
 
     @staticmethod
     def _digest(value: str) -> str:
+        """Legacy unnamespaced digest retained only for migration/test fixtures."""
         return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+    def _namespaced_digest(self, value: str) -> str:
+        return hashlib.sha256((self.environment_id + "\\0" + value).encode("utf-8")).hexdigest()
 
     def save_transaction(self, state: str, nonce: str, code_verifier: str,
                          browser_binding: str, now: int | None = None) -> None:
@@ -98,8 +108,8 @@ class OIDCSessionStore:
             try:
                 db.execute(
                     "INSERT INTO oidc_transactions VALUES(?,?,?,?,?)",
-                    (self._digest(state), nonce, code_verifier,
-                     self._digest(browser_binding), current + self.transaction_ttl),
+                    (self._namespaced_digest(state), nonce, code_verifier,
+                     self._namespaced_digest(browser_binding), current + self.transaction_ttl),
                 )
             except sqlite3.IntegrityError as exc:
                 raise OIDCSessionError("OIDC state collision") from exc
@@ -113,13 +123,13 @@ class OIDCSessionStore:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT * FROM oidc_transactions WHERE state_hash=?",
-                (self._digest(state),),
+                (self._namespaced_digest(state),),
             ).fetchone()
             # Consume whether valid or not: a state value cannot be retried.
-            db.execute("DELETE FROM oidc_transactions WHERE state_hash=?", (self._digest(state),))
+            db.execute("DELETE FROM oidc_transactions WHERE state_hash=?", (self._namespaced_digest(state),))
             db.commit()
         if (row is None or row["expires_at"] <= current
-                or row["browser_binding_hash"] != self._digest(browser_binding)):
+                or row["browser_binding_hash"] != self._namespaced_digest(browser_binding)):
             raise OIDCSessionError("OIDC state is invalid, expired, replayed, or browser binding mismatched")
         return {"nonce": row["nonce"], "code_verifier": row["code_verifier"]}
 
@@ -140,7 +150,7 @@ class OIDCSessionStore:
                 "INSERT INTO oidc_sessions "
                 "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
                 "VALUES(?,?,?,?,?,?,?,?,NULL)",
-                (self._digest(session_id), issuer, audience, subject, role, csrf_secret,
+                (self._namespaced_digest(session_id), issuer, audience, subject, role, csrf_secret,
                  current, current + self.session_ttl),
             )
         return session_id, {"issuer": issuer, "audience": audience, "subject": subject, "role": role,
@@ -161,7 +171,7 @@ class OIDCSessionStore:
             row = db.execute(
                 "SELECT issuer,audience,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
                 "WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(session_id), issuer, audience, current),
+                (self._namespaced_digest(session_id), issuer, audience, current),
             ).fetchone()
         if row is None:
             return None
@@ -185,20 +195,20 @@ class OIDCSessionStore:
             old = db.execute(
                 "SELECT issuer,audience,subject,role FROM oidc_sessions WHERE session_hash=? "
                 "AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
-                (self._digest(old_session_id), issuer, audience, current),
+                (self._namespaced_digest(old_session_id), issuer, audience, current),
             ).fetchone()
             if old is None:
                 db.rollback()
                 raise OIDCSessionError("Session is invalid or expired")
             db.execute(
                 "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
-                (current, self._digest(old_session_id)),
+                (current, self._namespaced_digest(old_session_id)),
             )
             db.execute(
                 "INSERT INTO oidc_sessions "
                 "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
                 "VALUES(?,?,?,?,?,?,?,?,NULL)",
-                (self._digest(new_id), old["issuer"], old["audience"], old["subject"], old["role"],
+                (self._namespaced_digest(new_id), old["issuer"], old["audience"], old["subject"], old["role"],
                  csrf_secret, current, new_expiry),
             )
             db.commit()
@@ -220,7 +230,7 @@ class OIDCSessionStore:
         with closing(self._connect()) as db:
             result = db.execute(
                 "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL",
-                (current, self._digest(session_id), issuer, audience),
+                (current, self._namespaced_digest(session_id), issuer, audience),
             )
         return result.rowcount == 1
 
