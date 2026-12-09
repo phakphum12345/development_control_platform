@@ -68,29 +68,25 @@ def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
         raise JobStoreOwnershipMigrationRequired(
             "JobStore tenant ownership migration is required before scoped access"
         )
-    db.executescript("""
-        CREATE INDEX IF NOT EXISTS jobs_owner_recent_idx
-            ON jobs(owner_kind,tenant_id,created_at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS jobs_owner_state_idx
-            ON jobs(owner_kind,tenant_id,state,created_at DESC,id DESC);
+    db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_recent_idx ON jobs(owner_kind,tenant_id,created_at DESC,id DESC)")
+    db.execute("CREATE INDEX IF NOT EXISTS jobs_owner_state_idx ON jobs(owner_kind,tenant_id,state,created_at DESC,id DESC)")
+    db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_insert
         BEFORE INSERT ON jobs
         WHEN (NEW.owner_kind='tenant' AND (NEW.tenant_id IS NULL OR NEW.principal_id IS NULL))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
-        BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END;
+        BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
+    """)
+    db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_update
         BEFORE UPDATE OF owner_kind,tenant_id,principal_id ON jobs
         WHEN (NEW.owner_kind='tenant' AND (NEW.tenant_id IS NULL OR NEW.principal_id IS NULL))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
-        BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END;
-        CREATE TABLE IF NOT EXISTS job_store_migrations (
-            migration_id TEXT PRIMARY KEY,
-            checksum TEXT NOT NULL,
-            applied_at TEXT NOT NULL
-        );
+        BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
     """)
+    db.execute("CREATE TABLE IF NOT EXISTS job_store_migrations (migration_id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)")
     row = db.execute(
         "SELECT checksum FROM job_store_migrations WHERE migration_id=?",
         (JOB_OWNER_MIGRATION_ID,),
