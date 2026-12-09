@@ -69,7 +69,7 @@ class OIDCSessionStore:
                 and not parsed.netloc.endswith(":")
                 and not parsed.query and not parsed.fragment)
 
-    def _has_issuer_column(self) -> bool:
+    def _has_current_session_schema(self) -> bool:
         with closing(self._connect()) as db:
             try:
                 validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
@@ -131,7 +131,7 @@ class OIDCSessionStore:
                 or not subject or not subject.isascii() or len(subject) > 255
                 or role not in ("owner", "operator")):
             raise OIDCSessionError("Verified issuer, trusted audience, subject, and authorized role are required")
-        self._has_issuer_column()
+        self._has_current_session_schema()
         current = int(time.time()) if now is None else int(now)
         session_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
@@ -152,7 +152,7 @@ class OIDCSessionStore:
             return None
         current = int(time.time()) if now is None else int(now)
         try:
-            self._has_issuer_column()
+            self._has_current_session_schema()
         except OIDCSessionError:
             return None
         with closing(self._connect()) as db:
@@ -175,7 +175,7 @@ class OIDCSessionStore:
         new_id = secrets.token_urlsafe(32)
         csrf_secret = secrets.token_urlsafe(32)
         new_expiry = current + self.session_ttl
-        self._has_issuer_column()
+        self._has_current_session_schema()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
@@ -207,7 +207,7 @@ class OIDCSessionStore:
             return False
         current = int(time.time()) if now is None else int(now)
         try:
-            self._has_issuer_column()
+            self._has_current_session_schema()
         except OIDCSessionError:
             return False
         with closing(self._connect()) as db:
