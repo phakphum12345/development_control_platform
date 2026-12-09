@@ -70,6 +70,40 @@ class OIDCSessionStoreTests(unittest.TestCase):
             with self.assertRaises(sqlite3.ProgrammingError):
                 connection.execute("SELECT 1")
 
+
+    def test_environment_namespace_isolates_transactions_and_sessions(self):
+        other = OIDCSessionStore(self.store.database, environment_id="test-other")
+        self.store.save_transaction("state-env", "nonce-env", "verifier-env", "browser-env", now=1000)
+        with self.assertRaises(OIDCSessionError):
+            other.consume_transaction("state-env", "browser-env", now=1001)
+        self.assertEqual(
+            self.store.consume_transaction("state-env", "browser-env", now=1001)["nonce"],
+            "nonce-env",
+        )
+
+        session_id, identity = self.store.create_session(
+            "https://idp.example.test/tenant", "dcp-client", "subject-env", "owner", now=1000
+        )
+        self.assertIsNone(other.get_session(
+            session_id, "https://idp.example.test/tenant", "dcp-client", now=1001
+        ))
+        self.assertFalse(other.revoke_session(
+            session_id, "https://idp.example.test/tenant", "dcp-client", now=1001
+        ))
+        with self.assertRaises(OIDCSessionError):
+            other.rotate_session(
+                session_id, "https://idp.example.test/tenant", "dcp-client", now=1001
+            )
+        self.assertIsNotNone(self.store.get_session(
+            session_id, "https://idp.example.test/tenant", "dcp-client", now=1001
+        ))
+        self.assertEqual(identity["subject"], "subject-env")
+
+    def test_environment_id_must_be_stable_and_safe(self):
+        for invalid in ("", "two environments", "bad/id", "x" * 129):
+            with self.subTest(environment_id=invalid), self.assertRaises(ValueError):
+                OIDCSessionStore(self.store.database, environment_id=invalid)
+
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
         first, first_session = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
@@ -561,7 +595,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             db.close()
 
-        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        malformed_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
@@ -615,7 +649,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.commit()
         finally:
             db.close()
-        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        malformed_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
@@ -666,7 +700,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             db.close()
 
-        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        malformed_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
