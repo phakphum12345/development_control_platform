@@ -27,7 +27,7 @@ client, or enable sign-in in the existing local HTTP listener.
   defaults to 43200.
 - `DCP_OIDC_POST_LOGIN_PATH`: optional safe same-origin path; defaults to `/`.
 
-The factory does not read or return a client secret. Durable session lookup, CSRF validation and rotation are pinned to both the exact configured issuer and configured client ID; a shared session database cannot make a session from another issuer valid. The factory requires injected
+The factory does not read or return a client secret. Durable session lookup, CSRF validation, rotation and logout/revocation are pinned to both the exact configured issuer and configured client ID; a shared session database cannot make a session from another issuer valid. The factory requires injected
 `fetch_json(url)` and `post_form(url, form)` callables. The deployment must
 supply transports that validate TLS certificates, enforce strict connection
 and read timeouts, bound response sizes, reject redirects to untrusted hosts,
