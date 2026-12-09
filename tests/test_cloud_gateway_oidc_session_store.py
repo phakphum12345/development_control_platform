@@ -16,7 +16,7 @@ from tools.cloud_gateway.oidc_session_migrations import (
 class OIDCSessionStoreTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.store = OIDCSessionStore(str(Path(self.temp.name) / "auth.sqlite"),
+        self.store = OIDCSessionStore(str(Path(self.temp.name) / "auth.sqlite"), environment_id="test-main",
                                       session_ttl=3600, transaction_ttl=300)
 
     def tearDown(self):
@@ -124,7 +124,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.commit()
         finally:
             db.close()
-        legacy_store = OIDCSessionStore(database, session_ttl=3600)
+        legacy_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
         self.assertTrue(migrate_oidc_session_audience_database(database))
@@ -510,7 +510,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.commit()
         finally:
             db.close()
-        malformed_store = OIDCSessionStore(database, session_ttl=3600)
+        malformed_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(malformed_store.get_session("any-session-handle", "https://idp.example.test/tenant", "dcp-client", now=1001))
         with self.assertRaises(OIDCSessionError):
             malformed_store.create_session(
