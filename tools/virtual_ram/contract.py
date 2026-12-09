@@ -84,6 +84,8 @@ class VirtualRAMConfig:
             for pair in self.metadata
         ):
             raise VirtualRAMConfigError("metadata must be an immutable tuple of string pairs")
+        if len({key for key, _ in self.metadata}) != len(self.metadata):
+            raise VirtualRAMConfigError("metadata keys must be unique")
         validate_config({
             "schema_version": self.schema_version,
             "config_id": self.config_id,
@@ -133,8 +135,9 @@ def _check_integer(value: Any, label: str, minimum: int, maximum: int) -> int:
     # JSON Schema Draft 2020-12 treats mathematically integral numbers as integers.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise VirtualRAMConfigError(f"{label} must be an integer")
-    if not math.isfinite(value) or not float(value).is_integer():
-        raise VirtualRAMConfigError(f"{label} must be an integer")
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            raise VirtualRAMConfigError(f"{label} must be an integer")
     normalized = int(value)
     if not minimum <= normalized <= maximum:
         raise VirtualRAMConfigError(f"{label} must be between {minimum} and {maximum}")
