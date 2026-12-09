@@ -97,8 +97,8 @@ def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: boo
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='oidc_sessions'"
     ).fetchone()
     definition = table[0] if table and table[0] else ""
-    normalized = re.sub(r"\\s+", " ", _without_sql_comments(definition)).lower()
-    if not re.search(r"check\\s*\\(\\s*role\\s+in\\s*\\(\\s*'owner'\\s*,\\s*'operator'\\s*\\)\\s*\\)", normalized):
+    normalized = re.sub(r"\s+", " ", _without_sql_comments(definition)).lower()
+    if not re.search(r"check\s*\(\s*role\s+in\s*\(\s*'owner'\s*,\s*'operator'\s*\)\s*\)", normalized):
         raise RuntimeError("oidc_sessions role constraint does not match the supported contract")
 
 
