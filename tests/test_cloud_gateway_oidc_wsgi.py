@@ -15,7 +15,9 @@ class FakeSessions:
         return self.rows.get(sid) if issuer == "https://idp.example.test/tenant" and audience == "dcp-client" else None
     def csrf_valid(self, sid, issuer, audience, token):
         return issuer == "https://idp.example.test/tenant" and audience == "dcp-client" and sid in self.rows and token == self.rows[sid]["csrf_token"]
-    def revoke_session(self, sid):
+    def revoke_session(self, sid, issuer, audience):
+        if issuer != "https://idp.example.test/tenant" or audience != "dcp-client":
+            return False
         return self.rows.pop(sid, None) is not None
 
 
@@ -39,7 +41,7 @@ class FakeAuth:
     def clear_session_cookie(self):
         return "DCP_OIDC_SESSION=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
     def logout(self, sid):
-        return self.sessions.revoke_session(sid)
+        return self.sessions.revoke_session(sid, self.config.issuer, self.config.client_id)
     def rotate_session(self, sid):
         old = self.sessions.rows.pop(sid)
         self.sessions.rows["new-session"] = dict(old)
