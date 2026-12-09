@@ -5,6 +5,7 @@ commands, alter memory settings, persist data, or authorize operations.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -96,7 +97,11 @@ def _check_string_list(value: Any, allowed: frozenset[str], label: str) -> None:
 
 
 def validate_config(config: Any) -> dict[str, Any]:
-    """Validate and return a shallow copy of an inert desired configuration."""
+    """Validate and return a defensive deep copy of inert desired configuration.
+
+    Free-form metadata remains untrusted display text. Callers must escape it for
+    the output context and must not treat it as authority or executable input.
+    """
     value = _require_object(config, "config")
     _check_keys(value, ROOT_KEYS, "config")
     missing = ROOT_KEYS.intersection({
@@ -144,7 +149,8 @@ def validate_config(config: Any) -> dict[str, Any]:
             not isinstance(metadata["description"], str) or len(metadata["description"]) > 500
         ):
             raise VirtualRAMConfigError("metadata.description must be at most 500 characters")
-    return dict(value)
+    # Return an isolated snapshot: nested caller-owned mappings must not remain aliased.
+    return copy.deepcopy(value)
 
 
 def canonical_config_json(config: Any) -> str:
