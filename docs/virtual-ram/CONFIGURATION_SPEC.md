@@ -1,6 +1,6 @@
 # VRAM Configuration Contract Specification
 
-**Version:** 0.1.0-draft | **Schema target:** `schemas/virtual-ram-config-v1.schema.json` (planned, not yet created)
+**Version:** 0.1.0-draft | **Implemented schema:** `schemas/virtual-ram-config.schema.json`
 
 ## 1. Contract rules
 
