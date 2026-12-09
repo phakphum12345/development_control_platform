@@ -48,7 +48,8 @@
       "required": [
         "session_id",
         "issued_at",
-        "expires_at"
+        "expires_at",
+        "authentication_method"
       ],
       "properties": {
         "session_id": {
