@@ -26,6 +26,60 @@ _CURRENT_COLUMNS = {
 }
 
 
+def _without_sql_comments(statement: str) -> str:
+    """Remove SQLite comments without treating comment markers inside quotes as comments."""
+    result = []
+    index = 0
+    quote = None
+    length = len(statement)
+
+    while index < length:
+        char = statement[index]
+        next_char = statement[index + 1] if index + 1 < length else ""
+
+        if quote is not None:
+            result.append(char)
+            if quote == "]":
+                if char == "]":
+                    quote = None
+            elif char == quote:
+                if next_char == quote and quote in ("'", '"', "`"):
+                    result.append(next_char)
+                    index += 1
+                else:
+                    quote = None
+            index += 1
+            continue
+
+        if char in ("'", '"', "`"):
+            quote = char
+            result.append(char)
+            index += 1
+            continue
+        if char == "[":
+            quote = "]"
+            result.append(char)
+            index += 1
+            continue
+        if char == "-" and next_char == "-":
+            newline = statement.find("\n", index + 2)
+            index = length if newline < 0 else newline + 1
+            result.append(" ")
+            continue
+        if char == "/" and next_char == "*":
+            end = statement.find("*/", index + 2)
+            if end < 0:
+                raise RuntimeError("oidc_sessions schema contains an unterminated SQL comment")
+            index = end + 2
+            result.append(" ")
+            continue
+
+        result.append(char)
+        index += 1
+
+    return "".join(result)
+
+
 def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: bool) -> None:
     """Reject unknown or malformed session schemas without changing the database."""
     rows = db.execute("PRAGMA table_info(oidc_sessions)").fetchall()
@@ -43,8 +97,8 @@ def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: boo
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='oidc_sessions'"
     ).fetchone()
     definition = table[0] if table and table[0] else ""
-    normalized = re.sub(r"\s+", " ", definition).lower()
-    if not re.search(r"check\s*\(\s*role\s+in\s*\(\s*'owner'\s*,\s*'operator'\s*\)\s*\)", normalized):
+    normalized = re.sub(r"\\s+", " ", _without_sql_comments(definition)).lower()
+    if not re.search(r"check\\s*\\(\\s*role\\s+in\\s*\\(\\s*'owner'\\s*,\\s*'operator'\\s*\\)\\s*\\)", normalized):
         raise RuntimeError("oidc_sessions role constraint does not match the supported contract")
 
 
