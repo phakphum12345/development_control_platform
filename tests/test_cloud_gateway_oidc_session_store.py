@@ -74,6 +74,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         first, _ = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         self.assertEqual(self.store.get_session(first, "other-client", now=1001), None)
+        self.assertFalse(self.store.csrf_valid(first, "other-client", "irrelevant-token", now=1001))
         self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["audience"], "dcp-client")
         self.assertEqual(self.store.get_session(first, "dcp-client", now=1001)["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(self.store.get_session(second, "dcp-client", now=1001)["issuer"], "https://idp-two.example/tenant")
@@ -179,6 +180,72 @@ class OIDCSessionStoreTests(unittest.TestCase):
             migrate_oidc_session_audience_database(database)
         self.assertEqual(backup_path.read_bytes(), backup_contents)
         db = sqlite3.connect(database)
+        try:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
+        finally:
+            db.close()
+        self.assertNotIn("audience", columns)
+
+
+    def test_audience_migration_preserves_completed_backup_when_alter_fails(self):
+        database = str(Path(self.temp.name) / "issuer-audience-alter-failure.sqlite")
+        backup_path = Path(database + ".pre-audience.bak")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER,
+                    issuer TEXT
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+
+        original_connect = sqlite3.connect
+        connect_count = 0
+
+        class AlterFailingConnection:
+            def __init__(self, connection):
+                self.connection = connection
+            def execute(self, sql, parameters=()):
+                if sql.startswith("ALTER TABLE oidc_sessions ADD COLUMN audience"):
+                    raise sqlite3.OperationalError("injected audience ALTER failure")
+                return self.connection.execute(sql, parameters)
+            def __getattr__(self, name):
+                return getattr(self.connection, name)
+
+        def connect_with_alter_failure(*args, **kwargs):
+            nonlocal connect_count
+            connect_count += 1
+            connection = original_connect(*args, **kwargs)
+            if connect_count == 1:
+                return AlterFailingConnection(connection)
+            return connection
+
+        with patch(
+            "tools.cloud_gateway.oidc_session_migrations.sqlite3.connect",
+            side_effect=connect_with_alter_failure,
+        ):
+            with self.assertRaisesRegex(sqlite3.OperationalError, "injected audience ALTER failure"):
+                migrate_oidc_session_audience_database(database)
+
+        self.assertTrue(backup_path.is_file())
+        backup = original_connect(str(backup_path))
+        try:
+            self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            backup_columns = {row[1] for row in backup.execute("PRAGMA table_info(oidc_sessions)")}
+        finally:
+            backup.close()
+        self.assertNotIn("audience", backup_columns)
+
+        db = original_connect(database)
         try:
             columns = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
         finally:
