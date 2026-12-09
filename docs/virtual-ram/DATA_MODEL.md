@@ -1,0 +1,42 @@
+# Virtual RAM Data Model
+
+This is a version-1 desired-configuration contract. It records user intent only; it does not represent detected host state, compatibility, activation, or effective memory policy.
+
+## Top-level fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| schema_version | integer, fixed at 1 | Contract version |
+| config_id | UUID | Stable configuration identity |
+| revision | bounded integer | Monotonic config revision |
+| preset | enum | Version 1 supports `custom` |
+| deployment_surfaces | unique enum array | Optional client surfaces |
+| interfaces | unique enum array | UI, CLI, REST and automatic-control interface selection |
+| modes | unique enum array | Manual, automatic, scheduled and adaptive mode selection |
+| capabilities | unique enum array | Independently selected capability identifiers |
+| governance | strict object | Preview, config backup, rollback, audit and permission-control preferences |
+| metadata | optional strict object | Display-only labels |
+
+## State separation
+
+Desired configuration is separate from capability discovery. The following are not interchangeable:
+- **Desired** — selected by the user in this document.
+- **Detected** — observed by a trusted, read-only platform adapter (future issue).
+- **Compatible** — evaluated against detected evidence and platform constraints.
+- **Configured** — persisted configuration revision.
+- **Active** — an explicitly authorized runtime state (not implemented in this contract).
+- **Effective** — verified host state after an approved operation (not implemented).
+
+A selected feature is not enabled. Unknown detection evidence must not be treated as support.
+
+## Memory semantics
+
+- Physical RAM is host physical memory and must not be conflated with disk-backed virtual memory.
+- Linux ZRAM is compressed block storage backed by physical RAM; it consumes RAM.
+- Linux swap and Windows pagefile are disk-backed paging mechanisms.
+- Application memory cache is bounded application-managed cache, not extra physical RAM.
+- SSD health and I/O pressure are observations, not authorization to change storage policy.
+
+## Security boundary
+
+The schema deliberately excludes credentials, tokens, private keys, tenant/principal authority, host paths, shell commands, executable paths, sizes that imply immediate host mutation, and arbitrary policy scripts. Identity and permissions remain owned by DCP's existing trusted identity and authorization layers.
