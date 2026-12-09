@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 SCHEMA_VERSION = 1
@@ -41,6 +42,29 @@ ROOT_KEYS = frozenset({
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
+
+
+@dataclass(frozen=True)
+class VirtualRAMGovernance:
+    preview_before_apply: bool
+    backup_configuration: bool
+    rollback: bool
+    audit_log: bool
+    permission_control: bool
+
+
+@dataclass(frozen=True)
+class VirtualRAMConfig:
+    schema_version: int
+    config_id: str
+    revision: int
+    preset: str
+    deployment_surfaces: tuple[str, ...]
+    interfaces: tuple[str, ...]
+    modes: tuple[str, ...]
+    capabilities: tuple[str, ...]
+    governance: VirtualRAMGovernance
+    metadata: tuple[tuple[str, str], ...] = ()
 
 
 class VirtualRAMConfigError(ValueError):
@@ -132,3 +156,22 @@ def canonical_config_json(config: Any) -> str:
 def config_digest(config: Any) -> str:
     """Return the SHA-256 digest of the canonical validated configuration."""
     return hashlib.sha256(canonical_config_json(config).encode("utf-8")).hexdigest()
+
+
+def parse_config(config: Any) -> VirtualRAMConfig:
+    """Validate input and return an immutable, typed configuration value."""
+    value = validate_config(config)
+    governance = VirtualRAMGovernance(**value["governance"])
+    metadata = tuple(sorted(value.get("metadata", {}).items()))
+    return VirtualRAMConfig(
+        schema_version=value["schema_version"],
+        config_id=value["config_id"],
+        revision=value["revision"],
+        preset=value["preset"],
+        deployment_surfaces=tuple(value["deployment_surfaces"]),
+        interfaces=tuple(value["interfaces"]),
+        modes=tuple(value["modes"]),
+        capabilities=tuple(value["capabilities"]),
+        governance=governance,
+        metadata=metadata,
+    )
