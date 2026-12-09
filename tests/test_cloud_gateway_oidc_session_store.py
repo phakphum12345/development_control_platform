@@ -122,6 +122,14 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertTrue(migrate_oidc_session_database(database))
         self.assertTrue(migrate_oidc_session_audience_database(database))
         self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
+        audience_backup = sqlite3.connect(database + ".pre-audience.bak")
+        try:
+            self.assertEqual(audience_backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            audience_backup_columns = {row[1] for row in audience_backup.execute("PRAGMA table_info(oidc_sessions)")}
+            self.assertIn("issuer", audience_backup_columns)
+            self.assertNotIn("audience", audience_backup_columns)
+        finally:
+            audience_backup.close()
         self.assertFalse(migrate_oidc_session_database(database))
         self.assertFalse(migrate_oidc_session_audience_database(database))
         self.assertIsNone(legacy_store.get_session(legacy_id, "dcp-client", now=1001))
@@ -143,6 +151,39 @@ class OIDCSessionStoreTests(unittest.TestCase):
             legacy_store.get_session(new_id, "dcp-client", now=1003)["issuer"],
             "https://idp.example.test/tenant",
         )
+
+
+    def test_audience_migration_refuses_existing_backup_without_modifying_it(self):
+        database = str(Path(self.temp.name) / "issuer-audience-collision.sqlite")
+        backup_path = Path(database + ".pre-audience.bak")
+        backup_contents = b"existing-audience-backup-must-not-be-overwritten"
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""
+                CREATE TABLE oidc_sessions (
+                    session_hash TEXT PRIMARY KEY,
+                    subject TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                    csrf_secret TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    revoked_at INTEGER,
+                    issuer TEXT
+                )
+            """)
+            db.commit()
+        finally:
+            db.close()
+        backup_path.write_bytes(backup_contents)
+        with self.assertRaises(FileExistsError):
+            migrate_oidc_session_audience_database(database)
+        self.assertEqual(backup_path.read_bytes(), backup_contents)
+        db = sqlite3.connect(database)
+        try:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
+        finally:
+            db.close()
+        self.assertNotIn("audience", columns)
 
     def test_migration_refuses_existing_backup_without_modifying_it(self):
         database = str(Path(self.temp.name) / "legacy-collision.sqlite")
