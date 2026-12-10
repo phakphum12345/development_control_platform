@@ -1,5 +1,6 @@
 """Tests for isolated Virtual RAM configuration persistence and recovery."""
 import copy
+from contextlib import closing
 import sqlite3
 import tempfile
 import threading
@@ -161,7 +162,7 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
 
     def test_tampered_configuration_digest_fails_closed_on_read_and_backup(self):
         self.repository.save(self.config(1), expected_revision=0)
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             connection.execute(
                 "UPDATE configurations SET digest = ? WHERE config_id = ?",
                 ("0" * 64, VALID["config_id"]),
@@ -173,7 +174,7 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
 
     def test_database_contains_only_vram_configuration_domains(self):
         self.repository.save(self.config(1), expected_revision=0)
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             tables = {
                 row[0] for row in connection.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
