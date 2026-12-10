@@ -439,9 +439,16 @@ class JobStore:
         clauses = ["owner_kind=?", "tenant_id IS ?"]
         params = [owner.owner_kind, owner.tenant_id]
         if state is not None:
+            if not isinstance(state, str) or state not in {
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "succeeded", "failed", "cancelled"
+            }:
+                raise ValueError("Invalid state filter")
             clauses.append("state=?")
             params.append(state)
         if target is not None:
+            if not isinstance(target, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", target):
+                raise ValueError("Invalid target filter")
             clauses.append("target=?")
             params.append(target)
         with self.lock, self.db() as db:
@@ -453,19 +460,16 @@ class JobStore:
         self._require_owner_scope(owner)
         with self.lock, self.db() as db:
             rows = db.execute(
-                "SELECT e.id,e.event,e.detail,e.created_at FROM job_events e "
-                "JOIN jobs j ON j.id=e.job_id "
+                "SELECT j.id AS parent_id,e.id,e.event,e.detail,e.created_at "
+                "FROM jobs j LEFT JOIN job_events e ON e.job_id=j.id "
                 "WHERE j.id=? AND j.owner_kind=? AND j.tenant_id IS ? ORDER BY e.id",
                 (job_id, owner.owner_kind, owner.tenant_id),
             ).fetchall()
-            if not rows and db.execute(
-                "SELECT 1 FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
-                (job_id, owner.owner_kind, owner.tenant_id),
-            ).fetchone() is None:
+            if not rows:
                 raise JobNotFound(job_id)
             return [{"id": row["id"], "event": row["event"],
                      "detail": json.loads(row["detail"]), "created_at": row["created_at"]}
-                    for row in rows]
+                    for row in rows if row["id"] is not None]
 
     def logs_for_owner(self, job_id, owner, after_id=0, limit=500):
         self._require_owner_scope(owner)
@@ -474,18 +478,16 @@ class JobStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
             raise ValueError("Invalid limit")
         with self.lock, self.db() as db:
-            parent = db.execute(
-                "SELECT 1 FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
-                (job_id, owner.owner_kind, owner.tenant_id),
-            ).fetchone()
-            if parent is None:
-                raise JobNotFound(job_id)
-            return [dict(row) for row in db.execute(
-                "SELECT l.* FROM job_logs l JOIN jobs j ON j.id=l.job_id "
-                "WHERE j.id=? AND j.owner_kind=? AND j.tenant_id IS ? AND l.id>? "
+            rows = db.execute(
+                "SELECT l.id,l.job_id,l.stream,l.message,l.created_at "
+                "FROM jobs j LEFT JOIN job_logs l ON l.job_id=j.id AND l.id>? "
+                "WHERE j.id=? AND j.owner_kind=? AND j.tenant_id IS ? "
                 "ORDER BY l.id LIMIT ?",
-                (job_id, owner.owner_kind, owner.tenant_id, after_id, limit),
-            )]
+                (after_id, job_id, owner.owner_kind, owner.tenant_id, limit),
+            ).fetchall()
+            if not rows:
+                raise JobNotFound(job_id)
+            return [dict(row) for row in rows if row["id"] is not None]
 
     def cancel_for_owner(self, job_id, owner):
         self._require_owner_scope(owner)
@@ -513,6 +515,37 @@ class JobStore:
                     (timestamp, timestamp, job_id, owner.owner_kind, owner.tenant_id),
                 )
                 self._event(db, job_id, "cancel_requested")
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
+    def retry_for_owner(self, job_id, actor, owner):
+        """Explicitly requeue a failed job only while its attempt budget remains."""
+        self._require_owner_scope(owner)
+        if (not isinstance(actor, str) or not actor or len(actor) > 200
+                or any(ord(char) < 32 for char in actor)):
+            raise ValueError("Invalid retry actor")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state,attempt_count,max_attempts FROM jobs "
+                "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] != "failed":
+                db.execute("ROLLBACK")
+                raise JobConflict("Only FAILED jobs can be explicitly retried")
+            if row["attempt_count"] >= row["max_attempts"]:
+                db.execute("ROLLBACK")
+                raise JobConflict("Job exhausted its maximum attempt count")
+            db.execute(
+                "UPDATE jobs SET state='queued',retry_after=NULL,error_code=NULL,updated_at=? "
+                "WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (utcnow().isoformat(), job_id, owner.owner_kind, owner.tenant_id),
+            )
+            self._event(db, job_id, "owner_retried_failed", {"actor": actor})
             db.execute("COMMIT")
         return self.get_for_owner(job_id, owner)
 
