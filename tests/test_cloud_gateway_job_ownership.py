@@ -69,6 +69,24 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             self.assertNotIn("owner_kind", columns)
             self.assertEqual(backup.read_text(encoding="utf-8"), "preserve existing backup")
 
+
+    def test_valid_but_mismatched_backup_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_legacy_database(directory)
+            backup = Path(str(path) + ".pre-tenant-ownership.bak")
+            with closing(sqlite3.connect(backup)) as db, db:
+                db.execute("CREATE TABLE unrelated (value TEXT NOT NULL)")
+                db.execute("INSERT INTO unrelated(value) VALUES('preserve')")
+            with self.assertRaises(FileExistsError):
+                migrate_job_store_ownership(str(path))
+            with closing(sqlite3.connect(path)) as db, db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            self.assertNotIn("owner_kind", columns)
+            with closing(sqlite3.connect(backup)) as db, db:
+                self.assertEqual(
+                    db.execute("SELECT value FROM unrelated").fetchone()[0], "preserve"
+                )
+
     def test_interrupted_migration_rolls_back_schema_and_preserves_complete_backup(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_legacy_database(directory)
