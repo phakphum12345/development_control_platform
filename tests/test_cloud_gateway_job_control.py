@@ -24,7 +24,7 @@ class JobStoreTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def create(self, key="job-key-0001"):
-        return self.store.create(self.payload, key)
+        return self.store.create_platform(self.payload, key)
 
     def test_idempotent_create_and_event(self):
         first, created = self.create()
@@ -40,15 +40,15 @@ class JobStoreTests(unittest.TestCase):
     def test_conflicting_idempotency_and_invalid_payload(self):
         self.create()
         with self.assertRaises(JobConflict):
-            self.store.create({**self.payload, "target": "build"}, "job-key-0001")
+            self.store.create_platform({**self.payload, "target": "build"}, "job-key-0001")
         with self.assertRaises(ValueError):
-            self.store.create({**self.payload, "commit_sha": "bad"}, "job-key-0002")
+            self.store.create_platform({**self.payload, "commit_sha": "bad"}, "job-key-0002")
 
 
     def test_accepts_static_and_vite_web_targets(self):
         for target in ("build_static_web", "build_vite"):
             with self.subTest(target=target):
-                row, created = self.store.create(
+                row, created = self.store.create_platform(
                     {**self.payload, "target": target}, f"job-key-{target}"
                 )
                 self.assertTrue(created)
@@ -61,7 +61,7 @@ class JobStoreTests(unittest.TestCase):
             "snapshot_sha256": "d" * 64,
             "target": "test_static_web",
         }
-        row, created = self.store.create(payload, "local-folder-playwright-01")
+        row, created = self.store.create_platform(payload, "local-folder-playwright-01")
         self.assertTrue(created)
         self.assertEqual(row["target"], "test_static_web")
         self.assertEqual(row["payload"]["source_type"], "local_folder")
@@ -74,14 +74,14 @@ class JobStoreTests(unittest.TestCase):
             "snapshot_sha256": "b" * 64,
             "target": "build_static_web",
         }
-        row, created = self.store.create(payload, "local-folder-job-01")
+        row, created = self.store.create_platform(payload, "local-folder-job-01")
         self.assertTrue(created)
         self.assertEqual(row["payload"]["source_type"], "local_folder")
         self.assertEqual(row["payload"]["source_id"], project_id)
         self.assertEqual(row["payload"]["source_sha256"], "b" * 64)
         self.assertEqual(row["repository"], "local-folder/" + project_id)
         self.assertRegex(row["commit_sha"], r"^[0-9a-f]{40}$")
-        again, created_again = self.store.create(payload, "local-folder-job-01")
+        again, created_again = self.store.create_platform(payload, "local-folder-job-01")
         self.assertFalse(created_again)
         self.assertEqual(again["id"], row["id"])
 
@@ -99,7 +99,7 @@ class JobStoreTests(unittest.TestCase):
             {**base, "path": "C:/Users/owner"},
         ):
             with self.subTest(payload=payload), self.assertRaises(ValueError):
-                self.store.create(payload, "local-folder-invalid-" + str(len(json.dumps(payload))))
+                self.store.create_platform(payload, "local-folder-invalid-" + str(len(json.dumps(payload))))
 
     def _terminal_payload(self):
         project_id = str(uuid.uuid4())
@@ -123,24 +123,24 @@ class JobStoreTests(unittest.TestCase):
     def test_terminal_job_rejects_until_trusted_catalog_enables_execution(self):
         payload = self._terminal_payload()
         with self.assertRaisesRegex(ValueError, "execution is disabled"):
-            self.store.create(payload, "terminal-disabled-job-01")
+            self.store.create_platform(payload, "terminal-disabled-job-01")
 
     def test_terminal_job_requires_exact_typed_fields_and_rejects_browser_shell(self):
         payload = self._terminal_payload()
         with self.assertRaisesRegex(ValueError, "typed, app-authorized"):
-            self.store.create({**payload, "shell": "whoami"}, "terminal-shell-job-01")
+            self.store.create_platform({**payload, "shell": "whoami"}, "terminal-shell-job-01")
         github_payload = {
             "repository": "owner/repo", "commit_sha": SHA, "target": "terminal_script",
         }
         with self.assertRaisesRegex(ValueError, "app-authorized local project"):
-            self.store.create(github_payload, "terminal-github-job-01")
+            self.store.create_platform(github_payload, "terminal-github-job-01")
 
     def test_enabled_terminal_job_is_bound_to_project_workspace_and_typed_template(self):
         payload = self._terminal_payload()
         enabled_preview = preview_template("git_status", {})
         enabled_preview["execution_enabled"] = True
         with patch("tools.cloud_gateway.job_control.preview_template", return_value=enabled_preview):
-            job, created = self.store.create(payload, "terminal-enabled-job-01")
+            job, created = self.store.create_platform(payload, "terminal-enabled-job-01")
         self.assertTrue(created)
         self.assertEqual(job["target"], "terminal_script")
         self.assertEqual(job["payload"]["source_type"], "terminal_script")
