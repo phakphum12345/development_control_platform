@@ -11,6 +11,7 @@ from tools.virtual_ram.repository import (
     VirtualRAMBackupError,
     VirtualRAMConfigRepository,
     VirtualRAMRevisionConflict,
+    VirtualRAMRepositoryError,
 )
 
 VALID = {
@@ -157,6 +158,18 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         with self.assertRaises(VirtualRAMBackupError):
             VirtualRAMConfigRepository.restore_backup(valid_backup, existing)
         self.assertEqual(existing.read_bytes(), b"untouched")
+
+    def test_tampered_configuration_digest_fails_closed_on_read_and_backup(self):
+        self.repository.save(self.config(1), expected_revision=0)
+        with sqlite3.connect(self.database) as connection:
+            connection.execute(
+                "UPDATE configurations SET digest = ? WHERE config_id = ?",
+                ("0" * 64, VALID["config_id"]),
+            )
+        with self.assertRaises(VirtualRAMRepositoryError):
+            self.repository.load(VALID["config_id"])
+        with self.assertRaises(VirtualRAMBackupError):
+            self.repository.backup(self.root / "tampered.backup.sqlite3")
 
     def test_database_contains_only_vram_configuration_domains(self):
         self.repository.save(self.config(1), expected_revision=0)
