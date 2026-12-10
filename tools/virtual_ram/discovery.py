@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import glob
+import math
 import platform
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -137,7 +138,12 @@ def _parse_pressure(text: str) -> dict[str, dict[str, float | int]]:
                 raise ValueError("memory pressure metrics are malformed") from exc
         if not {"avg10", "avg60", "avg300", "total"}.issubset(metrics):
             raise ValueError("memory pressure metrics are incomplete")
-        if any(not isinstance(metrics[key], (int, float)) or metrics[key] < 0 for key in ("avg10", "avg60", "avg300", "total")):
+        if any(
+            not isinstance(metrics[key], (int, float))
+            or not math.isfinite(metrics[key])
+            or metrics[key] < 0
+            for key in ("avg10", "avg60", "avg300", "total")
+        ):
             raise ValueError("memory pressure metrics are out of range")
         result[fields[0]] = metrics
     if "some" not in result:
@@ -181,7 +187,7 @@ def discover_linux(
             if size < 0:
                 raise ValueError("negative ZRAM disk size")
             if size:
-                devices.append({"device": str(Path(path).parent.parent.name), "disk_size_bytes": size})
+                devices.append({"device": str(Path(path).parent.name), "disk_size_bytes": size})
         result.append(_evidence(
             "linux_zram", AVAILABLE if devices else UNAVAILABLE,
             "/sys/block/zram*/disksize", observed, "Linux", version, _HIGH,
@@ -245,6 +251,8 @@ def _windows_memory_status() -> dict[str, int]:
     status = _MEMORYSTATUSEX()
     status.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(_MEMORYSTATUSEX)]
+    kernel32.GlobalMemoryStatusEx.restype = ctypes.c_int
     if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         raise OSError(ctypes.get_last_error(), "GlobalMemoryStatusEx failed")
     return {
