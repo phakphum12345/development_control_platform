@@ -171,6 +171,8 @@
 - ตรวจ code/API/config examples กับ implementation หรือ test ที่เกี่ยวข้อง; ห้ามเขียนพฤติกรรมที่ยังไม่ implement ว่าใช้งานได้
 - ตรวจ internal links, anchors, external URLs, spelling/formatting, code blocks และ build/lint ของ docs site เมื่อมี workflow รองรับ
 - หากเว็บไซต์เผยแพร่แยกจาก repository ให้ตรวจสถานะ preview/deploy และ URL ที่เผยแพร่ได้เมื่อมีสิทธิ์และ workflow รองรับ; ห้ามอ้างว่าเผยแพร่แล้วหากยังไม่ได้ตรวจ
+- สำรวจ docs generator, Pages artifact path, workflow trigger, environment approval และ deployment target จริงก่อนแก้หน้าเว็บ; การมี GitHub Pages ไม่ได้แปลว่าโฟลเดอร์ `docs/` ถูกเผยแพร่
+- หาก workflow เผยแพร่เฉพาะ Dashboard (เช่น artifact path เป็น `dashboard/`) ให้ถือว่า Markdown ใน repository เป็นเอกสาร canonical แต่ยังไม่ใช่หน้าเอกสารบนเว็บไซต์; การเพิ่ม/เปลี่ยน docs publishing ต้องเป็น PR แยกพร้อม build/link checks และ deployment approval ที่ชัดเจน
 - เก็บ historical audit/checkpoint แบบ append-only; แก้ข้อความที่ stale ด้วยการระบุ superseded/current baseline ไม่เขียนทับหลักฐานในอดีต
 
 ### 6A.6 Fix verification and learning loop
