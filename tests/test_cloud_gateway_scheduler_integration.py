@@ -30,7 +30,7 @@ class RunnerSchedulerTests(unittest.TestCase):
         self.temp.cleanup()
 
     def create_job(self, target, key):
-        row, _ = self.jobs.create({
+        row, _ = self.jobs.create_platform({
             "repository": "owner/repo", "commit_sha": "a" * 40, "target": target,
         }, key)
         return row
