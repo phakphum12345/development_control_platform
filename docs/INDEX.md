@@ -17,8 +17,7 @@
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
-- [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
-- [DCP Failure Triage, Web Research and Documentation Quality Protocol](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory evidence capture, root-cause analysis, official-source research, remediation issue quality and website/documentation correction.
+- [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity, merge gates, failure triage, root-cause analysis, official-source web research, remediation issue quality and website/documentation correction.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
