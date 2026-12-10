@@ -1066,7 +1066,7 @@ def make_handler(
                         (identity["subject"] + "\n" + identity["session_id"] + "\n"
                          + client_idempotency_key).encode("utf-8")
                     ).hexdigest()
-                    existing = jobs.get_by_idempotency_key(scoped_key)
+                    existing = jobs.get_by_idempotency_key_for_owner(scoped_key, JobOwner.platform())
                     if existing is not None:
                         existing_payload = existing.get("payload") or {}
                         expected_fields = (
