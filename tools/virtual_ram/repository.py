@@ -337,7 +337,7 @@ class VirtualRAMConfigRepository:
         os.unlink(temporary_name)
         temporary = Path(temporary_name)
         try:
-            with closing(sqlite3.connect(f"file:{source_path.as_posix()}?mode=ro", uri=True)) as source:
+            with closing(sqlite3.connect(source_path.as_uri() + "?mode=ro", uri=True)) as source:
                 try:
                     if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise VirtualRAMBackupError("backup integrity check failed")
