@@ -773,5 +773,46 @@ class JobStoreTests(unittest.TestCase):
         with self.assertRaises(JobStoreOwnershipMigrationRequired):
             JobStore(self.store.path)
 
+
+    def test_tenant_scoped_search_pagination_and_cancel(self):
+        owner_a = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        owner_b = JobOwner.tenant(
+            "34343434-3434-4434-8434-343434343434",
+            "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+        )
+        rows = []
+        for index, repository in enumerate(("team/repo-alpha", "team/repo-beta", "other/repo-gamma")):
+            row, _ = self.store.create(
+                {**self.payload, "repository": repository},
+                f"tenant-page-key-{index:02d}",
+                owner=owner_a,
+            )
+            rows.append(row)
+        foreign, _ = self.store.create(
+            self.payload, "tenant-foreign-key-01", owner=owner_b
+        )
+        first_page = self.store.list_for_owner(owner_a, limit=1)
+        self.assertEqual(len(first_page), 1)
+        cursor = first_page[0]
+        second_page = self.store.list_for_owner(
+            owner_a, limit=1,
+            before_created_at=cursor["created_at"], before_id=cursor["id"],
+        )
+        self.assertEqual(len(second_page), 1)
+        self.assertNotEqual(first_page[0]["id"], second_page[0]["id"])
+        matches = self.store.list_for_owner(owner_a, search="repo-beta")
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["repository"], "team/repo-beta")
+        target_job = rows[1]
+        cancelled = self.store.cancel_for_owner(target_job["id"], owner_a)
+        self.assertEqual(cancelled["state"], "cancelled")
+        with self.assertRaises(JobNotFound):
+            self.store.cancel_for_owner(foreign["id"], owner_a)
+        self.assertEqual(self.store.count_for_owner(owner_a, state="cancelled"), 1)
+        self.assertEqual(self.store.get_for_owner(foreign["id"], owner_b)["id"], foreign["id"])
+
 if __name__ == "__main__":
     unittest.main()
