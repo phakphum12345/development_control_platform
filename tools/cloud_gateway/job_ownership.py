@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import stat
 import uuid
 from contextlib import closing
 from dataclasses import dataclass
@@ -60,6 +61,15 @@ def scoped_idempotency_key(owner: JobOwner, key: str) -> str:
     owner.validate()
     scope = owner.owner_kind + "\\0" + (owner.tenant_id or "")
     return hashlib.sha256((scope + "\\0" + key).encode("utf-8")).hexdigest()
+
+
+
+def _sqlite_dump_digest(db: sqlite3.Connection) -> str:
+    digest = hashlib.sha256()
+    for statement in db.iterdump():
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\\n")
+    return digest.hexdigest()
 
 
 def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
@@ -140,20 +150,42 @@ def migrate_job_store_ownership(database: str) -> bool:
                 return False
             if required.intersection(names):
                 raise RuntimeError("Partial JobStore owner schema; manual recovery required")
-            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-            if hasattr(os, "O_NOFOLLOW"):
-                flags |= os.O_NOFOLLOW
-            fd = os.open(str(backup_path), flags, 0o600)
-            backup_created = True
-            os.close(fd)
-            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
-                sqlite3.connect(str(backup_path), timeout=10)
-            ) as backup:
-                source.backup(backup)
-                check = backup.execute("PRAGMA integrity_check").fetchone()[0]
-                if check != "ok":
-                    raise RuntimeError("JobStore pre-migration backup failed integrity_check")
-            backup_complete = True
+            if backup_path.exists() or backup_path.is_symlink():
+                info = backup_path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise FileExistsError("Existing JobStore backup is not a regular file")
+                try:
+                    with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
+                        check = backup.execute("PRAGMA integrity_check").fetchone()[0]
+                        if check != "ok" or _sqlite_dump_digest(db) != _sqlite_dump_digest(backup):
+                            raise FileExistsError(
+                                "Existing JobStore backup does not match the current database; manual review required"
+                            )
+                except sqlite3.DatabaseError as exc:
+                    raise FileExistsError(
+                        "Existing JobStore backup is not a valid SQLite snapshot; manual review required"
+                    ) from exc
+                # A prior interrupted attempt may leave a complete backup while
+                # SQLite rolls the schema transaction back. Reuse only an exact,
+                # integrity-checked snapshot; never overwrite a colliding backup.
+                backup_complete = True
+            else:
+                flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(str(backup_path), flags, 0o600)
+                backup_created = True
+                os.close(fd)
+                with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
+                    sqlite3.connect(str(backup_path), timeout=10)
+                ) as backup:
+                    source.backup(backup)
+                    check = backup.execute("PRAGMA integrity_check").fetchone()[0]
+                    if check != "ok":
+                        raise RuntimeError("JobStore pre-migration backup failed integrity_check")
+                    if _sqlite_dump_digest(db) != _sqlite_dump_digest(backup):
+                        raise RuntimeError("JobStore pre-migration backup does not match the source snapshot")
+                backup_complete = True
             db.execute(
                 "ALTER TABLE jobs ADD COLUMN owner_kind TEXT NOT NULL DEFAULT 'quarantined' "
                 "CHECK(owner_kind IN ('tenant','platform','quarantined'))"
