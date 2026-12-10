@@ -20,6 +20,7 @@
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity, merge gates, failure triage, root-cause analysis, official-source web research, remediation issue quality and website/documentation correction.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
+- [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
 - [CEEP v2.0 Proposal](DCP-CEEP-UNIVERSAL-v2.0.md) — proposal only; not adopted.
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
