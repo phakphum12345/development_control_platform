@@ -209,8 +209,9 @@ def discover_linux(
             if not Path(entry["filename"]).name.startswith("zram")
         ]
         result.append(_evidence(
-            "linux_ssd_swap", AVAILABLE if disk_backed_swaps else UNAVAILABLE,
-            "/proc/swaps (ZRAM-backed entries excluded)", observed, "Linux", version, _HIGH,
+            "linux_ssd_swap", UNKNOWN if disk_backed_swaps else UNAVAILABLE,
+            "/proc/swaps (ZRAM-backed entries excluded; SSD backing not verified)",
+            observed, "Linux", version, _LOW if disk_backed_swaps else _HIGH,
             {
                 "entries": disk_backed_swaps,
                 "zram_swap_entries_excluded": len(zram_swaps),
