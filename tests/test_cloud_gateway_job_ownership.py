@@ -86,6 +86,14 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             self.assertTrue(backup.is_file())
             with closing(sqlite3.connect(backup)) as db, db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            # The complete backup from the interrupted attempt is reusable only
+            # because it exactly matches the rolled-back source database.
+            self.assertTrue(migrate_job_store_ownership(str(path)))
+            with closing(sqlite3.connect(path)) as db, db:
+                owner = db.execute(
+                    "SELECT owner_kind,tenant_id,principal_id FROM jobs WHERE id='legacy-job-1'"
+                ).fetchone()
+            self.assertEqual(owner, ("quarantined", None, None))
 
     def test_partial_owner_schema_requires_manual_recovery(self):
         with tempfile.TemporaryDirectory() as directory:
