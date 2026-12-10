@@ -167,6 +167,7 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
                 "UPDATE configurations SET digest = ? WHERE config_id = ?",
                 ("0" * 64, VALID["config_id"]),
             )
+            connection.commit()
         with self.assertRaises(VirtualRAMRepositoryError):
             self.repository.load(VALID["config_id"])
         with self.assertRaises(VirtualRAMBackupError):
