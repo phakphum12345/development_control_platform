@@ -207,6 +207,10 @@ class JobStoreTests(unittest.TestCase):
             self.assertEqual(legacy["state"], "queued")
             self.assertEqual(legacy["payload"], '{"repository":"owner/repo"}')
             self.assertEqual(legacy["lease_generation"], 0)
+            self.assertFalse(migrated.ownership_ready)
+            self.assertIsNone(migrated.claim("legacy-worker"))
+            with self.assertRaises(JobStoreOwnershipMigrationRequired):
+                migrated.create_platform(self.payload, "legacy-create-key-01")
 
 
     def test_lease_generation_migration_preserves_existing_job_work_and_history(self):
