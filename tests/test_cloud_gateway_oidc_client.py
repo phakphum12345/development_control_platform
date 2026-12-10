@@ -164,7 +164,7 @@ class OIDCClientTests(unittest.TestCase):
         provider = OIDCProvider(self.issuer, fetch_json)
         old_token = jwt(
             self.rsa_key,
-            {"alg": "RS256", "kid": "old-key"},
+            {"alg": "RS256", "kid": "test-key"},
             self.claims,
         )
         self.assertEqual(
