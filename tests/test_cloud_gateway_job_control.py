@@ -692,6 +692,7 @@ class JobStoreTests(unittest.TestCase):
         self.assertNotEqual(job_a["id"], job_b["id"])
         owner_a = JobOwner.tenant(tenant_a, principal_a)
         owner_b = JobOwner.tenant(tenant_b, principal_b)
+        self.assertIsNone(self.store.get_by_idempotency_key_for_owner("not-created-key-01", owner_a))
         self.assertEqual(self.store.count_for_owner(owner_a), 1)
         self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_a)["id"], job_a["id"])
         self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_b)["id"], job_b["id"])
