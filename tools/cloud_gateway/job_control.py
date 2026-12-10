@@ -389,7 +389,7 @@ class JobStore:
                 "SELECT * FROM jobs WHERE idem=? AND owner_kind=? AND tenant_id IS ?",
                 (scoped_key, owner.owner_kind, owner.tenant_id),
             ).fetchone()
-            return self._decode(row)
+            return self._decode(row) if row is not None else None
 
     def list_for_owner(self, owner, limit=50, *, before_created_at=None, before_id=None,
                        state=None, target=None, search=None):
