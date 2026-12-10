@@ -46,6 +46,22 @@
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
 
+## Universal Automation Center
+- [Universal Automation Center hub](automation-center/README.md) — Local/GitHub/Hybrid runtime selection, external website plugins, account authorization, orchestration, UI, security and delivery plan.
+- [Product requirements](automation-center/PRODUCT_REQUIREMENTS.md)
+- [Architecture and ownership](automation-center/ARCHITECTURE.md)
+- [Runtime modes](automation-center/RUNTIME_MODES.md)
+- [Plugin framework and OpenAPI import](automation-center/PLUGIN_FRAMEWORK.md)
+- [Account authorization and secret management](automation-center/ACCOUNT_AUTH_AND_SECRETS.md)
+- [API contracts](automation-center/API_CONTRACTS.md)
+- [Orchestration and continuity](automation-center/ORCHESTRATION_AND_CONTINUITY.md)
+- [UI/UX specification](automation-center/UI_UX_SPEC.md)
+- [Security threat model](automation-center/SECURITY_THREAT_MODEL.md)
+- [Test and acceptance strategy](automation-center/TEST_ACCEPTANCE.md)
+- [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
+- [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
+- [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
+
 ## Virtual RAM Manager
 - [VRAM documentation hub](virtual-ram/README.md) — DCP-owned Virtual RAM Core, optional capability catalogue, configuration-only MVP and evidence status.
 - [VRAM requirements](virtual-ram/REQUIREMENTS.md)
