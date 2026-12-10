@@ -200,9 +200,22 @@ def discover_linux(
 
     try:
         swaps = _parse_swaps(read_text("/proc/swaps"))
+        zram_swaps = [
+            entry for entry in swaps
+            if Path(entry["filename"]).name.startswith("zram")
+        ]
+        disk_backed_swaps = [
+            entry for entry in swaps
+            if not Path(entry["filename"]).name.startswith("zram")
+        ]
         result.append(_evidence(
-            "linux_ssd_swap", AVAILABLE if swaps else UNAVAILABLE,
-            "/proc/swaps", observed, "Linux", version, _HIGH, {"entries": swaps},
+            "linux_ssd_swap", AVAILABLE if disk_backed_swaps else UNAVAILABLE,
+            "/proc/swaps (ZRAM-backed entries excluded)", observed, "Linux", version, _HIGH,
+            {
+                "entries": disk_backed_swaps,
+                "zram_swap_entries_excluded": len(zram_swaps),
+                "backing_medium": "not-verified",
+            },
         ))
     except (OSError, ValueError):
         result.append(_evidence(
