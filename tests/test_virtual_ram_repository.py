@@ -172,6 +172,13 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         with self.assertRaises(VirtualRAMBackupError):
             self.repository.backup(self.root / "tampered.backup.sqlite3")
 
+    def test_backup_rejects_unexpected_database_objects(self):
+        self.repository.save(self.config(1), expected_revision=0)
+        with closing(sqlite3.connect(self.database)) as connection:
+            connection.execute("CREATE TABLE unrelated_data(payload TEXT)")
+        with self.assertRaises(VirtualRAMBackupError):
+            self.repository.backup(self.root / "unexpected-object.backup.sqlite3")
+
     def test_database_contains_only_vram_configuration_domains(self):
         self.repository.save(self.config(1), expected_revision=0)
         with closing(sqlite3.connect(self.database)) as connection:
