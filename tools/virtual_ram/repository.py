@@ -16,11 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from .contract import (
-    SCHEMA_VERSION,
     VirtualRAMConfigError,
     canonical_config_json,
     config_digest,
-    parse_config,
     validate_config,
 )
 
@@ -118,12 +116,15 @@ class VirtualRAMConfigRepository:
     def load(self, config_id: str) -> dict[str, Any] | None:
         with closing(self._connect()) as connection:
             row = connection.execute(
-                "SELECT config_json, digest FROM configurations WHERE config_id = ?",
+                "SELECT config_id, revision, config_json, digest FROM configurations WHERE config_id = ?",
                 (config_id,),
             ).fetchone()
         if row is None:
             return None
-        return self._decode_and_verify(row["config_json"], row["digest"])
+        value = self._decode_and_verify(row["config_json"], row["digest"])
+        if value["config_id"] != row["config_id"] or value["revision"] != row["revision"]:
+            raise VirtualRAMRepositoryError("stored VRAM configuration identity or revision mismatch")
+        return value
 
     def save(self, config: Any, expected_revision: int) -> dict[str, Any]:
         """Save revision expected_revision+1, rejecting stale writers atomically."""
@@ -196,6 +197,8 @@ class VirtualRAMConfigRepository:
         result = []
         for row in rows:
             value = self._decode_and_verify(row["config_json"], row["digest"])
+            if value["config_id"] != config_id or value["revision"] != row["revision"]:
+                raise VirtualRAMRepositoryError("stored VRAM history identity or revision mismatch")
             result.append({
                 "revision": row["revision"],
                 "config": value,
@@ -250,16 +253,15 @@ class VirtualRAMConfigRepository:
         self._validate_preset_name(name)
         with closing(self._connect()) as connection:
             row = connection.execute(
-                "SELECT config_json, digest FROM custom_presets WHERE name = ?",
+                "SELECT config_id, config_json, digest FROM custom_presets WHERE name = ?",
                 (name,),
             ).fetchone()
         if row is None:
             return None
-        return {
-            "name": name,
-            "config": self._decode_and_verify(row["config_json"], row["digest"]),
-            "digest": row["digest"],
-        }
+        value = self._decode_and_verify(row["config_json"], row["digest"])
+        if value["config_id"] != row["config_id"]:
+            raise VirtualRAMRepositoryError("stored VRAM preset identity mismatch")
+        return {"name": name, "config": value, "digest": row["digest"]}
 
     def list_presets(self) -> list[str]:
         with closing(self._connect()) as connection:
@@ -311,12 +313,18 @@ class VirtualRAMConfigRepository:
         if version is None or version[0] != str(_REPOSITORY_SCHEMA_VERSION):
             raise VirtualRAMBackupError("backup repository schema is missing or unsupported")
         try:
-            for row in connection.execute("SELECT config_json, digest FROM configurations"):
-                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
-            for row in connection.execute("SELECT config_json, digest FROM configuration_history"):
-                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
-            for row in connection.execute("SELECT config_json, digest FROM custom_presets"):
-                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+            for row in connection.execute("SELECT config_id, revision, config_json, digest FROM configurations"):
+                value = VirtualRAMConfigRepository._decode_and_verify(row[2], row[3])
+                if value["config_id"] != row[0] or value["revision"] != row[1]:
+                    raise VirtualRAMBackupError("backup configuration identity or revision mismatch")
+            for row in connection.execute("SELECT config_id, revision, config_json, digest FROM configuration_history"):
+                value = VirtualRAMConfigRepository._decode_and_verify(row[2], row[3])
+                if value["config_id"] != row[0] or value["revision"] != row[1]:
+                    raise VirtualRAMBackupError("backup history identity or revision mismatch")
+            for row in connection.execute("SELECT config_id, config_json, digest FROM custom_presets"):
+                value = VirtualRAMConfigRepository._decode_and_verify(row[1], row[2])
+                if value["config_id"] != row[0]:
+                    raise VirtualRAMBackupError("backup preset identity mismatch")
         except (sqlite3.DatabaseError, VirtualRAMRepositoryError) as exc:
             raise VirtualRAMBackupError("backup contains invalid or corrupted VRAM configuration data") from exc
 
