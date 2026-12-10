@@ -8,6 +8,7 @@ from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
 from tools.cloud_gateway.job_control import JobConflict, JobNotFound, JobStore, JobStoreOwnershipMigrationRequired
+from tools.cloud_gateway.job_ownership import JobOwner
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
 from tools.cloud_gateway.terminal_grants import TerminalGrantStore
@@ -685,11 +686,9 @@ class JobStoreTests(unittest.TestCase):
         self.assertTrue(created_a)
         self.assertTrue(created_b)
         self.assertNotEqual(job_a["id"], job_b["id"])
-        self.assertEqual(self.store.count_for_owner(
-            __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a)
-        ), 1)
-        owner_a = __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a)
-        owner_b = __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_b, principal_b)
+        owner_a = JobOwner.tenant(tenant_a, principal_a)
+        owner_b = JobOwner.tenant(tenant_b, principal_b)
+        self.assertEqual(self.store.count_for_owner(owner_a), 1)
         self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_a)["id"], job_a["id"])
         self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_b)["id"], job_b["id"])
         self.assertEqual([row["id"] for row in self.store.list_for_owner(owner_a)], [job_a["id"]])
@@ -697,7 +696,6 @@ class JobStoreTests(unittest.TestCase):
             self.store.get_for_owner(job_b["id"], owner_a)
 
     def test_tenant_child_events_logs_and_orphans_fail_closed(self):
-        from tools.cloud_gateway.job_ownership import JobOwner
         tenant_a = "33333333-3333-4333-8333-333333333333"
         tenant_b = "44444444-4444-4444-8444-444444444444"
         principal_a = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
@@ -750,7 +748,7 @@ class JobStoreTests(unittest.TestCase):
                 )
         self.assertEqual(self.store.get_for_owner(
             job["id"],
-            __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a),
+            JobOwner.tenant(tenant_a, principal_a),
         )["tenant_id"], tenant_a)
 
     def test_owner_scoped_retry_only_requeues_failed_jobs_with_remaining_budget(self):
