@@ -181,7 +181,7 @@ class VirtualRAMConfigRepository:
             except Exception:
                 connection.rollback()
                 raise
-        return value
+        return json.loads(config_json)
 
     def list_history(self, config_id: str) -> list[dict[str, Any]]:
         with closing(self._connect()) as connection:
@@ -244,7 +244,7 @@ class VirtualRAMConfigRepository:
                 """,
                 (name, value["config_id"], config_json, digest, time.time_ns()),
             )
-        return {"name": name, "config": value, "digest": digest}
+        return {"name": name, "config": json.loads(config_json), "digest": digest}
 
     def load_preset(self, name: str) -> dict[str, Any] | None:
         self._validate_preset_name(name)
@@ -277,7 +277,7 @@ class VirtualRAMConfigRepository:
         target = Path(destination).expanduser().absolute()
         if target == self.database_path:
             raise VirtualRAMBackupError("backup destination must differ from repository database")
-        if target.exists():
+        if target.exists() or target.is_symlink():
             raise VirtualRAMBackupError("backup destination already exists")
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
@@ -291,9 +291,11 @@ class VirtualRAMConfigRepository:
                 if result != "ok":
                     raise VirtualRAMBackupError("backup integrity check failed")
                 self._verify_database(backup)
-            if target.exists():
-                raise VirtualRAMBackupError("backup destination appeared during backup")
-            os.replace(temporary, target)
+            try:
+                os.link(temporary, target)
+            except FileExistsError as exc:
+                raise VirtualRAMBackupError("backup destination appeared during backup") from exc
+            temporary.unlink()
             return target
         except Exception:
             temporary.unlink(missing_ok=True)
@@ -327,7 +329,7 @@ class VirtualRAMConfigRepository:
             raise VirtualRAMBackupError("restore destination must differ from backup source")
         if not source_path.is_file():
             raise VirtualRAMBackupError("backup source does not exist")
-        if target.exists():
+        if target.exists() or target.is_symlink():
             raise VirtualRAMBackupError("restore destination already exists")
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".restore", dir=target.parent)
@@ -336,17 +338,22 @@ class VirtualRAMConfigRepository:
         temporary = Path(temporary_name)
         try:
             with closing(sqlite3.connect(f"file:{source_path.as_posix()}?mode=ro", uri=True)) as source:
-                if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                    raise VirtualRAMBackupError("backup integrity check failed")
-                cls._verify_database(source)
+                try:
+                    if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise VirtualRAMBackupError("backup integrity check failed")
+                    cls._verify_database(source)
+                except sqlite3.DatabaseError as exc:
+                    raise VirtualRAMBackupError("backup database is corrupt or unreadable") from exc
                 with closing(sqlite3.connect(temporary)) as destination:
                     source.backup(destination)
                     if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise VirtualRAMBackupError("restored database integrity check failed")
                     cls._verify_database(destination)
-            if target.exists():
-                raise VirtualRAMBackupError("restore destination appeared during restore")
-            os.replace(temporary, target)
+            try:
+                os.link(temporary, target)
+            except FileExistsError as exc:
+                raise VirtualRAMBackupError("restore destination appeared during restore") from exc
+            temporary.unlink()
             return cls(target, history_limit=history_limit)
         except Exception:
             temporary.unlink(missing_ok=True)
