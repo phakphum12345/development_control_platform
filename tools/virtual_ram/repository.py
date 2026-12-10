@@ -313,6 +313,18 @@ class VirtualRAMConfigRepository:
         if version is None or version[0] != str(_REPOSITORY_SCHEMA_VERSION):
             raise VirtualRAMBackupError("backup repository schema is missing or unsupported")
         try:
+            objects = connection.execute(
+                "SELECT type, name FROM sqlite_master WHERE type IN ('table', 'view', 'trigger') "
+                "AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+            expected_tables = {
+                ("table", "repository_meta"),
+                ("table", "configurations"),
+                ("table", "configuration_history"),
+                ("table", "custom_presets"),
+            }
+            if {(row[0], row[1]) for row in objects} != expected_tables:
+                raise VirtualRAMBackupError("backup contains unexpected database objects")
             for row in connection.execute("SELECT config_id, revision, config_json, digest FROM configurations"):
                 value = VirtualRAMConfigRepository._decode_and_verify(row[2], row[3])
                 if value["config_id"] != row[0] or value["revision"] != row[1]:
