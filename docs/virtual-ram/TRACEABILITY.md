@@ -63,3 +63,26 @@ Issue #299 must revalidate these findings against refreshed main and record exac
 ## 5. Status discipline
 
 Use DCP-CEEP states PASS, FAIL, SKIPPED, UNKNOWN and IN_PROGRESS. Never convert missing evidence into PASS. A document, planned issue, code search result or hosted unit test alone does not prove runtime support or host acceptance.
+
+
+## 6. Current-main and implementation checkpoint — 2026-12-11
+
+- Current main baseline for this slice: `bce968198d623c6c95924616ed7f3b5d7662bdb4`.
+- #299 VRAM-01 inventory: CLOSED.
+- #301 VRAM-02 typed configuration contract: CLOSED; PR #305 post-merge verification recorded in #301.
+- #302 VRAM-03 isolated configuration repository: IN_PROGRESS on branch `feature/vram-config-repository-20261211`.
+- #303 VRAM-04 read-only platform capability discovery: READY AFTER #299/#301; no host probes are run by this repository slice.
+- #304 VRAM-05 preview remains dependent on trusted capability evidence and the completed typed contract.
+
+### #302 implementation boundary
+
+The repository uses a dedicated SQLite file with only four tables: repository metadata, current VRAM configurations, bounded configuration history and named Custom presets. Writes use `BEGIN IMMEDIATE` plus optimistic expected-revision checks; stale concurrent writers fail closed. Backups are verified SQLite copies and restore only to a new, non-existing destination. This is deliberately isolated from RunnerStore, identity/session stores, production DB backups and user data.
+
+The repository accepts only schema-v1 inert configuration through `tools.virtual_ram.contract`. It does not create host probes, API routes, privileged execution, ZRAM/swap/pagefile changes, package/service changes or deployment.
+
+### Evidence still required
+
+- Exact-head CI for #302 and independent review.
+- Windows and Linux test evidence for SQLite concurrency and backup/restore semantics.
+- Confirm hard-link publication behavior on supported Windows filesystems; unsupported filesystems must fail closed without overwriting a destination.
+- #243 remains OPEN and continues to gate shared operational backup/restore and any production recovery claims.
