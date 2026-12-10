@@ -55,7 +55,7 @@ On heartbeat loss: stop issuing new leases, allow existing lease expiry, mark ru
 - Never use DCP to bypass branch protection, required checks, review or merge authority.
 
 ### Workflow dispatch
-The GitHub Actions workflow dispatch API requires an enabled workflow configured for `workflow_dispatch`; fine-grained tokens require Actions write permission for dispatch. See the official [GitHub workflow REST API](PROVIDER_REFERENCE.md#github).
+The GitHub Actions workflow dispatch API requires an enabled workflow configured for `workflow_dispatch`; fine-grained tokens require Actions write permission for dispatch. See the official [GitHub workflow REST API](PROVIDER_REFERENCE.md#1-github).
 
 ## 5. Hybrid runtime
 
