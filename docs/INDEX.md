@@ -18,6 +18,8 @@
 
 ## Operating and execution control
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity, merge gates, failure triage, root-cause analysis, official-source web research, remediation issue quality and website/documentation correction.
+
+> Website publishing boundary: the existing GitHub Pages workflow uploads `dashboard/` only; Markdown under `docs/` remains repository documentation unless a separately reviewed docs-site publishing workflow is added.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
