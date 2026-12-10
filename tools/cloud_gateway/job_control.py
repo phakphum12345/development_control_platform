@@ -94,6 +94,13 @@ class JobStore:
                 # existing legacy database. Existing databases are read-only here.
                 ensure_job_owner_schema(db)
             elif self.ownership_ready:
+                ledger_table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_store_migrations'"
+                ).fetchone()
+                if ledger_table is None:
+                    raise JobStoreOwnershipMigrationRequired(
+                        "JobStore owner migration ledger is missing; run the explicit offline migration"
+                    )
                 ledger = db.execute(
                     "SELECT checksum FROM job_store_migrations WHERE migration_id=?",
                     (JOB_OWNER_MIGRATION_ID,),
