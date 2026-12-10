@@ -27,7 +27,7 @@ from .store import LifecycleConflict, RunnerStore
 from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
-from .job_control import JobConflict, JobNotFound, JobStore
+from .job_control import JobConflict, JobNotFound, JobOwner, JobStore
 from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
 from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
@@ -1066,7 +1066,7 @@ def make_handler(
                         (identity["subject"] + "\n" + identity["session_id"] + "\n"
                          + client_idempotency_key).encode("utf-8")
                     ).hexdigest()
-                    existing = jobs.get_by_idempotency_key(scoped_key)
+                    existing = jobs.get_by_idempotency_key_for_owner(scoped_key, JobOwner.platform())
                     if existing is not None:
                         existing_payload = existing.get("payload") or {}
                         expected_fields = (
@@ -1097,7 +1097,7 @@ def make_handler(
                     grants.reserve_job(request["authorization_id"], job_id=job_id)
                     try:
                         job, created = jobs.create(
-                            job_payload, scoped_key, job_id=job_id
+                            job_payload, scoped_key, owner=JobOwner.platform(), job_id=job_id
                         )
                     except Exception:
                         grants.revoke(request["authorization_id"])
@@ -1501,7 +1501,7 @@ def make_handler(
                             if target in ("build_static_web", "test_static_web") and framework != "Static HTML/CSS/JS":
                                 return self.send_json(409, {"error": "selected project is not a detected static web project"})
 
-                            row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""))
+                            row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""), owner=JobOwner.platform())
                             return self.send_json(202 if created else 200, self.public_job(row))
                         repository = payload.get("repository")
                         authorizer = getattr(service, "repository_authorizer", None)
@@ -1523,7 +1523,7 @@ def make_handler(
                             raise PolicyDenied("Commit could not be verified", 503)
                         if not isinstance(resolved, dict) or resolved.get("commit_sha") != payload.get("commit_sha"):
                             raise PolicyDenied("Commit SHA does not resolve in the selected repository", 403)
-                        row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""))
+                        row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""), owner=JobOwner.platform())
                         return self.send_json(202 if created else 200, self.public_job(row))
                     suffix = path[len("/api/jobs/"):]
                     resume_match = re.fullmatch(r"([0-9a-f-]{36})/resume", suffix)

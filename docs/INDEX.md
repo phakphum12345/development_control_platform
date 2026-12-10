@@ -45,6 +45,19 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
+
+## Virtual RAM Manager
+- [VRAM documentation hub](virtual-ram/README.md) — DCP-owned Virtual RAM Core, optional capability catalogue, configuration-only MVP and evidence status.
+- [VRAM requirements](virtual-ram/REQUIREMENTS.md)
+- [VRAM architecture and authority model](virtual-ram/ARCHITECTURE.md)
+- [VRAM threat model](virtual-ram/THREAT_MODEL.md)
+- [VRAM configuration contract](virtual-ram/CONFIGURATION_SPEC.md)
+- [VRAM platform compatibility](virtual-ram/PLATFORM_COMPATIBILITY.md)
+- [VRAM API, CLI and client contracts](virtual-ram/INTERFACES.md)
+- [VRAM delivery roadmap](virtual-ram/ROADMAP.md)
+- [VRAM test strategy](virtual-ram/TEST_STRATEGY.md)
+- [VRAM requirements traceability](virtual-ram/TRACEABILITY.md)
+
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
@@ -72,6 +85,7 @@
 - [Local Runner Manager](local-runner-manager.md)
 - [Local Auth Proxy Dashboard Routes](local-auth-proxy-dashboard-routes.md)
 - [Authentication Deployment](authentication-deployment.md)
+- [OIDC Server-Session Issuer and Audience Migrations](authentication-deployment.md#oidc-server-session-issuer-and-audience-migrations-required-before-upgraded-hosts-serve-traffic) — mandatory offline issuer/audience migrations, backups, verification and service-restart gates for upgraded hosts.
 - [OIDC Ingress](oidc-ingress.md)
 - [Gateway Deployment Preflight](gateway-deployment-preflight.md)
 - [Live Cloud Gateway Acceptance](live-cloud-gateway-acceptance.md)

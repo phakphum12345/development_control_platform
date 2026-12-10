@@ -66,15 +66,17 @@ class OIDCAuthService:
                                              self.post_form)
         claims = verify_id_token(tokens["id_token"], self.provider, self.config.client_id,
                                  transaction["nonce"], now)
+        if claims.get("iss") != self.provider.issuer:
+            raise OIDCError("Verified identity issuer does not match the configured provider")
         role = map_oidc_groups(claims.get("groups"), self.owner_groups, self.operator_groups)
-        session_id, session = self.sessions.create_session(claims["sub"], role, now)
+        session_id, session = self.sessions.create_session(claims["iss"], self.config.client_id, claims["sub"], role, now)
         # Return only a server-side session handle and non-secret identity metadata.
         return session_id, {"subject": session["subject"], "role": session["role"],
                             "csrf_token": session["csrf_token"], "expires_at": session["expires_at"]}
 
     def rotate_session(self, session_id: str):
         """Rotate the opaque browser session handle after reauthentication."""
-        return self.sessions.rotate_session(session_id)
+        return self.sessions.rotate_session(session_id, self.config.issuer, self.config.client_id)
 
     @staticmethod
     def session_cookie(session_id: str, max_age: int = 43200) -> str:
@@ -90,4 +92,4 @@ class OIDCAuthService:
         return "DCP_OIDC_SESSION=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
 
     def logout(self, session_id: str) -> bool:
-        return self.sessions.revoke_session(session_id)
+        return self.sessions.revoke_session(session_id, self.config.issuer, self.config.client_id)

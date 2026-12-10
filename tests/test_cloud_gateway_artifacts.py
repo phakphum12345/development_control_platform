@@ -16,7 +16,7 @@ class ArtifactStoreTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.jobs = JobStore(str(self.root / "jobs.sqlite3"))
         self.artifacts = ArtifactStore(self.root / "artifacts", max_artifact_bytes=2048)
-        self.job, _ = self.jobs.create({
+        self.job, _ = self.jobs.create_platform({
             "repository": "owner/repo", "commit_sha": "a" * 40, "target": "build"
         }, "artifact-test-key-001")
         self.claimed = self.jobs.claim("runner-artifact")

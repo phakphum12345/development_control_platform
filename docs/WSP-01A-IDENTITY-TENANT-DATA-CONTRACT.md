@@ -3,13 +3,13 @@
 **Work package:** WSP-01A  
 **Baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
 **Related requirement:** Issue #174 (UB-02)  
-**Status:** Contract/schema foundation prepared for current-main integration; runtime tenancy is NOT implemented or accepted.
+**Status:** Contract/schema foundation prepared for current-main integration; runtime tenancy is NOT implemented or accepted. Identity-context v2 makes the trusted OIDC session audience explicit without changing the canonical principal key.
 
 **Integration checkpoint:** 2026-12-04 — rebased as a clean file-level transplant onto `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`; no identity runtime or existing resource data was changed.
 
 ## 1. Why this slice is required
 
-The current gateway's `ProxyIdentityVerifier.verify()` validates a trusted-ingress HMAC assertion and returns only `subject`, `role` and `session_id`. The accepted role values are `owner` and `operator`. It does not currently establish a stable internal principal UUID, identity issuer, personal tenant, organization membership, or tenant-scoped authorization context.
+The current gateway's `ProxyIdentityVerifier.verify()` validates a trusted-ingress HMAC assertion and, in OIDC mode, returns the verified `issuer`, `audience`, `subject`, `role` and `session_id`. It does not itself resolve the stable internal principal UUID, personal tenant, organization membership, or tenant-scoped authorization context.
 
 The current Local Project API is owner-only and reads from the Local Project Registry. Job records and job events are persisted in the JobStore without a tenant/principal ownership column. Those primitives must not be described as all-account tenancy.
 
@@ -19,7 +19,8 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 
 | Contract | File | Purpose |
 |---|---|---|
-| Trusted identity context | `schemas/identity-context.schema.json` | Stable principal identity and trusted session context; platform authority is explicit and empty by default |
+| Trusted identity context v2 | `schemas/identity-context-v2.schema.json` | Canonical principal identity plus trusted OIDC audience in session context; platform authority is explicit and empty by default |
+| Trusted identity context v1 | `schemas/identity-context.schema.json` | Retained legacy contract; new OIDC contexts must use v2 |
 | Tenant | `schemas/tenant.schema.json` | Personal or organization tenant lifecycle |
 | Workspace | `schemas/workspace.schema.json` | Workspace has mandatory tenant scope and creator |
 | Workspace membership | `schemas/workspace-membership.schema.json` | Tenant/workspace/principal-scoped membership and tenant-level roles |
@@ -32,7 +33,27 @@ Issue #174 requires personal tenant provisioning for verified accounts, explicit
 3. A verified account receives a personal tenant through an explicit, idempotent provisioning workflow. This schema does not itself create accounts or tenants.
 4. No default platform Owner or Operator authority. `platform_authorities` may be empty; global platform authority is separate from tenant roles.
 5. The optional selected tenant is a routing/UI selection only. Every request must re-resolve current tenant membership and effective role from the authoritative store. It is not a bearer authorization claim.
-6. Tenant roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles remain separately scoped and do not imply platform-global Owner/Operator powers.
+6. Tenant membership roles are `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`; Workspace membership roles are independently scoped to a Workspace and are `viewer`, `contributor`, `maintainer`, `tenant_admin`. The role labels overlap intentionally, but a matching string is not a role conversion or proof of membership in the other scope. Neither domain grants platform-global Owner/Operator powers.
+
+### OIDC audience/session boundary (normative)
+
+- The canonical principal key remains the exact `(issuer, subject)` pair. OIDC audience/client ID is **not** part of the principal key and must never create a second principal for the same issuer + subject.
+- Identity-context v2 places the trusted OIDC audience in `session.audience`, not in `principal`. It is required when `session.authentication_method` is `oidc`.
+- For the OIDC session flow, `session.audience` is the configured OIDC `client_id` / ID-token audience. The server derives it from validated `OIDCProviderConfig`; it must not come from callback parameters, browser headers/cookies, a selected tenant, or any other caller-controlled value.
+- The ID token's `aud` and applicable `azp` are verified against that configured client before the audience is persisted in the durable session. Session lookup, CSRF validation and rotation must enforce the same audience binding.
+- The original `schemas/identity-context.schema.json` remains the v1 compatibility contract. New OIDC identity contexts use v2; a v1 context does not prove an audience-bound session.
+- This is a contract definition only. Wiring the identity resolver into OIDC login and consuming the resulting principal/tenant context on protected Gateway routes remain separate #248 and #234 implementation/acceptance work.
+
+### Role-domain boundary (normative)
+
+- **Tenant membership** is persisted in `identity_memberships`. The tenant authorization policy accepts only `TENANT_ROLES` and the database-backed authorization service obtains the role only from the joined `identity_memberships.role` row for the verified issuer + subject and selected tenant.
+- **Workspace membership** is a separate contract in `schemas/workspace-membership.schema.json`. A Workspace membership must carry `workspace_id`, `tenant_id` and `principal_id`; its role is interpreted only within that Workspace membership record.
+- `IdentityResolution.tenant_role` describes the principal's personal **tenant membership**. It is not a Workspace role and must not be copied into a Workspace membership.
+- The four shared labels are independently valid in their respective scopes. Their spelling does not make the records interchangeable: authorization must use the authoritative membership row and its scope, never a role string copied from another record or supplied by a request.
+- `member` is tenant-only and is not a Workspace membership role. Workspace roles do not create or imply tenant membership; tenant roles do not create or imply Workspace membership.
+- Platform authorities remain a third, separate domain. No tenant or Workspace role maps to `platform.owner` or `platform.operator`.
+
+The contract tests pin both independent vocabularies, the required Workspace scope fields, and rejection of the tenant-only `member` value by the Workspace schema. Runtime Workspace membership persistence/authorization is not claimed by this contract slice.
 7. Every Workspace is bound to exactly one tenant. Membership carries workspace, tenant and principal IDs; repository constraints and authorization must verify that the referenced Workspace belongs to the same tenant.
 8. Membership revocation and role changes must be effective on the next authorization decision; no long-lived stale role cache without version/revocation enforcement.
 9. Legacy jobs, projects, artifacts, previews and grants without verified ownership remain unassigned/quarantined. Never infer ownership from current owner role, local username, repository name, file path or email.
