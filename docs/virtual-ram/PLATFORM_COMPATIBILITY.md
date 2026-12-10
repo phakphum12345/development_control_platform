@@ -64,7 +64,7 @@ The current implementation branch adds deterministic evidence adapters, not host
 |---|---|---|---|
 | Linux physical RAM | `/proc/meminfo` | Total, available and used bytes | UNKNOWN if required counters are missing or malformed |
 | Linux ZRAM | `/sys/block/zram*/disksize` | Detected device names and configured disk size | No activation, resizing or device writes |
-| Linux swap | `/proc/swaps` | Device/file entries and byte counts | Does not change swap state |
+| Linux swap | `/proc/swaps` | Disk-backed device/file entries and byte counts; ZRAM-backed entries excluded | SSD backing remains UNKNOWN until the backing medium is independently verified |
 | Linux memory pressure | `/proc/pressure/memory` | `some` and optional `full` pressure windows | UNKNOWN when PSI is absent or malformed |
 | Windows physical RAM | `Kernel32!GlobalMemoryStatusEx` | Total and available physical memory | Read-only API call; no process or shell launch |
 | Windows pagefile | `GlobalMemoryStatusEx` commit-limit delta | Estimated pagefile capacity only | Not an exact per-file/pagefile configuration inventory; medium confidence |
