@@ -179,3 +179,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
 - [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
 - [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
+
+## Virtual RAM Manager
+
+- [DCP Virtual RAM Manager](virtual-ram/README.md) — DCP-owned cross-platform memory configuration contract, isolated config repository, read-only discovery roadmap and no-host-mutation boundary.
