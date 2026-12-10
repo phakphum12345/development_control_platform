@@ -7,7 +7,7 @@ import uuid
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
-from tools.cloud_gateway.job_control import JobConflict, JobNotFound, JobStore
+from tools.cloud_gateway.job_control import JobConflict, JobNotFound, JobStore, JobStoreOwnershipMigrationRequired
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
 from tools.cloud_gateway.terminal_grants import TerminalGrantStore
@@ -669,6 +669,111 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(current["lease_generation"], second_generation)
         self.assertEqual(current["checkpoint"]["data"]["result"]["version"], 1)
         self.assertEqual(self.store.logs(job["id"]), [])
+
+
+    def test_tenant_job_ownership_scopes_get_list_count_and_idempotency(self):
+        tenant_a = "11111111-1111-4111-8111-111111111111"
+        tenant_b = "22222222-2222-4222-8222-222222222222"
+        principal_a = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        principal_b = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        job_a, created_a = self.store.create_for_tenant(
+            self.payload, "shared-idempotency-01", tenant_id=tenant_a, principal_id=principal_a
+        )
+        job_b, created_b = self.store.create_for_tenant(
+            self.payload, "shared-idempotency-01", tenant_id=tenant_b, principal_id=principal_b
+        )
+        self.assertTrue(created_a)
+        self.assertTrue(created_b)
+        self.assertNotEqual(job_a["id"], job_b["id"])
+        self.assertEqual(self.store.count_for_owner(
+            __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a)
+        ), 1)
+        owner_a = __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a)
+        owner_b = __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_b, principal_b)
+        self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_a)["id"], job_a["id"])
+        self.assertEqual(self.store.get_by_idempotency_key_for_owner("shared-idempotency-01", owner_b)["id"], job_b["id"])
+        self.assertEqual([row["id"] for row in self.store.list_for_owner(owner_a)], [job_a["id"]])
+        with self.assertRaises(JobNotFound):
+            self.store.get_for_owner(job_b["id"], owner_a)
+
+    def test_tenant_child_events_logs_and_orphans_fail_closed(self):
+        from tools.cloud_gateway.job_ownership import JobOwner
+        tenant_a = "33333333-3333-4333-8333-333333333333"
+        tenant_b = "44444444-4444-4444-8444-444444444444"
+        principal_a = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        principal_b = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        owner_a = JobOwner.tenant(tenant_a, principal_a)
+        owner_b = JobOwner.tenant(tenant_b, principal_b)
+        job_a, _ = self.store.create(self.payload, "child-scope-key-01", owner=owner_a)
+        with self.store.db() as db:
+            db.execute(
+                "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
+                (job_a["id"], "private_event", "{}", "2026-12-10T00:00:00+00:00"),
+            )
+            db.execute(
+                "INSERT INTO job_logs(job_id,stream,message,created_at) VALUES(?,?,?,?)",
+                (job_a["id"], "stdout", "tenant A only", "2026-12-10T00:00:00+00:00"),
+            )
+            db.execute(
+                "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
+                ("orphan-job-id", "orphan", "{}", "2026-12-10T00:00:00+00:00"),
+            )
+            db.execute(
+                "INSERT INTO job_logs(job_id,stream,message,created_at) VALUES(?,?,?,?)",
+                ("orphan-job-id", "stdout", "orphan", "2026-12-10T00:00:00+00:00"),
+            )
+        self.assertEqual(self.store.events_for_owner(job_a["id"], owner_a)[0]["event"], "queued")
+        self.assertEqual(self.store.logs_for_owner(job_a["id"], owner_a)[0]["message"], "tenant A only")
+        with self.assertRaises(JobNotFound):
+            self.store.events_for_owner(job_a["id"], owner_b)
+        with self.assertRaises(JobNotFound):
+            self.store.logs_for_owner(job_a["id"], owner_b)
+        with self.assertRaises(JobNotFound):
+            self.store.events_for_owner("orphan-job-id", owner_a)
+        with self.assertRaises(JobNotFound):
+            self.store.logs_for_owner("orphan-job-id", owner_a)
+
+    def test_owner_scope_cannot_be_changed_after_job_creation(self):
+        tenant_a = "55555555-5555-4555-8555-555555555555"
+        tenant_b = "66666666-6666-4666-8666-666666666666"
+        principal_a = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        principal_b = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+        job, _ = self.store.create_for_tenant(
+            self.payload, "immutable-owner-key-01", tenant_id=tenant_a, principal_id=principal_a
+        )
+        import sqlite3
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.store.db() as db:
+                db.execute(
+                    "UPDATE jobs SET tenant_id=?,principal_id=? WHERE id=?",
+                    (tenant_b, principal_b, job["id"]),
+                )
+        self.assertEqual(self.store.get_for_owner(
+            job["id"],
+            __import__("tools.cloud_gateway.job_ownership", fromlist=["JobOwner"]).JobOwner.tenant(tenant_a, principal_a),
+        )["tenant_id"], tenant_a)
+
+    def test_owner_scoped_retry_only_requeues_failed_jobs_with_remaining_budget(self):
+        from tools.cloud_gateway.job_ownership import JobOwner
+        tenant = "77777777-7777-4777-8777-777777777777"
+        principal = "99999999-9999-4999-8999-999999999999"
+        owner = JobOwner.tenant(tenant, principal)
+        job, _ = self.store.create(self.payload, "retry-tenant-key-01", owner=owner)
+        with self.store.db() as db:
+            db.execute("UPDATE jobs SET state='failed',attempt_count=1,max_attempts=3 WHERE id=?", (job["id"],))
+        retried = self.store.retry_for_owner(job["id"], "test-actor", owner)
+        self.assertEqual(retried["state"], "queued")
+        self.assertEqual(self.store.events_for_owner(job["id"], owner)[-1]["event"], "owner_retried_failed")
+        with self.store.db() as db:
+            db.execute("UPDATE jobs SET state='failed',attempt_count=3,max_attempts=3 WHERE id=?", (job["id"],))
+        with self.assertRaises(JobConflict):
+            self.store.retry_for_owner(job["id"], "test-actor", owner)
+
+    def test_existing_owner_schema_is_not_repaired_automatically_at_startup(self):
+        with self.store.db() as db:
+            db.execute("DROP TRIGGER jobs_owner_scope_immutable")
+        with self.assertRaises(JobStoreOwnershipMigrationRequired):
+            JobStore(self.store.path)
 
 if __name__ == "__main__":
     unittest.main()
