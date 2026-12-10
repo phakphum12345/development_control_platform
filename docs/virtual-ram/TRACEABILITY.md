@@ -7,10 +7,10 @@
 | Work item | Requirement area | Planned artifact | Dependency / gate | Current state |
 |---|---|---|---|---|
 | #298 VRAM-00 | Scope, ownership, safety and roadmap | This document set | Parent #230 | OPEN; scope captured |
-| #299 VRAM-01 | Source inventory and architecture map | Source-backed inventory and overlap register | #231, #232, #234, #242, #243, #245, #248, #252 | CLOSED |
-| #301 VRAM-02 | Config schema and typed models | JSON Schema, types, negative fixtures | #299 | CLOSED |
+| #299 VRAM-01 | Source inventory and architecture map | Source-backed inventory and overlap register | #231, #232, #234, #242, #243, #245, #248, #252 | IN_PROGRESS |
+| VRAM-02 | Config schema and typed models | JSON Schema, types, negative fixtures | #299 | NOT STARTED |
 | VRAM-03 | Config persistence and recovery | Repository, revisions, presets, backup/restore | #299, #301, #243 | NOT STARTED |
-| #303 VRAM-04 | Platform capability discovery | Windows/Linux read-only evidence adapters | #299, #301 | IN_PROGRESS; mocked evidence only |
+| VRAM-04 | Platform capability discovery | Windows/Linux read-only probes | #299, #301 | NOT STARTED |
 | VRAM-05 | Preview/validation | Pure planner and typed diff | VRAM-02..04 | NOT STARTED |
 | VRAM-06 | API/CLI/Dashboard | Shared clients and authz/audit | #232, #234, #243, #248, #242 | NOT STARTED |
 | VRAM-07 | Research OS/standalone | Client adapters and packaging | #245 | NOT STARTED |
@@ -63,15 +63,3 @@ Issue #299 must revalidate these findings against refreshed main and record exac
 ## 5. Status discipline
 
 Use DCP-CEEP states PASS, FAIL, SKIPPED, UNKNOWN and IN_PROGRESS. Never convert missing evidence into PASS. A document, planned issue, code search result or hosted unit test alone does not prove runtime support or host acceptance.
-
-
-## 6. Read-only discovery checkpoint — 2026-12-11
-
-- Current main baseline: `bce968198d623c6c95924616ed7f3b5d7662bdb4`.
-- #299 inventory and #301 typed contract are CLOSED.
-- #303 implementation is on `feature/vram-readonly-discovery-20261211`; it is independent of the in-progress #302 repository slice.
-- Linux adapters read only `/proc/meminfo`, `/proc/swaps`, `/proc/pressure/memory` and `/sys/block/zram*/disksize`.
-- Windows adapter uses the read-only `GlobalMemoryStatusEx` API; pagefile capacity is explicitly an estimate from the commit-limit delta.
-- SSD health and remote-device evidence remain UNKNOWN.
-- CI tests use injected in-memory fixtures only. No real host probe was executed; platform host acceptance remains pending review and a separately authorized safe test environment.
-- #243 remains open and is not bypassed by this discovery slice.
