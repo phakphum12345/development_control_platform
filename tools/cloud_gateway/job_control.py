@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .job_ownership import (
+    JOB_OWNER_MIGRATION_CHECKSUM, JOB_OWNER_MIGRATION_ID,
     JobOwner, JobStoreOwnershipMigrationRequired,
     ensure_job_owner_schema, scoped_idempotency_key,
 )
@@ -33,6 +34,7 @@ class JobStore:
     def __init__(self, path="dcp-jobs.sqlite3"):
         self.path = str(path)
         self.lock = threading.RLock()
+        database_existed = Path(self.path).is_file() and Path(self.path).stat().st_size > 0
         prepare_private_sqlite_file(self.path)
         with self.db() as db:
             db.executescript("""
@@ -87,8 +89,38 @@ class JobStore:
             db.execute("CREATE INDEX IF NOT EXISTS jobs_retry_idx ON jobs(state,retry_after,created_at)")
             owner_columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}
             self.ownership_ready = {"owner_kind", "tenant_id", "principal_id"}.issubset(owner_columns)
-            if self.ownership_ready:
+            if self.ownership_ready and not database_existed:
+                # Fresh database initialization is distinct from migrating an
+                # existing legacy database. Existing databases are read-only here.
                 ensure_job_owner_schema(db)
+            elif self.ownership_ready:
+                ledger = db.execute(
+                    "SELECT checksum FROM job_store_migrations WHERE migration_id=?",
+                    (JOB_OWNER_MIGRATION_ID,),
+                ).fetchone()
+                if ledger is None:
+                    raise JobStoreOwnershipMigrationRequired(
+                        "JobStore owner migration ledger is missing; run the explicit offline migration"
+                    )
+                if ledger["checksum"] != JOB_OWNER_MIGRATION_CHECKSUM:
+                    raise RuntimeError("JobStore owner migration checksum mismatch")
+                objects = {
+                    (row["type"], row["name"])
+                    for row in db.execute(
+                        "SELECT type,name FROM sqlite_master WHERE name IN "
+                        "('jobs_owner_recent_idx','jobs_owner_state_idx',"
+                        "'jobs_owner_scope_insert','jobs_owner_scope_update','jobs_owner_scope_immutable')"
+                    )
+                }
+                required_objects = {
+                    ("index", "jobs_owner_recent_idx"), ("index", "jobs_owner_state_idx"),
+                    ("trigger", "jobs_owner_scope_insert"), ("trigger", "jobs_owner_scope_update"),
+                    ("trigger", "jobs_owner_scope_immutable"),
+                }
+                if not required_objects.issubset(objects):
+                    raise JobStoreOwnershipMigrationRequired(
+                        "JobStore owner schema is incomplete; run the explicit offline migration"
+                    )
 
     @contextmanager
     def db(self):
@@ -283,7 +315,10 @@ class JobStore:
         scoped_idem = scoped_idempotency_key(owner, idempotency_key)
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            old = db.execute("SELECT * FROM jobs WHERE idem=?", (scoped_idem,)).fetchone()
+            old = db.execute(
+                "SELECT * FROM jobs WHERE idem=? AND owner_kind=? AND tenant_id IS ?",
+                (scoped_idem, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
             if old:
                 if old["fingerprint"] != fingerprint:
                     raise JobConflict("Idempotency key conflict")
