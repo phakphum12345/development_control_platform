@@ -27,7 +27,7 @@ from .store import LifecycleConflict, RunnerStore
 from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
-from .job_control import JobConflict, JobNotFound, JobStore
+from .job_control import JobConflict, JobNotFound, JobOwner, JobStore
 from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
 from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
@@ -1097,7 +1097,7 @@ def make_handler(
                     grants.reserve_job(request["authorization_id"], job_id=job_id)
                     try:
                         job, created = jobs.create(
-                            job_payload, scoped_key, job_id=job_id
+                            job_payload, scoped_key, owner=JobOwner.platform(), job_id=job_id
                         )
                     except Exception:
                         grants.revoke(request["authorization_id"])
@@ -1501,7 +1501,7 @@ def make_handler(
                             if target in ("build_static_web", "test_static_web") and framework != "Static HTML/CSS/JS":
                                 return self.send_json(409, {"error": "selected project is not a detected static web project"})
 
-                            row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""))
+                            row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""), owner=JobOwner.platform())
                             return self.send_json(202 if created else 200, self.public_job(row))
                         repository = payload.get("repository")
                         authorizer = getattr(service, "repository_authorizer", None)
