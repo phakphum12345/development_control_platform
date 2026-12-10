@@ -1523,7 +1523,7 @@ def make_handler(
                             raise PolicyDenied("Commit could not be verified", 503)
                         if not isinstance(resolved, dict) or resolved.get("commit_sha") != payload.get("commit_sha"):
                             raise PolicyDenied("Commit SHA does not resolve in the selected repository", 403)
-                        row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""))
+                        row, created = jobs.create(payload, self.headers.get("Idempotency-Key", ""), owner=JobOwner.platform())
                         return self.send_json(202 if created else 200, self.public_job(row))
                     suffix = path[len("/api/jobs/"):]
                     resume_match = re.fullmatch(r"([0-9a-f-]{36})/resume", suffix)
