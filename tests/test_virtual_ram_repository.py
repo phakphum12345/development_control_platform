@@ -176,6 +176,7 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         self.repository.save(self.config(1), expected_revision=0)
         with closing(sqlite3.connect(self.database)) as connection:
             connection.execute("CREATE TABLE unrelated_data(payload TEXT)")
+            connection.commit()
         with self.assertRaises(VirtualRAMBackupError):
             self.repository.backup(self.root / "unexpected-object.backup.sqlite3")
 
