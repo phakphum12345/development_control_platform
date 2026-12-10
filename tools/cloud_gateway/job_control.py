@@ -349,15 +349,6 @@ class JobStore:
         owner = JobOwner.tenant(tenant_id, principal_id)
         return self.create(payload, idempotency_key, owner=owner, job_id=job_id)
 
-    def get_by_idempotency_key(self, idempotency_key):
-        """Return the existing durable Job for a validated idempotency key, if any."""
-        if not isinstance(idempotency_key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,200}", idempotency_key):
-            raise ValueError("Invalid Idempotency-Key")
-        with self.lock, self.db() as db:
-            return self._decode(
-                db.execute("SELECT * FROM jobs WHERE idem=?", (idempotency_key,)).fetchone()
-            )
-
     def get(self, job_id):
         with self.lock, self.db() as db:
             return self._decode(db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone())
