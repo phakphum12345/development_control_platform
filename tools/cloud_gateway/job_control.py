@@ -707,7 +707,7 @@ class JobStore:
                 placeholders = ",".join("?" for _ in allowed_targets)
                 row = db.execute(
                     f"SELECT * FROM jobs WHERE owner_kind IN ('tenant','platform') "
-                    "AND state IN ('queued','retry_wait') AND target IN ({placeholders}) "
+                    f"AND state IN ('queued','retry_wait') AND target IN ({placeholders}) "
                     "AND (retry_after IS NULL OR retry_after<=?) ORDER BY created_at,id LIMIT 1",
                     (*allowed_targets, current.isoformat()),
                 ).fetchone()
