@@ -1,10 +1,12 @@
 """Tests for isolated Virtual RAM configuration persistence and recovery."""
 import copy
+import sqlite3
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 
+from tools.virtual_ram.contract import config_digest
 from tools.virtual_ram.repository import (
     VirtualRAMBackupError,
     VirtualRAMConfigRepository,
@@ -51,10 +53,10 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         saved = self.repository.save(self.config(1), expected_revision=0)
         loaded = self.repository.load(VALID["config_id"])
         self.assertEqual(loaded, saved)
-        self.assertEqual(self.repository.list_history(VALID["config_id"])[0]["digest"],
-                         self.repository.load_preset("not-created")["digest"]
-                         if self.repository.load_preset("not-created") else
-                         self.repository.list_history(VALID["config_id"])[0]["digest"])
+        self.assertEqual(
+            self.repository.list_history(VALID["config_id"])[0]["digest"],
+            config_digest(loaded),
+        )
 
     def test_stale_revision_is_rejected_without_overwriting_current_value(self):
         self.repository.save(self.config(1), expected_revision=0)
@@ -158,7 +160,6 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
 
     def test_database_contains_only_vram_configuration_domains(self):
         self.repository.save(self.config(1), expected_revision=0)
-        import sqlite3
         with sqlite3.connect(self.database) as connection:
             tables = {
                 row[0] for row in connection.execute(
