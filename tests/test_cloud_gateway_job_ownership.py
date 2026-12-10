@@ -1,5 +1,6 @@
 """Offline JobStore ownership migration tests using disposable SQLite databases."""
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,7 +16,7 @@ from tools.cloud_gateway.job_ownership import (
 class JobStoreOwnershipMigrationTests(unittest.TestCase):
     def make_legacy_database(self, directory, *, partial_owner=False):
         path = Path(directory) / "jobs.sqlite3"
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             owner_column = ", owner_kind TEXT" if partial_owner else ""
             db.execute(
                 "CREATE TABLE jobs (id TEXT PRIMARY KEY, idem TEXT UNIQUE NOT NULL, "
@@ -38,7 +39,7 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             self.assertTrue(migrate_job_store_ownership(str(path)))
             backup = Path(str(path) + ".pre-tenant-ownership.bak")
             self.assertTrue(backup.is_file())
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 owner = db.execute(
                     "SELECT owner_kind,tenant_id,principal_id FROM jobs WHERE id='legacy-job-1'"
                 ).fetchone()
@@ -47,7 +48,7 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
                     (JOB_OWNER_MIGRATION_ID,),
                 ).fetchone()
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            with sqlite3.connect(backup) as db:
+            with closing(sqlite3.connect(backup)) as db, db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(
                     db.execute("SELECT COUNT(*) FROM jobs WHERE id='legacy-job-1'").fetchone()[0], 1
@@ -63,7 +64,7 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             backup.write_text("preserve existing backup", encoding="utf-8")
             with self.assertRaises(FileExistsError):
                 migrate_job_store_ownership(str(path))
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             self.assertNotIn("owner_kind", columns)
             self.assertEqual(backup.read_text(encoding="utf-8"), "preserve existing backup")
@@ -77,13 +78,13 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(RuntimeError, "simulated migration interruption"):
                     migrate_job_store_ownership(str(path))
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
                 self.assertEqual(db.execute("SELECT state FROM jobs WHERE id='legacy-job-1'").fetchone()[0], "queued")
             self.assertNotIn("owner_kind", columns)
             backup = Path(str(path) + ".pre-tenant-ownership.bak")
             self.assertTrue(backup.is_file())
-            with sqlite3.connect(backup) as db:
+            with closing(sqlite3.connect(backup)) as db, db:
                 self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
     def test_partial_owner_schema_requires_manual_recovery(self):
@@ -97,7 +98,7 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_legacy_database(directory)
             self.assertTrue(migrate_job_store_ownership(str(path)))
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute(
                     "UPDATE job_store_migrations SET checksum='bad' WHERE migration_id=?",
                     (JOB_OWNER_MIGRATION_ID,),
