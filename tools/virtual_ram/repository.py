@@ -1,0 +1,352 @@
+"""Isolated SQLite persistence for inert Virtual RAM configuration.
+
+This repository stores configuration, bounded revision history and named Custom
+presets only. It never probes hosts or applies ZRAM, swap, pagefile or cache changes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from .contract import (
+    SCHEMA_VERSION,
+    VirtualRAMConfigError,
+    canonical_config_json,
+    config_digest,
+    parse_config,
+    validate_config,
+)
+
+_REPOSITORY_SCHEMA_VERSION = 1
+_PRESET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")
+_DEFAULT_HISTORY_LIMIT = 20
+
+
+class VirtualRAMRepositoryError(RuntimeError):
+    """Base error for isolated VRAM repository operations."""
+
+
+class VirtualRAMRevisionConflict(VirtualRAMRepositoryError):
+    """Raised when an optimistic revision does not match stored state."""
+
+
+class VirtualRAMBackupError(VirtualRAMRepositoryError):
+    """Raised when a configuration-only backup is invalid or unsafe."""
+
+
+class VirtualRAMConfigRepository:
+    """SQLite-backed configuration repository, isolated from DCP operational stores."""
+
+    def __init__(self, database_path: str | os.PathLike[str], history_limit: int = _DEFAULT_HISTORY_LIMIT):
+        if isinstance(history_limit, bool) or not isinstance(history_limit, int) or not 1 <= history_limit <= 100:
+            raise ValueError("history_limit must be an integer between 1 and 100")
+        self.database_path = Path(database_path).expanduser().absolute()
+        self.history_limit = history_limit
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=10, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 10000")
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS repository_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS configurations (
+                    config_id TEXT PRIMARY KEY,
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    config_json TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    updated_at_ns INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS configuration_history (
+                    config_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL CHECK (revision >= 1),
+                    config_json TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    created_at_ns INTEGER NOT NULL,
+                    PRIMARY KEY (config_id, revision)
+                );
+                CREATE TABLE IF NOT EXISTS custom_presets (
+                    name TEXT PRIMARY KEY,
+                    config_id TEXT NOT NULL,
+                    config_json TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    updated_at_ns INTEGER NOT NULL
+                );
+                """
+            )
+            row = connection.execute(
+                "SELECT value FROM repository_meta WHERE key = 'schema_version'"
+            ).fetchone()
+            if row is None:
+                connection.execute(
+                    "INSERT INTO repository_meta(key, value) VALUES('schema_version', ?)",
+                    (str(_REPOSITORY_SCHEMA_VERSION),),
+                )
+            elif row["value"] != str(_REPOSITORY_SCHEMA_VERSION):
+                raise VirtualRAMRepositoryError("unsupported VRAM repository schema version")
+
+    @staticmethod
+    def _decode_and_verify(config_json: str, expected_digest: str) -> dict[str, Any]:
+        try:
+            value = json.loads(config_json)
+            canonical = canonical_config_json(value)
+            digest = config_digest(value)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            raise VirtualRAMRepositoryError("stored VRAM configuration is invalid") from exc
+        if canonical != config_json or digest != expected_digest:
+            raise VirtualRAMRepositoryError("stored VRAM configuration digest mismatch")
+        return value
+
+    def load(self, config_id: str) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT config_json, digest FROM configurations WHERE config_id = ?",
+                (config_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._decode_and_verify(row["config_json"], row["digest"])
+
+    def save(self, config: Any, expected_revision: int) -> dict[str, Any]:
+        """Save revision expected_revision+1, rejecting stale writers atomically."""
+        value = validate_config(config)
+        if isinstance(expected_revision, bool) or not isinstance(expected_revision, int) or expected_revision < 0:
+            raise ValueError("expected_revision must be a non-negative integer")
+        next_revision = expected_revision + 1
+        if value["revision"] != next_revision:
+            raise VirtualRAMConfigError("config revision must equal expected_revision + 1")
+        config_json = canonical_config_json(value)
+        digest = config_digest(value)
+        now = time.time_ns()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                current = connection.execute(
+                    "SELECT revision FROM configurations WHERE config_id = ?",
+                    (value["config_id"],),
+                ).fetchone()
+                actual_revision = current["revision"] if current else 0
+                if actual_revision != expected_revision:
+                    raise VirtualRAMRevisionConflict(
+                        f"expected revision {expected_revision}, found {actual_revision}"
+                    )
+                connection.execute(
+                    """
+                    INSERT INTO configurations(config_id, revision, config_json, digest, updated_at_ns)
+                    VALUES(?, ?, ?, ?, ?)
+                    ON CONFLICT(config_id) DO UPDATE SET
+                        revision=excluded.revision,
+                        config_json=excluded.config_json,
+                        digest=excluded.digest,
+                        updated_at_ns=excluded.updated_at_ns
+                    """,
+                    (value["config_id"], next_revision, config_json, digest, now),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO configuration_history(config_id, revision, config_json, digest, created_at_ns)
+                    VALUES(?, ?, ?, ?, ?)
+                    """,
+                    (value["config_id"], next_revision, config_json, digest, now),
+                )
+                connection.execute(
+                    """
+                    DELETE FROM configuration_history
+                    WHERE config_id = ? AND revision NOT IN (
+                        SELECT revision FROM configuration_history
+                        WHERE config_id = ? ORDER BY revision DESC LIMIT ?
+                    )
+                    """,
+                    (value["config_id"], value["config_id"], self.history_limit),
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return value
+
+    def list_history(self, config_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT revision, config_json, digest, created_at_ns
+                FROM configuration_history WHERE config_id = ?
+                ORDER BY revision DESC
+                """,
+                (config_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            value = self._decode_and_verify(row["config_json"], row["digest"])
+            result.append({
+                "revision": row["revision"],
+                "config": value,
+                "digest": row["digest"],
+                "created_at_ns": row["created_at_ns"],
+            })
+        return result
+
+    def rollback(self, config_id: str, target_revision: int, expected_revision: int) -> dict[str, Any]:
+        """Restore prior content as a new revision; history remains monotonic."""
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT config_json, digest FROM configuration_history
+                WHERE config_id = ? AND revision = ?
+                """,
+                (config_id, target_revision),
+            ).fetchone()
+        if row is None:
+            raise VirtualRAMRepositoryError("requested rollback revision is unavailable")
+        restored = self._decode_and_verify(row["config_json"], row["digest"])
+        restored["revision"] = expected_revision + 1
+        return self.save(restored, expected_revision)
+
+    @staticmethod
+    def _validate_preset_name(name: str) -> None:
+        if not isinstance(name, str) or not _PRESET_NAME.fullmatch(name):
+            raise ValueError("preset name must be 1-64 safe ASCII characters")
+
+    def save_preset(self, name: str, config: Any) -> dict[str, Any]:
+        """Create or replace a named Custom preset without changing active config."""
+        self._validate_preset_name(name)
+        value = validate_config(config)
+        config_json = canonical_config_json(value)
+        digest = config_digest(value)
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO custom_presets(name, config_id, config_json, digest, updated_at_ns)
+                VALUES(?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    config_id=excluded.config_id,
+                    config_json=excluded.config_json,
+                    digest=excluded.digest,
+                    updated_at_ns=excluded.updated_at_ns
+                """,
+                (name, value["config_id"], config_json, digest, time.time_ns()),
+            )
+        return {"name": name, "config": value, "digest": digest}
+
+    def load_preset(self, name: str) -> dict[str, Any] | None:
+        self._validate_preset_name(name)
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT config_json, digest FROM custom_presets WHERE name = ?",
+                (name,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "name": name,
+            "config": self._decode_and_verify(row["config_json"], row["digest"]),
+            "digest": row["digest"],
+        }
+
+    def list_presets(self) -> list[str]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT name FROM custom_presets ORDER BY name").fetchall()
+        return [row["name"] for row in rows]
+
+    def delete_preset(self, name: str) -> bool:
+        self._validate_preset_name(name)
+        with self._connect() as connection:
+            cursor = connection.execute("DELETE FROM custom_presets WHERE name = ?", (name,))
+        return cursor.rowcount == 1
+
+    def backup(self, destination: str | os.PathLike[str]) -> Path:
+        """Create a collision-safe SQLite backup containing VRAM config data only."""
+        target = Path(destination).expanduser().absolute()
+        if target == self.database_path:
+            raise VirtualRAMBackupError("backup destination must differ from repository database")
+        if target.exists():
+            raise VirtualRAMBackupError("backup destination already exists")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        os.close(fd)
+        os.unlink(temporary_name)
+        temporary = Path(temporary_name)
+        try:
+            with self._connect() as source, sqlite3.connect(temporary) as backup:
+                source.backup(backup)
+                result = backup.execute("PRAGMA integrity_check").fetchone()[0]
+                if result != "ok":
+                    raise VirtualRAMBackupError("backup integrity check failed")
+                self._verify_database(backup)
+            if target.exists():
+                raise VirtualRAMBackupError("backup destination appeared during backup")
+            os.replace(temporary, target)
+            return target
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+
+    @staticmethod
+    def _verify_database(connection: sqlite3.Connection) -> None:
+        version = connection.execute(
+            "SELECT value FROM repository_meta WHERE key = 'schema_version'"
+        ).fetchone()
+        if version is None or version[0] != str(_REPOSITORY_SCHEMA_VERSION):
+            raise VirtualRAMBackupError("backup repository schema is missing or unsupported")
+        for row in connection.execute("SELECT config_json, digest FROM configurations"):
+            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+        for row in connection.execute("SELECT config_json, digest FROM configuration_history"):
+            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+        for row in connection.execute("SELECT config_json, digest FROM custom_presets"):
+            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+
+    @classmethod
+    def restore_backup(
+        cls,
+        backup_path: str | os.PathLike[str],
+        destination_database: str | os.PathLike[str],
+        history_limit: int = _DEFAULT_HISTORY_LIMIT,
+    ) -> "VirtualRAMConfigRepository":
+        """Restore a verified config-only backup into a new, non-existing repository."""
+        source_path = Path(backup_path).expanduser().absolute()
+        target = Path(destination_database).expanduser().absolute()
+        if source_path == target:
+            raise VirtualRAMBackupError("restore destination must differ from backup source")
+        if not source_path.is_file():
+            raise VirtualRAMBackupError("backup source does not exist")
+        if target.exists():
+            raise VirtualRAMBackupError("restore destination already exists")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".restore", dir=target.parent)
+        os.close(fd)
+        os.unlink(temporary_name)
+        temporary = Path(temporary_name)
+        try:
+            with sqlite3.connect(f"file:{source_path.as_posix()}?mode=ro", uri=True) as source:
+                if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise VirtualRAMBackupError("backup integrity check failed")
+                cls._verify_database(source)
+                with sqlite3.connect(temporary) as destination:
+                    source.backup(destination)
+                    if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise VirtualRAMBackupError("restored database integrity check failed")
+                    cls._verify_database(destination)
+            if target.exists():
+                raise VirtualRAMBackupError("restore destination appeared during restore")
+            os.replace(temporary, target)
+            return cls(target, history_limit=history_limit)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
