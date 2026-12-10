@@ -51,7 +51,7 @@ _JOB_OWNER_MIGRATION_SPEC = (
     "jobs.owner_kind:tenant|platform|quarantined;"
     "jobs.tenant_id:nullable; jobs.principal_id:nullable;"
     "legacy_rows=quarantined; tenant_owner_requires_tenant_and_principal;"
-    "platform_and_quarantined_forbid_tenant_and_principal;owner_scope_immutable"
+    "platform_and_quarantined_forbid_tenant_and_principal;owner_scope_immutable;canonical_uuid_shape"
 )
 JOB_OWNER_MIGRATION_CHECKSUM = hashlib.sha256(_JOB_OWNER_MIGRATION_SPEC.encode("utf-8")).hexdigest()
 
@@ -73,9 +73,10 @@ def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
     db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_insert
         BEFORE INSERT ON jobs
-        WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
+        WHEN NEW.owner_kind IS NULL OR NEW.owner_kind NOT IN ('tenant','platform','quarantined')
           OR (NEW.owner_kind='tenant' AND
-              (NEW.tenant_id IS NULL OR NEW.tenant_id='' OR NEW.principal_id IS NULL OR NEW.principal_id=''))
+              (NEW.tenant_id IS NULL OR NEW.tenant_id NOT GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+               OR NEW.principal_id IS NULL OR NEW.principal_id NOT GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
@@ -83,9 +84,10 @@ def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
     db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_update
         BEFORE UPDATE OF owner_kind,tenant_id,principal_id ON jobs
-        WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
+        WHEN NEW.owner_kind IS NULL OR NEW.owner_kind NOT IN ('tenant','platform','quarantined')
           OR (NEW.owner_kind='tenant' AND
-              (NEW.tenant_id IS NULL OR NEW.tenant_id='' OR NEW.principal_id IS NULL OR NEW.principal_id=''))
+              (NEW.tenant_id IS NULL OR NEW.tenant_id NOT GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
+               OR NEW.principal_id IS NULL OR NEW.principal_id NOT GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
