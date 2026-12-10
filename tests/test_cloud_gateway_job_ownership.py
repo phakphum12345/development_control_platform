@@ -133,5 +133,50 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
                 migrate_job_store_ownership(str(path))
 
 
+    def test_verified_backup_restores_to_isolated_disposable_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_legacy_database(directory)
+            self.assertTrue(migrate_job_store_ownership(str(path)))
+
+            backup_path = Path(str(path) + ".pre-tenant-ownership.bak")
+            restored_path = Path(directory) / "restored-jobs.sqlite3"
+            self.assertNotEqual(path.resolve(), restored_path.resolve())
+            self.assertFalse(restored_path.exists())
+
+            with closing(sqlite3.connect(backup_path)) as backup_db, closing(
+                sqlite3.connect(restored_path)
+            ) as restored_db:
+                backup_db.backup(restored_db)
+                self.assertEqual(
+                    restored_db.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+                )
+                restored_columns = {
+                    row[1] for row in restored_db.execute("PRAGMA table_info(jobs)")
+                }
+                self.assertNotIn("owner_kind", restored_columns)
+                restored_job = restored_db.execute(
+                    "SELECT id,state,repository FROM jobs WHERE id='legacy-job-1'"
+                ).fetchone()
+
+            self.assertEqual(restored_job, ("legacy-job-1", "queued", "org/repo"))
+
+            # The restore target is separate: the migrated source must retain
+            # its quarantine state and ownership migration ledger.
+            with closing(sqlite3.connect(path)) as migrated_db, migrated_db:
+                migrated_owner = migrated_db.execute(
+                    "SELECT owner_kind,tenant_id,principal_id FROM jobs WHERE id='legacy-job-1'"
+                ).fetchone()
+                migration_count = migrated_db.execute(
+                    "SELECT COUNT(*) FROM job_store_migrations WHERE migration_id=?",
+                    (JOB_OWNER_MIGRATION_ID,),
+                ).fetchone()[0]
+                self.assertEqual(
+                    migrated_db.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+                )
+
+            self.assertEqual(migrated_owner, ("quarantined", None, None))
+            self.assertEqual(migration_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
