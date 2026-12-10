@@ -50,7 +50,7 @@ class VirtualRAMDiscoveryTests(unittest.TestCase):
         self.assertEqual(by_id["physical_ram_monitor"].value["total_bytes"], 16384000 * 1024)
         self.assertEqual(by_id["linux_zram"].availability, AVAILABLE)
         self.assertEqual(by_id["linux_zram"].value["devices"][0]["device"], "zram0")
-        self.assertEqual(by_id["linux_ssd_swap"].availability, AVAILABLE)
+        self.assertEqual(by_id["linux_ssd_swap"].availability, UNKNOWN)
         self.assertEqual(len(by_id["linux_ssd_swap"].value["entries"]), 1)
         self.assertEqual(by_id["linux_ssd_swap"].value["entries"][0]["filename"], "/swapfile")
         self.assertEqual(by_id["linux_ssd_swap"].value["zram_swap_entries_excluded"], 1)
