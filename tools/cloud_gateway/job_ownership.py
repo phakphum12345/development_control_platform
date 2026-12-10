@@ -51,7 +51,7 @@ _JOB_OWNER_MIGRATION_SPEC = (
     "jobs.owner_kind:tenant|platform|quarantined;"
     "jobs.tenant_id:nullable; jobs.principal_id:nullable;"
     "legacy_rows=quarantined; tenant_owner_requires_tenant_and_principal;"
-    "platform_and_quarantined_forbid_tenant_and_principal"
+    "platform_and_quarantined_forbid_tenant_and_principal;owner_scope_immutable"
 )
 JOB_OWNER_MIGRATION_CHECKSUM = hashlib.sha256(_JOB_OWNER_MIGRATION_SPEC.encode("utf-8")).hexdigest()
 
@@ -73,7 +73,9 @@ def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
     db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_insert
         BEFORE INSERT ON jobs
-        WHEN (NEW.owner_kind='tenant' AND (NEW.tenant_id IS NULL OR NEW.principal_id IS NULL))
+        WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
+          OR (NEW.owner_kind='tenant' AND
+              (NEW.tenant_id IS NULL OR NEW.tenant_id='' OR NEW.principal_id IS NULL OR NEW.principal_id=''))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
@@ -81,10 +83,20 @@ def ensure_job_owner_schema(db: sqlite3.Connection) -> None:
     db.execute("""
         CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_update
         BEFORE UPDATE OF owner_kind,tenant_id,principal_id ON jobs
-        WHEN (NEW.owner_kind='tenant' AND (NEW.tenant_id IS NULL OR NEW.principal_id IS NULL))
+        WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
+          OR (NEW.owner_kind='tenant' AND
+              (NEW.tenant_id IS NULL OR NEW.tenant_id='' OR NEW.principal_id IS NULL OR NEW.principal_id=''))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid job owner scope'); END
+    """)
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS jobs_owner_scope_immutable
+        BEFORE UPDATE OF owner_kind,tenant_id,principal_id ON jobs
+        WHEN OLD.owner_kind IS NOT NEW.owner_kind
+          OR OLD.tenant_id IS NOT NEW.tenant_id
+          OR OLD.principal_id IS NOT NEW.principal_id
+        BEGIN SELECT RAISE(ABORT,'job owner scope is immutable'); END
     """)
     db.execute("CREATE TABLE IF NOT EXISTS job_store_migrations (migration_id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)")
     row = db.execute(
