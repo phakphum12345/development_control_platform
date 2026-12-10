@@ -67,7 +67,7 @@
 11. Post-Merge — ตรวจ merge commit และ main branch
 12. Next Work — เริ่ม Work Package ถัดไปทันทีเมื่อเงื่อนไขครบ
 
-หากพบ FAIL ให้แก้ไขและทดสอบซ้ำก่อนเดินหน้าผ่าน Gate นั้น
+หากพบ FAIL ให้เข้าสู่ Failure Triage และ Root Cause Analysis ตามข้อ 6A ก่อนกำหนดวิธีแก้ไข ห้ามแก้จากการคาดเดา ห้าม retry แบบเดิมโดยไม่เปลี่ยนสมมติฐาน และต้องทดสอบซ้ำก่อนเดินหน้าผ่าน Gate นั้น
 
 ## 5. Resilience Protocol
 
@@ -100,6 +100,82 @@
 เอกสารต้องบอกทั้งสิ่งที่ทำแล้ว สิ่งที่ยังขาด ข้อจำกัด และหลักฐานอ้างอิง
 
 ห้ามเขียนว่า Complete หากยังมี operational acceptance หรือ platform validation ที่ไม่ได้ทำ
+
+## 6A. Failure Triage, Web Research and Documentation Quality Protocol
+
+ข้อกำหนดนี้เป็นส่วนบังคับของทุก Work Package, CI failure, test failure, build/deploy-preview failure, security finding, documentation defect และ acceptance failure ที่อยู่ในขอบเขตงาน
+
+### 6A.1 Failure evidence capture
+
+เมื่อพบ FAIL ให้บันทึกก่อนแก้ไข:
+- Repository, branch, base/head/merge SHA และ PR/Issue ที่เกี่ยวข้อง
+- Workflow run ID, job, step, attempt, runner/OS, runtime/toolchain และ dependency versions (ถ้ามี)
+- คำสั่งหรือขั้นตอนที่ทำให้เกิดปัญหา, exit code, error/stack trace และ log/artifact URL ที่เข้าถึงได้
+- Expected vs actual behavior, acceptance criterion ที่ไม่ผ่าน และผลกระทบ/ขอบเขตที่ได้รับผล
+- การเกิดซ้ำ: deterministic, intermittent/flaky, environment-specific หรือยังไม่ทราบ
+- สถานะ PASS/FAIL/SKIPPED/UNKNOWN/IN_PROGRESS/BLOCKED แยกตามหลักฐานจริง
+
+ห้ามบันทึก secrets, tokens, private keys, personal data หรือข้อมูลอ่อนไหวลง Issue, comment, artifact หรือเอกสารสาธารณะ ให้ redact ก่อนอ้างอิง log
+
+### 6A.2 Root cause before remediation
+
+- แยก observed facts, hypotheses และ confirmed root cause ให้ชัดเจน
+- ไล่จาก failure point ย้อนผ่าน test → caller/route → service → store/schema → configuration/dependency → workflow/runner เมื่อเกี่ยวข้อง
+- ตรวจ regression range, recent commits, version/API changes, environment drift, race/timing, fixture/test isolation และ external service assumptions ตามชนิดปัญหา
+- ระบุหลักฐานที่ยืนยันหรือหักล้างแต่ละสมมติฐาน และระบุ UNKNOWN หากข้อมูลยังไม่พอ
+- แยก root cause ออกจาก symptom และ contributing factors; ห้ามใช้คำว่า root cause เมื่อมีเพียงการคาดเดา
+- หากยังระบุสาเหตุไม่ได้ ให้สร้าง bounded diagnostic task ที่ระบุข้อมูลที่ต้องเก็บและเกณฑ์หยุด ไม่สร้าง fix แบบสุ่ม
+
+### 6A.3 Required website and primary-source research
+
+ก่อนเลือก remediation สำหรับ failure ที่เกี่ยวข้องกับ framework, language/runtime, API, SDK, package, platform, security, protocol, browser, database หรือ CI provider ให้ค้นเอกสารบนเว็บไซต์ตามความจำเป็น โดยเรียงลำดับความน่าเชื่อถือ:
+1. Official product/framework/API documentation และ release notes ของเวอร์ชันที่ใช้งานจริง
+2. Official source repository, issue tracker, changelog และ maintainer discussion
+3. Official security advisories, CVE records และ standards/specifications ที่เกี่ยวข้อง
+4. Vendor/platform documentation และ upstream dependency documentation
+5. แหล่งชุมชน/บทความภายนอก ใช้เป็นเบาะแสเท่านั้นและต้องยืนยันกับแหล่งปฐมภูมิเมื่อเป็นไปได้
+
+สำหรับแต่ละแหล่งที่มีผลต่อการตัดสินใจ ให้บันทึก title, canonical URL, publisher, version/release หรือวันที่เผยแพร่ (ถ้ามี), วันที่เข้าถึง, section/ข้อความที่เกี่ยวข้อง และข้อสรุปที่นำมาใช้ พร้อมแยกข้อเท็จจริงจากข้ออนุมาน
+
+- ตรวจว่าเอกสารตรงกับเวอร์ชัน/runtime/platform ที่ repository ใช้ ไม่ใช้เอกสาร latest แทนเวอร์ชันจริงโดยไม่ตรวจ compatibility
+- ตรวจ deprecation, breaking changes, known issues, security advisories, supported configurations และ migration notes
+- หากแหล่งทางการขัดแย้งกัน ให้บันทึกความขัดแย้งและยึดเอกสารที่ตรงกับเวอร์ชัน/ผลิตภัณฑ์จริง พร้อมระบุความไม่แน่นอน
+- ห้ามสร้าง URL, citation, API behavior หรือข้อสรุปที่ไม่ได้ตรวจสอบ; ห้ามคัดลอกเนื้อหาที่มีลิขสิทธิ์เป็นจำนวนมาก
+- ถ้าไม่มีแหล่งที่เชื่อถือได้หรือเว็บเข้าถึงไม่ได้ ให้ระบุข้อจำกัดและคงสถานะ UNKNOWN/BLOCKED ตามจริง
+
+### 6A.4 Remediation issue quality gate
+
+สร้างหรือปรับปรุง Issue เมื่อ failure ต้องใช้การเปลี่ยนแปลงที่ไม่สามารถแก้จบในรอบปัจจุบัน, ต้องมี dependency/ผู้รับผิดชอบแยก, ต้องมีการตัดสินใจ, หรือเป็น defect ที่ต้องติดตามข้าม PR ห้ามสร้าง Issue ซ้ำ: ค้นหา open/closed Issues และ PR ที่เกี่ยวข้องก่อน แล้วเพิ่มข้อมูลในงานเดิมหากเป็นเรื่องเดียวกัน
+
+ทุก remediation Issue ต้องมี:
+- Title ที่ระบุ subsystem + failure/defect + expected outcome
+- Parent/workstream, dependencies (`Blocked by` / `Blocks`) และ scope ที่รวม/ไม่รวม
+- Failure evidence พร้อม exact SHA, run/job/step, log/artifact links และ reproduction steps
+- Root cause ที่ยืนยันแล้ว หรือสมมติฐานที่ติดป้ายชัดเจนพร้อม diagnostic plan
+- Research references: official docs/source/advisories พร้อม version/date และเหตุผลที่เกี่ยวข้อง
+- User impact, severity/priority และ security/privacy/data-integrity implications
+- Proposed fix และ alternatives ที่พิจารณา รวม risk/compatibility/rollback
+- Atomic implementation tasks และไฟล์/โมดูลที่คาดว่าจะได้รับผล (หากทราบ)
+- Measurable acceptance criteria, positive/negative/regression tests และ platform/version matrix
+- Documentation updates ที่ต้องทำ รวม docs site/source/index และ link validation เมื่อเกี่ยวข้อง
+- Safety boundaries, migration/deployment/host acceptance gates และ explicit non-goals
+- Definition of Done ที่กำหนด exact-head CI, review/security checks และ post-merge verification ตามความเหมาะสม
+
+ห้ามปิด Issue เพียงเพราะสร้าง PR, เพิ่มเอกสาร, workflow ถูก SKIPPED หรือมี workaround; ปิดเมื่อ acceptance criteria ผ่านและมีหลักฐานล่าสุดเท่านั้น
+
+### 6A.5 Documentation and website correction
+
+เมื่อพบเอกสารผิด ล้าสมัย ขาดขั้นตอน ลิงก์เสีย ตัวอย่างไม่ทำงาน หรือขัดแย้งกับ source:
+- แก้ที่ canonical source document ก่อน แล้วปรับ website/navigation/index หรือ generated site source ตามโครงสร้างจริงของ repository
+- ระบุเวอร์ชัน/วันที่/ขอบเขตที่เอกสารใช้ได้ และแยก current, historical, proposal, design-only และ acceptance evidence
+- ตรวจ code/API/config examples กับ implementation หรือ test ที่เกี่ยวข้อง; ห้ามเขียนพฤติกรรมที่ยังไม่ implement ว่าใช้งานได้
+- ตรวจ internal links, anchors, external URLs, spelling/formatting, code blocks และ build/lint ของ docs site เมื่อมี workflow รองรับ
+- หากเว็บไซต์เผยแพร่แยกจาก repository ให้ตรวจสถานะ preview/deploy และ URL ที่เผยแพร่ได้เมื่อมีสิทธิ์และ workflow รองรับ; ห้ามอ้างว่าเผยแพร่แล้วหากยังไม่ได้ตรวจ
+- เก็บ historical audit/checkpoint แบบ append-only; แก้ข้อความที่ stale ด้วยการระบุ superseded/current baseline ไม่เขียนทับหลักฐานในอดีต
+
+### 6A.6 Fix verification and learning loop
+
+หลังแก้ไขให้รันทดสอบที่ reproduce failure ก่อน จากนั้น targeted tests, regression suite และ cross-platform/version checks ที่เกี่ยวข้อง ตรวจ exact head SHA และ workflow results ใหม่ทุกครั้งที่ commit เปลี่ยน หากยัง FAIL ให้กลับไป triage โดยใช้หลักฐานใหม่และเปลี่ยน hypothesis/strategy อย่างมีเหตุผล บันทึกสาเหตุที่แท้จริง, fix, prevention, tests และ documentation changes ใน Issue/PR/continuity ledger
 
 ## 7. Reporting Protocol — ห้ามลดรายละเอียด
 
