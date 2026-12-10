@@ -29,7 +29,7 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
         self.origin = "https://dcp.example.test"
         self.jobs = JobStore(root / "jobs.sqlite3")
         self.artifacts = ArtifactStore(root / "artifacts")
-        self.job, _ = self.jobs.create(
+        self.job, _ = self.jobs.create_platform(
             {"repository": "example/project", "commit_sha": "a" * 40,
              "target": "build_static_web"},
             "artifact-download-job-0001",
