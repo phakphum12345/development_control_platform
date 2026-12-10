@@ -6,6 +6,7 @@ presets only. It never probes hosts or applies ZRAM, swap, pagefile or cache cha
 from __future__ import annotations
 
 import json
+from contextlib import closing
 import os
 import re
 import sqlite3
@@ -59,7 +60,7 @@ class VirtualRAMConfigRepository:
         return connection
 
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(
                 """
@@ -115,7 +116,7 @@ class VirtualRAMConfigRepository:
         return value
 
     def load(self, config_id: str) -> dict[str, Any] | None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT config_json, digest FROM configurations WHERE config_id = ?",
                 (config_id,),
@@ -135,7 +136,7 @@ class VirtualRAMConfigRepository:
         config_json = canonical_config_json(value)
         digest = config_digest(value)
         now = time.time_ns()
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 current = connection.execute(
@@ -183,7 +184,7 @@ class VirtualRAMConfigRepository:
         return value
 
     def list_history(self, config_id: str) -> list[dict[str, Any]]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute(
                 """
                 SELECT revision, config_json, digest, created_at_ns
@@ -205,7 +206,7 @@ class VirtualRAMConfigRepository:
 
     def rollback(self, config_id: str, target_revision: int, expected_revision: int) -> dict[str, Any]:
         """Restore prior content as a new revision; history remains monotonic."""
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             row = connection.execute(
                 """
                 SELECT config_json, digest FROM configuration_history
@@ -230,7 +231,7 @@ class VirtualRAMConfigRepository:
         value = validate_config(config)
         config_json = canonical_config_json(value)
         digest = config_digest(value)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute(
                 """
                 INSERT INTO custom_presets(name, config_id, config_json, digest, updated_at_ns)
@@ -247,7 +248,7 @@ class VirtualRAMConfigRepository:
 
     def load_preset(self, name: str) -> dict[str, Any] | None:
         self._validate_preset_name(name)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             row = connection.execute(
                 "SELECT config_json, digest FROM custom_presets WHERE name = ?",
                 (name,),
@@ -261,13 +262,13 @@ class VirtualRAMConfigRepository:
         }
 
     def list_presets(self) -> list[str]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute("SELECT name FROM custom_presets ORDER BY name").fetchall()
         return [row["name"] for row in rows]
 
     def delete_preset(self, name: str) -> bool:
         self._validate_preset_name(name)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             cursor = connection.execute("DELETE FROM custom_presets WHERE name = ?", (name,))
         return cursor.rowcount == 1
 
@@ -284,7 +285,7 @@ class VirtualRAMConfigRepository:
         os.unlink(temporary_name)
         temporary = Path(temporary_name)
         try:
-            with self._connect() as source, sqlite3.connect(temporary) as backup:
+            with closing(self._connect()) as source, closing(sqlite3.connect(temporary)) as backup:
                 source.backup(backup)
                 result = backup.execute("PRAGMA integrity_check").fetchone()[0]
                 if result != "ok":
@@ -334,11 +335,11 @@ class VirtualRAMConfigRepository:
         os.unlink(temporary_name)
         temporary = Path(temporary_name)
         try:
-            with sqlite3.connect(f"file:{source_path.as_posix()}?mode=ro", uri=True) as source:
+            with closing(sqlite3.connect(f"file:{source_path.as_posix()}?mode=ro", uri=True)) as source:
                 if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise VirtualRAMBackupError("backup integrity check failed")
                 cls._verify_database(source)
-                with sqlite3.connect(temporary) as destination:
+                with closing(sqlite3.connect(temporary)) as destination:
                     source.backup(destination)
                     if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise VirtualRAMBackupError("restored database integrity check failed")
