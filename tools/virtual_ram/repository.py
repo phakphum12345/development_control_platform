@@ -295,6 +295,8 @@ class VirtualRAMConfigRepository:
                 os.link(temporary, target)
             except FileExistsError as exc:
                 raise VirtualRAMBackupError("backup destination appeared during backup") from exc
+            except OSError as exc:
+                raise VirtualRAMBackupError("backup cannot be published safely on this filesystem") from exc
             temporary.unlink()
             return target
         except Exception:
@@ -308,12 +310,15 @@ class VirtualRAMConfigRepository:
         ).fetchone()
         if version is None or version[0] != str(_REPOSITORY_SCHEMA_VERSION):
             raise VirtualRAMBackupError("backup repository schema is missing or unsupported")
-        for row in connection.execute("SELECT config_json, digest FROM configurations"):
-            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
-        for row in connection.execute("SELECT config_json, digest FROM configuration_history"):
-            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
-        for row in connection.execute("SELECT config_json, digest FROM custom_presets"):
-            VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+        try:
+            for row in connection.execute("SELECT config_json, digest FROM configurations"):
+                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+            for row in connection.execute("SELECT config_json, digest FROM configuration_history"):
+                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+            for row in connection.execute("SELECT config_json, digest FROM custom_presets"):
+                VirtualRAMConfigRepository._decode_and_verify(row[0], row[1])
+        except (sqlite3.DatabaseError, VirtualRAMRepositoryError) as exc:
+            raise VirtualRAMBackupError("backup contains invalid or corrupted VRAM configuration data") from exc
 
     @classmethod
     def restore_backup(
@@ -353,6 +358,8 @@ class VirtualRAMConfigRepository:
                 os.link(temporary, target)
             except FileExistsError as exc:
                 raise VirtualRAMBackupError("restore destination appeared during restore") from exc
+            except OSError as exc:
+                raise VirtualRAMBackupError("restore cannot be published safely on this filesystem") from exc
             temporary.unlink()
             return cls(target, history_limit=history_limit)
         except Exception:
