@@ -447,7 +447,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_api_uses_dedicated_identity_and_enforces_worker_ownership(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "c" * 40, "target": "test"},
             "runner-job-key-0001",
         )
@@ -484,7 +484,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         self.assertEqual(self.job_store.logs(job["id"])[0]["message"], "runner connected")
 
     def test_runner_lease_expiry_recovery_reclaims_job_and_fences_old_worker(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "f" * 40, "target": "test"},
             "runner-lease-recovery-01",
         )
@@ -572,7 +572,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
 
 
     def test_same_runner_id_stale_generation_is_rejected_by_gateway_api(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "9" * 40, "target": "test"},
             "runner-same-id-fencing-01",
         )
@@ -643,7 +643,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_cannot_finish_another_workers_job(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "d" * 40, "target": "test"},
             "runner-job-key-0002",
         )
@@ -660,7 +660,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_local_runner_agent_end_to_end_job_receive_status_and_dashboard_visibility(self):
-        job, created = self.job_store.create(
+        job, created = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "e" * 40, "target": "test"},
             "agent-e2e-job-key-001",
         )
@@ -804,7 +804,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
 
 
     def test_runner_artifact_upload_and_authenticated_dashboard_download(self):
-        job, _ = self.job_store.create({
+        job, _ = self.job_store.create_platform({
             "repository": "phakphum12345/generated-A4-pdf",
             "commit_sha": "a" * 40,
             "target": "build",
@@ -846,7 +846,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_registry_dashboard_liveness_and_drain_gates_claim(self):
-        job, _ = self.job_store.create({
+        job, _ = self.job_store.create_platform({
             "repository": "example/private-app", "commit_sha": "f" * 40, "target": "test"
         }, "runner-registry-job-0001")
         client = GatewayClient(RunnerAgentConfig(
@@ -889,7 +889,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         self.assertEqual(claimed["id"], job["id"])
 
     def test_expired_job_without_safe_checkpoint_is_unknown_until_owner_resume(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "e" * 40, "target": "test"},
             "runner-unknown-reconcile-01",
         )
