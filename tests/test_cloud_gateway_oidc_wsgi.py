@@ -96,7 +96,9 @@ class OIDCWSGITests(unittest.TestCase):
         self.assertEqual(result["status"], "200 OK")
         payload = __import__("json").loads(body)
         self.assertTrue(payload["authenticated"])
-        self.assertEqual(payload["csrfToken"], "csrf-1")\n        self.assertEqual(payload["user"]["principalId"], "p1")\n        self.assertEqual(payload["user"]["personalTenantId"], "t1")
+        self.assertEqual(payload["csrfToken"], "csrf-1")
+        self.assertEqual(payload["user"]["principalId"], "p1")
+        self.assertEqual(payload["user"]["personalTenantId"], "t1")
         self.assertNotIn("access_token", payload)
 
     def test_logout_requires_same_origin_and_csrf(self):
