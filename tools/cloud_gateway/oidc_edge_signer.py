@@ -143,7 +143,7 @@ class OIDCProxyIdentitySigner:
         message = "\n".join(("dcp-edge-session", subject, session_id, expires)).encode("utf-8")
         return hmac.new(self.secret, message, hashlib.sha256).hexdigest()
 
-    def _existing_session(self, cookie_value: str, subject: str, now: int):
+    def _existing_session(self, cookie_value: str, subject: str, groups, now: int):
         if not isinstance(cookie_value, str) or len(cookie_value) > 256:
             return None
         parts = cookie_value.split(".")
@@ -169,6 +169,15 @@ class OIDCProxyIdentitySigner:
         except Exception as exc:
             raise OIDCAssertionError("Durable edge-session store is unavailable") from exc
         if durable is None or int(durable["expires_at"]) != expiry:
+            return None
+        current_role = map_oidc_gateway_role(groups, self.owner_groups, self.operator_groups)
+        if durable.get("platform_role") != current_role:
+            try:
+                self.session_store.revoke_session(
+                    session_id, issuer=self.issuer, audience=self.audience, now=now,
+                )
+            except Exception as exc:
+                raise OIDCAssertionError("Unable to revoke stale edge-session authority") from exc
             return None
         return session_id
 
@@ -282,7 +291,7 @@ class OIDCProxyIdentitySigner:
         subject, groups = identity
         cookies = self._cookie_values(cookie_header)
         session_id = self._existing_session(
-            cookies.get(self.session_cookie_name, ""), subject, now
+            cookies.get(self.session_cookie_name, ""), subject, groups, now
         )
         set_cookie = None
         if session_id is None:
