@@ -31,7 +31,7 @@ def ev(capability_id, availability=AVAILABLE, observed=NOW):
     envelope = sign_evidence(item, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
         issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
         tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
-    return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}).verify(
+    return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}, max_age_seconds=86400, max_future_skew_seconds=7200).verify(
         envelope, expected_tenant_id="tenant-01", expected_device_id="device-01",
         expected_platform="Linux", now_utc=NOW)
 
