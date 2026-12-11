@@ -157,6 +157,22 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         )
         self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
 
+    def test_existing_cookie_fails_closed_when_durable_store_is_unavailable(self):
+        bridge = signer()
+        first = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        parsed = SimpleCookie()
+        parsed.load(first["Set-Cookie"])
+        cookie_value = parsed["__Host-dcp_edge_session"].value
+        def unavailable(*args, **kwargs):
+            raise RuntimeError("identity store unavailable")
+        bridge.session_store.get_session = unavailable
+        with self.assertRaises(OIDCAssertionError):
+            bridge.authorize(
+                "GET", "/api/auth/session",
+                COOKIE + "; __Host-dcp_edge_session=" + cookie_value,
+                now_epoch=NOW + 1,
+            )
+
     def test_verified_platform_role_change_revokes_old_session(self):
         bridge = signer()
         first = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
