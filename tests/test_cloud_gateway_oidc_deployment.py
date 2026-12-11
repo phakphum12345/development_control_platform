@@ -54,6 +54,15 @@ class OIDCDeploymentFactoryTests(unittest.TestCase):
             self.build(env)
 
 
+    def test_requires_distinct_identity_database_path(self):
+        env = dict(self.env, DCP_IDENTITY_DB_PATH=self.env["DCP_OIDC_SESSION_DB_PATH"])
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+        env = dict(self.env)
+        del env["DCP_IDENTITY_DB_PATH"]
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+
     def test_requires_unique_explicit_environment_id(self):
         env = dict(self.env)
         del env["DCP_OIDC_ENVIRONMENT_ID"]
