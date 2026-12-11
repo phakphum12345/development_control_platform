@@ -164,6 +164,8 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.close()
         legacy_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
+        with self.assertRaises(OIDCSessionError):
+            legacy_store.rotate_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001)
         self.assertTrue(migrate_oidc_session_database(database))
         self.assertTrue(migrate_oidc_session_audience_database(database))
         self.assertTrue(migrate_oidc_session_identity_database(database))
