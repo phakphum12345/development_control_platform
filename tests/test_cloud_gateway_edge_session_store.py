@@ -94,6 +94,19 @@ class EdgeSessionStoreTests(unittest.TestCase):
                 membership_id=self.identity.membership_id, now=NOW,
             )
 
+    def test_canonical_principal_must_match_exact_verified_issuer_and_subject(self):
+        with self.connection_factory() as db:
+            other = resolve_verified_identity(
+                db, issuer=ISSUER, subject="different-verified-subject", now=NOW + 1,
+            )
+        with self.assertRaises(EdgeSessionUnavailable):
+            self.store.create_session(
+                issuer=ISSUER, audience=AUDIENCE, subject=SUBJECT,
+                platform_role="owner", principal_id=other.principal_id,
+                tenant_id=other.tenant_id, membership_id=other.membership_id,
+                now=NOW + 2,
+            )
+
     def test_unmigrated_database_is_not_modified_or_auto_migrated(self):
         missing_schema = str(Path(self.temp.name) / "not-migrated.sqlite3")
         db = sqlite3.connect(missing_schema, isolation_level=None)
