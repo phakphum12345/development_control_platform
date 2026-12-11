@@ -28,6 +28,12 @@ _AUDIENCE_COLUMNS = {
     **_CURRENT_COLUMNS,
     "audience": ("TEXT", 0, 0),
 }
+_IDENTITY_COLUMNS = {
+    **_AUDIENCE_COLUMNS,
+    "principal_id": ("TEXT", 0, 0),
+    "tenant_id": ("TEXT", 0, 0),
+    "membership_id": ("TEXT", 0, 0),
+}
 
 
 def _without_sql_comments(statement: str) -> str:
@@ -66,7 +72,8 @@ def _without_sql_comments(statement: str) -> str:
             index += 1
             continue
         if char == "-" and next_char == "-":
-            newline = statement.find("\n", index + 2)
+            newline = statement.find("
+", index + 2)
             index = length if newline < 0 else newline + 1
             result.append(" ")
             continue
@@ -146,7 +153,7 @@ def _has_supported_role_check(statement: str) -> bool:
                for pos in range(len(tokens) - len(expected) + 1))
 
 def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: bool,
-                                  require_audience: bool = False) -> None:
+                                  require_audience: bool = False, require_identity: bool = False) -> None:
     """Reject unknown or malformed session schemas without changing the database."""
     rows = db.execute("PRAGMA table_info(oidc_sessions)").fetchall()
     if not rows:
@@ -155,7 +162,8 @@ def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: boo
         row[1]: (str(row[2]).upper(), int(row[3]), int(row[5]))
         for row in rows
     }
-    expected = (_AUDIENCE_COLUMNS if require_audience else
+    expected = (_IDENTITY_COLUMNS if require_identity else
+                _AUDIENCE_COLUMNS if require_audience else
                 _CURRENT_COLUMNS if require_issuer else _LEGACY_COLUMNS)
     if actual != expected:
         raise RuntimeError("oidc_sessions schema does not match the supported legacy/current contract")
@@ -271,23 +279,6 @@ def migrate_oidc_session_audience_database(database: str) -> bool:
     return True
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", required=True, help="Existing DCP OIDC SQLite database")
-    parser.add_argument("--audience", action="store_true", help="Add audience to an issuer-bound schema")\n    parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
-    args = parser.parse_args()
-    changed = (migrate_oidc_session_audience_database(args.database) if args.audience
-               else migrate_oidc_session_database(args.database))
-    print(("audience column added; legacy sessions remain unauthenticated" if args.audience
-           else "issuer column added; legacy sessions remain unauthenticated") if changed
-          else ("audience column already exists; no changes made" if args.audience
-                else "issuer column already exists; no changes made"))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-
 def migrate_oidc_session_identity_database(database: str) -> bool:
     """Explicit offline additive migration; legacy sessions remain unauthenticated."""
     if not isinstance(database, str) or not database or database == ":memory:":
@@ -337,3 +328,26 @@ def migrate_oidc_session_identity_database(database: str) -> bool:
                     pass
             raise
     return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", required=True, help="Existing DCP OIDC SQLite database")
+    parser.add_argument("--audience", action="store_true", help="Add audience to an issuer-bound schema")
+    parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
+    parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
+    args = parser.parse_args()
+    changed = (migrate_oidc_session_identity_database(args.database) if args.canonical_identity else
+               migrate_oidc_session_audience_database(args.database) if args.audience else
+               migrate_oidc_session_database(args.database))
+    print(("canonical identity columns added; legacy sessions remain unauthenticated" if args.canonical_identity else
+           "audience column added; legacy sessions remain unauthenticated" if args.audience else
+           "issuer column added; legacy sessions remain unauthenticated") if changed
+          else ("canonical identity columns already exist; no changes made" if args.canonical_identity else
+                "audience column already exists; no changes made" if args.audience else
+                "issuer column already exists; no changes made"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
