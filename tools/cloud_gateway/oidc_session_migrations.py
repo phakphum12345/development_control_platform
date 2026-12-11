@@ -72,7 +72,7 @@ def _without_sql_comments(statement: str) -> str:
             index += 1
             continue
         if char == "-" and next_char == "-":
-            newline = statement.find("\\n", index + 2)
+            newline = statement.find("\n", index + 2)
             index = length if newline < 0 else newline + 1
             result.append(" ")
             continue
