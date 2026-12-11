@@ -52,9 +52,6 @@ def create_oidc_wsgi_app_from_env(env, *, fetch_json, post_form):
     identity_database = _required(env, "DCP_IDENTITY_DB_PATH")
     if identity_database == database:
         raise OIDCConfigurationError("DCP_IDENTITY_DB_PATH must be separate from the OIDC session database")
-    identity_database = _required(env, "DCP_IDENTITY_DB_PATH")
-    if identity_database == database:
-        raise OIDCConfigurationError("DCP_IDENTITY_DB_PATH must be separate from the OIDC session database")
     environment_id = _required(env, "DCP_OIDC_ENVIRONMENT_ID")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", environment_id):
         raise OIDCConfigurationError("DCP_OIDC_ENVIRONMENT_ID must be a stable 1..128 character identifier unique to this environment")
