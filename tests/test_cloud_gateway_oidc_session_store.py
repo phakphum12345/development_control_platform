@@ -124,6 +124,9 @@ class OIDCSessionStoreTests(unittest.TestCase):
         rotated, identity = self.store.rotate_session(first, "https://idp-one.example/tenant", "dcp-client", now=1001)
         self.assertEqual(identity["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(identity["audience"], "dcp-client")
+        self.assertEqual(identity["principal_id"], "principal-1")
+        self.assertEqual(identity["tenant_id"], "tenant-1")
+        self.assertEqual(identity["membership_id"], "membership-1")
         self.assertEqual(self.store.get_session(rotated, "https://idp-one.example/tenant", "dcp-client", now=1002)["issuer"], "https://idp-one.example/tenant")
         self.assertEqual(self.store.get_session(rotated, "https://idp-one.example/tenant", "dcp-client", now=1002)["audience"], "dcp-client")
 
