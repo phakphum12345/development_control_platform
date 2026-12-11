@@ -17,6 +17,7 @@
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
+- [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
