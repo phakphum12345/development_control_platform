@@ -318,8 +318,17 @@ class OIDCProxyIdentitySigner:
     @classmethod
     def from_environment(cls, env=None, opener=None, clock=None):
         values = os.environ if env is None else env
+
         def groups(name):
             return tuple(item.strip() for item in values.get(name, "").split(",") if item.strip())
+
+        identity_database = values.get("DCP_IDENTITY_DATABASE", "").strip()
+        environment_id = values.get("DCP_ENVIRONMENT_ID", "").strip()
+        session_ttl = int(values.get("DCP_OIDC_EDGE_SESSION_SECONDS", "28800"))
+        if not identity_database or not environment_id:
+            raise ValueError("Existing identity database and stable environment ID are required")
+        connection_factory = lambda: open_identity_database(identity_database)
+        session_store = EdgeSessionStore(connection_factory, environment_id, session_ttl)
         return cls(
             auth_url=values.get("DCP_OIDC_PROXY_AUTH_URL", "http://127.0.0.1:4180/oauth2/auth"),
             issuer=values.get("DCP_OIDC_ISSUER", ""),
@@ -329,16 +338,13 @@ class OIDCProxyIdentitySigner:
             secret=values.get("DCP_TRUSTED_PROXY_HMAC_SECRET", ""),
             proxy_cookie_name=values.get("DCP_OIDC_PROXY_COOKIE_NAME", "_oauth2_proxy"),
             session_cookie_name=values.get("DCP_OIDC_EDGE_SESSION_COOKIE_NAME", "__Host-dcp_edge_session"),
-            session_max_age=int(values.get("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
+            session_max_age=session_ttl,
             opener=opener,
             clock=clock,
-            identity_connection_factory=lambda: open_identity_database(values.get("DCP_IDENTITY_DATABASE", "")),
-            session_store=EdgeSessionStore(
-                lambda: open_identity_database(values.get("DCP_IDENTITY_DATABASE", "")),
-                values.get("DCP_ENVIRONMENT_ID", ""),
-                int(values.get("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
-            ),
+            identity_connection_factory=connection_factory,
+            session_store=session_store,
         )
+
 
 
 def make_handler(signer: OIDCProxyIdentitySigner):
