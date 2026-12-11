@@ -79,9 +79,10 @@ def build_preview(
 ) -> dict[str, Any]:
     """Build a deterministic preview; this function has no host or persistence effects.
 
-    current_revision must come from the trusted repository read performed by the
-    calling DCP service. This API accepts no actor, tenant, role, grant, approval,
-    command or execution argument and cannot confer authority.
+    current_revision and expected tenant/device/platform scope must come from
+    trusted repository and authenticated route context in the calling DCP service.
+    The expected scope is mandatory; body claims cannot choose it. This API accepts
+    no actor, role, grant, approval, command or execution argument and cannot confer authority.
     """
     try:
         normalized = validate_config(config)
