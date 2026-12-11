@@ -31,7 +31,7 @@ def ev(capability_id, availability=AVAILABLE, observed=NOW):
     envelope = sign_evidence(item, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
         issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id, collector_version=TEST_ANCHOR.collector_version,
         tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
-    return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}, max_age_seconds=86400, max_future_skew_seconds=7200).verify(
+    return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}, max_age_seconds=86400, max_future_skew_seconds=600).verify(
         envelope, expected_tenant_id="tenant-01", expected_device_id="device-01",
         expected_platform="Linux", now_utc=NOW)
 
@@ -70,7 +70,7 @@ class VirtualRAMPreviewTests(unittest.TestCase):
             ([ev("physical_ram_monitor"), ev("linux_zram", UNKNOWN)], "capability_unknown"),
             ([ev("physical_ram_monitor"), ev("linux_zram", UNAVAILABLE)], "capability_unavailable"),
             ([ev("physical_ram_monitor"), ev("linux_zram", observed="2026-12-11T07:00:00Z")], "stale_capability_evidence"),
-            ([ev("physical_ram_monitor"), ev("linux_zram", observed="2026-12-11T09:00:00Z")], "future_capability_evidence"),
+            ([ev("physical_ram_monitor"), ev("linux_zram", observed="2026-12-11T08:05:00Z")], "future_capability_evidence"),
         ]
         for values, expected in cases:
             with self.subTest(expected=expected):
