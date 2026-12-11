@@ -334,7 +334,6 @@ def main() -> int:
     parser.add_argument("--database", required=True, help="Existing DCP OIDC SQLite database")
     parser.add_argument("--audience", action="store_true", help="Add audience to an issuer-bound schema")
     parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
-    parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
     args = parser.parse_args()
     changed = (migrate_oidc_session_identity_database(args.database) if args.canonical_identity else
                migrate_oidc_session_audience_database(args.database) if args.audience else
