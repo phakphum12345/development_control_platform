@@ -187,7 +187,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             db.close()
         self.assertEqual(row, ("legacy-subject", None))
         new_id, _ = legacy_store.create_session(
-            "https://idp.example.test/tenant", "dcp-client", "new-subject", "owner", now=1002
+            "https://idp.example.test/tenant", "dcp-client", "new-subject", "owner", "principal-1", "tenant-1", "membership-1", now=1002
         )
         self.assertEqual(
             legacy_store.get_session(new_id, "https://idp.example.test/tenant", "dcp-client", now=1003)["audience"], "dcp-client")
