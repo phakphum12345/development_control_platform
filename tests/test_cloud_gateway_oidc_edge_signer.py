@@ -157,6 +157,28 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         )
         self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
 
+    def test_verified_platform_role_change_revokes_old_session(self):
+        bridge = signer()
+        first = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        parsed = SimpleCookie()
+        parsed.load(first["Set-Cookie"])
+        cookie_value = parsed["__Host-dcp_edge_session"].value
+        bridge.opener = FakeOpener(FakeResponse(headers={
+            "X-Auth-Request-User": "immutable-oidc-subject-123",
+            "X-Auth-Request-Groups": OPERATOR,
+        }))
+        second = bridge.authorize(
+            "GET", "/api/auth/session",
+            COOKIE + "; __Host-dcp_edge_session=" + cookie_value,
+            now_epoch=NOW + 1,
+        )
+        self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
+        self.assertEqual(second["X-DCP-Role"], "operator")
+        self.assertIsNone(bridge.session_store.get_session(
+            first["X-DCP-Session"], ISSUER, AUDIENCE,
+            "immutable-oidc-subject-123", NOW + 1,
+        ))
+
 
     def test_collects_repeated_group_headers_from_oidc_proxy(self):
         class MultiHeaders(dict):
