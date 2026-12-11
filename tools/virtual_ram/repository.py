@@ -27,6 +27,25 @@ _PRESET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")
 _DEFAULT_HISTORY_LIMIT = 20
 
 
+def _safe_path(path: str | os.PathLike[str], label: str) -> Path:
+    """Reject symlink/junction components before repository file operations."""
+    target = Path(path).expanduser()
+    if not target.is_absolute():
+        target = target.absolute()
+    current = Path(target.anchor)
+    for part in target.parts[1:]:
+        current = current / part
+        try:
+            if current.is_symlink():
+                raise ValueError(f"{label} must not contain symlink components")
+            is_junction = getattr(current, "is_junction", None)
+            if callable(is_junction) and is_junction():
+                raise ValueError(f"{label} must not contain junction components")
+        except OSError as exc:
+            raise ValueError(f"{label} path cannot be safely inspected") from exc
+    return target
+
+
 class VirtualRAMRepositoryError(RuntimeError):
     """Base error for isolated VRAM repository operations."""
 
@@ -45,9 +64,10 @@ class VirtualRAMConfigRepository:
     def __init__(self, database_path: str | os.PathLike[str], history_limit: int = _DEFAULT_HISTORY_LIMIT):
         if isinstance(history_limit, bool) or not isinstance(history_limit, int) or not 1 <= history_limit <= 100:
             raise ValueError("history_limit must be an integer between 1 and 100")
-        self.database_path = Path(database_path).expanduser().absolute()
+        self.database_path = _safe_path(database_path, "repository database")
         self.history_limit = history_limit
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        self.database_path = _safe_path(self.database_path, "repository database")
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -276,12 +296,13 @@ class VirtualRAMConfigRepository:
 
     def backup(self, destination: str | os.PathLike[str]) -> Path:
         """Create a collision-safe SQLite backup containing VRAM config data only."""
-        target = Path(destination).expanduser().absolute()
+        target = _safe_path(destination, "backup destination")
         if target == self.database_path:
             raise VirtualRAMBackupError("backup destination must differ from repository database")
         if target.exists() or target.is_symlink():
             raise VirtualRAMBackupError("backup destination already exists")
         target.parent.mkdir(parents=True, exist_ok=True)
+        target = _safe_path(target, "backup destination")
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
         os.close(fd)
         os.unlink(temporary_name)
@@ -348,8 +369,8 @@ class VirtualRAMConfigRepository:
         history_limit: int = _DEFAULT_HISTORY_LIMIT,
     ) -> "VirtualRAMConfigRepository":
         """Restore a verified config-only backup into a new, non-existing repository."""
-        source_path = Path(backup_path).expanduser().absolute()
-        target = Path(destination_database).expanduser().absolute()
+        source_path = _safe_path(backup_path, "backup source")
+        target = _safe_path(destination_database, "restore destination")
         if source_path == target:
             raise VirtualRAMBackupError("restore destination must differ from backup source")
         if not source_path.is_file():
@@ -357,6 +378,8 @@ class VirtualRAMConfigRepository:
         if target.exists() or target.is_symlink():
             raise VirtualRAMBackupError("restore destination already exists")
         target.parent.mkdir(parents=True, exist_ok=True)
+        target = _safe_path(target, "restore destination")
+        source_path = _safe_path(source_path, "backup source")
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".restore", dir=target.parent)
         os.close(fd)
         os.unlink(temporary_name)
