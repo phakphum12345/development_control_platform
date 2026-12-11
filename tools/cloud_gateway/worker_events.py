@@ -498,7 +498,7 @@ class WorkerEventProcessor:
                 ] if isinstance(ready, list) else []
                 if not candidates:
                     decision = {"status": "NOT_READY", "reason": "issue_not_in_verified_ready_queue"}
-                elif candidates[0].get("revision") != event.object_updated_at:
+                elif _parse_time(candidates[0].get("revision"), "verified Issue revision").isoformat() != event.object_updated_at:
                     decision = {"status": "STALE_EVENT", "reason": "issue_revision_changed"}
                 else:
                     one = dict(verified)
