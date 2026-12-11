@@ -203,6 +203,19 @@ class WorkerEventProcessorTests(unittest.TestCase):
         self.assertEqual(result["status"], "NOT_ELIGIBLE")
         self.assertEqual(self.task_count(), 0)
 
+    def test_pull_request_conversation_comment_is_observed_only(self):
+        payload = {
+            "action": "created",
+            "repository": {"full_name": REPOSITORY},
+            "sender": {"id": 1234, "login": "trusted-test-actor"},
+            "issue": {"number": 99, "pull_request": {"url": "https://api.github.com/repos/example/repo/pulls/99"}},
+            "comment": {"id": 501, "created_at": UPDATED, "updated_at": UPDATED},
+        }
+        event = self.signed_event(payload, event_name="issue_comment")
+        result = self.processor.process(event)
+        self.assertEqual(result["status"], "OBSERVED_ONLY")
+        self.assertEqual(self.task_count(), 0)
+
     def test_invalid_signature_is_rejected_before_persistence(self):
         with self.assertRaisesRegex(WorkerEventError, "signature verification failed"):
             self.signed_event(signature_override="sha256=" + ("0" * 64))
