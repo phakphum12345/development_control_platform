@@ -78,6 +78,13 @@
 ## Gateway, identity and cloud runners
 - [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
 - [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
+- [WSP-01E Tenant-Scoped Storage Migration Runbook](WSP-01E-TENANT-STORAGE-MIGRATION-RUNBOOK.md) — additive migration, quarantine, integrity and restore plan; no live migration authorized.
+- [WSP-01F Gateway Authorization Integration](WSP-01F-GATEWAY-AUTHORIZATION-INTEGRATION.md) — route-to-identity/tenant/store integration contract; route enforcement remains in progress.
+- [WSP-01G Resource Ownership Enforcement](WSP-01G-RESOURCE-OWNERSHIP-ENFORCEMENT.md) — tenant ownership rules for resource roots and child resources.
+- [WSP-01H Adversarial Tenant HTTP Test Plan](WSP-01H-ADVERSARIAL-HTTP-TEST-PLAN.md) — two-tenant negative/positive HTTP test plan; not yet acceptance evidence.
+- [WSP-01I Concurrency and Revocation Acceptance](WSP-01I-CONCURRENCY-AND-REVOCATION-ACCEPTANCE.md) — membership/lease race test plan; not yet accepted.
+- [WSP-01J Security Acceptance Report Template](WSP-01J-SECURITY-ACCEPTANCE-REPORT-TEMPLATE.md) — exact-SHA security review and residual-risk report template.
+- [WSP-01K Tenant Security Operations and Recovery Runbook](WSP-01K-OPERATIONS-AND-RECOVERY-RUNBOOK.md) — operational, quarantine, backup and recovery design; no production drill claimed.
 - [DCP Master Engineering and Acceptance Plan](DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md) — master dependency map, workstream register, acceptance gates and exact-SHA evidence requirements; includes current-main reconciliation.
 - [WSP-01L Threat Model](WSP-01L-THREAT-MODEL.md) — tenant/control-plane trust boundaries, threat register and adversarial abuse cases; design only.
 - [WSP-01M Authorization and Privilege Matrix](WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md) — least-privilege roles, capabilities, route enforcement and revocation semantics; design only.
