@@ -67,7 +67,7 @@
 11. Post-Merge — ตรวจ merge commit และ main branch
 12. Next Work — เริ่ม Work Package ถัดไปทันทีเมื่อเงื่อนไขครบ
 
-หากพบ FAIL ให้แก้ไขและทดสอบซ้ำก่อนเดินหน้าผ่าน Gate นั้น
+หากพบ FAIL ให้เข้าสู่ Failure Triage และ Root Cause Analysis ตามข้อ 6A ก่อนกำหนดวิธีแก้ไข ห้ามแก้จากการคาดเดา ห้าม retry แบบเดิมโดยไม่เปลี่ยนสมมติฐาน และต้องทดสอบซ้ำก่อนเดินหน้าผ่าน Gate นั้น
 
 ## 5. Resilience Protocol
 
