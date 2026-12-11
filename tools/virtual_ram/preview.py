@@ -72,6 +72,9 @@ def build_preview(
     *,
     current_revision: int,
     evaluated_at_utc: str,
+    expected_tenant_id: str,
+    expected_device_id: str,
+    expected_platform: str,
     max_evidence_age_seconds: int = _DEFAULT_MAX_EVIDENCE_AGE_SECONDS,
 ) -> dict[str, Any]:
     """Build a deterministic preview; this function has no host or persistence effects.
@@ -96,12 +99,17 @@ def build_preview(
     if not isinstance(evidence, (list, tuple)):
         raise VirtualRAMPreviewError("evidence must contain typed CapabilityEvidence values")
 
+    if not all(isinstance(value, str) and value for value in (expected_tenant_id, expected_device_id, expected_platform)):
+        raise VirtualRAMPreviewError("trusted tenant, device and platform scope is required")
     records = []
     seen = set()
     evidence_scopes = set()
     for item in evidence:
         if not is_verified_evidence(item):
             raise VirtualRAMPreviewError("unverified or caller-shaped evidence is not accepted")
+        if (item.tenant_id != expected_tenant_id or item.device_id != expected_device_id
+                or item.evidence.platform != expected_platform):
+            raise VirtualRAMPreviewError("capability evidence does not match expected preview scope")
         record = _record(item)
         evidence_scopes.add((item.tenant_id, item.device_id, item.evidence.platform, item.evidence.platform_version))
         if record["capability_id"] in seen:
@@ -187,7 +195,8 @@ def build_preview_from_envelopes(
         raise VirtualRAMPreviewError("capability evidence provenance verification failed") from exc
     return build_preview(
         config, verified, current_revision=current_revision,
-        evaluated_at_utc=evaluated_at_utc,
+        evaluated_at_utc=evaluated_at_utc, expected_tenant_id=expected_tenant_id,
+        expected_device_id=expected_device_id, expected_platform=expected_platform,
         max_evidence_age_seconds=max_evidence_age_seconds,
     )
 
