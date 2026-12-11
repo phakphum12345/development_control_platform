@@ -89,6 +89,9 @@ identity-provider/application deployment responsibilities.
 - `DCP_PUBLIC_ORIGIN`: exact HTTPS origin serving both UI and API.
 - `DCP_TRUSTED_PROXY_MODE=oidc`: explicitly selects the OIDC v2 verifier.
 - `DCP_OIDC_ISSUER` and `DCP_OIDC_AUDIENCE`: the exact issuer/audience shared with the edge signer.
+- `DCP_IDENTITY_DATABASE`: path to the already-existing canonical identity SQLite database, shared by signer and Gateway.
+- `DCP_ENVIRONMENT_ID`: stable environment namespace used to hash edge-session identifiers; must match across signer and Gateway.
+- `DCP_OIDC_EDGE_SESSION_SECONDS`: durable edge-session lifetime (300..43200 seconds); configure identically on signer and Gateway.
 - `DCP_TRUSTED_PROXY_HMAC_SECRET`: random secret of at least 32 characters,
   stored server-side only (e.g. Key Vault).
 - OIDC issuer URL and API audience for the selected identity provider.
@@ -98,6 +101,52 @@ identity-provider/application deployment responsibilities.
 
 Never place any of these values in dashboard HTML, JavaScript, query strings,
 Git history, browser storage, screenshots, or support logs.
+
+
+## Durable edge-session database gate
+
+The actual edge-signer path now requires a durable session record. Both signer
+and Gateway must use the same existing canonical identity database and stable
+environment namespace. Startup fails closed if the database is absent, the
+identity schema is invalid, or the edge-session migration has not been applied.
+No component creates the database or runs a migration at startup.
+
+After the canonical identity schema v1 has been explicitly applied and its
+backup/approval gate has passed, an operator may apply the additive edge-session
+schema offline to the selected existing database:
+
+```python
+import time
+from contextlib import closing
+from tools.cloud_gateway.identity_store import open_identity_database
+from tools.cloud_gateway.edge_session_migrations import apply_edge_session_migrations
+
+with closing(open_identity_database("/approved/path/identity.sqlite3")) as db:
+    apply_edge_session_migrations(db, now=int(time.time()))
+```
+
+The migration validates the existing identity schema, enables SQLite foreign
+keys, refuses unversioned collisions, and records a checksum. It creates only
+the `dcp_edge_sessions` table, its expiry index, and a version ledger. It does
+not modify identity principals, tenants, memberships, legacy application
+stores, or existing OIDC WSGI session tables.
+
+Each durable session binds issuer, audience, subject, canonical principal,
+personal tenant, membership, platform role, creation/expiry and revocation.
+Every lookup also rechecks that the principal, tenant and membership remain
+active. Platform roles (`owner`, `operator`, `member`) remain distinct from
+tenant membership roles (for example, `tenant_admin`); neither can be inferred
+from a request-supplied tenant/principal/role field. A verified platform-role
+change revokes the old edge session before a replacement is issued.
+
+Required signer and Gateway environment:
+- `DCP_IDENTITY_DATABASE` — same absolute path to the migrated existing database.
+- `DCP_ENVIRONMENT_ID` — same stable namespace in both processes.
+- `DCP_OIDC_EDGE_SESSION_SECONDS` — same session TTL in both processes.
+
+The Gateway HTTP handler refuses OIDC mode without a durable session store.
+The standalone low-level assertion verifier may still be instantiated in
+isolated unit tests, but it is not a production HTTP entry point.
 
 ## Loopback oauth2-proxy reference edge
 
