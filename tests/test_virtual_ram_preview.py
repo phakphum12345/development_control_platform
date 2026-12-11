@@ -131,10 +131,10 @@ class VirtualRAMPreviewTests(unittest.TestCase):
         config = copy.deepcopy(CONFIG)
         original = copy.deepcopy(config)
         values = self.pair()
-        value_snapshots = [copy.deepcopy(item.value) for item in values]
+        value_snapshots = [copy.deepcopy(item.evidence.value) for item in values]
         build_preview(config, values, current_revision=3, evaluated_at_utc=NOW)
         self.assertEqual(config, original)
-        self.assertEqual([item.value for item in values], value_snapshots)
+        self.assertEqual([item.evidence.value for item in values], value_snapshots)
 
 
 if __name__ == "__main__":
