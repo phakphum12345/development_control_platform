@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tools.cloud_gateway.oidc_session_store import OIDCSessionError, OIDCSessionStore
 from tools.cloud_gateway.oidc_session_migrations import (
-    migrate_oidc_session_database, migrate_oidc_session_audience_database,
+    migrate_oidc_session_database, migrate_oidc_session_audience_database,\n    migrate_oidc_session_identity_database,
 )
 
 
@@ -38,7 +38,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             self.store.consume_transaction("state-b", "browser-a", now=1301)
 
     def test_session_lookup_csrf_rotation_and_logout_revocation(self):
-        old, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "operator", now=1000)
+        old, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "operator", "principal-1", "tenant-1", "membership-1", now=1000)
         self.assertTrue(self.store.csrf_valid(old, "https://idp.example.test/tenant", "dcp-client", session["csrf_token"], now=1001))
         self.assertFalse(self.store.csrf_valid(old, "https://idp.example.test/tenant", "dcp-client", "attacker-token", now=1001))
         new, rotated = self.store.rotate_session(old, "https://idp.example.test/tenant", "dcp-client", now=1002)
@@ -59,7 +59,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         with patch.object(self.store, "_connect", side_effect=tracked_connect):
             self.store.save_transaction("state-close", "nonce", "verifier", "browser", now=1000)
             self.store.consume_transaction("state-close", "browser", now=1001)
-            session_id, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-close", "operator", now=1000)
+            session_id, session = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-close", "operator", "principal-1", "tenant-1", "membership-1", now=1000)
             self.assertIsNotNone(self.store.get_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
             self.assertTrue(self.store.csrf_valid(session_id, "https://idp.example.test/tenant", "dcp-client", session["csrf_token"], now=1001))
             rotated_id, _ = self.store.rotate_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=1002)
@@ -82,7 +82,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         )
 
         session_id, identity = self.store.create_session(
-            "https://idp.example.test/tenant", "dcp-client", "subject-env", "owner", now=1000
+            "https://idp.example.test/tenant", "dcp-client", "subject-env", "owner", "principal-1", "tenant-1", "membership-1", now=1000
         )
         self.assertIsNone(other.get_session(
             session_id, "https://idp.example.test/tenant", "dcp-client", now=1001
@@ -105,7 +105,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
                 OIDCSessionStore(self.store.database, environment_id=invalid)
 
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
-        first, first_session = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
+        first, first_session = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
         second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
         self.assertEqual(self.store.get_session(first, "https://idp-one.example/tenant", "other-client", now=1001), None)
         self.assertFalse(self.store.csrf_valid(first, "https://idp-one.example/tenant", "other-client", "irrelevant-token", now=1001))
@@ -128,7 +128,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("http://idp.example.test", "dcp-client", "subject", "owner", now=1000)
+            self.store.create_session("http://idp.example.test", "dcp-client", "subject", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
 
     def test_expired_session_is_not_authenticated(self):
         session_id, _ = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "owner", now=1000)
@@ -161,7 +161,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         legacy_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
-        self.assertTrue(migrate_oidc_session_audience_database(database))
+        self.assertTrue(migrate_oidc_session_audience_database(database))\n        self.assertTrue(migrate_oidc_session_identity_database(database))
         self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
         audience_backup = sqlite3.connect(database + ".pre-audience.bak")
         try:
@@ -172,7 +172,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             audience_backup.close()
         self.assertFalse(migrate_oidc_session_database(database))
-        self.assertFalse(migrate_oidc_session_audience_database(database))
+        self.assertFalse(migrate_oidc_session_audience_database(database))\n        self.assertFalse(migrate_oidc_session_identity_database(database))
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         db = sqlite3.connect(database)
         try:
