@@ -117,6 +117,7 @@
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
 
 - [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
+- [DCP Worker Phase 1 Event Intake](DCP-WORKER-PHASE-1-EVENT-INGRESS.md) — signed GitHub event verification, replay handling, current-Issue revision checks and planning-only delivery journal; no live ingress or execution enabled.
 
 ## AI-assisted engineering and adaptive problem solving
 - [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
