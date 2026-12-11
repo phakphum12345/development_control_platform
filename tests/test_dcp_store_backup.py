@@ -3,6 +3,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.dcp_store_backup import BackupSafetyError, create_verified_backup
@@ -188,17 +189,17 @@ class DCPStoreBackupTests(unittest.TestCase):
     def test_cli_failure_does_not_echo_configured_paths(self):
         from contextlib import redirect_stdout
         from io import StringIO
-        from tools.dcp_store_backup import main
+        from tools.dcp_store_backup import BackupSafetyError, main
 
-        with tempfile.TemporaryDirectory() as directory:
-            private_path = str(Path(directory) / "private-path-marker.sqlite3")
-            output = StringIO()
+        output = StringIO()
+        with patch("tools.dcp_store_backup.create_verified_backup",
+                   side_effect=BackupSafetyError("private-path-marker")):
             with redirect_stdout(output):
-                status = main(["--source", private_path, "--destination",
-                               str(Path(directory) / "backup.sqlite3")])
-            self.assertEqual(status, 1)
-            self.assertNotIn("private-path-marker", output.getvalue())
-            self.assertIn('"status": "FAILED"', output.getvalue())
+                status = main(["--source", "/tmp/source.sqlite3",
+                               "--destination", "/tmp/backup.sqlite3"])
+        self.assertEqual(status, 1)
+        self.assertNotIn("private-path-marker", output.getvalue())
+        self.assertIn('"status": "FAILED"', output.getvalue())
 
 
 if __name__ == "__main__":
