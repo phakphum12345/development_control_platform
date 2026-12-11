@@ -34,6 +34,7 @@ _ALLOWED_ACTIONS = {
         "ready_for_review", "converted_to_draft", "labeled", "unlabeled",
     },
     "pull_request_review": {"submitted", "edited", "dismissed"},
+    "issue_comment": {"created", "edited", "deleted"},
     "pull_request_review_comment": {"created", "edited", "deleted"},
     "check_suite": {"completed", "requested", "rerequested"},
     "workflow_run": {"completed", "requested", "in_progress"},
@@ -105,6 +106,12 @@ def _event_object(payload: dict, event_name: str) -> tuple[dict, int | None, str
         if not isinstance(obj, dict) or not isinstance(child, dict):
             raise WorkerEventError("pull request review event object is invalid")
         number = obj.get("number")
+    elif event_name == "issue_comment":
+        issue = payload.get("issue")
+        obj = payload.get("comment")
+        if not isinstance(issue, dict) or "pull_request" not in issue or not isinstance(obj, dict):
+            raise WorkerEventError("pull request conversation comment event object is invalid")
+        number = issue.get("number")
     elif event_name == "check_suite":
         obj = payload.get("check_suite")
         if not isinstance(obj, dict):
