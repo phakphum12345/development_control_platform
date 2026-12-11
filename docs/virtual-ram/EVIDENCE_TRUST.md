@@ -38,3 +38,14 @@ The trust anchor binds one key to one issuer, collector and its version, tenant,
 - Tenant/device claims are accepted only when matching server-provisioned key binding and independently authenticated route context. OIDC/Gateway authorization remains a separate gate.
 - Missing trust anchor returns blocked/unknown. Constructing an envelope does not enroll a remote collector.
 - No host probes or OS writes are included. No ZRAM, swap, pagefile, package, service, kernel, privilege, SSH or Chrome Remote Desktop changes.
+
+
+## Collector key lifecycle requirements (deployment integration)
+
+1. Enrollment is performed only by an authenticated DCP control-plane workflow after device ownership and tenant membership are independently verified. A collector cannot self-enroll by submitting its own issuer, device ID or key.
+2. Generate at least 256 bits of key material with an approved cryptographic random generator inside the trusted enrollment boundary. Deliver it through a protected enrollment channel; never place it in source control, configuration backups, logs, tickets or ordinary API responses.
+3. Bind each key ID to one issuer, collector ID and version, tenant, device and platform. The server-side trust registry is authoritative; the envelope only proves possession of the enrolled key.
+4. Rotate by enrolling a new key ID, validating the new collector version, and applying a bounded overlap policy. Remove the old key after successful cutover. Do not silently reuse key IDs.
+5. Revoke by removing the key from the authoritative trust registry and invalidating associated replay/session state. Revocation propagation must be atomic or bounded and measured across every verifier instance.
+6. Store trust anchors in an approved secret-management service with access audit, least privilege, backup/restore controls and an incident response procedure. The current Python module accepts an in-memory mapping only and does not implement this deployment lifecycle.
+7. A multi-worker deployment must use a shared atomic replay store keyed by key ID and nonce, with expiry aligned to the maximum evidence age. The current process-local replay cache is test/foundation-only.
