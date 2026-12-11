@@ -98,14 +98,18 @@ def build_preview(
 
     records = []
     seen = set()
+    evidence_scopes = set()
     for item in evidence:
         if not is_verified_evidence(item):
             raise VirtualRAMPreviewError("unverified or caller-shaped evidence is not accepted")
         record = _record(item)
+        evidence_scopes.add((item.tenant_id, item.device_id, item.evidence.platform, item.evidence.platform_version))
         if record["capability_id"] in seen:
             raise VirtualRAMPreviewError("duplicate capability evidence is not accepted")
         seen.add(record["capability_id"])
         records.append(record)
+    if len(evidence_scopes) > 1:
+        raise VirtualRAMPreviewError("capability evidence from different tenant, device or platform scopes cannot be mixed")
     records.sort(key=lambda item: item["capability_id"])
     evidence_digest = hashlib.sha256(_json(records).encode("utf-8")).hexdigest()
     by_id = {item["capability_id"]: item for item in records}
