@@ -1,7 +1,6 @@
 """OIDC authorization-code callback orchestration over durable server-side state."""
 from __future__ import annotations
 
-import hmac
 import time
 import uuid
 from contextlib import closing
@@ -16,8 +15,6 @@ from .oidc_client import (
 from .oidc_config import OIDCProviderConfig, validate_oidc_config
 from .oidc_session_store import OIDCSessionStore
 from .identity_resolver import resolve_verified_identity
-from contextlib import closing
-import uuid
 
 
 class OIDCAuthService:
