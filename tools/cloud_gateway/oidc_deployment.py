@@ -6,6 +6,7 @@ by the deployment. This module never creates an HTTP client or reads a client se
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from .oidc_auth_service import OIDCAuthService
 from .oidc_client import OIDCProvider
@@ -50,7 +51,7 @@ def create_oidc_wsgi_app_from_env(env, *, fetch_json, post_form):
     public_origin = _required(env, "DCP_PUBLIC_ORIGIN")
     database = _required(env, "DCP_OIDC_SESSION_DB_PATH")
     identity_database = _required(env, "DCP_IDENTITY_DB_PATH")
-    if identity_database == database:
+    if Path(identity_database).resolve() == Path(database).resolve():
         raise OIDCConfigurationError("DCP_IDENTITY_DB_PATH must be separate from the OIDC session database")
     environment_id = _required(env, "DCP_OIDC_ENVIRONMENT_ID")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", environment_id):
