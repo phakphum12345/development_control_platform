@@ -97,9 +97,9 @@ class EdgeSessionStore:
                        FROM identity_principals p
                        JOIN identity_tenants t ON t.tenant_id=?
                        JOIN identity_memberships m ON m.membership_id=?
-                       WHERE p.principal_id=? AND m.principal_id=p.principal_id
-                         AND m.tenant_id=t.tenant_id""",
-                    (tenant_id, membership_id, principal_id),
+                       WHERE p.principal_id=? AND p.issuer=? AND p.subject=?
+                         AND m.principal_id=p.principal_id AND m.tenant_id=t.tenant_id""",
+                    (tenant_id, membership_id, principal_id, issuer, subject),
                 ).fetchone()
                 if (membership is None or membership["principal_status"] != "active"
                         or membership["tenant_status"] != "active"
