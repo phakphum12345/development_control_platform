@@ -256,6 +256,18 @@ class WorkerEventProcessorTests(unittest.TestCase):
         self.assertEqual(store.job_store.path, self.jobs.path)
         self.assertEqual(self.task_count(), 0)
 
+    def test_non_string_signature_header_is_rejected(self):
+        raw = json.dumps(self.issue_payload()).encode("utf-8")
+        with self.assertRaisesRegex(WorkerEventError, "signature header is invalid"):
+            verify_github_webhook(
+                raw, None, str(uuid.uuid4()), "issues", SECRET,
+                repository=REPOSITORY, source_sha=SOURCE_SHA, now=NOW,
+            )
+
+    def test_unverified_event_object_is_rejected(self):
+        with self.assertRaisesRegex(WorkerEventError, "verified GitHub event"):
+            self.processor.process({"event_name": "issues"}, self.queue)
+
 
 if __name__ == "__main__":
     unittest.main()
