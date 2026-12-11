@@ -1,0 +1,177 @@
+name: Failure / remediation
+description: Record a reproducible failure, verified root cause, authoritative research and measurable corrective work.
+title: "[Failure] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for CI, test, build, documentation, security and acceptance failures.
+        Search existing Issues and PRs before submitting. Redact secrets, tokens, private keys,
+        personal data and sensitive logs. Do not state a hypothesis as a confirmed root cause.
+
+  - type: input
+    id: subsystem
+    attributes:
+      label: Subsystem / component
+      description: Name the affected service, module, API, workflow, documentation area or platform.
+      placeholder: "Cloud Gateway / JobStore / SQLite migration"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: failure_class
+    attributes:
+      label: Failure class
+      options:
+        - CI workflow
+        - Unit test
+        - Integration / end-to-end test
+        - Build / packaging
+        - Runtime / API
+        - Documentation / website
+        - Security finding
+        - Platform / compatibility
+        - Operational acceptance
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Exact failure evidence
+      description: Include repository, branch, base/head SHA, PR, run ID, job, step, runner OS, runtime/toolchain versions, exit code and redacted log/artifact links.
+      placeholder: |
+        Repository:
+        Branch:
+        Base SHA:
+        Head SHA:
+        PR / Issue:
+        Workflow / Run ID:
+        Job / Step:
+        Runner OS / Runtime:
+        Exit code:
+        Redacted log / artifact URL:
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs actual behavior
+      description: State the acceptance criterion and exactly how observed behavior differs.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Provide the smallest safe, repeatable reproduction, fixtures and relevant environment assumptions.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: root_cause_status
+    attributes:
+      label: Root-cause confidence
+      options:
+        - Confirmed by direct evidence
+        - Strongly supported, not yet confirmed
+        - Unknown — diagnostic task required
+    validations:
+      required: true
+
+  - type: textarea
+    id: root_cause
+    attributes:
+      label: Observed facts, hypotheses and root cause
+      description: Separate facts from hypotheses; include evidence that confirms or rules out each hypothesis and contributing factors.
+    validations:
+      required: true
+
+  - type: textarea
+    id: research
+    attributes:
+      label: Website / primary-source research
+      description: Include official documentation, source repository, issue tracker, release notes, advisories or standards. Record canonical URL, publisher, relevant version/date, section and how it informs the fix.
+      placeholder: |
+        - Title:
+          URL:
+          Publisher:
+          Version / date:
+          Section:
+          Finding used:
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Impact / severity
+      options:
+        - Critical — security, data loss or broad outage
+        - High — major user or workflow impact
+        - Medium — bounded feature or platform failure
+        - Low — documentation, usability or minor defect
+        - Unknown — impact assessment needed
+    validations:
+      required: true
+
+  - type: textarea
+    id: remediation
+    attributes:
+      label: Proposed remediation and alternatives
+      description: Describe the preferred fix, alternatives considered, compatibility risks, reversibility and rollback.
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Parent workstream and dependencies
+      description: Link parent Issues/PRs and state what blocks this work or what this work blocks. Use explicit dependency relationships.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Measurable acceptance criteria
+      description: Write observable pass/fail criteria, including cross-tenant, negative, regression or failure-mode behavior where relevant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test plan and platform/version matrix
+      description: List exact test modules/commands, positive and negative cases, supported OS/runtime versions, required workflows and post-merge checks.
+    validations:
+      required: true
+
+  - type: textarea
+    id: documentation
+    attributes:
+      label: Documentation / website corrections
+      description: Identify canonical source documents, site/navigation pages, code examples, anchors and link/build checks that must be updated.
+    validations:
+      required: true
+
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety boundaries and non-goals
+      description: State what must not be changed, including secrets, live databases, production deployments, host configuration, migrations or external resources.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: duplicate_check
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing open and closed Issues and PRs and will update an existing item if this is a duplicate.
+          required: true
+        - label: I removed secrets and sensitive information from all evidence and links.
+          required: true

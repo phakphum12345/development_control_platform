@@ -1,6 +1,11 @@
 """Static contract checks for the same-origin OIDC ingress template."""
 from pathlib import Path
 import unittest
+import hashlib
+import hmac
+import time
+
+from tools.cloud_gateway.server import ProxyIdentityVerifier
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +28,9 @@ class OIDCIngressContractTests(unittest.TestCase):
     def test_every_dcp_identity_header_is_overwritten_from_signer(self):
         config = NGINX.read_text(encoding="utf-8")
         for name, variable in (
+            ("X-DCP-Identity-Version", "$dcp_identity_version"),
+            ("X-DCP-Issuer", "$dcp_issuer"),
+            ("X-DCP-Audience", "$dcp_audience"),
             ("X-DCP-User", "$dcp_user"),
             ("X-DCP-Role", "$dcp_role"),
             ("X-DCP-Session", "$dcp_session"),
@@ -32,6 +40,7 @@ class OIDCIngressContractTests(unittest.TestCase):
         ):
             with self.subTest(header=name):
                 self.assertIn(f"proxy_set_header {name} {variable};", config)
+        self.assertGreaterEqual(config.count("proxy_pass_request_headers off;"), 2)
         self.assertIn('proxy_set_header Cookie "";', config)
         self.assertIn('proxy_set_header Authorization "";', config)
         self.assertIn('proxy_set_header X-Forwarded-User "";', config)
@@ -51,6 +60,64 @@ class OIDCIngressContractTests(unittest.TestCase):
         self.assertIn("proxy_set_header X-Auth-Request-Redirect https://$host$request_uri;", config)
         self.assertIn('add_header Cache-Control "no-store" always;', config)
 
+
+class OIDCProxyIdentitySubjectBoundaryTests(unittest.TestCase):
+    ISSUER = "https://identity.example.test/"
+    AUDIENCE = "dcp-dashboard"
+    SECRET = b"proxy-identity-boundary-test-secret-material"
+
+    class Handler:
+        command = "GET"
+        path = "/api/auth/session"
+
+        def __init__(self, subject):
+            timestamp = str(int(time.time()))
+            nonce = "n" * 24
+            session = "s" * 24
+            role = "member"
+            canonical = "\n".join((
+                "2", OIDCProxyIdentitySubjectBoundaryTests.ISSUER,
+                OIDCProxyIdentitySubjectBoundaryTests.AUDIENCE,
+                self.command, self.path, subject, role, session, timestamp, nonce,
+            )).encode("utf-8")
+            signature = hmac.new(
+                OIDCProxyIdentitySubjectBoundaryTests.SECRET, canonical, hashlib.sha256
+            ).hexdigest()
+            self.headers = {
+                "X-DCP-Identity-Version": "2",
+                "X-DCP-Issuer": OIDCProxyIdentitySubjectBoundaryTests.ISSUER,
+                "X-DCP-Audience": OIDCProxyIdentitySubjectBoundaryTests.AUDIENCE,
+                "X-DCP-User": subject,
+                "X-DCP-Role": role,
+                "X-DCP-Session": session,
+                "X-DCP-Auth-Timestamp": timestamp,
+                "X-DCP-Auth-Nonce": nonce,
+                "X-DCP-Auth-Signature": signature,
+            }
+
+        def get_all(self, name, default=None):
+            value = self.headers.get(name)
+            return [value] if value is not None else (default or [])
+
+        def get(self, name, default=""):
+            return self.headers.get(name, default)
+
+    def verifier(self):
+        return ProxyIdentityVerifier(
+            self.SECRET.decode("ascii"),
+            identity_mode="oidc",
+            expected_issuer=self.ISSUER,
+            expected_audience=self.AUDIENCE,
+        )
+
+    def test_accepts_255_character_subject(self):
+        identity = self.verifier().verify(self.Handler("s" * 255))
+        self.assertIsNotNone(identity)
+        self.assertEqual(len(identity["subject"]), 255)
+
+    def test_rejects_256_character_subject(self):
+        identity = self.verifier().verify(self.Handler("s" * 256))
+        self.assertIsNone(identity)
 
 if __name__ == "__main__":
     unittest.main()

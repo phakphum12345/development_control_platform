@@ -18,6 +18,9 @@ def valid_environment():
     return {
         "DCP_GATEWAY_API_TOKEN": "x" * 40,
         "DCP_TRUSTED_PROXY_HMAC_SECRET": "h" * 40,
+        "DCP_TRUSTED_PROXY_MODE": "oidc",
+        "DCP_OIDC_ISSUER": "https://idp.example.test/",
+        "DCP_OIDC_AUDIENCE": "dcp-web",
         "DCP_PUBLIC_ORIGIN": "https://dcp.example.test",
         "DCP_GATEWAY_ALLOWED_REPOSITORIES": "owner/repo",
         "DCP_GATEWAY_OWNER_APPROVED": "true",
@@ -128,6 +131,31 @@ class GatewayPreflightTests(unittest.TestCase):
 
 
 
+
+    def test_malformed_oidc_issuer_or_public_origin_port_fails_preflight(self):
+        env = valid_environment()
+        env["DCP_OIDC_ISSUER"] = "https://idp.example.test:invalid/"
+        checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+        self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
+
+        env = valid_environment()
+        env["DCP_PUBLIC_ORIGIN"] = "https://dcp.example.test:65536"
+        checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+        self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
+        for issuer in (
+            "https://identity.example.test/path\n",
+            "https://identity.example.test/path\t",
+            "https://identity-é.example/",
+        ):
+            env = valid_environment()
+            env["DCP_OIDC_ISSUER"] = issuer
+            checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+            self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
+        for audience in ("api-audience\n", "api-audience\t", "api-audience\x00", "api-audience-é"):
+            env = valid_environment()
+            env["DCP_OIDC_AUDIENCE"] = audience
+            checks = {item["check"]: item for item in inspect_environment(env)["checks"]}
+            self.assertEqual(checks["trusted_proxy"]["status"], "FAIL")
 
     def test_latest_vm_image_version_is_rejected(self):
         env = valid_environment()

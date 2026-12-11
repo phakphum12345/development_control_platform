@@ -27,7 +27,7 @@ The target is a local-first, provider-neutral Control Plane that supports eligib
 
 ## 3. Baseline and active dependency chain
 
-At plan creation, `main` is `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. Identity work is under review in a stacked sequence:
+At plan creation, `main` is `b805b4acad967116d124ed0b8b4ef49e451c4d6a`. At the initial plan baseline, identity work was under review in the following stacked sequence (historical snapshot):
 
 | PR | Work | Dependency | Current handling |
 |---|---|---|---|
@@ -61,9 +61,8 @@ This table is a planning snapshot, not a live status feed. Re-check PR head/base
 
 ### Gate A — identity foundation
 - Verify schemas and migration/resolver contracts agree on identifier constraints.
-- Merge #218, #219, #222 and #223 only in dependency order.
-- Rebase each child branch onto the newly merged parent and re-run all required checks on its new exact head.
-- Retarget #224 to main only after #223 is merged.
+- Historical Gate A sequence: #218 → #219 → #222 → #223 → #224. All five PRs are now merged into main; do not repeat this foundation sequence.
+- Current downstream work is Gateway route enforcement #234, operations/DR #243 and cross-repository integration #245.
 
 ### Gate B — storage ownership
 - Inventory every table, file store, cache, index, queue, background task and cleanup path.
@@ -135,3 +134,17 @@ DCP is not “multi-tenant ready” until every private resource surface and bac
 - `DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md` — existing Gateway/Proxy route crosswalk.
 
 **Maintenance:** update this plan when a dependency, work package, acceptance criterion, or exact-SHA evidence changes. Never silently convert a planned or UNKNOWN item to PASS.
+
+## 10. Current-main reconciliation — 2026-12-11
+
+Current baseline at reconciliation: main@c3da7d84ec448ee23d5e72de0836a40ba06e9a4b. The original baseline and PR table in Section 3 are retained as historical evidence, not a live status feed.
+
+Confirmed current-main transitions:
+- Identity/tenant contract and migration chain PRs #218, #219, #222, #223 and ownership inventory #224 are merged.
+- Canonical identity contract #232 and tenant-scoped store work #233 are closed.
+- OIDC session/JWKS work includes merged PRs #307, #308, #309, #310, #317 and canonical OIDC-to-principal binding PR #334. Protected Gateway route consumption remains separate work under #234.
+- WP00-A inventory #231 is closed. Read-only queue planner #267 is merged.
+- Worker architecture current-main reconciliation PR #325 is merged and independently approved. Phase 1 dry-run event intake is in progress under #327 / PR #335; no execution authority is enabled.
+- #234 Gateway authorization, #243 operations/DR, and #245 cross-repository integration remain open. Their dependencies and exact acceptance evidence must be refreshed before implementation or closure.
+
+This reconciliation does not claim multi-tenant route enforcement, production readiness, live OIDC deployment, whole-platform disaster recovery, or target-host acceptance. Preserve those distinctions in all downstream reports.

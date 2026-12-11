@@ -1,7 +1,8 @@
 # WSP-01L — DCP Tenant and Control-Plane Threat Model
 
 **Status:** DESIGN / IN_PROGRESS — no security acceptance claim  
-**Baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Original design baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Current reconciliation:** `main@c3da7d84ec448ee23d5e72de0836a40ba06e9a4b` (2026-12-11) — design only; not implementation or security acceptance evidence  
 **Applies to:** identity, tenant selection, Gateway, stores, runners, jobs, artifacts, infrastructure, document workflow and cross-repository service calls.
 
 ## 1. Security objectives

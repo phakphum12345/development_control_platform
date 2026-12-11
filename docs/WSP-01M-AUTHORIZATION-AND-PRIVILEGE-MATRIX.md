@@ -1,7 +1,8 @@
 # WSP-01M — Authorization and Privilege Matrix
 
 **Status:** DESIGN / IN_PROGRESS — must be reconciled with merged identity contracts and runtime policy  
-**Baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`
+**Original design baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Current reconciliation:** `main@c3da7d84ec448ee23d5e72de0836a40ba06e9a4b` (2026-12-11) — design only; not implementation or security acceptance evidence  
 
 ## 1. Purpose
 

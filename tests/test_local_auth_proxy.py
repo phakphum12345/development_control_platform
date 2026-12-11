@@ -122,6 +122,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
             "DCP_GATEWAY_PORT": str(cls.gateway_port),
             "DCP_GATEWAY_API_TOKEN": cls.token,
             "DCP_TRUSTED_PROXY_HMAC_SECRET": cls.secret,
+            "DCP_TRUSTED_PROXY_MODE": "local-owner",
             "DCP_PUBLIC_ORIGIN": (
                 f"http://127.0.0.1:{cls.local_port}"
             ),
@@ -436,7 +437,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
 
         worker_id = f"preview-{browser_name}-worker"
         jobs = JobStore(self.jobs_db)
-        job, created = jobs.create(
+        job, created = jobs.create_platform(
             {
                 "repository": f"example/preview-{browser_name}-fixture",
                 "commit_sha": "b" * 40,
@@ -462,7 +463,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
         (dist / "assets" / "site.css").write_text(
             "body { color: rgb(1, 2, 3); }", encoding="utf-8"
         )
-        jobs.finish(job["id"], worker_id, "succeeded", {"exit_code": 0})
+        jobs.finish(job["id"], worker_id, claimed["lease_generation"], "succeeded", {"exit_code": 0})
 
         browser = None
         preview = None
@@ -731,7 +732,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
 
         worker_id = "preview-e2e-worker"
         jobs = JobStore(self.jobs_db)
-        job, created = jobs.create(
+        job, created = jobs.create_platform(
             {
                 "repository": "example/preview-fixture",
                 "commit_sha": "a" * 40,
@@ -757,7 +758,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
             "body { color: rgb(1, 2, 3); }", encoding="utf-8"
         )
         completed = jobs.finish(
-            job["id"], worker_id, "succeeded", {"exit_code": 0}
+            job["id"], worker_id, claimed["lease_generation"], "succeeded", {"exit_code": 0}
         )
         self.assertEqual(completed["state"], "succeeded")
         self.assertIsNone(completed["worker"])

@@ -1,47 +1,12 @@
 name: Cross-platform Recovery Acceptance
 
 on:
+  # This workflow supplies two branch-protection-required contexts. It must run
+  # for every PR and main push; path filters can silently omit required checks
+  # for changes outside a hand-maintained allowlist and block safe merges.
   pull_request:
-    paths:
-      - ".github/workflows/cross-platform-recovery.yml"
-      - "tools/cloud_gateway/**"
-      - "tools/local_runner_agent/**"
-      - "tests/test_cloud_gateway_job_control.py"
-      - "tests/test_cloud_runner_user_api.py"
-      - "tests/test_local_runner_pipeline_e2e.py"
-      - "tests/test_local_runner_heartbeat_io_integration.py"
-      - "tests/test_local_runner_hardlink_containment.py"
-      - "tests/test_local_auth_proxy.py"
-      - "tests/test_local_auth_proxy_workflow_contract.py"
-      - "tests/test_local_runner_execution.py"
-      - "tests/test_linux_sandbox.py"
-      - "tests/test_windows_handle_relative_file_ops.py"
-      - "docs/**"
-      - "checkpoints/**"
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/cross-platform-recovery.yml"
-      - "tools/cloud_gateway/**"
-      - "tools/local_runner_agent/**"
-      - "tests/test_cloud_gateway_job_control.py"
-      - "tests/test_cloud_runner_user_api.py"
-      - "tests/test_local_runner_pipeline_e2e.py"
-      - "tests/test_local_runner_heartbeat_io_integration.py"
-      - "tests/test_local_runner_hardlink_containment.py"
-      - "tests/test_local_auth_proxy.py"
-      - "Setup-DCP-Local-Runner.ps1"
-      - "Start-DCP-Local-Runner.ps1"
-      - "Start-DCP-Gateway-Runner.ps1"
-      - "tests/test_local_runner_bootstrap.ps1"
-      - "tests/test_local_runner_legacy_launcher_contract.py"
-      - "tools/protected_bootstrap_transaction.py"
-      - "tools/windows_protected_state.py"
-      - "tests/test_local_runner_execution.py"
-      - "tests/test_linux_sandbox.py"
-      - "tests/test_windows_handle_relative_file_ops.py"
-      - "docs/**"
-      - "checkpoints/**"
   workflow_dispatch:
 
 permissions:
@@ -78,7 +43,7 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements-mcp.txt
 
       - name: Run durable JobStore recovery tests
-        run: python -m unittest tests.test_cloud_gateway_job_control -v
+        run: python -m unittest tests.test_cloud_gateway_job_control tests.test_cloud_gateway_job_ownership -v
 
       - name: Run authenticated Runner checkpoint and recovery API tests
         run: python -m unittest tests.test_cloud_runner_user_api -v

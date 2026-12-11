@@ -1,4 +1,6 @@
 # DCP Documentation Index
+- [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
+- [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
 - [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
@@ -6,7 +8,6 @@
 - [REPOSITORY INVENTORY](DCP-REPOSITORY-INVENTORY.md) — current-main inventory and acceptance evidence.
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
-- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
 - [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and HOLD criteria for PR #179.
 
 - [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
@@ -16,12 +17,21 @@
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
+- [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
+- [Failure Triage, Web Research and Documentation Quality](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory failure evidence, root-cause analysis, version-matched primary-source research, remediation Issue quality and truthful docs-site correction.
+- [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
+> Website publishing boundary: the inspected GitHub Pages workflow publishes `dashboard/` only; Markdown under `docs/` remains repository documentation unless a separately reviewed docs-site publishing workflow is added.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
 - [CEEP v2.0 Proposal](DCP-CEEP-UNIVERSAL-v2.0.md) — proposal only; not adopted.
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
+
+## Operations and persistence recovery
+
+- [Read-only DCP Store Inventory Diagnostic](WSP-01B-READ-ONLY-STORE-DIAGNOSTIC.md) — configured store path metadata and SQLite schema inspection without reading application rows or creating files.
+- [SQLite Backup and Restore Rehearsal](WSP-01B-SQLITE-BACKUP-REHEARSAL.md) — explicit single-database online backup, integrity verification, isolated restore rehearsal and SHA-256 manifest; not whole-platform recovery.
 
 ## Repository status, requirements and roadmap
 - [Implementation Roadmap](DCP-IMPLEMENTATION-ROADMAP.md)
@@ -44,19 +54,38 @@
 - [2026-11-19 Requirements Traceability](archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md) — detailed historical source/API/test mapping.
 - [2026-11-19 Test and Acceptance Matrix](archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md) — historical workflow and acceptance evidence.
 
-- [DCP Master Engineering and Acceptance Plan](DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md) — master dependency map, workstream register, acceptance gates, evidence requirements and change-control rules.
-- [WSP-01L Threat Model](WSP-01L-THREAT-MODEL.md) — tenant/control-plane trust boundaries, threat register and adversarial abuse cases.
-- [WSP-01M Authorization and Privilege Matrix](WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md) — least-privilege roles, capabilities, route enforcement and revocation semantics.
-- [WSP-01N Audit and Security Event Contract](WSP-01N-AUDIT-AND-SECURITY-EVENTS.md) — event envelope, integrity, privacy, delivery and audit acceptance.
+
+## Virtual RAM Manager
+- [VRAM documentation hub](virtual-ram/README.md) — DCP-owned Virtual RAM Core, optional capability catalogue, configuration-only MVP and evidence status.
+- [VRAM requirements](virtual-ram/REQUIREMENTS.md)
+- [VRAM architecture and authority model](virtual-ram/ARCHITECTURE.md)
+- [VRAM threat model](virtual-ram/THREAT_MODEL.md)
+- [VRAM configuration contract](virtual-ram/CONFIGURATION_SPEC.md)
+- [VRAM platform compatibility](virtual-ram/PLATFORM_COMPATIBILITY.md)
+- [VRAM API, CLI and client contracts](virtual-ram/INTERFACES.md)
+- [VRAM delivery roadmap](virtual-ram/ROADMAP.md)
+- [VRAM test strategy](virtual-ram/TEST_STRATEGY.md)
+- [VRAM requirements traceability](virtual-ram/TRACEABILITY.md)
 
 ## Architecture and platform
 - [DCP Architecture](DCP-ARCHITECTURE.md)
 - [Own Platform Architecture](dcp-own-platform-architecture.md)
+- [Application Control Center — Implementation Plan](DCP-APPLICATION-CONTROL-CENTER-PLAN.md) — DCP-managed apps and explicitly adopted Windows PC applications, local/remote control, authorization, agent architecture and gated PR sequence.
 - [Own Infrastructure Roadmap](dcp-own-infrastructure-roadmap.md)
 - [Security and Safety Policy](DCP-SECURITY-AND-SAFETY-POLICY.md)
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
+- [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
+- [DCP Master Engineering and Acceptance Plan](DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md) — master dependency map, workstream register, acceptance gates and exact-SHA evidence requirements; includes current-main reconciliation.
+- [WSP-01L Threat Model](WSP-01L-THREAT-MODEL.md) — tenant/control-plane trust boundaries, threat register and adversarial abuse cases; design only.
+- [WSP-01M Authorization and Privilege Matrix](WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md) — least-privilege roles, capabilities, route enforcement and revocation semantics; design only.
+- [WSP-01N Audit and Security Event Contract](WSP-01N-AUDIT-AND-SECURITY-EVENTS.md) — event envelope, integrity, privacy, delivery and audit acceptance; design only.
+- [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
+- [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
+- [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
+- [WSP-01C Verified Identity Resolution](WSP-01C-IDENTITY-RESOLUTION.md) — synthetic identity resolution only; no Gateway runtime wiring.
 - [Cloud Gateway Core](cloud-gateway-core.md)
 - [Cloud Runner Architecture](cloud-runner-architecture.md)
 - [Cloud Runner Control Plane](cloud-runner-control-plane.md)
@@ -68,6 +97,7 @@
 - [Local Runner Manager](local-runner-manager.md)
 - [Local Auth Proxy Dashboard Routes](local-auth-proxy-dashboard-routes.md)
 - [Authentication Deployment](authentication-deployment.md)
+- [OIDC Server-Session Issuer and Audience Migrations](authentication-deployment.md#oidc-server-session-issuer-and-audience-migrations-required-before-upgraded-hosts-serve-traffic) — mandatory offline issuer/audience migrations, backups, verification and service-restart gates for upgraded hosts.
 - [OIDC Ingress](oidc-ingress.md)
 - [Gateway Deployment Preflight](gateway-deployment-preflight.md)
 - [Live Cloud Gateway Acceptance](live-cloud-gateway-acceptance.md)
@@ -89,6 +119,12 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+- [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
+
+## AI-assisted engineering and adaptive problem solving
+- [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
+- [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
 
 ## Runner collaboration and execution control
 - [DCP Runner Collaboration & Execution Protocol (RCEP)](DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md) — Runner-page-only discovery, explicit action modes, scoped approvals, execution boundaries and acceptance plan.
@@ -121,4 +157,56 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WP-01B Gateway/Proxy Route Crosswalk](DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md) — source-derived method/path families, Proxy exposure differences, and prioritized positive/negative test matrix.
 - [WP-01–WP-17 Atomic Acceptance Map (2026-11-25)](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — decomposes the broad WP-01–17 range, identifies confirmed crosswalks and explicitly marks unassigned scopes for source verification.
 - [PR #150 Historical Content Reconciliation (2026-11-25)](DCP-PR150-HISTORICAL-CONTENT-RECONCILIATION-2026-11-25.md) — identifies reusable architecture/acceptance content and stale historical status that must not be merged wholesale.
-- [WP-00C Test and Workflow Inventory (2026-11-25)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — source-level test census, repeatable read-only AST inventory tool, exact CI collection evidence and remaining requirement/workflow traceability gaps.
+- [WP-00C Test and Workflow Inventory (2026-11-25; current-main addendum 2026-12-08)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — historical source census plus current-main 1,274 static/runtime test reconciliation, 11 workflow files, 15 declared jobs and remaining traceability gaps.
+
+
+## WP00-A inventory and traceability evidence (2026-12-08)
+
+- [Post-merge Current-Main Reconciliation (2026-12-08)](DCP-WP00A-POST-MERGE-RECONCILIATION-2026-12-08.md) — exact main@8800e90 merge chain, complete tree counts, post-merge CI, active branch rules, 24 open PR ancestry/review/check register, 39 open Issues and remaining #231 acceptance gates.
+- [Gateway and Local Auth Proxy Route/Method Trace (2026-12-08)](DCP-WP00A-GATEWAY-ROUTE-METHOD-TRACE-2026-12-08.md) — current-main GET/POST/DELETE route families, authority classes, store/test anchors and explicit tenant/resource ownership gaps.
+- [Dashboard DOM and API Action Census (2026-12-08)](DCP-WP00A-DASHBOARD-ACTION-CENSUS-2026-12-08.md) — current-main view IDs, event/DOM census, API literal inventory, grouped view-to-server map and browser acceptance gaps.
+- [WP00-C Test/Workflow Revalidation (2026-12-08)](DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md) — exact main CEEP source/runtime counts and all current workflow/job boundaries.
+
+- [Exact Current-Main Inventory Snapshot — main@b908f35](DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md) — complete recursive tree counts and open register; explicitly partial, not final #231 acceptance.
+- [Gateway and Local Auth Proxy Route/Method Inventory (2026-12-08)](DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md) — current-main route dispatch, authority classes, store ownership boundaries, related tests and explicit UNKNOWN/GAP classifications.
+- [Dashboard View and DOM Action Inventory (2026-12-08)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-08.md) — current-main 24-view register, 173 event bindings across Dashboard surfaces, API/action crosswalk and explicit browser/tenant/security gaps.
+- [Dashboard DOM and Dynamic Action Inventory (2026-12-05)](DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md) — historical source inventory; 24 views and dynamic action crosswalk, not proof of authorization coverage.
+- [Documentation Freshness Classification (2026-12-05)](DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md) — historical document classification rules and supersession decisions.
+- [Source/API/Dashboard Traceability (historical baseline)](DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md) — route, handler, store, test and workflow evidence; refresh against current main before relying on status.
+- [Route Authorization Evidence Slice (2026-12-04)](DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md) — partial handler-level authentication, ownership and audit evidence.
+- [Route Authorization Test Gap Matrix (2026-12-05)](DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md) — historical positive/negative test gaps.
+- [Route Method Authorization Matrix (2026-12-05)](DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md) — method-level route inventory; refresh before treating as current.
+- [Route/Test Function Crosswalk (2026-12-05)](DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md) — source/test anchors and uncovered branches.
+- [Store Schema Ownership Audit (2026-12-05)](DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md) — historical tenant ownership gap evidence.
+- [Live Inventory Snapshot (2026-12-04)](DCP-WP00A-LIVE-INVENTORY-2026-12-04.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-05)](DCP-WP00A-LIVE-INVENTORY-2026-12-05.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-07)](DCP-WP00A-LIVE-INVENTORY-2026-12-07.md) — historical main baseline.
+- [Live Inventory Snapshot (2026-12-08, prior main baseline)](DCP-WP00A-LIVE-INVENTORY-2026-12-08.md) — historical snapshot at main@88458f9; superseded by the b908f35 snapshot above.
+- [Live Repository Audit (2026-12-01)](DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md) — historical audit baseline.
+
+
+## Current-main status and acceptance registers (2026-12-08)
+
+- [DCP Implementation Status](DCP-IMPLEMENTATION-STATUS.md) — current-main implementation boundaries and verified merge state at b908f35.
+- [DCP Requirements Traceability](DCP-REQUIREMENTS-TRACEABILITY.md) — requirement-to-source/test/evidence map and current known ownership/authentication gaps.
+- [DCP Test and Acceptance Matrix](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — exact SHA/run evidence, static/runtime test reconciliation and skipped/unknown acceptance gates.
+- [DCP Remaining Work Inventory](DCP-REMAINING-WORK-INVENTORY.md) — dependency-first open WBS and non-acceptance boundaries.
+- [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
+- [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
+- [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
+
+## Universal Automation Center
+- [Universal Automation Center hub](automation-center/README.md) — Local/GitHub/Hybrid runtime selection, external website plugins, account authorization, orchestration, UI, security and delivery plan.
+- [Product requirements](automation-center/PRODUCT_REQUIREMENTS.md)
+- [Architecture and ownership](automation-center/ARCHITECTURE.md)
+- [Runtime modes](automation-center/RUNTIME_MODES.md)
+- [Plugin framework and OpenAPI import](automation-center/PLUGIN_FRAMEWORK.md)
+- [Account authorization and secret management](automation-center/ACCOUNT_AUTH_AND_SECRETS.md)
+- [API contracts](automation-center/API_CONTRACTS.md)
+- [Orchestration and continuity](automation-center/ORCHESTRATION_AND_CONTINUITY.md)
+- [UI/UX specification](automation-center/UI_UX_SPEC.md)
+- [Security threat model](automation-center/SECURITY_THREAT_MODEL.md)
+- [Test and acceptance strategy](automation-center/TEST_ACCEPTANCE.md)
+- [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
+- [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
+- [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)

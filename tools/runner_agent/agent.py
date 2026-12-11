@@ -76,6 +76,7 @@ class GatewayClient:
         self.token = token
         self.timeout = timeout
         self.opener = urllib.request.build_opener(_NoRedirect())
+        self._lease_generations = {}
 
     def request(self, path, payload=None, data=None, headers=None):
         if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
@@ -119,20 +120,33 @@ class GatewayClient:
         return self.request("/v1/runner/ping", {})
 
     def claim(self, lease_seconds):
-        return self.request("/v1/runner/claim", {"lease_seconds": lease_seconds}).get("job")
+        job = self.request("/v1/runner/claim", {"lease_seconds": lease_seconds}).get("job")
+        if job is not None:
+            generation = job.get("lease_generation")
+            if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+                raise GatewayError("Gateway omitted the fenced lease generation")
+            self._lease_generations[job["id"]] = generation
+        return job
+
+    def lease_generation(self, job_id):
+        generation = self._lease_generations.get(job_id)
+        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+            raise GatewayError("No current fenced lease generation is available")
+        return generation
 
     def heartbeat(self, job_id, lease_seconds):
         self._validate_job_id(job_id)
-        return self.request("/v1/runner/" + job_id + "/heartbeat", {"lease_seconds": lease_seconds})
+        return self.request("/v1/runner/" + job_id + "/heartbeat", {"lease_seconds": lease_seconds, "lease_generation": self.lease_generation(job_id)})
 
     def log(self, job_id, message, stream="stdout"):
         self._validate_job_id(job_id)
-        return self.request("/v1/runner/" + job_id + "/logs", {"message": message[:8000], "stream": stream})
+        return self.request("/v1/runner/" + job_id + "/logs", {"message": message[:8000], "stream": stream, "lease_generation": self.lease_generation(job_id)})
 
     def finish(self, job_id, outcome, result=None, error_code=None):
         self._validate_job_id(job_id)
         return self.request("/v1/runner/" + job_id + "/finish", {
             "outcome": outcome, "result": result, "error_code": error_code,
+            "lease_generation": self.lease_generation(job_id),
         })
 
     def upload(self, job_id, path: Path, max_bytes: int = 100 * 1024 * 1024):
@@ -156,6 +170,7 @@ class GatewayClient:
                 "Content-Type": "application/octet-stream",
                 "Content-Length": str(size),
                 "X-DCP-Artifact-Name": path.name,
+                "X-DCP-Lease-Generation": str(self.lease_generation(job_id)),
             },
         )
         artifact = result.get("artifact") if isinstance(result, dict) else None
