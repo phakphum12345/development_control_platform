@@ -90,17 +90,19 @@ class OIDCWSGITests(unittest.TestCase):
 
     def test_session_endpoint_returns_identity_and_csrf_but_not_tokens(self):
         self.auth.sessions.rows["sid"] = {
-            "subject": "subject-1", "role": "owner", "csrf_token": "csrf-1", "expires_at": 1234,
+            "subject": "subject-1", "role": "owner", "principal_id": "p1", "tenant_id": "t1", "membership_id": "m1", "csrf_token": "csrf-1", "expires_at": 1234,
         }
         result, body = self.call("/api/auth/oidc/session", cookie="DCP_OIDC_SESSION=sid")
         self.assertEqual(result["status"], "200 OK")
         payload = __import__("json").loads(body)
         self.assertTrue(payload["authenticated"])
         self.assertEqual(payload["csrfToken"], "csrf-1")
+        self.assertEqual(payload["user"]["principalId"], "p1")
+        self.assertEqual(payload["user"]["personalTenantId"], "t1")
         self.assertNotIn("access_token", payload)
 
     def test_logout_requires_same_origin_and_csrf(self):
-        self.auth.sessions.rows["sid"] = {"subject": "s", "role": "owner", "csrf_token": "csrf"}
+        self.auth.sessions.rows["sid"] = {"subject": "s", "role": "owner", "principal_id": "p1", "tenant_id": "t1", "membership_id": "m1", "csrf_token": "csrf"}
         result, _ = self.call("/api/auth/oidc/logout", "POST", cookie="DCP_OIDC_SESSION=sid",
                               origin="https://attacker.example", csrf="csrf")
         self.assertEqual(result["status"], "403 Forbidden")

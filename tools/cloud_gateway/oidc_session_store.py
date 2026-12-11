@@ -51,6 +51,9 @@ class OIDCSessionStore:
                     issuer TEXT,
                     audience TEXT,
                     subject TEXT NOT NULL,
+                    principal_id TEXT,
+                    tenant_id TEXT,
+                    membership_id TEXT,
                     role TEXT NOT NULL CHECK(role IN ('owner','operator')),
                     csrf_secret TEXT NOT NULL,
                     created_at INTEGER NOT NULL,
@@ -78,7 +81,7 @@ class OIDCSessionStore:
     def _has_current_session_schema(self) -> bool:
         with closing(self._connect()) as db:
             try:
-                validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
+                validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True, require_identity=True)
             except (sqlite3.DatabaseError, RuntimeError, TypeError, ValueError) as exc:
                 raise OIDCSessionError("OIDC session schema is invalid; refusing session operation") from exc
         return True
@@ -134,12 +137,15 @@ class OIDCSessionStore:
         return {"nonce": row["nonce"], "code_verifier": row["code_verifier"]}
 
     def create_session(self, issuer: str, audience: str, subject: str, role: str,
+                       principal_id: str | None = None, tenant_id: str | None = None, membership_id: str | None = None,
                        now: int | None = None) -> tuple[str, dict]:
         if (not self._valid_issuer(issuer) or not isinstance(audience, str)
                 or not audience or audience != audience.strip() or len(audience) > 512
                 or not isinstance(subject, str)
                 or not subject or not subject.isascii() or len(subject) > 255
-                or role not in ("owner", "operator")):
+                or role not in ("owner", "operator")
+                or any(not isinstance(value, str) or not value for value in
+                       (principal_id, tenant_id, membership_id))):
             raise OIDCSessionError("Verified issuer, trusted audience, subject, and authorized role are required")
         self._has_current_session_schema()
         current = int(time.time()) if now is None else int(now)
@@ -148,12 +154,14 @@ class OIDCSessionStore:
         with closing(self._connect()) as db:
             db.execute(
                 "INSERT INTO oidc_sessions "
-                "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
-                "VALUES(?,?,?,?,?,?,?,?,NULL)",
-                (self._namespaced_digest(session_id), issuer, audience, subject, role, csrf_secret,
+                "(session_hash,issuer,audience,subject,principal_id,tenant_id,membership_id,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL)",
+                (self._namespaced_digest(session_id), issuer, audience, subject, principal_id, tenant_id, membership_id, role, csrf_secret,
                  current, current + self.session_ttl),
             )
-        return session_id, {"issuer": issuer, "audience": audience, "subject": subject, "role": role,
+        return session_id, {"issuer": issuer, "audience": audience, "subject": subject,
+                             "principal_id": principal_id, "tenant_id": tenant_id,
+                             "membership_id": membership_id, "role": role,
                              "csrf_token": csrf_secret, "expires_at": current + self.session_ttl}
 
     def get_session(self, session_id: str, issuer: str, audience: str,
@@ -169,13 +177,17 @@ class OIDCSessionStore:
             return None
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT issuer,audience,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
+                "SELECT issuer,audience,subject,principal_id,tenant_id,membership_id,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
                 "WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
                 (self._namespaced_digest(session_id), issuer, audience, current),
             ).fetchone()
         if row is None:
             return None
-        return {"issuer": row["issuer"], "audience": row["audience"], "subject": row["subject"], "role": row["role"],
+        if not all(row[key] for key in ("principal_id", "tenant_id", "membership_id")):
+            return None
+        return {"issuer": row["issuer"], "audience": row["audience"], "subject": row["subject"],
+                "principal_id": row["principal_id"], "tenant_id": row["tenant_id"],
+                "membership_id": row["membership_id"], "role": row["role"],
                 "csrf_token": row["csrf_secret"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"]}
 
@@ -193,27 +205,28 @@ class OIDCSessionStore:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
-                "SELECT issuer,audience,subject,role FROM oidc_sessions WHERE session_hash=? "
+                "SELECT issuer,audience,subject,principal_id,tenant_id,membership_id,role FROM oidc_sessions WHERE session_hash=? "
                 "AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
                 (self._namespaced_digest(old_session_id), issuer, audience, current),
             ).fetchone()
-            if old is None:
+            if old is None or not all(old[key] for key in ("principal_id", "tenant_id", "membership_id")):
                 db.rollback()
-                raise OIDCSessionError("Session is invalid or expired")
+                raise OIDCSessionError("Session is invalid, expired, or lacks canonical identity binding")
             db.execute(
                 "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
                 (current, self._namespaced_digest(old_session_id)),
             )
             db.execute(
                 "INSERT INTO oidc_sessions "
-                "(session_hash,issuer,audience,subject,role,csrf_secret,created_at,expires_at,revoked_at) "
-                "VALUES(?,?,?,?,?,?,?,?,NULL)",
-                (self._namespaced_digest(new_id), old["issuer"], old["audience"], old["subject"], old["role"],
+                "(session_hash,issuer,audience,subject,principal_id,tenant_id,membership_id,role,csrf_secret,created_at,expires_at,revoked_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL)",
+                (self._namespaced_digest(new_id), old["issuer"], old["audience"], old["subject"], old["principal_id"], old["tenant_id"], old["membership_id"], old["role"],
                  csrf_secret, current, new_expiry),
             )
             db.commit()
         return new_id, {"issuer": old["issuer"], "audience": old["audience"], "subject": old["subject"],
-                        "role": old["role"], "csrf_token": csrf_secret,
+                        "principal_id": old["principal_id"], "tenant_id": old["tenant_id"],
+                        "membership_id": old["membership_id"], "role": old["role"], "csrf_token": csrf_secret,
                         "expires_at": new_expiry}
 
     def revoke_session(self, session_id: str, issuer: str, audience: str,

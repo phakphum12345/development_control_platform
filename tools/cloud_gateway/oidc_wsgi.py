@@ -129,7 +129,10 @@ class OIDCWSGIApplication:
                 return self._json(start_response, "200 OK", {"authenticated": False})
             return self._json(start_response, "200 OK", {
                 "authenticated": True,
-                "user": {"subject": session["subject"], "role": session["role"]},
+                "user": {"subject": session["subject"], "role": session["role"],
+                        "principalId": session["principal_id"],
+                        "personalTenantId": session["tenant_id"],
+                        "membershipId": session["membership_id"]},
                 "csrfToken": session["csrf_token"],
                 "expiresAt": session["expires_at"],
             })
