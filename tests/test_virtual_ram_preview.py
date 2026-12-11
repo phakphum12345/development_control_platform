@@ -18,7 +18,7 @@ CONFIG = {
 
 
 TEST_KEY = b"preview-test-key-material-at-least-32-bytes"
-TEST_ANCHOR = TrustAnchor("preview-key", TEST_KEY, "test-issuer", "test-collector", "tenant-01", "device-01", "Linux")
+TEST_ANCHOR = TrustAnchor("preview-key", TEST_KEY, "test-issuer", "test-collector", "1.2.3", "tenant-01", "device-01", "Linux")
 
 def raw_ev(capability_id, availability=AVAILABLE, observed=NOW):
     return CapabilityEvidence(capability_id, availability, "mock://read-only-fixture",
@@ -29,7 +29,7 @@ def ev(capability_id, availability=AVAILABLE, observed=NOW):
     item = raw_ev(capability_id, availability, observed)
     nonce = hashlib.sha256(f"{capability_id}|{availability}|{observed}".encode()).hexdigest()[:32]
     envelope = sign_evidence(item, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
-        issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+        issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id, collector_version=TEST_ANCHOR.collector_version,
         tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
     return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}, max_age_seconds=86400, max_future_skew_seconds=7200).verify(
         envelope, expected_tenant_id="tenant-01", expected_device_id="device-01",
@@ -95,7 +95,7 @@ class VirtualRAMPreviewTests(unittest.TestCase):
         raw = raw_ev("physical_ram_monitor")
         nonce = "preview-envelope-nonce-0001"
         envelope = sign_evidence(raw, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
-            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id, collector_version=TEST_ANCHOR.collector_version,
             tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
         result = build_preview_from_envelopes(CONFIG, [envelope],
             verifier=EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}),
