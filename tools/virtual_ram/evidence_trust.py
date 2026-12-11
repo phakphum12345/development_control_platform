@@ -149,7 +149,7 @@ class EvidenceVerifier:
                 if expiry <= now.timestamp(): del self._seen[token]
             if replay in self._seen: raise EvidenceTrustError("replayed evidence nonce")
             if len(self._seen)>=self._max_replay: raise EvidenceTrustError("replay registry capacity reached; blocked")
-            self._seen[replay]=observed.timestamp()+self._max_age
+            self._seen[replay]=observed.timestamp()+self._max_age+1
         return VerifiedCapabilityEvidence(evidence,key_id,anchor.issuer,anchor.collector_id,
             anchor.collector_version,anchor.tenant_id,anchor.device_id,nonce,now.isoformat(timespec="seconds").replace("+00:00","Z"),
             hashlib.sha256(_canonical(envelope)).hexdigest(),_VERIFICATION_TAG)
