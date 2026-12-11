@@ -1,8 +1,10 @@
 """Deterministic and side-effect-free tests for the VRAM preview engine."""
 import copy
+import hashlib
 import unittest
 from tools.virtual_ram.discovery import AVAILABLE, UNKNOWN, UNAVAILABLE, CapabilityEvidence
-from tools.virtual_ram.preview import VirtualRAMPreviewError, build_preview, canonical_preview_json
+from tools.virtual_ram.evidence_trust import EvidenceVerifier, TrustAnchor, sign_evidence
+from tools.virtual_ram.preview import VirtualRAMPreviewError, build_preview, build_preview_from_envelopes, canonical_preview_json
 
 NOW = "2026-12-11T08:00:00Z"
 CONFIG = {
@@ -15,10 +17,24 @@ CONFIG = {
 }
 
 
-def ev(capability_id, availability=AVAILABLE, observed=NOW):
+TEST_KEY = b"preview-test-key-material-at-least-32-bytes"
+TEST_ANCHOR = TrustAnchor("preview-key", TEST_KEY, "test-issuer", "test-collector", "tenant-01", "device-01", "Linux")
+
+def raw_ev(capability_id, availability=AVAILABLE, observed=NOW):
     return CapabilityEvidence(capability_id, availability, "mock://read-only-fixture",
                               observed, "Linux", "test-kernel",
                               "low" if availability == UNKNOWN else "high", {"fixture": "test"})
+
+def ev(capability_id, availability=AVAILABLE, observed=NOW):
+    item = raw_ev(capability_id, availability, observed)
+    nonce = hashlib.sha256(f"{capability_id}|{availability}|{observed}".encode()).hexdigest()[:32]
+    envelope = sign_evidence(item, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
+        issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+        tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
+    return EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}).verify(
+        envelope, expected_tenant_id="tenant-01", expected_device_id="device-01",
+        expected_platform="Linux", now_utc=NOW)
+
 
 
 class VirtualRAMPreviewTests(unittest.TestCase):
@@ -68,13 +84,36 @@ class VirtualRAMPreviewTests(unittest.TestCase):
         self.assertEqual(result["apply_actions"], [])
         self.assertEqual(result["required_approvals"], [])
 
-    def test_untyped_and_duplicate_evidence_are_rejected(self):
+    def test_unverified_and_duplicate_evidence_are_rejected(self):
         with self.assertRaises(VirtualRAMPreviewError):
-            build_preview(CONFIG, [{"capability_id": "linux_zram", "availability": AVAILABLE}],
-                          current_revision=3, evaluated_at_utc=NOW)
+            build_preview(CONFIG, [raw_ev("linux_zram")], current_revision=3, evaluated_at_utc=NOW)
         with self.assertRaises(VirtualRAMPreviewError):
             build_preview(CONFIG, [ev("linux_zram"), ev("linux_zram")],
                           current_revision=3, evaluated_at_utc=NOW)
+
+    def test_envelope_preview_requires_verifier_and_records_provenance(self):
+        raw = raw_ev("physical_ram_monitor")
+        nonce = "preview-envelope-nonce-0001"
+        envelope = sign_evidence(raw, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
+            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+            tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce=nonce)
+        result = build_preview_from_envelopes(CONFIG, [envelope],
+            verifier=EvidenceVerifier({TEST_ANCHOR.key_id: TEST_ANCHOR}),
+            expected_tenant_id="tenant-01", expected_device_id="device-01",
+            expected_platform="Linux", current_revision=3, evaluated_at_utc=NOW)
+        self.assertEqual(result["risk"], "blocked")
+        self.assertEqual(len(result["evidence_digest"]), 64)
+
+    def test_envelope_preview_fails_closed_without_trust_anchor(self):
+        raw = raw_ev("physical_ram_monitor")
+        envelope = sign_evidence(raw, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
+            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+            tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce="preview-envelope-nonce-0002")
+        with self.assertRaises(VirtualRAMPreviewError):
+            build_preview_from_envelopes(CONFIG, [envelope],
+                verifier=EvidenceVerifier({"other": TrustAnchor("other", TEST_KEY, "i", "c", "t", "d", "Linux")}),
+                expected_tenant_id="tenant-01", expected_device_id="device-01",
+                expected_platform="Linux", current_revision=3, evaluated_at_utc=NOW)
 
     def test_caller_supplied_authority_fields_are_rejected(self):
         config = copy.deepcopy(CONFIG)
