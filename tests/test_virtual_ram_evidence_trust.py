@@ -5,14 +5,14 @@ from tools.virtual_ram.evidence_trust import EvidenceTrustError,EvidenceVerifier
 
 NOW="2026-12-11T08:00:00Z"
 KEY=b"synthetic-test-key-material-at-least-32-bytes"
-ANCHOR=TrustAnchor("key-01",KEY,"issuer-01","collector-01","tenant-01","device-01","Linux")
+ANCHOR=TrustAnchor("key-01",KEY,"issuer-01","collector-01","1.2.3","tenant-01","device-01","Linux")
 
 def ev(at=NOW):
     return CapabilityEvidence("physical_ram_monitor",AVAILABLE,"/proc/meminfo",at,"Linux","test-kernel","high",{"total_bytes":4096,"available_bytes":2048})
 
 def signed(nonce="nonce-value-000001",at=NOW,**changes):
     value=sign_evidence(ev(at),key_id=ANCHOR.key_id,signing_key=KEY,issuer=ANCHOR.issuer,
-        collector_id=ANCHOR.collector_id,tenant_id=ANCHOR.tenant_id,device_id=ANCHOR.device_id,nonce=nonce)
+        collector_id=ANCHOR.collector_id,collector_version=ANCHOR.collector_version,tenant_id=ANCHOR.tenant_id,device_id=ANCHOR.device_id,nonce=nonce)
     value.update(changes)
     return value
 
@@ -64,7 +64,7 @@ class EvidenceTrustTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceTrustError,"capacity"): check.verify(signed("nonce-value-000002"),**args)
 
     def test_short_key_and_untyped_signing_input_fail(self):
-        with self.assertRaises(EvidenceTrustError): TrustAnchor("x",b"weak","i","c","t","d","Linux")
+        with self.assertRaises(EvidenceTrustError): TrustAnchor("x",b"weak","i","c","1.0.0","t","d","Linux")
         with self.assertRaises(EvidenceTrustError):
             sign_evidence({},key_id="x",signing_key=KEY,issuer="i",collector_id="c",tenant_id="t",device_id="d",nonce="nonce-value-000003")
 
