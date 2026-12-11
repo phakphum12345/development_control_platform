@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from tools.cloud_gateway.oidc_auth_service import OIDCAuthService
 from tools.cloud_gateway.oidc_client import OIDCProvider
 from tools.cloud_gateway.oidc_config import OIDCProviderConfig
-from tools.cloud_gateway.oidc_session_store import OIDCSessionStore
+from tools.cloud_gateway.oidc_session_store import OIDCSessionStore\nfrom tools.cloud_gateway.identity_migrations import apply_identity_migrations
 
 
 def b64(value):
@@ -52,6 +52,14 @@ class OIDCAuthServiceTests(unittest.TestCase):
         }
         self.provider = OIDCProvider(self.issuer, lambda url: self.documents[url])
         self.sessions = OIDCSessionStore(str(Path(self.temp.name) / "oidc.sqlite"), environment_id="test-main")
+        self.identity_database = str(Path(self.temp.name) / "identity.sqlite")
+        identity_db = sqlite3.connect(self.identity_database)
+        try:
+            apply_identity_migrations(identity_db, now=1000)
+        finally:
+            identity_db.close()
+        def identity_connection_factory():
+            return sqlite3.connect(self.identity_database)
         self.config = OIDCProviderConfig(self.issuer, self.client_id, self.redirect)
         self.token_form = {}
 
@@ -66,7 +74,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
 
         self.post_form = post_form
         self.auth = OIDCAuthService(self.config, self.provider, self.sessions,
-                                    self.post_form, ["dcp-owners"], ["dcp-operators"])
+                                    self.post_form, ["dcp-owners"], ["dcp-operators"], identity_connection_factory=identity_connection_factory)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -99,7 +107,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
             self.auth.complete_callback(callback, "browser-binding")
 
     def test_secure_cookie_and_logout_revoke_session(self):
-        sid, _ = self.sessions.create_session(self.issuer, self.client_id, "user-123", "owner")
+        sid, _ = self.sessions.create_session(self.issuer, self.client_id, "user-123", "owner", "principal-1", "tenant-1", "membership-1")
         cookie = self.auth.session_cookie(sid)
         self.assertIn("Secure", cookie)
         self.assertIn("HttpOnly", cookie)
