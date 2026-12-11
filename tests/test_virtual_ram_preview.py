@@ -107,11 +107,11 @@ class VirtualRAMPreviewTests(unittest.TestCase):
     def test_envelope_preview_fails_closed_without_trust_anchor(self):
         raw = raw_ev("physical_ram_monitor")
         envelope = sign_evidence(raw, key_id=TEST_ANCHOR.key_id, signing_key=TEST_KEY,
-            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id,
+            issuer=TEST_ANCHOR.issuer, collector_id=TEST_ANCHOR.collector_id, collector_version=TEST_ANCHOR.collector_version,
             tenant_id=TEST_ANCHOR.tenant_id, device_id=TEST_ANCHOR.device_id, nonce="preview-envelope-nonce-0002")
         with self.assertRaises(VirtualRAMPreviewError):
             build_preview_from_envelopes(CONFIG, [envelope],
-                verifier=EvidenceVerifier({"other": TrustAnchor("other", TEST_KEY, "i", "c", "t", "d", "Linux")}),
+                verifier=EvidenceVerifier({"other": TrustAnchor("other", TEST_KEY, "i", "c", "1.2.3", "t", "d", "Linux")}),
                 expected_tenant_id="tenant-01", expected_device_id="device-01",
                 expected_platform="Linux", current_revision=3, evaluated_at_utc=NOW)
 
