@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hmac
 import time
+import uuid
+from contextlib import closing
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,14 +14,18 @@ from .oidc_client import (
     new_pkce_transaction, verify_id_token,
 )
 from .oidc_config import OIDCProviderConfig, validate_oidc_config
-from .oidc_session_store import OIDCSessionStore\nfrom .identity_resolver import resolve_verified_identity\nfrom contextlib import closing\nimport uuid
+from .oidc_session_store import OIDCSessionStore
+from .identity_resolver import resolve_verified_identity
+from contextlib import closing
+import uuid
 
 
 class OIDCAuthService:
     """Provider-neutral login service; caller owns secure cookie and HTTP transport."""
 
     def __init__(self, config: OIDCProviderConfig, provider: OIDCProvider,
-                 sessions: OIDCSessionStore, post_form, owner_groups, operator_groups,\n                 identity_connection_factory=None):
+                 sessions: OIDCSessionStore, post_form, owner_groups, operator_groups,
+                 identity_connection_factory=None):
         self.config = validate_oidc_config(config)
         if provider.issuer != self.config.issuer:
             raise OIDCError("OIDC provider and client configuration issuer differ")
@@ -27,6 +33,7 @@ class OIDCAuthService:
             raise OIDCError("Distinct owner and operator group mappings are required")
         self.provider = provider
         self.sessions = sessions
+        self.identity_connection_factory = identity_connection_factory
         self.post_form = post_form
         self.owner_groups = tuple(owner_groups)
         self.operator_groups = tuple(operator_groups)
@@ -69,10 +76,26 @@ class OIDCAuthService:
         if claims.get("iss") != self.provider.issuer:
             raise OIDCError("Verified identity issuer does not match the configured provider")
         role = map_oidc_groups(claims.get("groups"), self.owner_groups, self.operator_groups)
-        session_id, session = self.sessions.create_session(claims["iss"], self.config.client_id, claims["sub"], role, now)
+        if not callable(self.identity_connection_factory):
+            raise OIDCError("Canonical identity store is not configured")
+        try:
+            with closing(self.identity_connection_factory()) as identity_db:
+                resolved = resolve_verified_identity(
+                    identity_db, issuer=claims["iss"], subject=claims["sub"],
+                    now=int(time.time()) if now is None else int(now),
+                    correlation_id=str(uuid.uuid4()),
+                )
+        except Exception as exc:
+            raise OIDCError("Canonical identity resolution failed; no session was created") from exc
+        session_id, session = self.sessions.create_session(
+            claims["iss"], self.config.client_id, claims["sub"], role,
+            resolved.principal_id, resolved.tenant_id, resolved.membership_id, now
+        )
         # Return only a server-side session handle and non-secret identity metadata.
         return session_id, {"subject": session["subject"], "role": session["role"],
-                            "principal_id": session["principal_id"], "tenant_id": session["tenant_id"],\n                            "membership_id": session["membership_id"],\n                            "csrf_token": session["csrf_token"], "expires_at": session["expires_at"]}
+                            "principal_id": session["principal_id"], "tenant_id": session["tenant_id"],
+                            "membership_id": session["membership_id"],
+                            "csrf_token": session["csrf_token"], "expires_at": session["expires_at"]}
 
     def rotate_session(self, session_id: str):
         """Rotate the opaque browser session handle after reauthentication."""
