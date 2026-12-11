@@ -292,16 +292,30 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
             with self.subTest(method=method, path=path), self.assertRaises(OIDCAssertionError):
                 bridge.authorize(method, path, COOKIE, now_epoch=NOW)
 
-    def test_environment_factory_requires_issuer_audience_and_role_groups(self):
+    def test_environment_factory_requires_issuer_audience_identity_store_and_role_groups(self):
+        temporary = tempfile.TemporaryDirectory()
+        database = str(Path(temporary.name) / "identity.sqlite3")
+        db = sqlite3.connect(database, isolation_level=None)
+        try:
+            apply_identity_migrations(db, now=NOW)
+            apply_edge_session_migrations(db, now=NOW)
+        finally:
+            db.close()
         env = {
             "DCP_OIDC_ISSUER": ISSUER,
             "DCP_OIDC_AUDIENCE": AUDIENCE,
             "DCP_OIDC_OWNER_GROUPS": OWNER,
             "DCP_OIDC_OPERATOR_GROUPS": OPERATOR,
             "DCP_TRUSTED_PROXY_HMAC_SECRET": SECRET,
+            "DCP_IDENTITY_DATABASE": database,
+            "DCP_ENVIRONMENT_ID": "signer-environment-test",
         }
-        configured = OIDCProxyIdentitySigner.from_environment(env, opener=FakeOpener())
+        configured = OIDCProxyIdentitySigner.from_environment(
+            env, opener=FakeOpener(), clock=lambda: NOW,
+        )
+        configured._test_temporary_directory = temporary
         self.assertEqual(configured.issuer, ISSUER)
+        self.assertEqual(configured.session_store.environment_id, "signer-environment-test")
         with self.assertRaises(ValueError):
             OIDCProxyIdentitySigner.from_environment({})
 
