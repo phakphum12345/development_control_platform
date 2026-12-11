@@ -181,6 +181,40 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         with self.assertRaises(VirtualRAMBackupError):
             self.repository.backup(self.root / "unexpected-object.backup.sqlite3")
 
+    def test_repository_rejects_symlinked_parent_directory(self):
+        real = self.root / "real"
+        real.mkdir()
+        linked = self.root / "linked"
+        try:
+            linked.symlink_to(real, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("directory symlink creation is unavailable on this host")
+        with self.assertRaises(ValueError):
+            VirtualRAMConfigRepository(linked / "unsafe.sqlite3")
+
+    def test_backup_and_restore_reject_symlinked_paths(self):
+        self.repository.save(self.config(1), expected_revision=0)
+        backup = self.root / "safe.backup.sqlite3"
+        self.repository.backup(backup)
+        real = self.root / "real-destination"
+        real.mkdir()
+        linked = self.root / "linked-destination"
+        try:
+            linked.symlink_to(real, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("directory symlink creation is unavailable on this host")
+        with self.assertRaises(ValueError):
+            self.repository.backup(linked / "backup.sqlite3")
+        with self.assertRaises(ValueError):
+            VirtualRAMConfigRepository.restore_backup(backup, linked / "restore.sqlite3")
+        link_backup = self.root / "linked-backup.sqlite3"
+        try:
+            link_backup.symlink_to(backup)
+        except (OSError, NotImplementedError):
+            self.skipTest("file symlink creation is unavailable on this host")
+        with self.assertRaises(ValueError):
+            VirtualRAMConfigRepository.restore_backup(link_backup, self.root / "other-restore.sqlite3")
+
     def test_database_contains_only_vram_configuration_domains(self):
         self.repository.save(self.config(1), expected_revision=0)
         with closing(sqlite3.connect(self.database)) as connection:
