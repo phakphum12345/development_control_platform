@@ -14,9 +14,9 @@ Status: implementation foundation. Production trust provisioning and cross-proce
 
 ## Envelope v1
 
-Canonical JSON contains schema version, key ID, issuer, collector ID, tenant ID, device ID, platform and version, nonce, observation timestamp, capability payload and HMAC-SHA256 signature. Signature covers every field except itself. Unknown or missing fields are rejected.
+Canonical JSON contains schema version, key ID, issuer, collector ID and version, tenant ID, device ID, platform and version, nonce, observation timestamp, capability payload and HMAC-SHA256 signature. Signature covers every field except itself. Unknown or missing fields are rejected.
 
-The trust anchor binds one key to one issuer, collector, tenant, device and platform. HMAC requires collector and verifier to protect the same secret; asymmetric signing requires a separately reviewed key custody design.
+The trust anchor binds one key to one issuer, collector and its version, tenant, device and platform. HMAC requires collector and verifier to protect the same secret; asymmetric signing requires a separately reviewed key custody design.
 
 ## Verification gates
 
