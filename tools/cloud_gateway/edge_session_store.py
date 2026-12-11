@@ -142,7 +142,7 @@ class EdgeSessionStore:
                    JOIN identity_tenants t ON t.tenant_id=e.tenant_id
                    JOIN identity_memberships m ON m.membership_id=e.membership_id
                    WHERE e.session_hash=? AND e.issuer=? AND e.audience=? AND e.subject=?
-                     AND e.revoked_at IS NULL AND e.expires_at>?
+                     AND e.revoked_at IS NULL AND e.created_at<=? AND e.expires_at>?
                      AND p.status='active' AND t.status='active' AND m.status='active'
                      AND m.principal_id=e.principal_id AND m.tenant_id=e.tenant_id""",
                 (self._digest(session_id), issuer, audience, subject, now, now),
