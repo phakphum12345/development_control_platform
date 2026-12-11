@@ -274,7 +274,7 @@ def migrate_oidc_session_audience_database(database: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True, help="Existing DCP OIDC SQLite database")
-    parser.add_argument("--audience", action="store_true", help="Add audience to an issuer-bound schema")
+    parser.add_argument("--audience", action="store_true", help="Add audience to an issuer-bound schema")\n    parser.add_argument("--canonical-identity", action="store_true", help="Add canonical identity references offline")
     args = parser.parse_args()
     changed = (migrate_oidc_session_audience_database(args.database) if args.audience
                else migrate_oidc_session_database(args.database))
@@ -287,3 +287,53 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+def migrate_oidc_session_identity_database(database: str) -> bool:
+    """Explicit offline additive migration; legacy sessions remain unauthenticated."""
+    if not isinstance(database, str) or not database or database == ":memory:":
+        raise ValueError("A durable existing OIDC session database path is required")
+    path = Path(database)
+    if not path.is_file():
+        raise FileNotFoundError("OIDC session database does not exist; refusing to create it")
+    prepare_private_sqlite_file(database)
+    backup_path = Path(str(path) + ".pre-canonical-identity.bak")
+    with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as db:
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("BEGIN IMMEDIATE")
+        backup_created = False
+        backup_complete = False
+        try:
+            names = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
+            identity_names = {"principal_id", "tenant_id", "membership_id"}
+            if identity_names <= names:
+                validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True, require_identity=True)
+                db.rollback()
+                return False
+            if identity_names & names:
+                raise RuntimeError("Partial canonical identity session migration; manual repair required")
+            validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            fd = os.open(str(backup_path), flags, 0o600)
+            backup_created = True
+            os.close(fd)
+            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
+                sqlite3.connect(str(backup_path), timeout=10)
+            ) as backup:
+                source.backup(backup)
+            backup_complete = True
+            db.execute("ALTER TABLE oidc_sessions ADD COLUMN principal_id TEXT")
+            db.execute("ALTER TABLE oidc_sessions ADD COLUMN tenant_id TEXT")
+            db.execute("ALTER TABLE oidc_sessions ADD COLUMN membership_id TEXT")
+            validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True, require_identity=True)
+            db.commit()
+        except Exception:
+            db.rollback()
+            if backup_created and not backup_complete:
+                try:
+                    backup_path.unlink()
+                except OSError:
+                    pass
+            raise
+    return True
