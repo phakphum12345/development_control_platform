@@ -63,9 +63,20 @@ class EvidenceTrustTests(unittest.TestCase):
         check.verify(signed(),**args)
         with self.assertRaisesRegex(EvidenceTrustError,"capacity"): check.verify(signed("nonce-value-000002"),**args)
 
+    def test_expired_replay_entries_are_pruned(self):
+        check=verifier(max_replay_entries=1)
+        first_args=dict(expected_tenant_id="tenant-01",expected_device_id="device-01",expected_platform="Linux",now_utc=NOW)
+        check.verify(signed(),**first_args)
+        later="2026-12-11T08:06:00Z"
+        second=sign_evidence(ev(later),key_id=ANCHOR.key_id,signing_key=KEY,issuer=ANCHOR.issuer,
+            collector_id=ANCHOR.collector_id,collector_version=ANCHOR.collector_version,
+            tenant_id=ANCHOR.tenant_id,device_id=ANCHOR.device_id,nonce="nonce-value-000006")
+        check.verify(second,expected_tenant_id="tenant-01",expected_device_id="device-01",
+            expected_platform="Linux",now_utc=later)
+
     def test_short_key_and_untyped_signing_input_fail(self):
         with self.assertRaises(EvidenceTrustError): TrustAnchor("x",b"weak","i","c","1.0.0","t","d","Linux")
         with self.assertRaises(EvidenceTrustError):
-            sign_evidence({},key_id="x",signing_key=KEY,issuer="i",collector_id="c",tenant_id="t",device_id="d",nonce="nonce-value-000003")
+            sign_evidence({},key_id="x",signing_key=KEY,issuer="i",collector_id="c",collector_version="1.0.0",tenant_id="t",device_id="d",nonce="nonce-value-000003")
 
 if __name__=="__main__": unittest.main()
