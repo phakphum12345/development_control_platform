@@ -9,7 +9,8 @@ from pathlib import Path
 
 from tools.cloud_gateway.oidc_session_store import OIDCSessionError, OIDCSessionStore
 from tools.cloud_gateway.oidc_session_migrations import (
-    migrate_oidc_session_database, migrate_oidc_session_audience_database,\n    migrate_oidc_session_identity_database,
+    migrate_oidc_session_database, migrate_oidc_session_audience_database,
+    migrate_oidc_session_identity_database,
 )
 
 
@@ -161,7 +162,8 @@ class OIDCSessionStoreTests(unittest.TestCase):
         legacy_store = OIDCSessionStore(database, environment_id="test-main", session_ttl=3600)
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         self.assertTrue(migrate_oidc_session_database(database))
-        self.assertTrue(migrate_oidc_session_audience_database(database))\n        self.assertTrue(migrate_oidc_session_identity_database(database))
+        self.assertTrue(migrate_oidc_session_audience_database(database))
+        self.assertTrue(migrate_oidc_session_identity_database(database))
         self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
         audience_backup = sqlite3.connect(database + ".pre-audience.bak")
         try:
@@ -172,7 +174,8 @@ class OIDCSessionStoreTests(unittest.TestCase):
         finally:
             audience_backup.close()
         self.assertFalse(migrate_oidc_session_database(database))
-        self.assertFalse(migrate_oidc_session_audience_database(database))\n        self.assertFalse(migrate_oidc_session_identity_database(database))
+        self.assertFalse(migrate_oidc_session_audience_database(database))
+        self.assertFalse(migrate_oidc_session_identity_database(database))
         self.assertIsNone(legacy_store.get_session(legacy_id, "https://idp.example.test/tenant", "dcp-client", now=1001))
         db = sqlite3.connect(database)
         try:
