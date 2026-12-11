@@ -24,6 +24,11 @@
 - [CEEP v2.0 Proposal](DCP-CEEP-UNIVERSAL-v2.0.md) — proposal only; not adopted.
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
 
+## Operations and persistence recovery
+
+- [Read-only DCP Store Inventory Diagnostic](WSP-01B-READ-ONLY-STORE-DIAGNOSTIC.md) — configured store path metadata and SQLite schema inspection without reading application rows or creating files.
+- [SQLite Backup and Restore Rehearsal](WSP-01B-SQLITE-BACKUP-REHEARSAL.md) — explicit single-database online backup, integrity verification, isolated restore rehearsal and SHA-256 manifest; not whole-platform recovery.
+
 ## Repository status, requirements and roadmap
 - [Implementation Roadmap](DCP-IMPLEMENTATION-ROADMAP.md)
 - [Master Feature Backlog](DCP-MASTER-FEATURE-BACKLOG.md)
