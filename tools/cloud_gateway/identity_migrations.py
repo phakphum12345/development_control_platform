@@ -178,21 +178,6 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
         raise IdentityMigrationError("Identity schema contains foreign-key violations")
 
 
-def apply_identity_migrations(
-    connection: sqlite3.Connection, *, now: int
-) -> int:
-    """Apply identity migrations to an explicitly supplied SQLite connection.
-
-    The function does not open a path, discover configured stores, back up data,
-    or run automatically at service startup. The caller owns connection selection.
-    """
-    if not isinstance(connection, sqlite3.Connection):
-        raise TypeError("A caller-owned sqlite3.Connection is required")
-    if isinstance(now, bool) or not isinstance(now, int) or now < 0:
-        raise ValueError("Migration timestamp must be a non-negative integer")
-    if connection.in_transaction:
-        raise IdentityMigrationError("Migration requires a connection outside a transaction")
-
 def configure_identity_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
     """Enable and verify FK enforcement on every identity DB connection.
 
@@ -212,6 +197,20 @@ def configure_identity_connection(connection: sqlite3.Connection) -> sqlite3.Con
     return connection
 
 
+def apply_identity_migrations(
+    connection: sqlite3.Connection, *, now: int
+) -> int:
+    """Apply identity migrations to an explicitly supplied SQLite connection.
+
+    The function does not open a path, discover configured stores, back up data,
+    or run automatically at service startup. The caller owns connection selection.
+    """
+    if not isinstance(connection, sqlite3.Connection):
+        raise TypeError("A caller-owned sqlite3.Connection is required")
+    if isinstance(now, bool) or not isinstance(now, int) or now < 0:
+        raise ValueError("Migration timestamp must be a non-negative integer")
+    if connection.in_transaction:
+        raise IdentityMigrationError("Migration requires a connection outside a transaction")
     configure_identity_connection(connection)
 
     connection.execute("BEGIN IMMEDIATE")
