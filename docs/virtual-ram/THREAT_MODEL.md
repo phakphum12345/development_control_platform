@@ -68,3 +68,8 @@
 ## 6. Residual risks and status
 
 This is a design threat model, not a completed security assessment. Exact route controls, audit sinks, stores, local agent capabilities and deployment boundaries must be validated against source in #299. Host-apply threats remain out of MVP scope and require a new approval and security review.
+
+
+## 7. Capability evidence provenance
+
+Evidence entering policy must be wrapped in the versioned signed envelope defined in EVIDENCE_TRUST.md. A server-provisioned trust anchor binds key ID to issuer, collector, tenant, device and platform. HMAC verification, exact schema validation, timestamp bounds and replay checks happen before preview. An unsigned CapabilityEvidence instance is not an authority-bearing input. Multi-instance deployments require an atomic shared replay registry; the process-local implementation is only a foundation. Key enrollment, rotation and revocation must use approved DCP security services and never repository configuration or client payloads.
