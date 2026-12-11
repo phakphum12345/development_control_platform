@@ -39,6 +39,23 @@ class EvidenceTrustTests(unittest.TestCase):
         with self.assertRaises(EvidenceTrustError): self.check(signed(key_id="unknown"))
         with self.assertRaisesRegex(EvidenceTrustError,"signature"): self.check(signed(signature="0"*64))
 
+    def test_collector_version_is_bound_to_enrollment(self):
+        with self.assertRaisesRegex(EvidenceTrustError,"collector_version"):
+            self.check(signed(collector_version="9.9.9"))
+
+    def test_unknown_capability_and_oversized_envelope_fail(self):
+        unsupported=CapabilityEvidence("invented_capability",AVAILABLE,"mock",NOW,"Linux","test-kernel","high",{})
+        item=sign_evidence(unsupported,key_id=ANCHOR.key_id,signing_key=KEY,issuer=ANCHOR.issuer,
+            collector_id=ANCHOR.collector_id,collector_version=ANCHOR.collector_version,
+            tenant_id=ANCHOR.tenant_id,device_id=ANCHOR.device_id,nonce="nonce-value-000007")
+        with self.assertRaisesRegex(EvidenceTrustError,"unsupported capability"):
+            self.check(item)
+        oversized=CapabilityEvidence("physical_ram_monitor",AVAILABLE,"mock",NOW,"Linux","test-kernel","high",{"blob":"x"*70000})
+        with self.assertRaises(EvidenceTrustError):
+            sign_evidence(oversized,key_id=ANCHOR.key_id,signing_key=KEY,issuer=ANCHOR.issuer,
+                collector_id=ANCHOR.collector_id,collector_version=ANCHOR.collector_version,
+                tenant_id=ANCHOR.tenant_id,device_id=ANCHOR.device_id,nonce="nonce-value-000008")
+
     def test_cross_tenant_device_and_platform_fail(self):
         for scope in ({"tenant":"tenant-02"},{"device":"device-02"},{"platform":"Windows"}):
             with self.subTest(scope=scope),self.assertRaises(EvidenceTrustError): self.check(**scope)
