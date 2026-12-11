@@ -187,3 +187,19 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
 - [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
 - [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
+
+## Universal Automation Center
+- [Universal Automation Center hub](automation-center/README.md) — Local/GitHub/Hybrid runtime selection, external website plugins, account authorization, orchestration, UI, security and delivery plan.
+- [Product requirements](automation-center/PRODUCT_REQUIREMENTS.md)
+- [Architecture and ownership](automation-center/ARCHITECTURE.md)
+- [Runtime modes](automation-center/RUNTIME_MODES.md)
+- [Plugin framework and OpenAPI import](automation-center/PLUGIN_FRAMEWORK.md)
+- [Account authorization and secret management](automation-center/ACCOUNT_AUTH_AND_SECRETS.md)
+- [API contracts](automation-center/API_CONTRACTS.md)
+- [Orchestration and continuity](automation-center/ORCHESTRATION_AND_CONTINUITY.md)
+- [UI/UX specification](automation-center/UI_UX_SPEC.md)
+- [Security threat model](automation-center/SECURITY_THREAT_MODEL.md)
+- [Test and acceptance strategy](automation-center/TEST_ACCEPTANCE.md)
+- [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
+- [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
+- [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)

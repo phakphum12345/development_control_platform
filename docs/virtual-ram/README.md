@@ -46,3 +46,6 @@ The initial repository reconnaissance used `main@0f435f8cf97503a1a431920c34fda24
 ## Delivery boundary
 
 The first usable milestone is a configuration-only MVP: validated versioned configuration, presets, read-only compatibility evidence, pure preview, configuration backup/restore and audit integration. No host mutation, privileged agent, OS command execution, cloud provisioning or deployment is included.
+
+## Automation Center integration
+The DCP Universal Automation Center is a client/orchestration surface for VRAM, not a second memory-management Core. Runtime selection, external provider plugins, account authorization and cross-runtime job orchestration are specified in [the Automation Center documentation](../automation-center/README.md). The VRAM-specific ownership and safety boundary is documented in [VRAM integration boundary](../automation-center/VRAM_INTEGRATION.md). VRAM issues #302–#304 remain independently gated; this link does not authorize host memory changes or imply those issues are complete.
