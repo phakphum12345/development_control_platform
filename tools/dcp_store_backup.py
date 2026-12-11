@@ -267,7 +267,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         result = create_verified_backup(args.source, args.destination, args.manifest)
     except (BackupSafetyError, OSError, sqlite3.Error) as exc:
-        print(json.dumps({"status": "FAILED", "error_type": type(exc).__name__, "message": str(exc)}))
+        print(json.dumps({"status": "FAILED", "error_type": type(exc).__name__, "message": "Backup operation failed; inspect the protected local diagnostic context."}))
         return 1
     print(json.dumps({
         "status": "VERIFIED",
