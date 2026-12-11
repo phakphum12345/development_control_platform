@@ -17,7 +17,8 @@ client, or enable sign-in in the existing local HTTP listener.
 - `DCP_TRUSTED_PROXY_CIDRS`: comma-separated canonical IP CIDRs for the
   immediate TLS-terminating proxy peers that connect directly to the WSGI
   listener. Empty, malformed, or duplicate entries are rejected.
-- `DCP_IDENTITY_DB_PATH`: explicit path to the already-existing canonical identity SQLite database. It must be distinct from the OIDC session DB; startup/login opens it with SQLite `mode=rw`, validates the exact identity schema and foreign keys, and never creates the file or applies identity migrations.\n- `DCP_OIDC_SESSION_DB_PATH`: durable SQLite file path on protected persistent
+- `DCP_IDENTITY_DB_PATH`: explicit path to the already-existing canonical identity SQLite database. It must be distinct from the OIDC session DB; startup/login opens it with SQLite `mode=rw`, validates the exact identity schema and foreign keys, and never creates the file or applies identity migrations.
+- `DCP_OIDC_SESSION_DB_PATH`: durable SQLite file path on protected persistent
   storage; `:memory:` is rejected. Use a separate file for each environment.
 - `DCP_OIDC_ENVIRONMENT_ID`: stable, unique, non-secret identifier for this
   deployment environment (1..128 characters; letters, digits, `.`, `_`, `:`,
