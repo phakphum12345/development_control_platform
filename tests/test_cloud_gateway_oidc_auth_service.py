@@ -1,6 +1,7 @@
 """OIDC callback orchestration tests with a local signed provider fixture."""
 import base64
 import json
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -118,7 +119,7 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertIn("Max-Age=0", self.auth.clear_session_cookie())
 
     def test_session_rotation_invalidates_old_handle(self):
-        old, _ = self.sessions.create_session(self.issuer, self.client_id, "user-123", "owner")
+        old, _ = self.sessions.create_session(self.issuer, self.client_id, "user-123", "owner", "principal-1", "tenant-1", "membership-1")
         new, identity = self.auth.rotate_session(old)
         self.assertNotEqual(old, new)
         self.assertIsNone(self.sessions.get_session(old, self.issuer, self.client_id))
