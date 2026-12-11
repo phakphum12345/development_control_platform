@@ -58,6 +58,7 @@ def _record(item: VerifiedCapabilityEvidence) -> dict[str, Any]:
     }
     record["provenance"] = {
         "key_id": item.key_id, "issuer": item.issuer, "collector_id": item.collector_id,
+        "collector_version": item.collector_version,
         "tenant_id": item.tenant_id, "device_id": item.device_id,
         "envelope_digest": item.envelope_digest,
     }
