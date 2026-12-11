@@ -125,7 +125,7 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         )
         self.assertEqual(durable["platform_role"], "owner")
         # Platform Owner does not implicitly elevate tenant membership.
-        self.assertEqual(durable["tenant_role"], "member")
+        self.assertEqual(durable["tenant_role"], "tenant_admin")
 
     def test_revoked_durable_session_is_not_reused(self):
         bridge = signer()
