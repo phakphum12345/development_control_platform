@@ -209,9 +209,9 @@ class OIDCSessionStore:
                 "AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
                 (self._namespaced_digest(old_session_id), issuer, audience, current),
             ).fetchone()
-            if old is None:
+            if old is None or not all(old[key] for key in ("principal_id", "tenant_id", "membership_id")):
                 db.rollback()
-                raise OIDCSessionError("Session is invalid or expired")
+                raise OIDCSessionError("Session is invalid, expired, or lacks canonical identity binding")
             db.execute(
                 "UPDATE oidc_sessions SET revoked_at=? WHERE session_hash=? AND revoked_at IS NULL",
                 (current, self._namespaced_digest(old_session_id)),
