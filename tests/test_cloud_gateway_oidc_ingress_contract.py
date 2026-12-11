@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import time
 
-from tools.cloud_gateway.server import ProxyIdentityVerifier
+from tools.cloud_gateway.server import ProxyIdentityVerifier, make_handler
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,5 +119,69 @@ class OIDCProxyIdentitySubjectBoundaryTests(unittest.TestCase):
         identity = self.verifier().verify(self.Handler("s" * 256))
         self.assertIsNone(identity)
 
+
+    def test_verifier_requires_live_durable_session_when_store_is_configured(self):
+        class LiveStore:
+            def get_session(self, session_id, issuer, audience, subject, now):
+                return {
+                    "issuer": issuer, "audience": audience, "subject": subject,
+                    "principal_id": "canonical-principal",
+                    "tenant_id": "canonical-tenant",
+                    "membership_id": "canonical-membership",
+                    "platform_role": "member", "tenant_role": "tenant_admin",
+                }
+        verifier = ProxyIdentityVerifier(
+            self.SECRET.decode("ascii"), identity_mode="oidc",
+            expected_issuer=self.ISSUER, expected_audience=self.AUDIENCE,
+            session_store=LiveStore(),
+        )
+        identity = verifier.verify(self.Handler("verified-subject"))
+        self.assertEqual(identity["principal_id"], "canonical-principal")
+        self.assertEqual(identity["tenant_id"], "canonical-tenant")
+        self.assertEqual(identity["membership_id"], "canonical-membership")
+        self.assertEqual(identity["tenant_role"], "tenant_admin")
+
+    def test_verifier_denies_revoked_mismatched_or_unavailable_sessions(self):
+        class DeniedStore:
+            def get_session(self, *args):
+                return None
+        class BrokenStore:
+            def get_session(self, *args):
+                raise RuntimeError("identity database unavailable")
+        for store in (DeniedStore(), BrokenStore()):
+            with self.subTest(store=type(store).__name__):
+                verifier = ProxyIdentityVerifier(
+                    self.SECRET.decode("ascii"), identity_mode="oidc",
+                    expected_issuer=self.ISSUER, expected_audience=self.AUDIENCE,
+                    session_store=store,
+                )
+                self.assertIsNone(verifier.verify(self.Handler("verified-subject")))
+
+    def test_verifier_denies_platform_role_that_differs_from_durable_session(self):
+        class RoleMismatchStore:
+            def get_session(self, session_id, issuer, audience, subject, now):
+                return {
+                    "issuer": issuer, "audience": audience, "subject": subject,
+                    "principal_id": "canonical-principal",
+                    "tenant_id": "canonical-tenant",
+                    "membership_id": "canonical-membership",
+                    "platform_role": "owner", "tenant_role": "member",
+                }
+        verifier = ProxyIdentityVerifier(
+            self.SECRET.decode("ascii"), identity_mode="oidc",
+            expected_issuer=self.ISSUER, expected_audience=self.AUDIENCE,
+            session_store=RoleMismatchStore(),
+        )
+        self.assertIsNone(verifier.verify(self.Handler("verified-subject")))
+
+    def test_oidc_http_handler_cannot_start_without_durable_session_store(self):
+        class Service:
+            store = object()
+        with self.assertRaises(ValueError):
+            make_handler(
+                Service(), "internal-token", self.SECRET.decode("ascii"),
+                identity_mode="oidc", expected_issuer=self.ISSUER,
+                expected_audience=self.AUDIENCE,
+            )
 if __name__ == "__main__":
     unittest.main()
