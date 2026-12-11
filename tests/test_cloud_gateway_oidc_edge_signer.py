@@ -1,12 +1,19 @@
 """Tests for the loopback OIDC proxy assertion signer."""
 import hashlib
 import hmac
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.error import HTTPError, URLError
 
 from tools.cloud_gateway.oidc_edge_signer import OIDCProxyIdentitySigner
 from tools.cloud_gateway.oidc_assertion import OIDCAssertionError
+from tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.identity_store import open_identity_database
+from tools.cloud_gateway.edge_session_migrations import apply_edge_session_migrations
+from tools.cloud_gateway.edge_session_store import EdgeSessionStore
 
 
 ISSUER = "https://identity.example.test/"
@@ -54,6 +61,16 @@ class FakeOpener:
 
 
 def signer(opener=None, **overrides):
+    temporary = tempfile.TemporaryDirectory()
+    database = str(Path(temporary.name) / "identity.sqlite3")
+    db = sqlite3.connect(database, isolation_level=None)
+    try:
+        apply_identity_migrations(db, now=NOW)
+        apply_edge_session_migrations(db, now=NOW)
+    finally:
+        db.close()
+    connection_factory = lambda: open_identity_database(database)
+    store = EdgeSessionStore(connection_factory, "edge-signer-test", session_ttl=28800)
     values = {
         "auth_url": "http://127.0.0.1:4180/oauth2/auth",
         "issuer": ISSUER,
@@ -63,9 +80,13 @@ def signer(opener=None, **overrides):
         "secret": SECRET,
         "opener": opener or FakeOpener(),
         "clock": lambda: NOW,
+        "identity_connection_factory": connection_factory,
+        "session_store": store,
     }
     values.update(overrides)
-    return OIDCProxyIdentitySigner(**values)
+    bridge = OIDCProxyIdentitySigner(**values)
+    bridge._test_temporary_directory = temporary
+    return bridge
 
 
 class OIDCProxyIdentitySignerTests(unittest.TestCase):
@@ -98,6 +119,43 @@ class OIDCProxyIdentitySignerTests(unittest.TestCase):
         self.assertTrue(morsel["httponly"])
         self.assertEqual(morsel["samesite"], "Strict")
         self.assertEqual(morsel["path"], "/")
+        durable = bridge.session_store.get_session(
+            headers["X-DCP-Session"], ISSUER, AUDIENCE,
+            "immutable-oidc-subject-123", NOW,
+        )
+        self.assertEqual(durable["platform_role"], "owner")
+        # Platform Owner does not implicitly elevate tenant membership.
+        self.assertEqual(durable["tenant_role"], "member")
+
+    def test_revoked_durable_session_is_not_reused(self):
+        bridge = signer()
+        first = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        self.assertTrue(bridge.session_store.revoke_session(
+            first["X-DCP-Session"], issuer=ISSUER, audience=AUDIENCE, now=NOW + 1,
+        ))
+        parsed = SimpleCookie()
+        parsed.load(first["Set-Cookie"])
+        cookie_value = parsed["__Host-dcp_edge_session"].value
+        second = bridge.authorize(
+            "GET", "/api/auth/session",
+            COOKIE + "; __Host-dcp_edge_session=" + cookie_value,
+            now_epoch=NOW + 2,
+        )
+        self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
+        self.assertIn("Set-Cookie", second)
+
+    def test_expired_durable_session_is_not_reused(self):
+        bridge = signer()
+        first = bridge.authorize("GET", "/api/auth/session", COOKIE, now_epoch=NOW)
+        parsed = SimpleCookie()
+        parsed.load(first["Set-Cookie"])
+        cookie_value = parsed["__Host-dcp_edge_session"].value
+        second = bridge.authorize(
+            "GET", "/api/auth/session",
+            COOKIE + "; __Host-dcp_edge_session=" + cookie_value,
+            now_epoch=NOW + 28800,
+        )
+        self.assertNotEqual(second["X-DCP-Session"], first["X-DCP-Session"])
 
 
     def test_collects_repeated_group_headers_from_oidc_proxy(self):
