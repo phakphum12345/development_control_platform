@@ -137,7 +137,7 @@ class OIDCSessionStore:
         return {"nonce": row["nonce"], "code_verifier": row["code_verifier"]}
 
     def create_session(self, issuer: str, audience: str, subject: str, role: str,
-                       principal_id: str, tenant_id: str, membership_id: str,
+                       principal_id: str | None = None, tenant_id: str | None = None, membership_id: str | None = None,
                        now: int | None = None) -> tuple[str, dict]:
         if (not self._valid_issuer(issuer) or not isinstance(audience, str)
                 or not audience or audience != audience.strip() or len(audience) > 512
