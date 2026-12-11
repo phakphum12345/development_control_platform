@@ -172,7 +172,9 @@ def verify_github_webhook(
     if not isinstance(event_name, str) or event_name not in _ALLOWED_ACTIONS:
         raise WorkerEventError("unsupported GitHub event type")
 
-    match = _SIGNATURE_RE.fullmatch(signature_header or "")
+    if not isinstance(signature_header, str):
+        raise WorkerEventError("GitHub signature header is invalid")
+    match = _SIGNATURE_RE.fullmatch(signature_header)
     if not match:
         raise WorkerEventError("GitHub signature header is invalid")
     expected = hmac.new(key, raw_body, hashlib.sha256).hexdigest()
@@ -453,7 +455,8 @@ class WorkerEventProcessor:
 
     def process(self, event: VerifiedGitHubEvent, queue: dict | None = None) -> dict:
         if (not isinstance(event, VerifiedGitHubEvent)
-                or event._verification_marker is not _VERIFIED_EVENT_TOKEN):
+                or event._verification_marker is not _VERIFIED_EVENT_TOKEN
+                or event.schema_version != 1 or event.provider != "github"):
             raise WorkerEventError("a verified GitHub event envelope is required")
         if event.repository.casefold() != self.repository.casefold():
             raise WorkerEventError("event repository is not authorized")
