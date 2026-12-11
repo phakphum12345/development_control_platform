@@ -7,7 +7,7 @@ from typing import Any, Mapping
 from .discovery import CapabilityEvidence
 
 EVIDENCE_SCHEMA_VERSION = 1
-_ENVELOPE_KEYS = frozenset({"schema_version","key_id","issuer","collector_id","tenant_id","device_id","platform","platform_version","nonce","observed_at_utc","evidence","signature"})
+_ENVELOPE_KEYS = frozenset({"schema_version","key_id","issuer","collector_id","collector_version","tenant_id","device_id","platform","platform_version","nonce","observed_at_utc","evidence","signature"})
 _EVIDENCE_KEYS = frozenset({"capability_id","availability","source","observed_at_utc","platform","platform_version","confidence","value"})
 _NONCE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 _SIGNATURE = re.compile(r"^[0-9a-f]{64}$")
@@ -45,11 +45,12 @@ class TrustAnchor:
     signing_key: bytes = field(repr=False)
     issuer: str
     collector_id: str
+    collector_version: str
     tenant_id: str
     device_id: str
     platform: str
     def __post_init__(self):
-        for name in ("key_id","issuer","collector_id","tenant_id","device_id","platform"): _text(getattr(self,name),name)
+        for name in ("key_id","issuer","collector_id","collector_version","tenant_id","device_id","platform"): _text(getattr(self,name),name)
         if not isinstance(self.signing_key,bytes) or len(self.signing_key)<32:
             raise EvidenceTrustError("trust anchor key must contain at least 256 bits")
 
@@ -59,6 +60,7 @@ class VerifiedCapabilityEvidence:
     key_id: str
     issuer: str
     collector_id: str
+    collector_version: str
     tenant_id: str
     device_id: str
     nonce: str
@@ -70,7 +72,7 @@ def is_verified_evidence(value: Any) -> bool:
     return isinstance(value,VerifiedCapabilityEvidence) and value._verification_tag is _VERIFICATION_TAG
 
 def sign_evidence(evidence: CapabilityEvidence, *, key_id: str, signing_key: bytes, issuer: str,
-                  collector_id: str, tenant_id: str, device_id: str, nonce: str) -> dict[str,Any]:
+                  collector_id: str, collector_version: str, tenant_id: str, device_id: str, nonce: str) -> dict[str,Any]:
     """Collector-side helper; possession of an enrolled secret is the signing authority."""
     if not isinstance(evidence,CapabilityEvidence): raise EvidenceTrustError("typed capability evidence required")
     if not isinstance(signing_key,bytes) or len(signing_key)<32: raise EvidenceTrustError("signing key must contain at least 256 bits")
@@ -78,7 +80,7 @@ def sign_evidence(evidence: CapabilityEvidence, *, key_id: str, signing_key: byt
     if not _NONCE.fullmatch(nonce): raise EvidenceTrustError("nonce must be 16-128 URL-safe characters")
     body={
       "schema_version":1,"key_id":_text(key_id,"key_id"),"issuer":_text(issuer,"issuer"),
-      "collector_id":_text(collector_id,"collector_id"),"tenant_id":_text(tenant_id,"tenant_id"),
+      "collector_id":_text(collector_id,"collector_id"),"collector_version":_text(collector_version,"collector_version"),"tenant_id":_text(tenant_id,"tenant_id"),
       "device_id":_text(device_id,"device_id"),"platform":_text(evidence.platform,"platform"),
       "platform_version":_text(evidence.platform_version,"platform_version"),"nonce":nonce,
       "observed_at_utc":_text(evidence.observed_at_utc,"observed_at_utc"),
@@ -101,7 +103,7 @@ class EvidenceVerifier:
         if any(not isinstance(a,TrustAnchor) or k!=a.key_id for k,a in self._anchors.items()):
             raise EvidenceTrustError("trust anchor mapping is invalid")
         self._max_age=max_age_seconds; self._future_skew=max_future_skew_seconds
-        self._max_replay=max_replay_entries; self._seen=set(); self._lock=threading.Lock()
+        self._max_replay=max_replay_entries; self._seen={}; self._lock=threading.Lock()
 
     def verify(self,envelope:Mapping[str,Any],*,expected_tenant_id:str,expected_device_id:str,
                expected_platform:str,now_utc:str)->VerifiedCapabilityEvidence:
@@ -112,7 +114,7 @@ class EvidenceVerifier:
             raise EvidenceTrustError("unsupported evidence schema")
         key_id=_text(body["key_id"],"key_id"); anchor=self._anchors.get(key_id)
         if anchor is None: raise EvidenceTrustError("unknown collector trust anchor")
-        for field_name,expected in (("issuer",anchor.issuer),("collector_id",anchor.collector_id),
+        for field_name,expected in (("issuer",anchor.issuer),("collector_id",anchor.collector_id),("collector_version",anchor.collector_version),
             ("tenant_id",anchor.tenant_id),("device_id",anchor.device_id),("platform",anchor.platform)):
             if body[field_name]!=expected: raise EvidenceTrustError(f"{field_name} does not match enrolled trust")
         if body["tenant_id"]!=_text(expected_tenant_id,"expected_tenant_id"): raise EvidenceTrustError("tenant scope mismatch")
@@ -139,11 +141,13 @@ class EvidenceVerifier:
         if age < -self._future_skew: raise EvidenceTrustError("capability evidence timestamp is in the future")
         replay=(key_id,nonce)
         with self._lock:
+            for token, expiry in tuple(self._seen.items()):
+                if expiry <= now.timestamp(): del self._seen[token]
             if replay in self._seen: raise EvidenceTrustError("replayed evidence nonce")
             if len(self._seen)>=self._max_replay: raise EvidenceTrustError("replay registry capacity reached; blocked")
-            self._seen.add(replay)
+            self._seen[replay]=observed.timestamp()+self._max_age
         return VerifiedCapabilityEvidence(evidence,key_id,anchor.issuer,anchor.collector_id,
-            anchor.tenant_id,anchor.device_id,nonce,now.isoformat(timespec="seconds").replace("+00:00","Z"),
+            anchor.collector_version,anchor.tenant_id,anchor.device_id,nonce,now.isoformat(timespec="seconds").replace("+00:00","Z"),
             hashlib.sha256(_canonical(envelope)).hexdigest(),_VERIFICATION_TAG)
 
     def verify_many(self,envelopes,*,expected_tenant_id,expected_device_id,expected_platform,now_utc):
