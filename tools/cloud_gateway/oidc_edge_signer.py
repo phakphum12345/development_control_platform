@@ -393,7 +393,7 @@ def main():
         port = int(os.getenv("DCP_OIDC_SIGNER_PORT", "8790"))
         if not 1 <= port <= 65535:
             raise ValueError("Invalid OIDC identity signer port")
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RuntimeError) as exc:
         raise SystemExit("OIDC identity signer configuration is invalid") from exc
     server = ThreadingHTTPServer((host, port), make_handler(signer))
     server.serve_forever()
