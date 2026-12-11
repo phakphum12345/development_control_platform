@@ -4,7 +4,7 @@ import hashlib
 import unittest
 from tools.virtual_ram.discovery import AVAILABLE, UNKNOWN, UNAVAILABLE, CapabilityEvidence
 from tools.virtual_ram.evidence_trust import EvidenceVerifier, TrustAnchor, sign_evidence
-from tools.virtual_ram.preview import VirtualRAMPreviewError, build_preview, build_preview_from_envelopes, canonical_preview_json
+from tools.virtual_ram.preview import VirtualRAMPreviewError, build_preview as _build_preview, build_preview_from_envelopes, canonical_preview_json
 
 NOW = "2026-12-11T08:00:00Z"
 CONFIG = {
@@ -35,6 +35,12 @@ def ev(capability_id, availability=AVAILABLE, observed=NOW):
         envelope, expected_tenant_id="tenant-01", expected_device_id="device-01",
         expected_platform="Linux", now_utc=NOW)
 
+
+def build_preview(config, evidence, **kwargs):
+    kwargs.setdefault("expected_tenant_id", "tenant-01")
+    kwargs.setdefault("expected_device_id", "device-01")
+    kwargs.setdefault("expected_platform", "Linux")
+    return _build_preview(config, evidence, **kwargs)
 
 
 class VirtualRAMPreviewTests(unittest.TestCase):
@@ -126,7 +132,7 @@ class VirtualRAMPreviewTests(unittest.TestCase):
         verified = EvidenceVerifier({other.key_id: other}).verify(envelope,
             expected_tenant_id="tenant-01", expected_device_id="device-02",
             expected_platform="Linux", now_utc=NOW)
-        with self.assertRaisesRegex(VirtualRAMPreviewError, "different tenant, device or platform"):
+        with self.assertRaisesRegex(VirtualRAMPreviewError, "expected preview scope"):
             build_preview(CONFIG, [ev("physical_ram_monitor"), verified], current_revision=3, evaluated_at_utc=NOW)
 
     def test_caller_supplied_authority_fields_are_rejected(self):
