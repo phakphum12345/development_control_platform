@@ -80,6 +80,14 @@ class EvidenceTrustTests(unittest.TestCase):
         check.verify(signed(),**args)
         with self.assertRaisesRegex(EvidenceTrustError,"capacity"): check.verify(signed("nonce-value-000002"),**args)
 
+    def test_replay_is_still_rejected_at_exact_freshness_boundary(self):
+        check=verifier(max_age_seconds=10)
+        item=signed()
+        args=dict(expected_tenant_id="tenant-01",expected_device_id="device-01",expected_platform="Linux",now_utc=NOW)
+        check.verify(item,**args)
+        args["now_utc"]="2026-12-11T08:00:10Z"
+        with self.assertRaisesRegex(EvidenceTrustError,"replayed"): check.verify(item,**args)
+
     def test_expired_replay_entries_are_pruned(self):
         check=verifier(max_replay_entries=1)
         first_args=dict(expected_tenant_id="tenant-01",expected_device_id="device-01",expected_platform="Linux",now_utc=NOW)
