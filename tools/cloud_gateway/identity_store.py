@@ -17,8 +17,9 @@ def open_identity_database(database: str) -> sqlite3.Connection:
     if not isinstance(database, str) or not database or database == ":memory:":
         raise IdentityStoreUnavailable("Canonical identity store path is not configured")
     path = Path(database)
-    if not path.is_file():
+    if path.is_symlink() or not path.is_file():
         raise IdentityStoreUnavailable("Canonical identity store is unavailable")
+    connection = None
     try:
         # mode=rw is essential: sqlite3's default mode would silently create a DB.
         uri = "file:" + quote(str(path.resolve()), safe="/:") + "?mode=rw"
@@ -29,8 +30,6 @@ def open_identity_database(database: str) -> sqlite3.Connection:
         validate_identity_schema(connection)
         return connection
     except Exception as exc:
-        try:
+        if connection is not None:
             connection.close()
-        except (UnboundLocalError, AttributeError):
-            pass
         raise IdentityStoreUnavailable("Canonical identity store failed validation") from exc
