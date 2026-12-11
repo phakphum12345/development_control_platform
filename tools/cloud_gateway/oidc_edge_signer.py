@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import time
+from contextlib import closing
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
@@ -19,6 +20,9 @@ from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .oidc_assertion import OIDCAssertionError, map_oidc_gateway_role, sign_verified_oidc_assertion
+from .identity_resolver import resolve_verified_identity
+from .identity_store import open_identity_database
+from .edge_session_store import EdgeSessionStore
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -44,6 +48,8 @@ class OIDCProxyIdentitySigner:
         timeout: float = 3.0,
         opener=None,
         clock=None,
+        identity_connection_factory=None,
+        session_store=None,
     ):
         parsed = urlparse(auth_url)
         try:
@@ -117,6 +123,10 @@ class OIDCProxyIdentitySigner:
         self.timeout = float(timeout)
         self.opener = opener or build_opener(_NoRedirect()).open
         self.clock = clock or time.time
+        if not callable(identity_connection_factory) or not isinstance(session_store, EdgeSessionStore):
+            raise ValueError("OIDC signer requires the canonical identity connection and durable edge-session store")
+        self.identity_connection_factory = identity_connection_factory
+        self.session_store = session_store
 
     @staticmethod
     def _cookie_values(header: str) -> dict:
@@ -152,11 +162,34 @@ class OIDCProxyIdentitySigner:
         expected = self._session_signature(subject, session_id, expires)
         if not hmac.compare_digest(expected, signature):
             return None
+        try:
+            durable = self.session_store.get_session(
+                session_id, self.issuer, self.audience, subject, now,
+            )
+        except Exception as exc:
+            raise OIDCAssertionError("Durable edge-session store is unavailable") from exc
+        if durable is None or int(durable["expires_at"]) != expiry:
+            return None
         return session_id
 
-    def _new_session(self, subject: str, now: int):
-        session_id = secrets.token_urlsafe(24)
-        expires = str(now + self.session_max_age)
+    def _new_session(self, subject: str, groups, now: int):
+        try:
+            with closing(self.identity_connection_factory()) as identity_db:
+                resolved = resolve_verified_identity(
+                    identity_db, issuer=self.issuer, subject=subject, now=now,
+                )
+            platform_role = map_oidc_gateway_role(
+                groups, self.owner_groups, self.operator_groups,
+            )
+            session_id, durable = self.session_store.create_session(
+                issuer=self.issuer, audience=self.audience, subject=subject,
+                platform_role=platform_role, principal_id=resolved.principal_id,
+                tenant_id=resolved.tenant_id, membership_id=resolved.membership_id,
+                now=now,
+            )
+        except Exception as exc:
+            raise OIDCAssertionError("Canonical identity or durable session resolution failed") from exc
+        expires = str(durable["expires_at"])
         signature = self._session_signature(subject, session_id, expires)
         value = ".".join((session_id, expires, signature))
         cookie = (
@@ -253,7 +286,7 @@ class OIDCProxyIdentitySigner:
         )
         set_cookie = None
         if session_id is None:
-            session_id, set_cookie = self._new_session(subject, now)
+            session_id, set_cookie = self._new_session(subject, groups, now)
         claims = {
             "iss": self.issuer,
             "aud": self.audience,
@@ -288,6 +321,12 @@ class OIDCProxyIdentitySigner:
             session_max_age=int(values.get("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
             opener=opener,
             clock=clock,
+            identity_connection_factory=lambda: open_identity_database(values.get("DCP_IDENTITY_DATABASE", "")),
+            session_store=EdgeSessionStore(
+                lambda: open_identity_database(values.get("DCP_IDENTITY_DATABASE", "")),
+                values.get("DCP_ENVIRONMENT_ID", ""),
+                int(values.get("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
+            ),
         )
 
 
