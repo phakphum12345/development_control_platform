@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Mapping
 from .discovery import CapabilityEvidence
+from .contract import CAPABILITIES
 
 EVIDENCE_SCHEMA_VERSION = 1
 _ENVELOPE_KEYS = frozenset({"schema_version","key_id","issuer","collector_id","collector_version","tenant_id","device_id","platform","platform_version","nonce","observed_at_utc","evidence","signature"})
@@ -109,6 +110,7 @@ class EvidenceVerifier:
                expected_platform:str,now_utc:str)->VerifiedCapabilityEvidence:
         if not isinstance(envelope,Mapping) or set(envelope)!=_ENVELOPE_KEYS:
             raise EvidenceTrustError("envelope has missing or unknown fields")
+        _canonical(dict(envelope))
         body={k:copy.deepcopy(v) for k,v in envelope.items() if k!="signature"}
         if type(body["schema_version"])is not int or body["schema_version"]!=1:
             raise EvidenceTrustError("unsupported evidence schema")
@@ -132,7 +134,9 @@ class EvidenceVerifier:
         if not isinstance(nested,Mapping) or set(nested)!=_EVIDENCE_KEYS: raise EvidenceTrustError("capability payload fields are invalid")
         if nested["observed_at_utc"]!=body["observed_at_utc"] or nested["platform"]!=body["platform"] or nested["platform_version"]!=body["platform_version"]:
             raise EvidenceTrustError("nested evidence identity does not match envelope")
-        evidence=CapabilityEvidence(_text(nested["capability_id"],"capability_id"),nested["availability"],
+        capability_id=_text(nested["capability_id"],"capability_id")
+        if capability_id not in CAPABILITIES: raise EvidenceTrustError("unsupported capability ID")
+        evidence=CapabilityEvidence(capability_id,nested["availability"],
             _text(nested["source"],"source"),body["observed_at_utc"],body["platform"],
             body["platform_version"],nested["confidence"],copy.deepcopy(nested["value"]))
         _canonical(nested)
@@ -151,7 +155,7 @@ class EvidenceVerifier:
             hashlib.sha256(_canonical(envelope)).hexdigest(),_VERIFICATION_TAG)
 
     def verify_many(self,envelopes,*,expected_tenant_id,expected_device_id,expected_platform,now_utc):
-        if not isinstance(envelopes,(list,tuple)): raise EvidenceTrustError("envelopes must be a list or tuple")
+        if not isinstance(envelopes,(list,tuple)) or len(envelopes)>64: raise EvidenceTrustError("envelopes must be a list or tuple of at most 64 items")
         values=[self.verify(x,expected_tenant_id=expected_tenant_id,expected_device_id=expected_device_id,
             expected_platform=expected_platform,now_utc=now_utc) for x in envelopes]
         ids=[x.evidence.capability_id for x in values]
