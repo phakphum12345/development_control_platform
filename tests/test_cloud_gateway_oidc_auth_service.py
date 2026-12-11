@@ -15,7 +15,9 @@ from tools.cloud_gateway.oidc_auth_service import OIDCAuthService
 from tools.cloud_gateway.oidc_client import OIDCProvider
 from tools.cloud_gateway.oidc_config import OIDCProviderConfig
 from tools.cloud_gateway.oidc_session_store import OIDCSessionStore
-from tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.identity_migrations import apply_identity_migrations, configure_identity_connection
+from tools.cloud_gateway.tenant_authorization import TenantAuthorizationDenied
+from tools.cloud_gateway.tenant_authorization_service import authorize_verified_tenant_action
 
 
 def b64(value):
@@ -100,6 +102,35 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertEqual(self.token_form["code_verifier"] != "", True)
         self.assertNotIn("access_token", identity)
         self.assertNotIn("id_token", identity)
+
+    def test_session_identity_context_is_not_authorization_after_membership_revocation(self):
+        url = self.auth.begin_login("browser-binding")
+        query = parse_qs(urlsplit(url).query)
+        self.nonce = query["nonce"][0]
+        callback = "state=" + query["state"][0] + "&code=one-time-code"
+        session_id, _ = self.auth.complete_callback(callback, "browser-binding")
+        session = self.sessions.get_session(session_id, self.issuer, self.client_id)
+        self.assertIsNotNone(session)
+
+        db = sqlite3.connect(self.identity_database, isolation_level=None)
+        try:
+            configure_identity_connection(db)
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "UPDATE identity_memberships SET status='revoked', revoked_at=? WHERE membership_id=?",
+                (int(time.time()), session["membership_id"]),
+            )
+            db.commit()
+            db.execute("BEGIN")
+            with self.assertRaises(TenantAuthorizationDenied):
+                authorize_verified_tenant_action(
+                    db, verified_issuer=self.issuer, verified_subject="user-123",
+                    tenant_id=session["tenant_id"], action="workspace.read",
+                    resource_tenant_id=session["tenant_id"],
+                )
+            db.rollback()
+        finally:
+            db.close()
 
     def test_identity_store_failure_creates_no_authenticated_session(self):
         def unavailable():
