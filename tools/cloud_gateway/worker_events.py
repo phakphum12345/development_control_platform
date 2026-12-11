@@ -320,7 +320,8 @@ class WorkerEventDeliveryStore:
             if existing is not None:
                 row = dict(existing)
                 if (row["payload_sha256"] != event.payload_sha256
-                        or row["event_name"] != event.event_name or row["action"] != event.action):
+                        or row["event_name"] != event.event_name or row["action"] != event.action
+                        or row["source_sha"] != event.source_sha):
                     db.execute("ROLLBACK")
                     raise WorkerEventConflict("delivery ID was reused for different event content")
                 db.execute("COMMIT")
@@ -459,6 +460,14 @@ class WorkerEventProcessor:
                 "duplicate": True,
                 "delivery_id": event.delivery_id,
                 "decision": existing["decision"],
+            }
+        if existing["duplicate"] and existing["delivery_id"] != event.delivery_id:
+            return {
+                "status": "PENDING_DUPLICATE",
+                "duplicate": True,
+                "delivery_id": event.delivery_id,
+                "duplicate_of": existing["delivery_id"],
+                "decision": None,
             }
 
         decision: dict
