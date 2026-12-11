@@ -140,7 +140,9 @@ class OIDCProxyIdentitySigner:
         return {name: morsel.value for name, morsel in parsed.items()}
 
     def _session_signature(self, subject: str, session_id: str, expires: str) -> str:
-        message = "\n".join(("dcp-edge-session", subject, session_id, expires)).encode("utf-8")
+        message = "\\n".join((
+            "dcp-edge-session", self.issuer, self.audience, subject, session_id, expires,
+        )).encode("utf-8")
         return hmac.new(self.secret, message, hashlib.sha256).hexdigest()
 
     def _existing_session(self, cookie_value: str, subject: str, groups, now: int):
