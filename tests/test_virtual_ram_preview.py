@@ -115,6 +115,20 @@ class VirtualRAMPreviewTests(unittest.TestCase):
                 expected_tenant_id="tenant-01", expected_device_id="device-01",
                 expected_platform="Linux", current_revision=3, evaluated_at_utc=NOW)
 
+    def test_evidence_from_different_devices_cannot_be_mixed(self):
+        other_key = b"second-preview-key-material-at-least-32-bytes"
+        other = TrustAnchor("other-device-key", other_key, "test-issuer", "other-collector",
+                            "1.2.3", "tenant-01", "device-02", "Linux")
+        raw = raw_ev("linux_zram")
+        envelope = sign_evidence(raw, key_id=other.key_id, signing_key=other_key,
+            issuer=other.issuer, collector_id=other.collector_id, collector_version=other.collector_version,
+            tenant_id=other.tenant_id, device_id=other.device_id, nonce="second-device-nonce-000001")
+        verified = EvidenceVerifier({other.key_id: other}).verify(envelope,
+            expected_tenant_id="tenant-01", expected_device_id="device-02",
+            expected_platform="Linux", now_utc=NOW)
+        with self.assertRaisesRegex(VirtualRAMPreviewError, "different tenant, device or platform"):
+            build_preview(CONFIG, [ev("physical_ram_monitor"), verified], current_revision=3, evaluated_at_utc=NOW)
+
     def test_caller_supplied_authority_fields_are_rejected(self):
         config = copy.deepcopy(CONFIG)
         config.update({"actor": "owner", "tenant_id": "untrusted", "permissions": ["apply"]})
