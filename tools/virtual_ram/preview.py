@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from .contract import VirtualRAMConfigError, canonical_config_json, config_digest, parse_config, validate_config
 from .discovery import AVAILABLE, UNAVAILABLE, UNKNOWN, CapabilityEvidence
+from .evidence_trust import EvidenceVerifier, VerifiedCapabilityEvidence, is_verified_evidence
 
 POLICY_VERSION = "vram-preview-v1"
 _DEFAULT_MAX_EVIDENCE_AGE_SECONDS = 300
@@ -35,13 +36,16 @@ def _json(value: Any) -> str:
         raise VirtualRAMPreviewError("preview input is not canonical JSON data") from exc
 
 
-def _record(item: CapabilityEvidence) -> dict[str, Any]:
+def _record(item: VerifiedCapabilityEvidence) -> dict[str, Any]:
+    if not is_verified_evidence(item):
+        raise VirtualRAMPreviewError("unverified capability evidence is not accepted")
+    source = item.evidence
     try:
         checked = CapabilityEvidence(
-            capability_id=item.capability_id, availability=item.availability, source=item.source,
-            observed_at_utc=item.observed_at_utc, platform=item.platform,
-            platform_version=item.platform_version, confidence=item.confidence,
-            value=copy.deepcopy(item.value),
+            capability_id=source.capability_id, availability=source.availability, source=source.source,
+            observed_at_utc=source.observed_at_utc, platform=source.platform,
+            platform_version=source.platform_version, confidence=source.confidence,
+            value=copy.deepcopy(source.value),
         )
     except (AttributeError, TypeError, ValueError) as exc:
         raise VirtualRAMPreviewError("capability evidence is malformed") from exc
@@ -52,13 +56,18 @@ def _record(item: CapabilityEvidence) -> dict[str, Any]:
         "platform": checked.platform, "platform_version": checked.platform_version,
         "confidence": checked.confidence, "value": copy.deepcopy(checked.value),
     }
+    record["provenance"] = {
+        "key_id": item.key_id, "issuer": item.issuer, "collector_id": item.collector_id,
+        "tenant_id": item.tenant_id, "device_id": item.device_id,
+        "envelope_digest": item.envelope_digest,
+    }
     _json(record)
     return record
 
 
 def build_preview(
     config: dict[str, Any],
-    evidence: list[CapabilityEvidence] | tuple[CapabilityEvidence, ...],
+    evidence: list[VerifiedCapabilityEvidence] | tuple[VerifiedCapabilityEvidence, ...],
     *,
     current_revision: int,
     evaluated_at_utc: str,
@@ -89,8 +98,8 @@ def build_preview(
     records = []
     seen = set()
     for item in evidence:
-        if not isinstance(item, CapabilityEvidence):
-            raise VirtualRAMPreviewError("untyped or caller-shaped evidence is not accepted")
+        if not is_verified_evidence(item):
+            raise VirtualRAMPreviewError("unverified or caller-shaped evidence is not accepted")
         record = _record(item)
         if record["capability_id"] in seen:
             raise VirtualRAMPreviewError("duplicate capability evidence is not accepted")
@@ -154,6 +163,28 @@ def build_preview(
     }
     preview_id = hashlib.sha256(_json(payload).encode("utf-8")).hexdigest()
     return {"preview_id": preview_id, **payload}
+
+
+def build_preview_from_envelopes(
+    config: dict[str, Any], envelopes: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    *, verifier: EvidenceVerifier, expected_tenant_id: str, expected_device_id: str,
+    expected_platform: str, current_revision: int, evaluated_at_utc: str,
+    max_evidence_age_seconds: int = _DEFAULT_MAX_EVIDENCE_AGE_SECONDS,
+) -> dict[str, Any]:
+    """Verify collector provenance and scope before building a deterministic preview."""
+    try:
+        verified = verifier.verify_many(
+            envelopes, expected_tenant_id=expected_tenant_id,
+            expected_device_id=expected_device_id, expected_platform=expected_platform,
+            now_utc=evaluated_at_utc,
+        )
+    except (TypeError, ValueError) as exc:
+        raise VirtualRAMPreviewError("capability evidence provenance verification failed") from exc
+    return build_preview(
+        config, verified, current_revision=current_revision,
+        evaluated_at_utc=evaluated_at_utc,
+        max_evidence_age_seconds=max_evidence_age_seconds,
+    )
 
 
 def canonical_preview_json(preview: dict[str, Any]) -> str:
