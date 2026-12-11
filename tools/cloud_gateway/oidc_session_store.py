@@ -139,7 +139,7 @@ class OIDCSessionStore:
                 or not audience or audience != audience.strip() or len(audience) > 512
                 or not isinstance(subject, str)
                 or not subject or not subject.isascii() or len(subject) > 255
-                or role not in ("owner", "operator")):
+                or role not in ("owner", "operator")\n                or any(not isinstance(value, str) or not value for value in\n                       (principal_id, tenant_id, membership_id))):
             raise OIDCSessionError("Verified issuer, trusted audience, subject, and authorized role are required")
         self._has_current_session_schema()
         current = int(time.time()) if now is None else int(now)
@@ -153,7 +153,7 @@ class OIDCSessionStore:
                 (self._namespaced_digest(session_id), issuer, audience, subject, role, csrf_secret,
                  current, current + self.session_ttl),
             )
-        return session_id, {"issuer": issuer, "audience": audience, "subject": subject, "role": role,
+        return session_id, {"issuer": issuer, "audience": audience, "subject": subject,\n                             "principal_id": principal_id, "tenant_id": tenant_id,\n                             "membership_id": membership_id, "role": role,
                              "csrf_token": csrf_secret, "expires_at": current + self.session_ttl}
 
     def get_session(self, session_id: str, issuer: str, audience: str,
@@ -169,13 +169,13 @@ class OIDCSessionStore:
             return None
         with closing(self._connect()) as db:
             row = db.execute(
-                "SELECT issuer,audience,subject,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
+                "SELECT issuer,audience,subject,principal_id,tenant_id,membership_id,role,csrf_secret,created_at,expires_at FROM oidc_sessions "
                 "WHERE session_hash=? AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
                 (self._namespaced_digest(session_id), issuer, audience, current),
             ).fetchone()
         if row is None:
             return None
-        return {"issuer": row["issuer"], "audience": row["audience"], "subject": row["subject"], "role": row["role"],
+        if not all(row[key] for key in ("principal_id", "tenant_id", "membership_id")):\n            return None\n        return {"issuer": row["issuer"], "audience": row["audience"], "subject": row["subject"],\n                "principal_id": row["principal_id"], "tenant_id": row["tenant_id"],\n                "membership_id": row["membership_id"], "role": row["role"],
                 "csrf_token": row["csrf_secret"], "created_at": row["created_at"],
                 "expires_at": row["expires_at"]}
 
@@ -193,7 +193,7 @@ class OIDCSessionStore:
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute(
-                "SELECT issuer,audience,subject,role FROM oidc_sessions WHERE session_hash=? "
+                "SELECT issuer,audience,subject,principal_id,tenant_id,membership_id,role FROM oidc_sessions WHERE session_hash=? "
                 "AND issuer=? AND audience=? AND revoked_at IS NULL AND expires_at>?",
                 (self._namespaced_digest(old_session_id), issuer, audience, current),
             ).fetchone()
