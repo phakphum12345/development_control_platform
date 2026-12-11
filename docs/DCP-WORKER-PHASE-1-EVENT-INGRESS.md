@@ -43,7 +43,7 @@ WorkerEventProcessor is deliberately narrow:
 - The event's Issue number and normalized updated_at must match a currently verified ready candidate.
 - Only that single verified candidate is passed to the existing idempotent WorkerTaskStore.enqueue.
 - Stale revisions, missing readiness, unresolved dependencies, linked PRs and queue verification conflicts fail closed.
-- Pull request, review, check-suite and workflow-run events are durably observed but do not enqueue planning tasks in this slice.
+- Pull request, PR conversation comments, review, check-suite and workflow-run events are durably observed but do not enqueue planning tasks in this slice.
 - Duplicate delivery returns the original decision. A replay with a different delivery ID cannot acknowledge a still-pending original delivery.
 
 The task lifecycle remains planning-only (ELIGIBLE, CLAIMED, PLANNING, and existing blocked/failed/cancelled transitions). No PATCHING, TESTING, branch authoring or repository mutation is introduced.
