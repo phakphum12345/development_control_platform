@@ -107,7 +107,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
 
     def test_session_binds_issuer_and_preserves_it_on_rotation(self):
         first, first_session = self.store.create_session("https://idp-one.example/tenant", "dcp-client", "same-sub", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
-        second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", now=1000)
+        second, _ = self.store.create_session("https://idp-two.example/tenant", "dcp-client", "same-sub", "owner", "principal-2", "tenant-2", "membership-2", now=1000)
         self.assertEqual(self.store.get_session(first, "https://idp-one.example/tenant", "other-client", now=1001), None)
         self.assertFalse(self.store.csrf_valid(first, "https://idp-one.example/tenant", "other-client", "irrelevant-token", now=1001))
         self.assertIsNone(self.store.get_session(first, "https://idp-two.example/tenant", "dcp-client", now=1001))
@@ -132,7 +132,7 @@ class OIDCSessionStoreTests(unittest.TestCase):
             self.store.create_session("http://idp.example.test", "dcp-client", "subject", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
 
     def test_expired_session_is_not_authenticated(self):
-        session_id, _ = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "owner", now=1000)
+        session_id, _ = self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject-123", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
         self.assertIsNone(self.store.get_session(session_id, "https://idp.example.test/tenant", "dcp-client", now=4600))
 
     def test_explicit_migration_preserves_legacy_rows_but_fails_them_closed(self):
@@ -473,14 +473,14 @@ class OIDCSessionStoreTests(unittest.TestCase):
     def test_rejects_unverified_role_and_invalid_subject(self):
         for issuer in ("https://idp .example/tenant", "https://idp.example:/tenant"):
             with self.subTest(issuer=issuer), self.assertRaises(OIDCSessionError):
-                self.store.create_session(issuer, "dcp-client", "subject", "owner", now=1000)
+                self.store.create_session(issuer, "dcp-client", "subject", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject", "admin", now=1000)
+            self.store.create_session("https://idp.example.test/tenant", "dcp-client", "subject", "admin", "principal-1", "tenant-1", "membership-1", now=1000)
         for subject in ("s" * 256, "é"):
             with self.subTest(subject_length=len(subject)), self.assertRaises(OIDCSessionError):
-                self.store.create_session("https://idp.example.test/tenant", "dcp-client", subject, "owner", now=1000)
+                self.store.create_session("https://idp.example.test/tenant", "dcp-client", subject, "owner", "principal-1", "tenant-1", "membership-1", now=1000)
         with self.assertRaises(OIDCSessionError):
-            self.store.create_session("https://idp.example.test/tenant", "dcp-client", "", "owner", now=1000)
+            self.store.create_session("https://idp.example.test/tenant", "dcp-client", "", "owner", "principal-1", "tenant-1", "membership-1", now=1000)
 
     def test_migration_rejects_issuer_with_wrong_type_or_not_null(self):
         for declaration in ("issuer INTEGER", "issuer TEXT NOT NULL"):
