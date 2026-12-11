@@ -152,6 +152,45 @@ class OIDCClientTests(unittest.TestCase):
                             self.now,
                         )
 
+    def test_jwks_key_rotation_refreshes_unknown_kid_and_rejects_retired_key(self):
+        rotated_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        documents = dict(self.documents)
+        fetches = []
+
+        def fetch_json(url):
+            fetches.append(url)
+            return documents[url]
+
+        provider = OIDCProvider(self.issuer, fetch_json)
+        old_token = jwt(
+            self.rsa_key,
+            {"alg": "RS256", "kid": "test-key"},
+            self.claims,
+        )
+        self.assertEqual(
+            verify_id_token(old_token, provider, self.client_id, self.nonce, self.now)["sub"],
+            "subject-123",
+        )
+        jwks_url = provider.discover().jwks_uri
+        self.assertEqual(fetches.count(jwks_url), 1)
+
+        # Simulate the provider rotating to a new kid and retiring the old key.
+        documents[jwks_url] = {"keys": [jwk_for(rotated_key, "new-key")]}
+        new_token = jwt(
+            rotated_key,
+            {"alg": "RS256", "kid": "new-key"},
+            self.claims,
+        )
+        self.assertEqual(
+            verify_id_token(new_token, provider, self.client_id, self.nonce, self.now)["sub"],
+            "subject-123",
+        )
+        self.assertEqual(fetches.count(jwks_url), 2)
+
+        # The refreshed JWKS no longer trusts the retired key.
+        with self.assertRaises(OIDCError):
+            verify_id_token(old_token, provider, self.client_id, self.nonce, self.now)
+
     def test_rejects_duplicate_matching_kids(self):
         self.documents["https://issuer.example.test/keys"] = {
             "keys": [jwk_for(self.rsa_key), jwk_for(self.rsa_key, "test-key")]}
