@@ -130,7 +130,7 @@ DCP is not “multi-tenant ready” until every private resource surface and bac
 - `UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md` — all-account and domain-ownership architecture.
 - `DCP-ACCEPTANCE-TEST-PLAN.md` — broader product and runtime acceptance.
 - `DCP-REMAINING-WORK-INVENTORY.md` — existing work-package inventory; reconcile against current source before using old status.
-- `WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md` — pending identity-chain ownership and tenant migration design (currently under PR #224).
+- `WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md` — merged by PR #224; source-backed ownership inventory and migration design, not runtime route-enforcement evidence.
 - `DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md` — existing Gateway/Proxy route crosswalk.
 
 **Maintenance:** update this plan when a dependency, work package, acceptance criterion, or exact-SHA evidence changes. Never silently convert a planned or UNKNOWN item to PASS.
