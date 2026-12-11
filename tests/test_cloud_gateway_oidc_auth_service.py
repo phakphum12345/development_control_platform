@@ -89,6 +89,9 @@ class OIDCAuthServiceTests(unittest.TestCase):
         session_id, identity = self.auth.complete_callback(callback, "browser-binding")
         self.assertEqual(identity["subject"], "user-123")
         self.assertEqual(identity["role"], "operator")
+        self.assertTrue(identity["principal_id"])
+        self.assertTrue(identity["tenant_id"])
+        self.assertTrue(identity["membership_id"])
         self.assertEqual(self.sessions.get_session(session_id, self.issuer, self.client_id)["issuer"], self.issuer)
         self.assertEqual(self.sessions.get_session(session_id, self.issuer, "other-client"), None)
         self.assertEqual(self.sessions.get_session(session_id, self.issuer, self.client_id)["audience"], self.client_id)
@@ -97,6 +100,23 @@ class OIDCAuthServiceTests(unittest.TestCase):
         self.assertEqual(self.token_form["code_verifier"] != "", True)
         self.assertNotIn("access_token", identity)
         self.assertNotIn("id_token", identity)
+
+    def test_identity_store_failure_creates_no_authenticated_session(self):
+        def unavailable():
+            raise OSError("identity store unavailable")
+        auth = OIDCAuthService(
+            self.config, self.provider, self.sessions, self.post_form,
+            ["dcp-owners"], ["dcp-operators"],
+            identity_connection_factory=unavailable,
+        )
+        url = auth.begin_login("browser-binding")
+        query = parse_qs(urlsplit(url).query)
+        self.nonce = query["nonce"][0]
+        callback = "state=" + query["state"][0] + "&code=one-time-code"
+        with self.assertRaises(Exception):
+            auth.complete_callback(callback, "browser-binding")
+        with sqlite3.connect(self.sessions.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM oidc_sessions").fetchone()[0], 0)
 
     def test_state_is_bound_to_browser_and_one_time(self):
         url = self.auth.begin_login("browser-binding")
