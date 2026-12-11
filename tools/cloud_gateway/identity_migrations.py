@@ -178,6 +178,25 @@ def _validate_applied_schema(connection: sqlite3.Connection) -> None:
         raise IdentityMigrationError("Identity schema contains foreign-key violations")
 
 
+def configure_identity_connection(connection: sqlite3.Connection) -> sqlite3.Connection:
+    """Enable and verify FK enforcement on every identity DB connection.
+
+    SQLite defaults foreign-key enforcement to OFF per connection. Call this
+    immediately after opening each connection used to read or write identity
+    tables, before beginning a transaction. This helper never opens a path.
+    """
+    if not isinstance(connection, sqlite3.Connection):
+        raise TypeError("A caller-owned sqlite3.Connection is required")
+    if connection.in_transaction:
+        raise IdentityMigrationError(
+            "Identity connection must enable foreign keys before a transaction"
+        )
+    connection.execute("PRAGMA foreign_keys=ON")
+    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+        raise IdentityMigrationError("SQLite foreign-key enforcement is unavailable")
+    return connection
+
+
 def apply_identity_migrations(
     connection: sqlite3.Connection, *, now: int
 ) -> int:
@@ -192,10 +211,7 @@ def apply_identity_migrations(
         raise ValueError("Migration timestamp must be a non-negative integer")
     if connection.in_transaction:
         raise IdentityMigrationError("Migration requires a connection outside a transaction")
-
-    connection.execute("PRAGMA foreign_keys=ON")
-    if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
-        raise IdentityMigrationError("SQLite foreign-key enforcement is unavailable")
+    configure_identity_connection(connection)
 
     connection.execute("BEGIN IMMEDIATE")
     try:
