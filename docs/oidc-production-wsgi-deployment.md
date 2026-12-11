@@ -17,7 +17,7 @@ client, or enable sign-in in the existing local HTTP listener.
 - `DCP_TRUSTED_PROXY_CIDRS`: comma-separated canonical IP CIDRs for the
   immediate TLS-terminating proxy peers that connect directly to the WSGI
   listener. Empty, malformed, or duplicate entries are rejected.
-- `DCP_OIDC_SESSION_DB_PATH`: durable SQLite file path on protected persistent
+- `DCP_IDENTITY_DB_PATH`: explicit path to the already-existing canonical identity SQLite database. It must be distinct from the OIDC session DB; startup/login opens it with SQLite `mode=rw`, validates the exact identity schema and foreign keys, and never creates the file or applies identity migrations.\n- `DCP_OIDC_SESSION_DB_PATH`: durable SQLite file path on protected persistent
   storage; `:memory:` is rejected. Use a separate file for each environment.
 - `DCP_OIDC_ENVIRONMENT_ID`: stable, unique, non-secret identifier for this
   deployment environment (1..128 characters; letters, digits, `.`, `_`, `:`,
@@ -31,7 +31,7 @@ client, or enable sign-in in the existing local HTTP listener.
   defaults to 43200.
 - `DCP_OIDC_POST_LOGIN_PATH`: optional safe same-origin path; defaults to `/`.
 
-The factory does not read or return a client secret. Durable session and one-time transaction handles are cryptographically namespaced by `DCP_OIDC_ENVIRONMENT_ID`; even if two environments accidentally share a SQLite file, a handle from one namespace is not valid in another. The store also requires exact configured issuer and client ID on lookup, CSRF validation, rotation and logout/revocation. Changing the environment ID intentionally invalidates all existing session and pending transaction handles; users must authenticate again. No migration or backfill is performed. The factory requires injected
+The factory does not read or return a client secret. Durable session and one-time transaction handles are cryptographically namespaced by `DCP_OIDC_ENVIRONMENT_ID`; even if two environments accidentally share a SQLite file, a handle from one namespace is not valid in another. The store also requires exact configured issuer and client ID on lookup, CSRF validation, rotation and logout/revocation. Changing the environment ID intentionally invalidates all existing session and pending transaction handles; users must authenticate again. Canonical identity references are stored with each session. Existing session databases require the explicit offline `python -m tools.cloud_gateway.oidc_session_migrations --database PATH --canonical-identity` migration after the prior issuer and audience migrations; it creates a non-overwriting `.pre-canonical-identity.bak` backup. Legacy rows remain unauthenticated because their canonical IDs are NULL. Never run this migration at startup or against production without the separately approved backup/migration gate. The factory requires injected
 `fetch_json(url)` and `post_form(url, form)` callables. The deployment must
 supply transports that validate TLS certificates, enforce strict connection
 and read timeouts, bound response sizes, reject redirects to untrusted hosts,
