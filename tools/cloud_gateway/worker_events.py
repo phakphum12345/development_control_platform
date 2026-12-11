@@ -11,7 +11,7 @@ import hmac
 import json
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -22,6 +22,7 @@ MAX_BODY_BYTES = 1024 * 1024
 MAX_EVENT_AGE = timedelta(hours=24)
 MAX_FUTURE_SKEW = timedelta(minutes=5)
 _ZERO_HASH = "0" * 64
+_VERIFIED_EVENT_TOKEN = object()
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SIGNATURE_RE = re.compile(r"^sha256=([0-9a-f]{64})$")
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
@@ -67,6 +68,7 @@ class VerifiedGitHubEvent:
     object_number: int | None
     object_updated_at: str | None
     head_sha: str | None
+    _verification_marker: object = field(repr=False, compare=False)
 
 
 def _canonical(value: Any) -> str:
@@ -231,6 +233,7 @@ def verify_github_webhook(
         object_number=object_number,
         object_updated_at=object_updated_at,
         head_sha=head_sha,
+        _verification_marker=_VERIFIED_EVENT_TOKEN,
     )
 
 
@@ -449,7 +452,8 @@ class WorkerEventProcessor:
         self.queue_verifier = queue_verifier
 
     def process(self, event: VerifiedGitHubEvent, queue: dict | None = None) -> dict:
-        if not isinstance(event, VerifiedGitHubEvent):
+        if (not isinstance(event, VerifiedGitHubEvent)
+                or event._verification_marker is not _VERIFIED_EVENT_TOKEN):
             raise WorkerEventError("a verified GitHub event envelope is required")
         if event.repository.casefold() != self.repository.casefold():
             raise WorkerEventError("event repository is not authorized")
