@@ -17,7 +17,7 @@ class OIDCDeploymentFactoryTests(unittest.TestCase):
             "DCP_OIDC_CLIENT_ID": "dcp-client",
             "DCP_OIDC_REDIRECT_URI": "https://dcp.example.test/api/auth/oidc/callback",
             "DCP_PUBLIC_ORIGIN": "https://dcp.example.test",
-            "DCP_OIDC_SESSION_DB_PATH": str(Path(self.temp.name) / "oidc.sqlite"),
+            "DCP_OIDC_SESSION_DB_PATH": str(Path(self.temp.name) / "oidc.sqlite"),\n            "DCP_IDENTITY_DB_PATH": str(Path(self.temp.name) / "identity.sqlite"),
             "DCP_OIDC_ENVIRONMENT_ID": "test-main",
             "DCP_TRUSTED_PROXY_CIDRS": "127.0.0.1/32",
             "DCP_OIDC_OWNER_GROUPS": "owners,owners-secondary",
