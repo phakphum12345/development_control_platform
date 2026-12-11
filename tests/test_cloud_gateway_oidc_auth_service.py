@@ -13,7 +13,8 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from tools.cloud_gateway.oidc_auth_service import OIDCAuthService
 from tools.cloud_gateway.oidc_client import OIDCProvider
 from tools.cloud_gateway.oidc_config import OIDCProviderConfig
-from tools.cloud_gateway.oidc_session_store import OIDCSessionStore\nfrom tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.oidc_session_store import OIDCSessionStore
+from tools.cloud_gateway.identity_migrations import apply_identity_migrations
 
 
 def b64(value):
