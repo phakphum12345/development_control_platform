@@ -18,7 +18,10 @@ class EvidenceTrustError(ValueError):
 
 def _canonical(value: Any) -> bytes:
     try:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",",":"), allow_nan=False).encode("utf-8")
+        encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",",":"), allow_nan=False).encode("utf-8")
+        if len(encoded) > 65536:
+            raise EvidenceTrustError("evidence envelope exceeds the 64 KiB limit")
+        return encoded
     except (TypeError, ValueError, UnicodeEncodeError) as exc:
         raise EvidenceTrustError("evidence is not canonical JSON data") from exc
 
