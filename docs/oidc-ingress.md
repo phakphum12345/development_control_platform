@@ -27,8 +27,9 @@ signature against its JWKS, exact issuer, audience, expiry, issue time, state,
 nonce, and exact redirect URI. Use Authorization Code flow with PKCE. The
 middleware must manage its protected OIDC session cookie and set
 `Secure; HttpOnly; SameSite=Lax` (or stricter compatible) attributes. The DCP
-edge signer separately creates a random, stateless HMAC-protected session cookie
-bound to the verified subject for CSRF session binding. Do not return ID tokens,
+edge signer separately creates a random HMAC-protected session cookie bound to
+issuer, audience and verified subject. The cookie is only a handle; the signer
+and Gateway both require a matching active durable session row. Do not return ID tokens,
 access tokens, refresh tokens, client secrets, or the HMAC secret to browser
 JavaScript.
 
