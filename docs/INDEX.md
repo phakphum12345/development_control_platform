@@ -18,6 +18,7 @@
 
 ## Operating and execution control
 - [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
+- [Unified Execution Coordinator Architecture](architecture/unified-execution-coordinator.md) — Manual/Automatic dispatch over one control plane, project DAG, lifecycle/lease/recovery controls and dependency-ordered delivery; design only.
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
 - [Failure Triage, Web Research and Documentation Quality](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory failure evidence, root-cause analysis, version-matched primary-source research, remediation Issue quality and truthful docs-site correction.
 - [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
