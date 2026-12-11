@@ -145,7 +145,7 @@ class EdgeSessionStore:
                      AND e.revoked_at IS NULL AND e.expires_at>?
                      AND p.status='active' AND t.status='active' AND m.status='active'
                      AND m.principal_id=e.principal_id AND m.tenant_id=e.tenant_id""",
-                (self._digest(session_id), issuer, audience, subject, now),
+                (self._digest(session_id), issuer, audience, subject, now, now),
             ).fetchone()
         if row is None:
             return None
