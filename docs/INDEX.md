@@ -17,6 +17,7 @@
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
+- [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
 - [Failure Triage, Web Research and Documentation Quality](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory failure evidence, root-cause analysis, version-matched primary-source research, remediation Issue quality and truthful docs-site correction.
 - [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
@@ -109,6 +110,8 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+- [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
 
 ## AI-assisted engineering and adaptive problem solving
 - [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
