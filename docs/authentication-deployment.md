@@ -53,3 +53,127 @@ gates are documented in [OIDC ingress](oidc-ingress.md). The assertion helper
 accepts claims only after a trusted upstream OIDC middleware has validated the
 JWT signature, issuer, audience, state, nonce, expiry, and redirect URI. It
 does not implement a public OIDC callback or create browser sessions by itself.
+
+
+## OIDC server-session issuer and audience migrations (required before upgraded hosts serve traffic)
+
+The server-side OIDC session schema binds every authenticated session to the
+verified issuer and the trusted configured OIDC client audience (`client_id`).
+Every session lookup, CSRF validation, rotation and revocation also compares both values
+against the exact issuer and client ID configured for that WSGI instance; a
+session from another issuer is rejected even when it shares the same client ID.
+The session and one-time transaction digests are additionally namespaced by the
+required, stable `DCP_OIDC_ENVIRONMENT_ID`; never reuse this identifier across
+development, staging, production or separate customer environments. A changed
+environment ID invalidates old session and pending transaction handles and
+requires users to authenticate again.
+A database created before issuer binding has no `issuer` column; a database
+upgraded only for issuer binding has no `audience` column. The application
+deliberately fails closed against either older schema: existing sessions cannot
+authenticate, and new login/session rotation is rejected until both explicit
+offline migrations have completed. Existing rows retain NULL issuer/audience
+and remain unauthenticated; users must sign in again. **Do not deploy the new
+application and then leave an upgraded host serving traffic against an old
+schema.** Schedule a maintenance window and complete the required migration(s)
+before reopening the Gateway.
+
+The migration is an offline, operator-invoked command. It is not run at process
+startup and must not be wired into automatic service startup.
+
+### Pre-migration gate
+
+1. Identify the exact OIDC session database path from the host's existing
+   service configuration. Do not guess a path or point this command at the
+   identity database, Runner database, or another SQLite store.
+2. Stop the Gateway/authentication service and confirm no process has the
+   OIDC session database open for writes. Keep the service stopped until the
+   post-migration checks below pass.
+3. Confirm the database file exists and is the intended OIDC session store.
+   If the path is missing or the `oidc_sessions` table is absent, stop and
+   investigate; the migration intentionally refuses to create a database.
+4. Check available disk space and filesystem permissions. Ensure the operator
+   can preserve the original database and its sidecar/journal state. Do not
+   delete, rename, or overwrite an existing backup.
+
+### Create a separate pre-migration backup
+
+Before running the migration, create and verify an independently stored,
+access-controlled backup using the site's approved SQLite backup procedure.
+Preserve the database's consistency requirements and any relevant WAL/SHM
+state; do not copy a live SQLite main file while writers are active. The
+migration itself also creates no-overwrite sibling backups named `<database>.pre-issuer.bak` and
+`<database>.pre-audience.bak` for the respective stages. If an exact backup path
+already exists, that migration refuses to proceed. Preserve the independent
+backup and both migration backups until recovery and retention policy permit
+their removal.
+
+### Run the explicit migration
+
+From the repository root, with the service still stopped:
+
+Linux:
+
+```sh
+python -m tools.cloud_gateway.oidc_session_migrations --database "/absolute/path/to/the/configured/oidc-sessions.sqlite"
+```
+
+Windows PowerShell:
+
+```powershell
+python -m tools.cloud_gateway.oidc_session_migrations --database "C:\\absolute\\path\\to\\the\\configured\\oidc-sessions.sqlite"
+```
+
+Replace the example with the exact configured database path. Do not paste
+credentials, tokens, or database contents into logs or support tickets. A
+For a legacy schema without `issuer`, run the issuer migration first as shown
+above. Then run the audience migration for every issuer-bound database that
+lacks `audience`:
+
+Linux:
+
+```sh
+python -m tools.cloud_gateway.oidc_session_migrations --database "/absolute/path/to/the/configured/oidc-sessions.sqlite" --audience
+```
+
+Windows PowerShell:
+
+```powershell
+python -m tools.cloud_gateway.oidc_session_migrations --database "C:\\absolute\\path\\to\\the\\configured\\oidc-sessions.sqlite" --audience
+```
+
+The issuer command reports that the issuer column was added; the audience
+command reports that the audience column was added. Repeating either completed
+command reports that its column already exists and makes no schema change. The
+audience migration must not be run before issuer binding. A backup collision or
+any migration error is a stop condition, not permission to remove the backup or
+retry against another guessed path.
+
+### Verify before reopening traffic
+
+Using the site's approved SQLite inspection procedure, verify all of the
+following against the exact database that was migrated:
+
+- `PRAGMA integrity_check` returns `ok`.
+- `PRAGMA table_info(oidc_sessions)` includes nullable `issuer` and `audience` columns.
+- The sibling `.pre-issuer.bak` and `.pre-audience.bak` files exist, are readable
+  only by the intended service/administrator principals, and each passes its own
+  `PRAGMA integrity_check`.
+- Existing session rows are preserved with `issuer IS NULL` and/or
+  `audience IS NULL`; they must remain unauthenticated. Do not backfill either
+  value from email, subject, callback input, or assumptions about the identity
+  provider/client.
+- A new controlled login after service restart creates a session with the
+  expected configured issuer and `client_id`; session lookup rejects a different
+  client, and session rotation preserves both values.
+  Validate using the normal test/acceptance procedure; never inspect or print
+  raw session handles, CSRF secrets, cookies, or token values.
+
+Only reopen the service after the schema and backup checks pass and the
+deployment's required authentication tests are green. Users with legacy
+sessions must authenticate again. If any check fails, keep the service stopped,
+retain both original and migration backups, and follow the approved restore
+procedure. This repository change and its synthetic CI tests do not authorize
+or prove a live-host migration.
+
+
+The canonical OIDC principal/personal-tenant binding, separate identity database boundary, explicit session migration and #234 authorization handoff are documented in [OIDC canonical identity binding](oidc-canonical-identity-binding.md).

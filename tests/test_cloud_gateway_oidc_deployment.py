@@ -18,6 +18,8 @@ class OIDCDeploymentFactoryTests(unittest.TestCase):
             "DCP_OIDC_REDIRECT_URI": "https://dcp.example.test/api/auth/oidc/callback",
             "DCP_PUBLIC_ORIGIN": "https://dcp.example.test",
             "DCP_OIDC_SESSION_DB_PATH": str(Path(self.temp.name) / "oidc.sqlite"),
+            "DCP_IDENTITY_DB_PATH": str(Path(self.temp.name) / "identity.sqlite"),
+            "DCP_OIDC_ENVIRONMENT_ID": "test-main",
             "DCP_TRUSTED_PROXY_CIDRS": "127.0.0.1/32",
             "DCP_OIDC_OWNER_GROUPS": "owners,owners-secondary",
             "DCP_OIDC_OPERATOR_GROUPS": "operators",
@@ -50,6 +52,26 @@ class OIDCDeploymentFactoryTests(unittest.TestCase):
         env = dict(self.env, DCP_OIDC_SESSION_DB_PATH=":memory:")
         with self.assertRaises(OIDCConfigurationError):
             self.build(env)
+
+
+    def test_requires_distinct_identity_database_path(self):
+        env = dict(self.env, DCP_IDENTITY_DB_PATH=self.env["DCP_OIDC_SESSION_DB_PATH"])
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+        env = dict(self.env)
+        del env["DCP_IDENTITY_DB_PATH"]
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+
+    def test_requires_unique_explicit_environment_id(self):
+        env = dict(self.env)
+        del env["DCP_OIDC_ENVIRONMENT_ID"]
+        with self.assertRaises(OIDCConfigurationError):
+            self.build(env)
+        for invalid in ("", "prod / staging", "bad/id", "x" * 129):
+            with self.subTest(environment_id=invalid):
+                with self.assertRaises(OIDCConfigurationError):
+                    self.build(dict(self.env, DCP_OIDC_ENVIRONMENT_ID=invalid))
 
     def test_requires_explicit_trusted_proxy_allowlist(self):
         env = dict(self.env)

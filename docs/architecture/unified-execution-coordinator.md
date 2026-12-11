@@ -454,3 +454,19 @@ Do not rewrite old audit snapshots to look current. Add a dated exact-SHA reconc
 - `tools/local_runner_agent/checkout.py`
 - `tools/cloud_gateway/job_control.py`
 - `tools/cloud_gateway/artifacts.py`
+
+
+## 15. Current-main reconciliation — 2026-12-11
+
+The original source review baseline (main@249560f1b8a63c1c7f50609149898453afe43eb5, reviewed 2026-12-02) is retained as historical evidence. Current main at reconciliation is c3da7d84ec448ee23d5e72de0836a40ba06e9a4b.
+
+Current execution-control foundation and dependencies:
+- WP00-A inventory #231 is closed; the source-of-truth register must still be refreshed for each implementation slice.
+- The dependency-aware read-only queue planner #267 is merged and remains the sole planning queue producer.
+- Existing JobStore fencing, durable WorkerTaskStore and Work Playlist planning controls are present through merged PRs #283, #286 and #287. This document does not authorize a second queue, lease service or worker.
+- The autonomous repository worker architecture was reconciled and merged through PR #325 with independent approval. The Phase 1 dry-run event processor is tracked separately under #327 / PR #335 and remains non-executing.
+- The separate repository worker implementation must continue to reuse the existing Scheduler, JobStore, Runner Registry, workspace and artifact contracts described here.
+- #214 remains open for UEC source/API/test traceability and dependency-order acceptance. #276 traceability-engine work must align to this coordinator rather than creating another orchestrator.
+- No production execution authority, new worker daemon, public webhook endpoint, GitHub write authority, automatic approval/merge, cloud provisioning or Terminal execution is enabled by this reconciliation.
+
+Before implementation, re-read current source and exact PR heads; this reconciliation is not proof of target-host isolation, tenant authorization, production readiness or end-to-end execution acceptance.

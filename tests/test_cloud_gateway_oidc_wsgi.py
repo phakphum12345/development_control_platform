@@ -11,17 +11,19 @@ class FakeSessions:
     session_ttl = 3600
     def __init__(self):
         self.rows = {}
-    def get_session(self, sid):
-        return self.rows.get(sid)
-    def csrf_valid(self, sid, token):
-        return sid in self.rows and token == self.rows[sid]["csrf_token"]
-    def revoke_session(self, sid):
+    def get_session(self, sid, issuer, audience):
+        return self.rows.get(sid) if issuer == "https://idp.example.test/tenant" and audience == "dcp-client" else None
+    def csrf_valid(self, sid, issuer, audience, token):
+        return issuer == "https://idp.example.test/tenant" and audience == "dcp-client" and sid in self.rows and token == self.rows[sid]["csrf_token"]
+    def revoke_session(self, sid, issuer, audience):
+        if issuer != "https://idp.example.test/tenant" or audience != "dcp-client":
+            return False
         return self.rows.pop(sid, None) is not None
 
 
 class FakeAuth:
     def __init__(self):
-        self.config = SimpleNamespace(redirect_uri="https://dcp.example.test/api/auth/oidc/callback")
+        self.config = SimpleNamespace(issuer="https://idp.example.test/tenant", redirect_uri="https://dcp.example.test/api/auth/oidc/callback", client_id="dcp-client")
         self.sessions = FakeSessions()
         self.calls = []
     def begin_login(self, binding):
@@ -39,7 +41,7 @@ class FakeAuth:
     def clear_session_cookie(self):
         return "DCP_OIDC_SESSION=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
     def logout(self, sid):
-        return self.sessions.revoke_session(sid)
+        return self.sessions.revoke_session(sid, self.config.issuer, self.config.client_id)
     def rotate_session(self, sid):
         old = self.sessions.rows.pop(sid)
         self.sessions.rows["new-session"] = dict(old)
@@ -88,17 +90,19 @@ class OIDCWSGITests(unittest.TestCase):
 
     def test_session_endpoint_returns_identity_and_csrf_but_not_tokens(self):
         self.auth.sessions.rows["sid"] = {
-            "subject": "subject-1", "role": "owner", "csrf_token": "csrf-1", "expires_at": 1234,
+            "subject": "subject-1", "role": "owner", "principal_id": "p1", "tenant_id": "t1", "membership_id": "m1", "csrf_token": "csrf-1", "expires_at": 1234,
         }
         result, body = self.call("/api/auth/oidc/session", cookie="DCP_OIDC_SESSION=sid")
         self.assertEqual(result["status"], "200 OK")
         payload = __import__("json").loads(body)
         self.assertTrue(payload["authenticated"])
         self.assertEqual(payload["csrfToken"], "csrf-1")
+        self.assertEqual(payload["user"]["principalId"], "p1")
+        self.assertEqual(payload["user"]["personalTenantId"], "t1")
         self.assertNotIn("access_token", payload)
 
     def test_logout_requires_same_origin_and_csrf(self):
-        self.auth.sessions.rows["sid"] = {"subject": "s", "role": "owner", "csrf_token": "csrf"}
+        self.auth.sessions.rows["sid"] = {"subject": "s", "role": "owner", "principal_id": "p1", "tenant_id": "t1", "membership_id": "m1", "csrf_token": "csrf"}
         result, _ = self.call("/api/auth/oidc/logout", "POST", cookie="DCP_OIDC_SESSION=sid",
                               origin="https://attacker.example", csrf="csrf")
         self.assertEqual(result["status"], "403 Forbidden")

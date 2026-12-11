@@ -29,13 +29,13 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
         self.origin = "https://dcp.example.test"
         self.jobs = JobStore(root / "jobs.sqlite3")
         self.artifacts = ArtifactStore(root / "artifacts")
-        self.job, _ = self.jobs.create(
+        self.job, _ = self.jobs.create_platform(
             {"repository": "example/project", "commit_sha": "a" * 40,
              "target": "build_static_web"},
             "artifact-download-job-0001",
         )
-        claimed = self.jobs.claim("artifact-download-runner")
-        self.assertEqual(claimed["id"], self.job["id"])
+        self.claimed = self.jobs.claim("artifact-download-runner")
+        self.assertEqual(self.claimed["id"], self.job["id"])
         service = GatewayService(
             GatewaySettings(), RunnerStore(str(root / "gateway.sqlite3")), object()
         )
@@ -48,6 +48,7 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
                 token="unused-server-token",
                 proxy_secret=self.secret,
                 public_origin=self.origin,
+                identity_mode="test-legacy",
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -62,7 +63,7 @@ class ArtifactDownloadGatewayAPITests(unittest.TestCase):
 
     def upload_artifact(self, payload=b"verified-build-artifact"):
         return self.artifacts.store(
-            self.jobs, self.job["id"], "artifact-download-runner",
+            self.jobs, self.job["id"], "artifact-download-runner", self.claimed["lease_generation"],
             "web-build.zip", io.BytesIO(payload), len(payload),
         )
 
