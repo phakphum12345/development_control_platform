@@ -195,8 +195,13 @@ def migrate_oidc_session_database(database: str) -> bool:
                 raise RuntimeError("oidc_sessions table does not exist")
             actual_names = {row[1] for row in rows}
             if "issuer" in actual_names:
-                validate_oidc_sessions_schema(db, require_issuer=True,
-                                               require_audience=("audience" in actual_names))
+                has_identity = {"principal_id", "tenant_id", "membership_id"} <= actual_names
+                validate_oidc_sessions_schema(
+                    db,
+                    require_issuer=True,
+                    require_audience=("audience" in actual_names),
+                    require_identity=has_identity,
+                )
                 db.rollback()
                 return False
 
@@ -249,7 +254,13 @@ def migrate_oidc_session_audience_database(database: str) -> bool:
                 raise RuntimeError("oidc_sessions table does not exist")
             names = {row[1] for row in rows}
             if "audience" in names:
-                validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
+                has_identity = {"principal_id", "tenant_id", "membership_id"} <= names
+                validate_oidc_sessions_schema(
+                    db,
+                    require_issuer=True,
+                    require_audience=True,
+                    require_identity=has_identity,
+                )
                 db.rollback()
                 return False
             validate_oidc_sessions_schema(db, require_issuer=True)
