@@ -128,6 +128,8 @@
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
 
+- [DCP Worker Phase 1 Event Intake](DCP-WORKER-PHASE-1-EVENT-INGRESS.md) — signed GitHub event verification, replay handling, current-Issue revision checks and planning-only delivery journal; no live ingress or execution enabled.
+
 - [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
 
 ## AI-assisted engineering and adaptive problem solving

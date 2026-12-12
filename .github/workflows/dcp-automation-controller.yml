@@ -10,6 +10,8 @@ on:
       - "tests/test_playlist_verifier.py"
       - "tests/test_cloud_gateway.py"
       - "tools/cloud_gateway/worker_tasks.py"
+      - "tools/cloud_gateway/worker_events.py"
+      - "tests/test_worker_events.py"
       - "tools/cloud_gateway/playlist_verifier.py"
       - "tools/cloud_gateway/server.py"
       - "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md"
@@ -58,6 +60,9 @@ jobs:
 
       - name: Test durable worker task store
         run: python -m unittest tests.test_worker_tasks -v
+
+      - name: Test authenticated worker event intake
+        run: python -m unittest tests.test_worker_events -v
 
       - name: Test server-verified Play readiness and adversarial cases
         run: python -m unittest tests.test_playlist_verifier -v
