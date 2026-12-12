@@ -763,12 +763,44 @@ def make_handler(
                     return self.send_json(503, {"error": "Infrastructure Manager operation failed"})
             if path.startswith("/api/artifacts/") and path.endswith("/download"):
                 identity = self.proxy_identity()
-                if not identity or identity.get("role") not in ("owner", "operator"):
+                if not identity:
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 artifact_id = path[len("/api/artifacts/"):-len("/download")].strip("/")
                 artifacts = self.artifact_store()
                 if artifacts is None:
                     return self.send_json(503, {"error": "artifact storage unavailable"})
+                tenant_owner = None
+                if identity.get("identity_version") == 2:
+                    # Resolve the artifact's parent job before opening any blob.
+                    # Artifact IDs and request tenant selectors are never authority.
+                    try:
+                        tenant_context = TenantAuthorizationContext(
+                            principal_id=identity["principal_id"],
+                            principal_status="active",
+                            tenant_id=identity["tenant_id"],
+                            tenant_status="active",
+                            membership_role=identity["tenant_role"],
+                            membership_status="active",
+                        )
+                        authorize_tenant_action(
+                            tenant_context,
+                            action="artifacts.read",
+                            resource_tenant_id=identity["tenant_id"],
+                        )
+                        tenant_owner = JobOwner.tenant(
+                            identity["tenant_id"], identity["principal_id"]
+                        )
+                        metadata, _ = artifacts.get(artifact_id)
+                        jobs = self.job_store()
+                        if jobs is None:
+                            return self.send_json(503, {"error": "job control plane unavailable"})
+                        jobs.get_for_owner(metadata["job_id"], tenant_owner)
+                    except ArtifactError:
+                        return self.send_json(404, {"error": "artifact not found"})
+                    except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                        return self.send_json(404, {"error": "artifact not found"})
+                elif identity.get("role") not in ("owner", "operator"):
+                    return self.send_json(401, {"error": "authenticated dashboard session required"})
                 try:
                     metadata, handle = artifacts.open(artifact_id)
                 except ArtifactError:
