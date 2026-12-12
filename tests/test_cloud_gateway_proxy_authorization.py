@@ -276,6 +276,20 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
 
+
+    def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
     def test_member_job_logs_require_tenant_owned_parent_job(self):
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
         request = Request(
