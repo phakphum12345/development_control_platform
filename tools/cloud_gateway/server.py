@@ -28,6 +28,9 @@ from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
 from .job_control import JobConflict, JobNotFound, JobOwner, JobStore
+from .tenant_authorization import (
+    TenantAuthorizationContext, TenantAuthorizationDenied, authorize_tenant_action,
+)
 from .worker_tasks import WorkerTaskPolicyError, WorkerTaskStore
 from .playlist_verifier import PlaylistVerificationError, verify_playlist_queue
 from .artifacts import ArtifactError, ArtifactStore
@@ -572,7 +575,32 @@ def make_handler(
                 identity = self.proxy_identity()
                 if not identity:
                     return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
+                tenant_owner = None
+                if identity.get("identity_version") == 2:
+                    # OIDC sessions are resolved from the durable identity store on
+                    # every request. Never trust tenant/principal/role selectors
+                    # supplied by the browser; derive the scoped JobOwner only
+                    # from the verified durable session and its live membership.
+                    try:
+                        tenant_context = TenantAuthorizationContext(
+                            principal_id=identity["principal_id"],
+                            principal_status="active",
+                            tenant_id=identity["tenant_id"],
+                            tenant_status="active",
+                            membership_role=identity["tenant_role"],
+                            membership_status="active",
+                        )
+                        authorize_tenant_action(
+                            tenant_context,
+                            action="jobs.read",
+                            resource_tenant_id=identity["tenant_id"],
+                        )
+                        tenant_owner = JobOwner.tenant(
+                            identity["tenant_id"], identity["principal_id"]
+                        )
+                    except (KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                        return self.send_json(404, {"error": "job not found"})
+                elif identity.get("role") not in ("owner", "operator"):
                     return self.send_json(403, {"error": "dashboard role required"})
                 jobs = self.job_store()
                 if jobs is None:
@@ -581,12 +609,22 @@ def make_handler(
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         limit = int(query.get("limit", ["50"])[0])
-                        return self.send_json(200, {"jobs": [self.public_job(row) for row in jobs.list_recent(limit)]})
+                        rows = (
+                            jobs.list_for_owner(tenant_owner, limit)
+                            if tenant_owner is not None else jobs.list_recent(limit)
+                        )
+                        return self.send_json(200, {"jobs": [self.public_job(row) for row in rows]})
                     except (ValueError, TypeError):
                         return self.send_json(400, {"error": "invalid limit"})
                 job_match = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})", path)
                 if job_match:
-                    job = jobs.get(job_match.group(1))
+                    try:
+                        job = (
+                            jobs.get_for_owner(job_match.group(1), tenant_owner)
+                            if tenant_owner is not None else jobs.get(job_match.group(1))
+                        )
+                    except JobNotFound:
+                        job = None
                     if not job:
                         return self.send_json(404, {"error": "job not found"})
                     return self.send_json(200, self.public_job(job))
@@ -596,7 +634,11 @@ def make_handler(
                     try:
                         after_id = int(query.get("after_id", ["0"])[0])
                         limit = int(query.get("limit", ["500"])[0])
-                        logs = jobs.logs(logs_match.group(1), after_id=after_id, limit=limit)
+                        logs = (
+                            jobs.logs_for_owner(logs_match.group(1), tenant_owner, after_id, limit)
+                            if tenant_owner is not None
+                            else jobs.logs(logs_match.group(1), after_id=after_id, limit=limit)
+                        )
                         return self.send_json(200, {"logs": logs})
                     except JobNotFound:
                         return self.send_json(404, {"error": "job not found"})
