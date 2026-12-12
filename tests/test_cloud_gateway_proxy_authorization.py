@@ -168,6 +168,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.tenant_id = "22222222-2222-4222-8222-222222222222"
         self.other_principal_id = "33333333-3333-4333-8333-333333333333"
         self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        principal_id, tenant_id = self.principal_id, self.tenant_id
         self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
         self.owned_job, _ = self.jobs.create_for_tenant(
             {"repository": "owner/private", "commit_sha": "a" * 40, "target": "test"},
@@ -184,7 +185,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     return None
                 return {
                     "issuer": issuer, "audience": audience, "subject": subject,
-                    "principal_id": self.principal_id, "tenant_id": self.tenant_id,
+                    "principal_id": principal_id, "tenant_id": tenant_id,
                     "membership_id": "55555555-5555-4555-8555-555555555555",
                     "platform_role": "member",
                     "tenant_role": "tenant_admin",
