@@ -20,6 +20,7 @@ from tools.cloud_gateway.policy import GatewaySettings
 from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
+from tools.cloud_gateway.job_control import JobStore
 
 
 class NeverCalledProvider:
@@ -163,14 +164,30 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             RunnerStore(str(Path(self.temp.name) / "gateway.sqlite")),
             NeverCalledProvider(),
         )
+        self.principal_id = "11111111-1111-4111-8111-111111111111"
+        self.tenant_id = "22222222-2222-4222-8222-222222222222"
+        self.other_principal_id = "33333333-3333-4333-8333-333333333333"
+        self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        principal_id, tenant_id = self.principal_id, self.tenant_id
+        self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
+        self.owned_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/private", "commit_sha": "a" * 40, "target": "test"},
+            "owned-job-key-0001", tenant_id=self.tenant_id, principal_id=self.principal_id,
+        )
+        self.foreign_job, _ = self.jobs.create_for_tenant(
+            {"repository": "other/private", "commit_sha": "b" * 40, "target": "test"},
+            "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
+        )
+        service.job_store = self.jobs
         class TestEdgeSessionStore:
             def get_session(self, session_id, issuer, audience, subject, now):
                 if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
                     return None
                 return {
                     "issuer": issuer, "audience": audience, "subject": subject,
-                    "principal_id": "test-principal", "tenant_id": "test-tenant",
-                    "membership_id": "test-membership", "platform_role": "member",
+                    "principal_id": principal_id, "tenant_id": tenant_id,
+                    "membership_id": "55555555-5555-4555-8555-555555555555",
+                    "platform_role": "member",
                     "tenant_role": "tenant_admin",
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
@@ -235,6 +252,56 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 403)
             finally:
                 caught.exception.close()
+
+
+    def test_member_job_list_is_tenant_scoped_and_foreign_resources_are_hidden(self):
+        request = Request(
+            self.base + "/api/jobs",
+            headers=self.headers("GET", "/api/jobs", "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual([row["id"] for row in payload["jobs"]], [self.owned_job["id"]])
+
+        foreign_path = "/api/jobs/" + self.foreign_job["id"]
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+
+    def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+    def test_member_job_logs_require_tenant_owned_parent_job(self):
+        foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
 
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):
