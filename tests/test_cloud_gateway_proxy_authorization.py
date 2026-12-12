@@ -5,6 +5,7 @@ assertion. No GitHub or cloud provider endpoint is contacted.
 """
 import hashlib
 import hmac
+import io
 import json
 import secrets
 import tempfile
@@ -159,11 +160,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.secret = "oidc-member-read-test-secret-" + ("x" * 32)
-        service = GatewayService(
+        self.service = GatewayService(
             GatewaySettings(),
             RunnerStore(str(Path(self.temp.name) / "gateway.sqlite")),
             NeverCalledProvider(),
         )
+        service = self.service
         self.principal_id = "11111111-1111-4111-8111-111111111111"
         self.tenant_id = "22222222-2222-4222-8222-222222222222"
         self.other_principal_id = "33333333-3333-4333-8333-333333333333"
@@ -302,6 +304,56 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
         finally:
             caught.exception.close()
+
+    def test_oidc_artifact_download_denies_foreign_parent_before_open(self):
+        artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                self.asserted_id = requested_id
+                return {"id": requested_id, "job_id": self_outer.foreign_job["id"],
+                        "name": "private.zip", "size": 7, "sha256": "b" * 64}, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return ({"id": requested_id, "job_id": self_outer.foreign_job["id"],
+                         "name": "private.zip", "size": 7, "sha256": "b" * 64},
+                        io.BytesIO(b"secret"))
+        self_outer = self
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
+    def test_oidc_artifact_download_allows_owned_parent_job(self):
+        artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                return {"id": requested_id, "job_id": self_outer.owned_job["id"],
+                        "name": "owned.zip", "size": 6, "sha256": "c" * 64}, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return ({"id": requested_id, "job_id": self_outer.owned_job["id"],
+                         "name": "owned.zip", "size": 6, "sha256": "c" * 64},
+                        io.BytesIO(b"owned!"))
+        self_outer = self
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), b"owned!")
+        self.assertEqual(fake.open_calls, 1)
 
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):
