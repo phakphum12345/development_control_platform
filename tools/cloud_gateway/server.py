@@ -644,6 +644,11 @@ def make_handler(
                         return self.send_json(404, {"error": "job not found"})
                     except (ValueError, TypeError):
                         return self.send_json(400, {"error": "invalid log cursor or limit"})
+                # This slice intentionally exposes only the tenant-scoped job
+                # list, detail, and logs above. Do not fall through to legacy
+                # platform-role preview handlers for an OIDC tenant session.
+                if tenant_owner is not None:
+                    return self.send_json(404, {"error": "job not found"})
                 preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                 if preview_list:
                     if identity.get("role") != "owner":
