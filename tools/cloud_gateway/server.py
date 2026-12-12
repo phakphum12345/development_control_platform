@@ -51,6 +51,8 @@ from .terminal_templates import (TerminalTemplateConflict, TerminalTemplateError
 from .terminal_grants import TerminalGrantStore, TerminalGrantError
 from .terminal_execution_contract import TerminalContractError, validate_terminal_request
 from .terminal_authorization import TerminalAuthorizationError, issue_terminal_grant
+from .identity_store import open_identity_database
+from .edge_session_store import EdgeSessionStore
 
 
 class DisabledProvider:
@@ -73,6 +75,7 @@ class ProxyIdentityVerifier:
         self, secret: str, max_skew_seconds: int = 60, nonce_store=None,
         identity_mode: str = "local-owner", expected_issuer: str | None = None,
         expected_audience: str | None = None,
+        session_store=None,
     ):
         if not isinstance(secret, str) or len(secret) < 32:
             raise ValueError("Trusted proxy HMAC secret must be at least 32 characters")
@@ -91,6 +94,9 @@ class ProxyIdentityVerifier:
         self.identity_mode = identity_mode
         self.expected_issuer = expected_issuer
         self.expected_audience = expected_audience
+        if session_store is not None and not callable(getattr(session_store, "get_session", None)):
+            raise ValueError("OIDC durable session store must expose get_session")
+        self.session_store = session_store
         self.lock = threading.Lock()
         self.seen_nonces: dict[str, float] = {}
 
@@ -173,6 +179,22 @@ class ProxyIdentityVerifier:
                 if nonce in self.seen_nonces or len(self.seen_nonces) >= 10000:
                     return None
                 self.seen_nonces[nonce] = time.time()
+        durable = None
+        if self.identity_mode == "oidc" and self.session_store is not None:
+            try:
+                durable = self.session_store.get_session(
+                    session_id, issuer, audience, subject, now,
+                )
+            except Exception:
+                return None
+            if (durable is None
+                    or durable.get("issuer") != issuer
+                    or durable.get("audience") != audience
+                    or durable.get("subject") != subject
+                    or durable.get("platform_role") != role
+                    or not all(durable.get(key) for key in
+                               ("principal_id", "tenant_id", "membership_id"))):
+                return None
         return {
             "identity_version": 2 if self.identity_mode == "oidc" else 1,
             "issuer": issuer or None,
@@ -180,6 +202,10 @@ class ProxyIdentityVerifier:
             "subject": subject,
             "role": role,
             "session_id": session_id,
+            "principal_id": durable.get("principal_id") if durable else None,
+            "tenant_id": durable.get("tenant_id") if durable else None,
+            "membership_id": durable.get("membership_id") if durable else None,
+            "tenant_role": durable.get("tenant_role") if durable else None,
         }
 
     def csrf_token(self, identity):
@@ -198,7 +224,14 @@ def make_handler(
             raise ValueError("Runner credentials require valid worker IDs and 32+ character tokens")
     if len(set(runner_tokens.values())) != len(runner_tokens):
         raise ValueError("Each runner worker must have a unique credential")
-    verifier = ProxyIdentityVerifier(proxy_secret, nonce_store=service.store, identity_mode=identity_mode, expected_issuer=expected_issuer, expected_audience=expected_audience) if proxy_secret else None
+    edge_session_store = getattr(service, "edge_session_store", None)
+    if identity_mode == "oidc" and not callable(getattr(edge_session_store, "get_session", None)):
+        raise ValueError("OIDC Gateway requires a configured durable edge-session store")
+    verifier = ProxyIdentityVerifier(
+        proxy_secret, nonce_store=service.store, identity_mode=identity_mode,
+        expected_issuer=expected_issuer, expected_audience=expected_audience,
+        session_store=edge_session_store,
+    ) if proxy_secret else None
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "DCPGateway/0.2"
@@ -1983,6 +2016,18 @@ def main():
         else:
             raise SystemExit("DCP_TRUSTED_PROXY_MODE must be explicitly local-owner or oidc")
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
+    edge_session_store = None
+    if identity_mode == "oidc":
+        identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
+        environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
+        try:
+            edge_session_store = EdgeSessionStore(
+                lambda: open_identity_database(identity_database),
+                environment_id,
+                int(os.getenv("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
+            )
+        except Exception as exc:
+            raise SystemExit("OIDC Gateway requires an existing, migrated canonical identity database and durable edge-session schema") from exc
     store = RunnerStore(database_path)
     jobs_store = JobStore(os.getenv("DCP_GATEWAY_JOBS_DATABASE", database_path + ".jobs"))
     try:
@@ -2047,6 +2092,7 @@ def main():
         except (ValueError, OSError, RuntimeError) as exc:
             raise SystemExit("DCP Document Workflow configuration is invalid") from exc
     service.job_store = jobs_store
+    service.edge_session_store = edge_session_store
     service.preview_manager = None
     workspace_root = os.getenv("DCP_RUNNER_WORKSPACE_ROOT", "").strip()
     if workspace_root:

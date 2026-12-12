@@ -163,6 +163,18 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             RunnerStore(str(Path(self.temp.name) / "gateway.sqlite")),
             NeverCalledProvider(),
         )
+        class TestEdgeSessionStore:
+            def get_session(self, session_id, issuer, audience, subject, now):
+                if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
+                    return None
+                return {
+                    "issuer": issuer, "audience": audience, "subject": subject,
+                    "principal_id": "test-principal", "tenant_id": "test-tenant",
+                    "membership_id": "test-membership", "platform_role": "member",
+                    "tenant_role": "tenant_admin",
+                }
+        self_issuer, self_audience = self.ISSUER, self.AUDIENCE
+        service.edge_session_store = TestEdgeSessionStore()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
