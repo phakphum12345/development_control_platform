@@ -17,12 +17,22 @@
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
+- [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
+- [Unified Execution Coordinator Architecture](architecture/unified-execution-coordinator.md) — Manual/Automatic dispatch over one control plane, project DAG, lifecycle/lease/recovery controls and dependency-ordered delivery; design only.
 - [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
+- [Failure Triage, Web Research and Documentation Quality](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory failure evidence, root-cause analysis, version-matched primary-source research, remediation Issue quality and truthful docs-site correction.
+- [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
+> Website publishing boundary: the inspected GitHub Pages workflow publishes `dashboard/` only; Markdown under `docs/` remains repository documentation unless a separately reviewed docs-site publishing workflow is added.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
 - [CEEP v2.0 Proposal](DCP-CEEP-UNIVERSAL-v2.0.md) — proposal only; not adopted.
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
+
+## Operations and persistence recovery
+
+- [Read-only DCP Store Inventory Diagnostic](WSP-01B-READ-ONLY-STORE-DIAGNOSTIC.md) — configured store path metadata and SQLite schema inspection without reading application rows or creating files.
+- [SQLite Backup and Restore Rehearsal](WSP-01B-SQLITE-BACKUP-REHEARSAL.md) — explicit single-database online backup, integrity verification, isolated restore rehearsal and SHA-256 manifest; not whole-platform recovery.
 
 ## Repository status, requirements and roadmap
 - [Implementation Roadmap](DCP-IMPLEMENTATION-ROADMAP.md)
@@ -85,6 +95,17 @@
 ## Gateway, identity and cloud runners
 - [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
 - [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
+- [WSP-01E Tenant-Scoped Storage Migration Runbook](WSP-01E-TENANT-STORAGE-MIGRATION-RUNBOOK.md) — additive migration, quarantine, integrity and restore plan; no live migration authorized.
+- [WSP-01F Gateway Authorization Integration](WSP-01F-GATEWAY-AUTHORIZATION-INTEGRATION.md) — route-to-identity/tenant/store integration contract; route enforcement remains in progress.
+- [WSP-01G Resource Ownership Enforcement](WSP-01G-RESOURCE-OWNERSHIP-ENFORCEMENT.md) — tenant ownership rules for resource roots and child resources.
+- [WSP-01H Adversarial Tenant HTTP Test Plan](WSP-01H-ADVERSARIAL-HTTP-TEST-PLAN.md) — two-tenant negative/positive HTTP test plan; not yet acceptance evidence.
+- [WSP-01I Concurrency and Revocation Acceptance](WSP-01I-CONCURRENCY-AND-REVOCATION-ACCEPTANCE.md) — membership/lease race test plan; not yet accepted.
+- [WSP-01J Security Acceptance Report Template](WSP-01J-SECURITY-ACCEPTANCE-REPORT-TEMPLATE.md) — exact-SHA security review and residual-risk report template.
+- [WSP-01K Tenant Security Operations and Recovery Runbook](WSP-01K-OPERATIONS-AND-RECOVERY-RUNBOOK.md) — operational, quarantine, backup and recovery design; no production drill claimed.
+- [DCP Master Engineering and Acceptance Plan](DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md) — master dependency map, workstream register, acceptance gates and exact-SHA evidence requirements; includes current-main reconciliation.
+- [WSP-01L Threat Model](WSP-01L-THREAT-MODEL.md) — tenant/control-plane trust boundaries, threat register and adversarial abuse cases; design only.
+- [WSP-01M Authorization and Privilege Matrix](WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md) — least-privilege roles, capabilities, route enforcement and revocation semantics; design only.
+- [WSP-01N Audit and Security Event Contract](WSP-01N-AUDIT-AND-SECURITY-EVENTS.md) — event envelope, integrity, privacy, delivery and audit acceptance; design only.
 - [WSP-01C.4 Tenant-Scoped Authorization Contract](DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md) — explicit role/action matrix and fail-closed resource isolation; policy primitive only.
 - [WSP-01A Identity, Tenant and Workspace Data Contracts](WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md) — trusted identity boundary, tenant-scoped contracts, least-privilege rules and safe legacy migration gates.
 - [WSP-01B Identity Store Inventory and Migration Boundary](WSP-01B-IDENTITY-STORE-INVENTORY.md) — synthetic additive migration only; no live store selected or modified.
@@ -122,6 +143,10 @@
 - [Local Image Lab](local-image-lab.md)
 - [Windows 11 One-click Setup](windows-11-one-click.md)
 - [Windows 11 Self-hosted Runner](windows-11-self-hosted.md)
+
+- [DCP Worker Phase 1 Event Intake](DCP-WORKER-PHASE-1-EVENT-INGRESS.md) — signed GitHub event verification, replay handling, current-Issue revision checks and planning-only delivery journal; no live ingress or execution enabled.
+
+- [DCP Autonomous Repository Worker Architecture](DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md) — proposed event-driven, idempotent, fenced and human-gated repository worker; design only, no execution authority enabled.
 
 ## AI-assisted engineering and adaptive problem solving
 - [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
@@ -195,3 +220,19 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-CEEP Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — append-only execution checkpoint under the Master Execution Protocol.
 - [Legacy Implementation Status](IMPLEMENTATION-STATUS.md) and [Legacy Requirements Traceability](REQUIREMENTS-TRACEABILITY.md) retain historical 2026-11-14 baselines; they are not current-main status sources.
 - [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
+
+## Universal Automation Center
+- [Universal Automation Center hub](automation-center/README.md) — Local/GitHub/Hybrid runtime selection, external website plugins, account authorization, orchestration, UI, security and delivery plan.
+- [Product requirements](automation-center/PRODUCT_REQUIREMENTS.md)
+- [Architecture and ownership](automation-center/ARCHITECTURE.md)
+- [Runtime modes](automation-center/RUNTIME_MODES.md)
+- [Plugin framework and OpenAPI import](automation-center/PLUGIN_FRAMEWORK.md)
+- [Account authorization and secret management](automation-center/ACCOUNT_AUTH_AND_SECRETS.md)
+- [API contracts](automation-center/API_CONTRACTS.md)
+- [Orchestration and continuity](automation-center/ORCHESTRATION_AND_CONTINUITY.md)
+- [UI/UX specification](automation-center/UI_UX_SPEC.md)
+- [Security threat model](automation-center/SECURITY_THREAT_MODEL.md)
+- [Test and acceptance strategy](automation-center/TEST_ACCEPTANCE.md)
+- [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
+- [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
+- [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)

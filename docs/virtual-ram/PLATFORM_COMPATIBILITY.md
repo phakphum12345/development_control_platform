@@ -54,3 +54,20 @@ Before any future storage-backed operation, require measured free-space headroom
 ## 6. Support lifecycle
 
 A platform/capability combination moves through proposed → probed → tested → supported only with source review, automated tests on supported OS images and documented limitations. Host-specific acceptance is separate from hosted CI. Never infer target-host acceptance from unit tests alone.
+
+
+## 7. Read-only discovery implementation checkpoint — 2026-12-11
+
+The current implementation branch adds deterministic evidence adapters, not host acceptance:
+
+| Platform | Evidence source | Current implementation | Limitations |
+|---|---|---|---|
+| Linux physical RAM | `/proc/meminfo` | Total, available and used bytes | UNKNOWN if required counters are missing or malformed |
+| Linux ZRAM | `/sys/block/zram*/disksize` | Detected device names and configured disk size | No activation, resizing or device writes |
+| Linux swap | `/proc/swaps` | Disk-backed device/file entries and byte counts; ZRAM-backed entries excluded | SSD backing remains UNKNOWN until the backing medium is independently verified |
+| Linux memory pressure | `/proc/pressure/memory` | `some` and optional `full` pressure windows | UNKNOWN when PSI is absent or malformed |
+| Windows physical RAM | `Kernel32!GlobalMemoryStatusEx` | Total and available physical memory | Read-only API call; no process or shell launch |
+| Windows pagefile | `GlobalMemoryStatusEx` commit-limit delta | Estimated pagefile capacity only | Not an exact per-file/pagefile configuration inventory; medium confidence |
+| SSD health | No approved portable unprivileged source selected | UNKNOWN | No `smartctl`, shell, privileged ioctl or device mutation |
+
+The adapter code is dependency-injected for tests. CI tests use in-memory fixtures and injected Windows status values; they do not execute real host probes. Therefore this checkpoint is **implementation evidence only**, not Windows/Linux host acceptance or a claim that every capability is supported. Actual probe execution requires a reviewed PR and a separately authorized safe test environment. Remote-device evidence remains UNKNOWN until an authenticated, provenance-verified local collector is accepted.

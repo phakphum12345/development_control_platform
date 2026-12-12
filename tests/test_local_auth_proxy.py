@@ -437,7 +437,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
 
         worker_id = f"preview-{browser_name}-worker"
         jobs = JobStore(self.jobs_db)
-        job, created = jobs.create(
+        job, created = jobs.create_platform(
             {
                 "repository": f"example/preview-{browser_name}-fixture",
                 "commit_sha": "b" * 40,
@@ -732,7 +732,7 @@ class LocalAuthProxyEndToEndTests(unittest.TestCase):
 
         worker_id = "preview-e2e-worker"
         jobs = JobStore(self.jobs_db)
-        job, created = jobs.create(
+        job, created = jobs.create_platform(
             {
                 "repository": "example/preview-fixture",
                 "commit_sha": "a" * 40,

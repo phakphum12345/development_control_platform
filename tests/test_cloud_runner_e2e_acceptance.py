@@ -147,6 +147,20 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
             "cloud_provisioning", True, "test-owner",
             "ENABLE CLOUD PROVISIONING", True,
         )
+        self.session_id = "session_e2e_1234567890abcdef"
+        class TestEdgeSessionStore:
+            def get_session(self, session_id, issuer, audience, subject, now):
+                if (session_id != self_session_id or issuer != ISSUER
+                        or audience != AUDIENCE or subject != "oidc-owner-subject"):
+                    return None
+                return {
+                    "issuer": issuer, "audience": audience, "subject": subject,
+                    "principal_id": "test-owner-principal", "tenant_id": "test-personal-tenant",
+                    "membership_id": "test-membership", "platform_role": "owner",
+                    "tenant_role": "tenant_admin",
+                }
+        self_session_id = self.session_id
+        self.service.edge_session_store = TestEdgeSessionStore()
         handler = make_handler(
             self.service,
             token="internal-api-token-for-test-only",
@@ -158,7 +172,6 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.base = "http://127.0.0.1:" + str(self.server.server_address[1])
-        self.session_id = "session_e2e_1234567890abcdef"
 
     def tearDown(self):
         self.server.shutdown()

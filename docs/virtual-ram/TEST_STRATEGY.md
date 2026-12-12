@@ -65,3 +65,13 @@ Hosted CI is not proof of every target-host behavior. Windows/Linux target accep
 - DCP-CEEP evidence includes base/head SHA, changed paths, test commands/results, CI runs and known gaps.
 - Post-merge verification on exact main merge commit.
 - Host-operation phases require new approval and new acceptance matrix.
+
+
+## 7. Evidence trust tests
+
+- Verify canonical HMAC signatures and reject unknown keys, tampering and unknown envelope fields.
+- Bind collector key to issuer, collector ID, tenant, device and platform; test cross-scope rejection.
+- Reject stale/future timestamps and repeated nonces; fail closed when bounded replay capacity is exhausted.
+- Reject unsigned CapabilityEvidence objects at preview ingress.
+- Ensure preview evidence digest includes signed envelope provenance.
+- Treat the process-local replay registry as insufficient for multi-worker deployment until replaced with an atomic shared store.

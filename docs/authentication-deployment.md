@@ -174,3 +174,6 @@ sessions must authenticate again. If any check fails, keep the service stopped,
 retain both original and migration backups, and follow the approved restore
 procedure. This repository change and its synthetic CI tests do not authorize
 or prove a live-host migration.
+
+
+The canonical OIDC principal/personal-tenant binding, separate identity database boundary, explicit session migration and #234 authorization handoff are documented in [OIDC canonical identity binding](oidc-canonical-identity-binding.md).
