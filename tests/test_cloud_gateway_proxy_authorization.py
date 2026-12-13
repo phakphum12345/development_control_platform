@@ -170,6 +170,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.tenant_id = "22222222-2222-4222-8222-222222222222"
         self.other_principal_id = "33333333-3333-4333-8333-333333333333"
         self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        self.tenant_role = "tenant_admin"
         principal_id, tenant_id = self.principal_id, self.tenant_id
         self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
         self.owned_job, _ = self.jobs.create_for_tenant(
@@ -180,7 +181,13 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             {"repository": "other/private", "commit_sha": "b" * 40, "target": "test"},
             "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
         )
+        self.same_tenant_other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
+            "same-tenant-other-0001", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
         service.job_store = self.jobs
+        self_outer = self
         class TestEdgeSessionStore:
             def get_session(self, session_id, issuer, audience, subject, now):
                 if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
@@ -190,7 +197,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     "principal_id": principal_id, "tenant_id": tenant_id,
                     "membership_id": "55555555-5555-4555-8555-555555555555",
                     "platform_role": "member",
-                    "tenant_role": "tenant_admin",
+                    "tenant_role": self_outer.tenant_role,
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
         service.edge_session_store = TestEdgeSessionStore()
@@ -216,7 +223,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.thread.join(timeout=2)
         self.temp.cleanup()
 
-    def headers(self, method, path, role):
+    def headers(self, method, path, role, include_csrf=False):
         subject = "verified-member@example.test"
         session = secrets.token_urlsafe(24)
         timestamp = str(int(time.time()))
@@ -226,7 +233,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             subject, role, session, timestamp, nonce,
         )).encode("utf-8")
         signature = hmac.new(self.secret.encode(), canonical, hashlib.sha256).hexdigest()
-        return {
+        result = {
             "X-DCP-Identity-Version": "2",
             "X-DCP-Issuer": self.ISSUER,
             "X-DCP-Audience": self.AUDIENCE,
@@ -237,6 +244,14 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "X-DCP-Auth-Nonce": nonce,
             "X-DCP-Auth-Signature": signature,
         }
+        if include_csrf:
+            result["Origin"] = "https://dcp.example.test"
+            result["X-CSRF-Token"] = hmac.new(
+                self.secret.encode(),
+                ("csrf\n" + subject + "\n" + session).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+        return result
 
     def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
         for path in (
@@ -278,6 +293,62 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
 
+
+    def test_oidc_tenant_admin_cannot_cancel_foreign_tenant_job(self):
+        path = "/api/jobs/" + self.foreign_job["id"] + "/cancel"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "queued")
+
+    def test_oidc_member_can_cancel_own_tenant_job(self):
+        self.tenant_role = "member"
+        path = "/api/jobs/" + self.owned_job["id"] + "/cancel"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "cancelled")
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "cancelled")
+
+    def test_oidc_member_cannot_cancel_another_principals_tenant_job(self):
+        self.tenant_role = "member"
+        path = "/api/jobs/" + self.same_tenant_other_job["id"] + "/cancel"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.same_tenant_other_job["id"])["state"], "queued")
+
+    def test_oidc_job_mutations_other_than_cancel_fail_closed(self):
+        path = "/api/jobs"
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), 3)
 
     def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
         path = "/api/jobs/" + self.owned_job["id"] + "/previews"
