@@ -56,6 +56,26 @@ def _present(env: Mapping[str, str], name: str) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _https_issuer(value: str) -> bool:
+    if (
+        not isinstance(value, str) or not 1 <= len(value) <= 2048 or not value.isascii()
+        or not all(33 <= ord(char) <= 126 for char in value)
+    ):
+        return False
+    try:
+        parsed = urlparse(value)
+        _ = parsed.port
+    except (TypeError, ValueError):
+        return False
+    return (
+        parsed.scheme.lower() == "https" and bool(parsed.hostname)
+        and not any(char.isspace() for char in parsed.netloc)
+        and not parsed.netloc.endswith(":")
+        and parsed.username is None and parsed.password is None
+        and not parsed.query and not parsed.fragment
+    )
+
+
 def _https_origin(value: str) -> bool:
     try:
         parsed = urlparse(value)
@@ -117,10 +137,23 @@ def inspect_environment(env: Mapping[str, str] | None = None) -> dict:
 
     proxy_secret = values.get("DCP_TRUSTED_PROXY_HMAC_SECRET", "")
     proxy_origin = values.get("DCP_PUBLIC_ORIGIN", "")
-    proxy_ok = isinstance(proxy_secret, str) and len(proxy_secret) >= 32 and _https_origin(proxy_origin)
+    proxy_mode = values.get("DCP_TRUSTED_PROXY_MODE", "")
+    oidc_issuer = values.get("DCP_OIDC_ISSUER", "")
+    oidc_audience = values.get("DCP_OIDC_AUDIENCE", "")
+    issuer_ok = _https_issuer(oidc_issuer)
+    audience_ok = (
+        isinstance(oidc_audience, str) and 1 <= len(oidc_audience) <= 2048
+        and oidc_audience.isascii()
+        and all(33 <= ord(char) <= 126 for char in oidc_audience)
+    )
+    proxy_ok = (
+        isinstance(proxy_secret, str) and len(proxy_secret) >= 32
+        and _https_origin(proxy_origin) and proxy_mode == "oidc"
+        and issuer_ok and audience_ok
+    )
     add("trusted_proxy", "PASS" if proxy_ok else ("UNKNOWN" if not proxy_secret or not proxy_origin else "FAIL"),
-        "Trusted proxy HMAC and HTTPS origin are syntactically valid" if proxy_ok
-        else "Requires a 32+ character HMAC secret and a valid HTTPS origin")
+        "OIDC v2 HMAC, exact issuer/audience and HTTPS origin are syntactically valid" if proxy_ok
+        else "Requires OIDC mode, 32+ character HMAC, HTTPS origin, HTTPS issuer and non-empty audience")
 
     enabled = values.get("DCP_GATEWAY_PROVISIONING_ENABLED", "false").lower() == "true"
     approved = values.get("DCP_GATEWAY_OWNER_APPROVED", "false").lower() == "true"

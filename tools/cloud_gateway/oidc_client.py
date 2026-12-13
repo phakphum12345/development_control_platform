@@ -146,10 +146,17 @@ def authorization_url(metadata: OIDCMetadata, client_id: str, redirect_uri: str,
     return metadata.authorization_endpoint + separator + query
 
 
+def _reject_json_constant(value: str):
+    raise ValueError(f"Non-standard JSON numeric constant: {value}")
+
+
 def _json_segment(segment: str) -> dict:
     try:
-        value = json.loads(_b64url_decode(segment).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        value = json.loads(
+            _b64url_decode(segment).decode("utf-8"),
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeDecodeError, ValueError) as exc:
         raise OIDCError("JWT segment is not valid JSON") from exc
     if not isinstance(value, dict):
         raise OIDCError("JWT segment must be a JSON object")
@@ -228,12 +235,27 @@ def verify_id_token(token: str, provider: OIDCProvider, client_id: str,
     azp = claims.get("azp")
     if (len(audiences) > 1 and azp != client_id) or (azp is not None and azp != client_id):
         raise OIDCError("ID token authorized party mismatch")
+    import math
+
     exp, iat = claims.get("exp"), claims.get("iat")
     nbf = claims.get("nbf", 0)
-    numeric = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    if (not numeric(exp) or not numeric(iat) or not numeric(nbf)
-            or exp <= current - leeway or iat > current + leeway
-            or current - iat > 86400 or nbf > current + leeway):
+
+    def numeric(value):
+        return (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and (not isinstance(value, float) or math.isfinite(value))
+        )
+
+    if (
+        not numeric(exp)
+        or not numeric(iat)
+        or not numeric(nbf)
+        or exp <= current - leeway
+        or iat > current + leeway
+        or current - iat > 86400
+        or nbf > current + leeway
+    ):
         raise OIDCError("ID token is expired or outside its accepted time window")
     import hmac
     token_nonce = claims.get("nonce")
@@ -241,7 +263,8 @@ def verify_id_token(token: str, provider: OIDCProvider, client_id: str,
             or not isinstance(token_nonce, str)
             or not hmac.compare_digest(token_nonce, expected_nonce)):
         raise OIDCError("ID token nonce mismatch")
-    if not isinstance(claims.get("sub"), str) or not claims["sub"] or len(claims["sub"]) > 255:
+    if (not isinstance(claims.get("sub"), str) or not claims["sub"]
+            or not claims["sub"].isascii() or len(claims["sub"]) > 255):
         raise OIDCError("ID token subject is invalid")
     return claims
 

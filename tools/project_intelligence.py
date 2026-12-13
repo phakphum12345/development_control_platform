@@ -183,8 +183,14 @@ def detect_frameworks(workspace: Path) -> dict[str, Any]:
             framework, language, project_type = "Dart application", "Dart", "unknown"
 
     python_manifest = _read_small(workspace / "pyproject.toml")
-    requirements = _read_small(workspace / "requirements.txt")
-    python_text = "\n".join(value for value in (python_manifest, requirements) if value).lower()
+    requirements_files = sorted(
+        path for path in workspace.glob("requirements*.txt")
+        if _is_regular_file(path)
+    )
+    requirements_texts = [_read_small(path) for path in requirements_files]
+    python_text = "\n".join(
+        value for value in (python_manifest, *requirements_texts) if value
+    ).lower()
     if framework == "UNKNOWN" and python_text:
         if re.search(r"(?i)\bfastapi\b", python_text):
             framework = "FastAPI"
@@ -255,8 +261,10 @@ def detect_frameworks(workspace: Path) -> dict[str, Any]:
         "evidence": sorted(name for name in (
             "package.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb",
             "package-lock.json", "angular.json", "next.config.js", "next.config.mjs",
-            "next.config.ts", "pubspec.yaml", "pyproject.toml", "requirements.txt", "index.html"
-        ) if _is_regular_file(workspace / name)),
+            "next.config.ts", "pubspec.yaml", "pyproject.toml", "index.html"
+        ) if _is_regular_file(workspace / name)) + [
+            path.name for path in requirements_files
+        ],
         "warnings": warnings,
         "toolchain_readiness": "NOT_CHECKED",
         "execution_performed": False,
@@ -300,6 +308,11 @@ def discover_project(root: str | os.PathLike[str], task_description: str = "",
             if len(samples) < 80:
                 samples.append(relative)
             kind = MANIFESTS.get(filename)
+            if len(Path(relative).parts) == 1 and (
+                filename == "requirements.txt"
+                or (filename.startswith("requirements-") and filename.endswith(".txt"))
+            ):
+                kind = "python"
             if filename.endswith((".sln", ".csproj")):
                 kind = "dotnet"
             if kind:
