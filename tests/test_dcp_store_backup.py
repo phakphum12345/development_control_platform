@@ -1,0 +1,206 @@
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from tools.dcp_store_backup import BackupSafetyError, create_verified_backup
+
+
+class DCPStoreBackupTests(unittest.TestCase):
+    def _create_source(self, path: Path):
+        connection = sqlite3.connect(path)
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("CREATE TABLE parents (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
+        connection.execute("CREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES parents(id))")
+        connection.execute("INSERT INTO parents VALUES (1, 'sample')")
+        connection.execute("INSERT INTO children VALUES (1, 1)")
+        connection.execute("PRAGMA user_version=9")
+        connection.commit()
+        connection.close()
+
+    def test_backup_is_verified_and_restore_rehearsal_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = sqlite3.connect(source)
+            before_tables = source_before.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            ).fetchall()
+            source_before.close()
+
+            result = create_verified_backup(source, destination, manifest)
+
+            self.assertTrue(destination.is_file())
+            self.assertTrue(manifest.is_file())
+            self.assertEqual(result["backup"]["integrity_check"], ["ok"])
+            self.assertEqual(result["backup"]["foreign_key_violations"], 0)
+            self.assertTrue(result["restore_rehearsal"]["passed"])
+            self.assertEqual(result["backup"]["row_counts"], {"children": 1, "parents": 1})
+            self.assertEqual(
+                result["restore_rehearsal"]["row_counts"],
+                result["backup"]["row_counts"],
+            )
+            self.assertEqual(result["backup"]["user_version"], 9)
+            self.assertEqual(result["backup"]["table_names"], ["children", "parents"])
+            self.assertFalse(result["safety"]["source_rows_or_schema_modified"])
+            stored = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(stored["backup"]["sha256"], result["backup"]["sha256"])
+            self.assertEqual(stored["restore_rehearsal"]["passed"], True)
+
+            source_after = sqlite3.connect(source)
+            after_tables = source_after.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            ).fetchall()
+            after_rows = source_after.execute("SELECT value FROM parents").fetchall()
+            source_after.close()
+            self.assertEqual(before_tables, after_tables)
+            self.assertEqual(after_rows, [("sample",)])
+
+    def test_backup_api_captures_uncheckpointed_wal_data(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "wal-source.sqlite3"
+            connection = sqlite3.connect(source)
+            mode = connection.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            self.assertEqual(mode.lower(), "wal")
+            connection.execute("CREATE TABLE live_rows (value TEXT NOT NULL)")
+            connection.execute("INSERT INTO live_rows VALUES ('committed-in-wal')")
+            connection.commit()
+            self.assertTrue(source.with_name(source.name + "-wal").exists())
+            self.assertTrue(source.with_name(source.name + "-shm").exists())
+
+            destination = root / "wal-backup.sqlite3"
+            result = create_verified_backup(source, destination)
+            backup = sqlite3.connect(destination)
+            rows = backup.execute("SELECT value FROM live_rows").fetchall()
+            backup.close()
+            connection.close()
+
+            self.assertEqual(rows, [("committed-in-wal",)])
+            self.assertTrue(result["restore_rehearsal"]["passed"])
+
+    def test_existing_destination_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            self._create_source(source)
+            destination.write_bytes(b"preserve-existing")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, destination)
+            self.assertEqual(destination.read_bytes(), b"preserve-existing")
+
+    def test_existing_manifest_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            manifest.write_text("preserve-existing", encoding="utf-8")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, destination, manifest)
+            self.assertFalse(destination.exists())
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "preserve-existing")
+
+    def test_refuses_source_with_incomplete_wal_sidecars(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            source.with_name(source.name + "-wal").write_bytes(b"")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, root / "backup.sqlite3")
+            self.assertFalse((root / "backup.sqlite3").exists())
+
+    def test_refuses_source_with_rollback_journal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            source.with_name(source.name + "-journal").write_bytes(b"")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, root / "backup.sqlite3")
+            self.assertFalse((root / "backup.sqlite3").exists())
+
+    def test_refuses_symlink_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            link = root / "linked.sqlite3"
+            try:
+                link.symlink_to(source)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable on this host")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(link, root / "backup.sqlite3")
+
+    def test_refuses_symlink_destination_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            real = root / "real"
+            real.mkdir()
+            link = root / "linked"
+            try:
+                link.symlink_to(real, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlink creation is unavailable on this host")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, link / "backup.sqlite3")
+
+
+    def test_refuses_symlink_wal_sidecar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            self._create_source(source)
+            external = root / "external-wal"
+            external.write_bytes(b"external")
+            link = source.with_name(source.name + "-wal")
+            try:
+                link.symlink_to(external)
+                source.with_name(source.name + "-shm").write_bytes(b"shared-memory-placeholder")
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable on this host")
+            with self.assertRaises(BackupSafetyError):
+                create_verified_backup(source, root / "backup.sqlite3")
+            self.assertFalse((root / "backup.sqlite3").exists())
+
+    def test_backup_file_is_private_on_posix(self):
+        if os.name != "posix":
+            self.skipTest("POSIX mode assertion is not applicable")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, destination)
+            self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
+
+    def test_cli_failure_does_not_echo_configured_paths(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from tools.dcp_store_backup import BackupSafetyError, main
+
+        output = StringIO()
+        with patch("tools.dcp_store_backup.create_verified_backup",
+                   side_effect=BackupSafetyError("private-path-marker")):
+            with redirect_stdout(output):
+                status = main(["--source", "/tmp/source.sqlite3",
+                               "--destination", "/tmp/backup.sqlite3"])
+        self.assertEqual(status, 1)
+        self.assertNotIn("private-path-marker", output.getvalue())
+        self.assertIn('"status": "FAILED"', output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
