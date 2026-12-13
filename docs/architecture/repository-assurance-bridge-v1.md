@@ -30,6 +30,7 @@ The normalized envelope is:
   "schema": "REPOSITORY_ASSURANCE_BRIDGE_V1",
   "repository_full_name": "owner/repository",
   "source_sha": "40-character-lowercase-git-sha",
+  "event": "pull_request",
   "complete_snapshot": true,
   "required_workflows": ["Build", "Test"],
   "missing_required_workflows": [],
@@ -57,14 +58,14 @@ The actual workflow_results array contains one latest observed run for each requ
 ## 4. Required evidence rules
 
 1. `repository_full_name` must identify one owner/repository; `source_sha` must be a full 40-character Git SHA.
-2. Every selected workflow run must have the exact expected `head_sha`. A newer run on another SHA is STALE; an older successful run cannot mask it.
-3. `required_workflows` is an explicit policy input. It must not be inferred from whichever runs happened to be returned.
-4. `complete_snapshot=true` is allowed only after the collector has read every page from the GitHub API. A first-page-only response is incomplete.
-5. Every required workflow must be present. Missing workflows produce INSUFFICIENT_EVIDENCE.
-6. A required workflow is PASS only when its latest selected run is completed with conclusion success.
-7. Failure, cancellation, timeout or action-required produces FAIL. Queued/running work produces PENDING. Skipped remains SKIPPED. Unknown or neutral conclusions cannot become PASS.
-8. The aggregate status is one of PASS, FAIL, PENDING, SKIPPED, STALE, UNKNOWN or INSUFFICIENT_EVIDENCE. No default-to-PASS behavior is permitted.
-9. `evidence_id` is a deterministic SHA-256 content identifier, not a signature, identity proof or certification.
+2. Each evaluation is scoped to one explicit GitHub event (`push`, `pull_request`, etc.). Runs from another event cannot satisfy or mask the requested event.\n3. Every selected workflow run must have the exact expected `head_sha`. A newer run on another SHA is STALE; an older successful run cannot mask it.
+4. `required_workflows` is an explicit policy input. It must not be inferred from whichever runs happened to be returned.
+5. `complete_snapshot=true` is allowed only after the collector has read every page from the GitHub API. A first-page-only response is incomplete.
+6. Every required workflow must be present. Missing workflows produce INSUFFICIENT_EVIDENCE.
+7. A required workflow is PASS only when its latest selected run is completed with conclusion success.
+8. Failure, cancellation, timeout or action-required produces FAIL. Queued/running work produces PENDING. Skipped remains SKIPPED. Unknown or neutral conclusions cannot become PASS.
+9. The aggregate status is one of PASS, FAIL, PENDING, SKIPPED, STALE, UNKNOWN or INSUFFICIENT_EVIDENCE. No default-to-PASS behavior is permitted.
+10. `evidence_id` is a deterministic SHA-256 content identifier, not a signature, identity proof or certification.
 
 ## 5. DCP mapping
 
