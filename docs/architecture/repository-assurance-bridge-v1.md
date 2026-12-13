@@ -32,7 +32,10 @@ The normalized envelope is:
   "source_sha": "40-character-lowercase-git-sha",
   "event": "pull_request",
   "complete_snapshot": true,
-  "required_workflows": [\n    {"workflow_id": 123, "name": "Build"},\n    {"workflow_id": 456, "name": "Test"}\n  ],
+  "required_workflows": [
+    {"workflow_id": 123, "name": "Build"},
+    {"workflow_id": 456, "name": "Test"}
+  ],
   "missing_required_workflows": [],
   "workflow_results": [
     {
