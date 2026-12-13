@@ -9,6 +9,7 @@ The validator reads only these non-secret settings:
 
 - `DCP_OIDC_ISSUER`: HTTPS issuer URL, without query or fragment.
 - `DCP_OIDC_CLIENT_ID`: registered public client identifier.
+- `DCP_OIDC_ENVIRONMENT_ID`: required stable, unique, non-secret environment identifier used to namespace durable session and transaction handles.
 - `DCP_OIDC_REDIRECT_URI`: exact HTTPS callback URL registered with the provider.
 - `DCP_OIDC_SCOPES`: optional space-separated scopes; defaults to
   `openid profile email` and must include `openid`.

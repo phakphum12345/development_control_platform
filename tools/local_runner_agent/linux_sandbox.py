@@ -152,6 +152,10 @@ class LinuxBubblewrapLauncher:
             command = [
                 self.bwrap,
                 "--die-with-parent",
+                # Make the workload the PID-namespace init. If it exits or bwrap
+                # is terminated, the kernel kills every remaining process in
+                # that namespace, including descendants that call setsid().
+                "--as-pid-1",
                 "--new-session",
                 "--unshare-user", "--uid", "0", "--gid", "0", "--cap-drop", "ALL", "--disable-userns", "--assert-userns-disabled",
                 "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-net",
