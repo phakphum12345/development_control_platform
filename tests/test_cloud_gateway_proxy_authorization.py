@@ -181,11 +181,6 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             {"repository": "other/private", "commit_sha": "b" * 40, "target": "test"},
             "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
         )
-        self.same_tenant_other_job, _ = self.jobs.create_for_tenant(
-            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
-            "same-tenant-other-0001", tenant_id=self.tenant_id,
-            principal_id=self.other_principal_id,
-        )
         service.job_store = self.jobs
         self_outer = self
         class TestEdgeSessionStore:
@@ -323,7 +318,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
 
     def test_oidc_member_cannot_cancel_another_principals_tenant_job(self):
         self.tenant_role = "member"
-        path = "/api/jobs/" + self.same_tenant_other_job["id"] + "/cancel"
+        same_tenant_other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
+            "same-tenant-other-0001", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        path = "/api/jobs/" + same_tenant_other_job["id"] + "/cancel"
         request = Request(
             self.base + path, data=b"", method="POST",
             headers=self.headers("POST", path, "member", include_csrf=True),
@@ -334,7 +334,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
         finally:
             caught.exception.close()
-        self.assertEqual(self.jobs.get(self.same_tenant_other_job["id"])["state"], "queued")
+        self.assertEqual(self.jobs.get(same_tenant_other_job["id"])["state"], "queued")
 
     def test_oidc_job_mutations_other_than_cancel_fail_closed(self):
         path = "/api/jobs"
@@ -348,7 +348,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
         finally:
             caught.exception.close()
-        self.assertEqual(len(self.jobs.list_recent()), 3)
+        self.assertEqual(len(self.jobs.list_recent()), 2)
 
     def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
         path = "/api/jobs/" + self.owned_job["id"] + "/previews"
