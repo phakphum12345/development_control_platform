@@ -442,7 +442,7 @@ class DashboardControlCenterV2Tests(unittest.TestCase):
             "home", "account", "contact", "project-import", "document-generator", "code-navigator", "cloud-runners", "infrastructure", "terminal-studio",
             "dev-tools", "ui-routes", "ui-simulator", "route-colors", "github-api",
             "repo-selector", "repo", "pr", "user", "workspace", "evidence",
-            "gates", "checkpoint", "audit",
+            "gates", "checkpoint", "audit", "work-playlist",
         }
         match = re.search(r"const CODE_NAV_MAPPINGS=\[(.*?)\n\];", HTML, re.DOTALL)
         self.assertIsNotNone(match, "Code Navigator mapping registry must exist")
@@ -450,7 +450,9 @@ class DashboardControlCenterV2Tests(unittest.TestCase):
         self.assertEqual(expected, mapped)
         navigation = set(re.findall(r'<button[^>]*\bdata-tab="([^"]+)"', HTML))
         self.assertEqual(expected, navigation, "Code Navigator must cover every actual navigation tab")
-        self.assertIn('id="dcp-nav-count">23 tools</strong>', HTML)
+        self.assertIn('id="dcp-nav-count">24 tools</strong>', HTML)
+        self.assertIn('id="wp-plannable"', HTML)
+        self.assertIn('PLANNABLE means acceptance criteria exist', HTML)
         for contract in (
             'id:"account",label:"Password Login"',
             'id:"code-navigator",label:"Code Navigator"',

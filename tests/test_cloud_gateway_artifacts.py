@@ -16,7 +16,7 @@ class ArtifactStoreTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.jobs = JobStore(str(self.root / "jobs.sqlite3"))
         self.artifacts = ArtifactStore(self.root / "artifacts", max_artifact_bytes=2048)
-        self.job, _ = self.jobs.create({
+        self.job, _ = self.jobs.create_platform({
             "repository": "owner/repo", "commit_sha": "a" * 40, "target": "build"
         }, "artifact-test-key-001")
         self.claimed = self.jobs.claim("runner-artifact")
@@ -28,7 +28,7 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_stores_hash_and_returns_immutable_metadata(self):
         payload = b"flutter-build-output"
         metadata = self.artifacts.store(
-            self.jobs, self.job["id"], "runner-artifact", "app-release.apk",
+            self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"], "app-release.apk",
             io.BytesIO(payload), len(payload),
         )
         self.assertEqual(metadata["sha256"], hashlib.sha256(payload).hexdigest())
@@ -42,18 +42,18 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_rejects_path_names_oversize_and_non_owner(self):
         payload = b"payload"
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "../escape.apk", io.BytesIO(payload), len(payload))
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "other-runner",
+            self.artifacts.store(self.jobs, self.job["id"], "other-runner", self.claimed["lease_generation"],
                                  "app.apk", io.BytesIO(payload), len(payload))
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "huge.bin", io.BytesIO(b"x" * 2049), 2049)
 
     def test_rejects_truncated_upload_and_does_not_leave_blob(self):
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact",
+            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "partial.zip", io.BytesIO(b"x"), 10)
         self.assertEqual(self.artifacts.list_for_job(self.job["id"]), [])
 
@@ -65,13 +65,37 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_download_rejects_blob_tampering(self):
         payload = b"original-build-output"
         metadata = self.artifacts.store(
-            self.jobs, self.job["id"], "runner-artifact", "bundle.zip",
+            self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"], "bundle.zip",
             io.BytesIO(payload), len(payload),
         )
         _, path = self.artifacts.get(metadata["id"])
         path.write_bytes(b"tampered-build-output")
         with self.assertRaises(ArtifactError):
             self.artifacts.open(metadata["id"])
+
+
+    def test_stale_generation_cannot_publish_artifact_after_same_worker_reclaim(self):
+        first_generation = self.claimed["lease_generation"]
+        checkpoint = {
+            "version": 1, "step": "ready-to-finish", "safe_to_resume": True,
+            "data": {"outcome": "succeeded", "result": {}},
+        }
+        self.jobs.checkpoint(self.job["id"], "runner-artifact", first_generation, 1, checkpoint)
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET lease_until=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", self.job["id"]))
+        self.assertEqual(self.jobs.recover_expired_leases()[0]["state"], "retry_wait")
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET retry_after=? WHERE id=?",
+                       ("2000-01-01T00:00:00+00:00", self.job["id"]))
+        reclaimed = self.jobs.claim("runner-artifact")
+        self.assertGreater(reclaimed["lease_generation"], first_generation)
+        with self.assertRaises(ArtifactError):
+            self.artifacts.store(
+                self.jobs, self.job["id"], "runner-artifact", first_generation,
+                "stale-upload.zip", io.BytesIO(b"stale"), 5,
+            )
+        self.assertEqual(self.artifacts.list_for_job(self.job["id"]), [])
 
 if __name__ == "__main__":
     unittest.main()

@@ -52,7 +52,7 @@ class FakeGatewayHandler(BaseHTTPRequestHandler):
                 "state": state,
             }})
         if self.path == "/v1/runner/claim":
-            return self._send(200, {"job": {"id": JOB_ID, "state": "running"}})
+            return self._send(200, {"job": {"id": JOB_ID, "state": "running", "lease_generation": 7}})
         if self.path.endswith("/terminal-grant"):
             return self._send(200, {"grant": {
                 "authorized": True, "job_id": JOB_ID, "action": "terminal.read_only",
@@ -146,13 +146,14 @@ class RunnerAgentTests(unittest.TestCase):
             self.assertEqual(request[2], "Bearer " + TOKEN)
 
     def test_runner_client_verifies_terminal_grant_using_runner_credential(self):
+        self.client.claim(lease_seconds=30)
         grant_id = "223e4567-e89b-42d3-a456-426614174000"
         result = self.client.verify_terminal_grant(JOB_ID, grant_id)
         self.assertTrue(result["authorized"])
         request = self.server.requests[-1]
         self.assertEqual(request[1], f"/v1/runner/{JOB_ID}/terminal-grant")
         self.assertEqual(request[2], "Bearer " + TOKEN)
-        self.assertEqual(request[3], {"authorization_id": grant_id})
+        self.assertEqual(request[3], {"authorization_id": grant_id, "lease_generation": 7})
         with self.assertRaises(ValueError):
             self.client.verify_terminal_grant(JOB_ID, "../grant")
 

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/identity-context.schema.json",
+  "title": "DCP Trusted Identity Context",
+  "description": "Target server-side identity context created only after trusted ingress verification. This schema is a contract, not an authorization token and must never be populated from browser-supplied identity headers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "principal", "session", "platform_authorities"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal_id", "issuer", "subject"],
+      "properties": {
+        "principal_id": { "type": "string", "format": "uuid" },
+        "issuer": { "type": "string", "format": "uri", "pattern": "^[Hh][Tt][Tt][Pp][Ss]://", "maxLength": 2048 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[\\x20-\\x7E]+$" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "issued_at", "expires_at"],
+      "properties": {
+        "session_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "authentication_method": {
+          "type": "string",
+          "enum": ["oidc", "trusted_proxy", "local_owner"]
+        }
+      }
+    },
+    "platform_authorities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["platform.owner", "platform.operator", "platform.audit.read"]
+      }
+    },
+    "selected_tenant_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Untrusted selection context only. The server must resolve current membership and role from the authoritative tenancy store on every authorization decision."
+    }
+  }
+}
