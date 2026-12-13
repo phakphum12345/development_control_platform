@@ -32,7 +32,7 @@ The normalized envelope is:
   "source_sha": "40-character-lowercase-git-sha",
   "event": "pull_request",
   "complete_snapshot": true,
-  "required_workflows": ["Build", "Test"],
+  "required_workflows": [\n    {"workflow_id": 123, "name": "Build"},\n    {"workflow_id": 456, "name": "Test"}\n  ],
   "missing_required_workflows": [],
   "workflow_results": [
     {
@@ -60,7 +60,7 @@ The actual workflow_results array contains one latest observed run for each requ
 1. `repository_full_name` must identify one owner/repository; `source_sha` must be a full 40-character Git SHA.
 2. Each evaluation is scoped to one explicit GitHub event (`push`, `pull_request`, etc.). Runs from another event cannot satisfy or mask the requested event.
 3. Every selected workflow run must have the exact expected `head_sha`. A newer run on another SHA is STALE; an older successful run cannot mask it.
-4. `required_workflows` is an explicit policy input. It must not be inferred from whichever runs happened to be returned.
+4. `required_workflows` is an explicit policy input pinned by stable GitHub `workflow_id` plus display name. Matching by display name alone is not sufficient, and the policy must not be inferred from whichever runs happened to be returned.
 5. `complete_snapshot=true` is allowed only after the collector has read every page from the GitHub API. A first-page-only response is incomplete.
 6. Every required workflow must be present. Missing workflows produce INSUFFICIENT_EVIDENCE.
 7. A required workflow is PASS only when its latest selected run is completed with conclusion success.
