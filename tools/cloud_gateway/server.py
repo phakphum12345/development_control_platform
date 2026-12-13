@@ -1521,7 +1521,8 @@ def make_handler(
                 identity = self.proxy_identity()
                 if not identity:
                     return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
+                is_oidc_tenant = identity.get("identity_version") == 2
+                if not is_oidc_tenant and identity.get("role") not in ("owner", "operator"):
                     return self.send_json(403, {"error": "dashboard role required"})
                 if not self.same_origin():
                     return self.send_json(403, {"error": "same-origin request required"})
@@ -1530,6 +1531,39 @@ def make_handler(
                 jobs = self.job_store()
                 if jobs is None:
                     return self.send_json(503, {"error": "job control plane unavailable"})
+                if is_oidc_tenant:
+                    # OIDC tenant sessions may cancel only a tenant-owned job.
+                    # The job owner principal is checked before the state mutation;
+                    # request-supplied tenant/principal/role values are never used.
+                    cancel_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/cancel", path
+                    )
+                    if not cancel_match:
+                        return self.send_json(404, {"error": "not found"})
+                    try:
+                        tenant_context = TenantAuthorizationContext(
+                            principal_id=identity["principal_id"],
+                            principal_status="active",
+                            tenant_id=identity["tenant_id"],
+                            tenant_status="active",
+                            membership_role=identity["tenant_role"],
+                            membership_status="active",
+                        )
+                        tenant_owner = JobOwner.tenant(
+                            identity["tenant_id"], identity["principal_id"]
+                        )
+                        job = jobs.get_for_owner(cancel_match.group(1), tenant_owner)
+                        authorize_tenant_action(
+                            tenant_context,
+                            action="jobs.cancel",
+                            resource_tenant_id=identity["tenant_id"],
+                            resource_owner_principal_id=job.get("principal_id"),
+                        )
+                        row = jobs.cancel_for_owner(cancel_match.group(1), tenant_owner)
+                        return self.send_json(200, self.public_job(row))
+                    except (JobNotFound, KeyError, TypeError, ValueError,
+                            TenantAuthorizationDenied):
+                        return self.send_json(404, {"error": "not found"})
                 try:
                     preview_start = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                     if preview_start:
