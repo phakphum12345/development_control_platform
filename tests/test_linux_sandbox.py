@@ -47,6 +47,7 @@ class LinuxBubblewrapLauncherTests(unittest.TestCase):
                 args = list(result.argv)
                 self.assertIn("--unshare-net", args)
                 self.assertIn("--unshare-pid", args)
+                self.assertIn("--as-pid-1", args)
                 self.assertIn("--unshare-ipc", args)
                 self.assertIn("--unshare-uts", args)
                 self.assertIn("--ro-bind", args)

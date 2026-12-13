@@ -164,7 +164,7 @@ class WorkspaceManagerTests(unittest.TestCase):
     def test_job_claim_workspace_and_cleanup_end_to_end(self):
         database = self.root.parent / "jobs.sqlite3"
         store = JobStore(str(database))
-        job, created = store.create({
+        job, created = store.create_platform({
             "repository": "example/mobile-app",
             "commit_sha": "f" * 40,
             "target": "build",
@@ -180,7 +180,7 @@ class WorkspaceManagerTests(unittest.TestCase):
         self.assertEqual(self.manager.get(job["id"], "runner-e2e"), workspace)
         self.manager.cleanup(job["id"], "runner-e2e")
         self.assertFalse(workspace.exists())
-        completed = store.finish(job["id"], "runner-e2e", "cancelled",
+        completed = store.finish(job["id"], "runner-e2e", claimed["lease_generation"], "cancelled",
                                  {"workspace_cleaned": True})
         self.assertEqual(completed["state"], "cancelled")
 
