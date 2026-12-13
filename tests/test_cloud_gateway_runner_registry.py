@@ -133,10 +133,10 @@ class CapabilityAwareJobClaimTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_claim_skips_jobs_not_supported_by_runner(self):
-        mac_job, _ = self.jobs.create({
+        mac_job, _ = self.jobs.create_platform({
             "repository": "owner/repo", "commit_sha": "a" * 40, "target": "build_macos"
         }, "claim-macos-key-001")
-        web_job, _ = self.jobs.create({
+        web_job, _ = self.jobs.create_platform({
             "repository": "owner/repo", "commit_sha": "b" * 40, "target": "build_web"
         }, "claim-web-key-0001")
         claimed = self.jobs.claim("linux-runner", 30, ["test", "build_web", "build_linux"])

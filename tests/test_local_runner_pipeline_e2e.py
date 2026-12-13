@@ -116,7 +116,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         return str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
     def test_unified_client_enrolls_offline_then_registers_for_claims(self):
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "d" * 40,
             "target": "test",
@@ -168,7 +168,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX fixture executable used for deterministic process tests")
     def test_job_runs_from_claim_through_checkout_flutter_and_terminal_state(self):
-        job, created = self.jobs.create({
+        job, created = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "a" * 40,
             "target": "test",
@@ -206,7 +206,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         self.assertTrue(any(row["message"] == "Workspace cleaned" for row in self.jobs.logs(job["id"])))
 
     def test_cancel_requested_during_checkout_skips_execution(self):
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "e" * 40,
             "target": "test",
@@ -234,7 +234,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX fixture executable used for deterministic process tests")
     def test_cancel_requested_during_build_stops_process_and_finishes_cancelled(self):
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "b" * 40,
             "target": "test",
@@ -260,7 +260,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX fixture executable used for deterministic process tests")
     def test_flutter_build_artifact_is_uploaded_hashed_and_available_after_job_finishes(self):
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "c" * 40,
             "target": "build_android",
@@ -295,7 +295,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX fixture executable used for deterministic process tests")
     def test_lost_finish_response_replays_terminal_checkpoint_without_rebuilding(self):
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "7" * 40,
             "target": "test",
@@ -370,7 +370,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         local_registry = LocalProjectRegistry(self.root / "local-projects.json")
         root = local_registry.enroll_root(approved)
         registered = local_registry.register_project(root["root_id"], project)
-        job, created = self.jobs.create({
+        job, created = self.jobs.create_platform({
             "source_type": "local_folder",
             "project_id": registered["project_id"],
             "snapshot_sha256": registered["snapshot_sha256"],
@@ -440,7 +440,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         local_registry = LocalProjectRegistry(self.root / "untrusted-projects.json")
         root = local_registry.enroll_root(approved)
         registered = local_registry.register_project(root["root_id"], project)
-        job, _ = self.jobs.create({
+        job, _ = self.jobs.create_platform({
             "source_type": "local_folder",
             "project_id": registered["project_id"],
             "snapshot_sha256": registered["snapshot_sha256"],
@@ -502,7 +502,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 
         for status, expected_outcome in (("PASS", "succeeded"), ("FAIL", "failed")):
             with self.subTest(status=status):
-                job, created = self.jobs.create({
+                job, created = self.jobs.create_platform({
                     "repository": "owner/static-playwright-site",
                     "commit_sha": ("f" if status == "PASS" else "9") * 40,
                     "target": "test_static_web",
@@ -532,7 +532,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
                 self.assertTrue(result["result"]["workspace_retained_for_preview"])
 
     def test_static_web_job_runs_through_scheduler_and_uploads_artifact(self):
-        job, created = self.jobs.create({
+        job, created = self.jobs.create_platform({
             "repository": "owner/static-site",
             "commit_sha": "e" * 40,
             "target": "build_static_web",
@@ -615,7 +615,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
         }
         with patch("tools.cloud_gateway.job_control.preview_template", return_value=template), \
              patch("tools.cloud_gateway.terminal_execution_contract.preview_template", return_value=template):
-            job, created = self.jobs.create(payload, "terminal-pipeline-e2e-0001")
+            job, created = self.jobs.create_platform(payload, "terminal-pipeline-e2e-0001")
         self.assertTrue(created)
         self.grants.reserve_job(grant["authorization_id"], job_id=job["id"])
 
@@ -707,7 +707,7 @@ class RunnerPipelineEndToEndTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "Requires the real Windows cmd.exe batch-file launcher")
 class WindowsRunnerPipelineAcceptanceTests(RunnerPipelineEndToEndTests):
     def test_windows_cmd_flutter_build_runs_through_gateway_and_artifact_pipeline(self):
-        job, created = self.jobs.create({
+        job, created = self.jobs.create_platform({
             "repository": "owner/mobile-app",
             "commit_sha": "d" * 40,
             "target": "build_android",
