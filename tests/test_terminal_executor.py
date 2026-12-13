@@ -3,6 +3,7 @@ import io
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
@@ -341,6 +342,188 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         self.assertGreater(result.output_bytes, 0)
         self.assertTrue(Path(result.command[0]).resolve().is_relative_to(Path("/usr/bin").resolve()))
         self.assertEqual(sorted(item.name for item in self.workspace.iterdir()), ["README.md"])
+
+    def test_linux_descendant_scan_rejects_reused_root_pid(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "new-process-start"),
+        ), patch.object(
+            TerminalScriptExecutor,
+            "_linux_descendants",
+        ) as descendants:
+            result = TerminalScriptExecutor._linux_descendants_if_identity_matches(
+                4242, "original-process-start"
+            )
+
+        self.assertEqual(result, {})
+        descendants.assert_not_called()
+
+    def test_linux_descendant_scan_rejects_pid_not_child_of_pinned_parent(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            side_effect=[
+                ("S", "root-start", 1),
+                ("S", "root-start", 1),
+                ("S", "unrelated-start", 999),
+                ("S", "root-start", 1),
+            ],
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.Path.read_text",
+            return_value="4243",
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd:
+            result = TerminalScriptExecutor._linux_descendants(4242, "root-start")
+
+        self.assertEqual(result, {})
+        open_pidfd.assert_called_once_with(4243, 0)
+        close_pidfd.assert_called_once_with(99)
+
+    def test_signal_linux_pid_uses_retained_pidfd_without_reopening(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "original-process-start", 1),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open"
+        ) as open_pidfd:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM, pidfd=99
+            )
+
+        send_pidfd.assert_called_once_with(99, signal.SIGTERM)
+        open_pidfd.assert_not_called()
+
+    def test_signal_linux_pid_uses_pidfd_not_reusable_numeric_pid(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "original-process-start"),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.kill"
+        ) as send_numeric_pid:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM
+            )
+
+        open_pidfd.assert_called_once_with(4242, 0)
+        send_pidfd.assert_called_once_with(99, signal.SIGTERM)
+        close_pidfd.assert_called_once_with(99)
+        send_numeric_pid.assert_not_called()
+
+    def test_signal_linux_pid_rejects_reused_pid_after_pidfd_open(self):
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=("S", "new-process-start"),
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.os.pidfd_open",
+            return_value=99,
+        ) as open_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.os.close"
+        ) as close_pidfd:
+            TerminalScriptExecutor._signal_linux_pid(
+                4242, "original-process-start", signal.SIGTERM
+            )
+
+        open_pidfd.assert_called_once_with(4242, 0)
+        send_pidfd.assert_not_called()
+        close_pidfd.assert_called_once_with(99)
+
+    def test_terminate_tree_bounds_final_wait_after_sigkill(self):
+        class StuckProcess:
+            pid = 4242
+            _dcp_linux_pidfd = 99
+            _dcp_linux_start_time = "root-start"
+
+            def __init__(self):
+                self.wait_calls = []
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                self.wait_calls.append(timeout)
+                raise subprocess.TimeoutExpired("terminal-child", timeout)
+
+        process = StuckProcess()
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            return_value=None,
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.signal.pidfd_send_signal"
+        ) as send_pidfd, patch(
+            "tools.local_runner_agent.terminal_executor.time.monotonic",
+            side_effect=[0.0, 0.0, 3.0],
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.time.sleep"
+        ):
+            with self.assertRaisesRegex(
+                TerminalExecutionError, "did not drain within the final cleanup deadline"
+            ):
+                TerminalScriptExecutor._terminate_tree(process)
+
+        self.assertEqual(process.wait_calls, [0.02, 2])
+        self.assertIn(call(99, signal.SIGKILL), send_pidfd.call_args_list)
+
+    def test_terminate_tree_does_not_signal_reused_root_pid(self):
+        class ExitedProcess:
+            pid = 4242
+
+            def __init__(self):
+                self.returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                self.returncode = 0
+                return 0
+
+            def kill(self):
+                self.returncode = -9
+
+        process = ExitedProcess()
+        identities = iter([("S", "original-process-start")])
+
+        def process_identity(_pid):
+            return next(identities, ("S", "reused-process-start"))
+
+        with patch.object(
+            TerminalScriptExecutor,
+            "_linux_process_identity",
+            side_effect=process_identity,
+        ), patch.object(
+            TerminalScriptExecutor,
+            "_linux_descendants",
+        ) as descendants, patch.object(
+            TerminalScriptExecutor,
+            "_signal_linux_pid",
+        ) as signal_descendant, patch(
+            "tools.local_runner_agent.terminal_executor.os.killpg"
+        ) as signal_process_group:
+            TerminalScriptExecutor._terminate_tree(process)
+
+        descendants.assert_not_called()
+        signal_descendant.assert_not_called()
+        signal_process_group.assert_not_called()
 
     @unittest.skipUnless(
         sys.platform.startswith("linux")

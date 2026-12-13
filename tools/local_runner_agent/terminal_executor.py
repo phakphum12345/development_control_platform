@@ -471,29 +471,253 @@ class TerminalScriptExecutor:
             yield "".join(current)
 
     @staticmethod
+    def _linux_process_identity(pid: int) -> tuple[str, str, int] | None:
+        """Return process state, start time and parent PID from /proc."""
+        try:
+            raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+        except (FileNotFoundError, ProcessLookupError, PermissionError, OSError):
+            return None
+        fields = raw[raw.rfind(")") + 2 :].split()
+        if len(fields) <= 19:
+            return None
+        try:
+            parent_pid = int(fields[1])
+        except ValueError:
+            return None
+        return fields[0], fields[19], parent_pid
+
+    @staticmethod
+    def _linux_descendants(
+        root_pid: int,
+        root_start_time: str,
+        known: dict[int, tuple[str, int]] | None = None,
+    ) -> dict[int, tuple[str, int]]:
+        """Pin each discovered child with a pidfd and verify its parent identity."""
+        pidfd_open = getattr(os, "pidfd_open", None)
+        if not callable(pidfd_open):
+            raise TerminalExecutionError("Safe Linux descendant cleanup requires pidfd_open")
+        known = known or {}
+        descendants: dict[int, tuple[str, int]] = {}
+        pending = [(root_pid, root_start_time)]
+        visited = {root_pid}
+        while pending:
+            current, current_start = pending.pop()
+            parent_before = TerminalScriptExecutor._linux_process_identity(current)
+            if (
+                parent_before is None
+                or parent_before[1] != current_start
+                or parent_before[0] in {"Z", "X"}
+            ):
+                continue
+            children_file = Path(f"/proc/{current}/task/{current}/children")
+            try:
+                child_pids = [
+                    int(value)
+                    for value in children_file.read_text(encoding="ascii").split()
+                ]
+            except (FileNotFoundError, ProcessLookupError, PermissionError, OSError, ValueError):
+                continue
+            parent_after = TerminalScriptExecutor._linux_process_identity(current)
+            if (
+                parent_after is None
+                or parent_after[1] != current_start
+                or parent_after[0] in {"Z", "X"}
+            ):
+                continue
+            for child_pid in child_pids:
+                if child_pid in visited:
+                    continue
+                visited.add(child_pid)
+                existing = known.get(child_pid)
+                if existing is not None:
+                    child_start, _child_pidfd = existing
+                    pending.append((child_pid, child_start))
+                    continue
+                try:
+                    child_pidfd = pidfd_open(child_pid, 0)
+                except ProcessLookupError:
+                    continue
+                except OSError as exc:
+                    raise TerminalExecutionError(
+                        "Unable to pin a discovered Linux descendant"
+                    ) from exc
+                child_identity = TerminalScriptExecutor._linux_process_identity(child_pid)
+                parent_verify = TerminalScriptExecutor._linux_process_identity(current)
+                if (
+                    child_identity is None
+                    or child_identity[0] in {"Z", "X"}
+                    or child_identity[2] != current
+                    or parent_verify is None
+                    or parent_verify[1] != current_start
+                    or parent_verify[0] in {"Z", "X"}
+                ):
+                    os.close(child_pidfd)
+                    continue
+                child_start = child_identity[1]
+                descendants[child_pid] = (child_start, child_pidfd)
+                pending.append((child_pid, child_start))
+        return descendants
+
+    @staticmethod
+    def _linux_descendants_if_identity_matches(
+        root_pid: int,
+        expected_start_time: str,
+        known: dict[int, tuple[str, int]] | None = None,
+    ) -> dict[int, tuple[str, int]]:
+        """Enumerate children only while the root PID still names the pinned process."""
+        identity = TerminalScriptExecutor._linux_process_identity(root_pid)
+        if (
+            identity is None
+            or identity[1] != expected_start_time
+            or identity[0] in {"Z", "X"}
+        ):
+            return {}
+        return TerminalScriptExecutor._linux_descendants(
+            root_pid, expected_start_time, known
+        )
+
+    @staticmethod
+    def _signal_linux_pid(
+        pid: int, start_time: str, signum: int, pidfd: int | None = None
+    ) -> None:
+        """Signal only the process object pinned during descendant discovery."""
+        pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+        if not callable(pidfd_send_signal):
+            raise TerminalExecutionError(
+                "Safe Linux descendant cleanup requires pidfd_send_signal"
+            )
+        owned_pidfd = pidfd is None
+        if pidfd is None:
+            pidfd_open = getattr(os, "pidfd_open", None)
+            if not callable(pidfd_open):
+                raise TerminalExecutionError(
+                    "Safe Linux descendant cleanup requires pidfd_open"
+                )
+            try:
+                pidfd = pidfd_open(pid, 0)
+            except ProcessLookupError:
+                return
+            except OSError as exc:
+                raise TerminalExecutionError(
+                    "Unable to open a stable process handle for Linux descendant cleanup"
+                ) from exc
+        try:
+            identity = TerminalScriptExecutor._linux_process_identity(pid)
+            if identity is None or identity[1] != start_time or identity[0] in {"Z", "X"}:
+                return
+            try:
+                pidfd_send_signal(pidfd, signum)
+            except ProcessLookupError:
+                return
+            except OSError as exc:
+                raise TerminalExecutionError(
+                    "Unable to signal the pinned Linux descendant process"
+                ) from exc
+        finally:
+            if owned_pidfd:
+                os.close(pidfd)
+
+    @staticmethod
     def _terminate_tree(process) -> None:
         terminate_tree = getattr(process, "terminate_tree", None)
         if callable(terminate_tree):
             terminate_tree()
             return
-        if process.poll() is not None:
-            return
         if os.name == "nt":
+            if process.poll() is not None:
+                return
             raise TerminalExecutionError(
                 "Windows Terminal process is not owned by a PSEC Job Object"
             )
-        else:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
+
+        # The leader identity and pidfd are captured immediately after spawn,
+        # before any caller can poll/reap the child. Keep the pidfd open until
+        # run() finishes so cleanup never has to rediscover the leader by PID.
+        leader_pidfd = getattr(process, "_dcp_linux_pidfd", None)
+        leader_start_time = getattr(process, "_dcp_linux_start_time", None)
+        descendants: dict[int, tuple[str, int]] = getattr(
+            process, "_dcp_linux_descendants", None
+        )
+        if descendants is None:
+            descendants = {}
+            process._dcp_linux_descendants = descendants
+
+        def collect_tree() -> None:
+            roots: list[tuple[int, str]] = []
+            if leader_start_time is not None:
+                roots.append((process.pid, leader_start_time))
+            roots.extend(
+                (pid, identity[0]) for pid, identity in list(descendants.items())
+            )
+            for root_pid, expected_start_time in roots:
+                children = TerminalScriptExecutor._linux_descendants_if_identity_matches(
+                    root_pid, expected_start_time, descendants
+                )
+                for child_pid, identity in children.items():
+                    if child_pid in descendants:
+                        os.close(identity[1])
+                    else:
+                        descendants[child_pid] = identity
+
+        def signal_descendants(signum: int) -> None:
+            for child_pid, (start_time, pidfd) in reversed(list(descendants.items())):
+                TerminalScriptExecutor._signal_linux_pid(
+                    child_pid, start_time, signum, pidfd
+                )
+
+        def signal_original_process_group(signum: int) -> None:
+            if leader_pidfd is None:
                 return
             try:
-                process.wait(timeout=2)
+                signal.pidfd_send_signal(leader_pidfd, signum)
+            except ProcessLookupError:
+                pass
+            except OSError as exc:
+                raise TerminalExecutionError(
+                    "Unable to signal the pinned Linux Terminal leader"
+                ) from exc
+
+        collect_tree()
+        signal_descendants(signal.SIGTERM)
+        signal_original_process_group(signal.SIGTERM)
+
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            collect_tree()
+            signal_descendants(signal.SIGTERM)
+            signal_original_process_group(signal.SIGTERM)
+            try:
+                process.wait(timeout=0.02)
             except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                pass
+            alive = any(
+                (identity := TerminalScriptExecutor._linux_process_identity(pid)) is not None
+                and identity[1] == start_time
+                and identity[0] not in {"Z", "X"}
+                for pid, (start_time, _pidfd) in descendants.items()
+            )
+            if process.poll() is not None and not alive:
+                return
+            time.sleep(0.02)
+
+        # Stop all known descendants and the original process group before the
+        # final scan/kill. Every PID traversal and signal is identity-pinned.
+        for _ in range(3):
+            collect_tree()
+            signal_descendants(signal.SIGSTOP)
+            signal_original_process_group(signal.SIGSTOP)
+            time.sleep(0.01)
+        collect_tree()
+        signal_descendants(signal.SIGKILL)
+        signal_original_process_group(signal.SIGKILL)
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired as exc:
+            # Never hold the Runner worker indefinitely if the leader is stuck
+            # in uninterruptible sleep even after SIGKILL.
+            raise TerminalExecutionError(
+                "Linux Terminal process did not drain within the final cleanup deadline"
+            ) from exc
 
     def run(
         self, job_id: str, worker_id: str, workspace_path: str | os.PathLike,
@@ -715,6 +939,29 @@ class TerminalScriptExecutor:
                     start_new_session=True, creationflags=creationflags,
                     bufsize=0, pass_fds=(sandbox_command.seccomp_fd,),
                 )
+                pidfd_open = getattr(os, "pidfd_open", None)
+                pidfd_send_signal = getattr(signal, "pidfd_send_signal", None)
+                if not callable(pidfd_open) or not callable(pidfd_send_signal):
+                    process.kill()
+                    process.wait(timeout=2)
+                    raise TerminalExecutionError(
+                        "Safe Linux Terminal cleanup requires pidfd support"
+                    )
+                try:
+                    process._dcp_linux_pidfd = pidfd_open(process.pid, 0)
+                    leader_identity = self._linux_process_identity(process.pid)
+                    if leader_identity is None:
+                        raise TerminalExecutionError(
+                            "Linux Terminal leader identity could not be pinned after spawn"
+                        )
+                    process._dcp_linux_start_time = leader_identity[1]
+                except Exception:
+                    if getattr(process, "_dcp_linux_pidfd", None) is not None:
+                        os.close(process._dcp_linux_pidfd)
+                        process._dcp_linux_pidfd = None
+                    process.kill()
+                    process.wait(timeout=2)
+                    raise
             else:
                 process = launcher.launch(
                     command,
@@ -723,7 +970,7 @@ class TerminalScriptExecutor:
                     environment=env,
                 )
             process_drained = False
-        except (OSError, ValueError, WindowsPsecError) as exc:
+        except (OSError, ValueError, WindowsPsecError, TerminalExecutionError) as exc:
             if projection is not None:
                 self.log(
                     "system",
@@ -864,6 +1111,24 @@ class TerminalScriptExecutor:
                 raise TerminalExecutionError(
                     "PSEC Job Object drain/close was not verified; workspace projection preserved"
                 ) from close_error
+
+            descendant_pidfds = getattr(process, "_dcp_linux_descendants", {})
+            for _descendant_pid, (_start_time, descendant_pidfd) in list(descendant_pidfds.items()):
+                try:
+                    os.close(descendant_pidfd)
+                except OSError as exc:
+                    if close_error is None:
+                        close_error = exc
+            descendant_pidfds.clear()
+
+            leader_pidfd = getattr(process, "_dcp_linux_pidfd", None)
+            if leader_pidfd is not None:
+                try:
+                    os.close(leader_pidfd)
+                    process._dcp_linux_pidfd = None
+                except OSError as exc:
+                    if close_error is None:
+                        close_error = exc
 
             if projection is None and not process_drained:
                 self.log(
