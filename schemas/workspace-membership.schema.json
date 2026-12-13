@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/workspace-membership.schema.json",
+  "title": "DCP Workspace Membership",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["membership_id", "workspace_id", "tenant_id", "principal_id", "role", "status", "granted_by", "created_at", "version"],
+  "properties": {
+    "membership_id": { "type": "string", "format": "uuid" },
+    "workspace_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "principal_id": { "type": "string", "format": "uuid" },
+    "role": { "type": "string", "enum": ["viewer", "contributor", "maintainer", "tenant_admin"] },
+    "status": { "type": "string", "enum": ["invited", "active", "revoked"] },
+    "granted_by": { "type": "string", "format": "uuid" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "version": { "type": "integer", "minimum": 1 }
+  }
+}
