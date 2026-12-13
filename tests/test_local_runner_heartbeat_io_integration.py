@@ -104,7 +104,7 @@ class RunnerHeartbeatLongIOIntegrationTests(unittest.TestCase):
         self.temp.cleanup()
 
     def _create_job(self, target, key):
-        job, created = self.jobs.create({
+        job, created = self.jobs.create_platform({
             "repository": "owner/heartbeat-fixture",
             "commit_sha": "a" * 40,
             "target": target,

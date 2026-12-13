@@ -49,7 +49,7 @@ class RunnerAgentGatewayE2ETests(unittest.TestCase):
 
     def test_register_claim_heartbeat_logs_artifact_and_finish(self):
         commit = "a" * 40
-        job, created = self.jobs.create(
+        job, created = self.jobs.create_platform(
             {"repository": "owner/repo", "commit_sha": commit, "target": "test"},
             "runner-e2e-job-0001",
         )
@@ -86,7 +86,7 @@ class RunnerAgentGatewayE2ETests(unittest.TestCase):
         self.assertEqual(self.jobs.get(job["id"])["state"], "succeeded")
 
     def test_enroll_only_registration_is_offline_and_cannot_claim_jobs(self):
-        job, created = self.jobs.create(
+        job, created = self.jobs.create_platform(
             {"repository": "owner/repo", "commit_sha": "b" * 40, "target": "test"},
             "runner-enroll-job-0001",
         )

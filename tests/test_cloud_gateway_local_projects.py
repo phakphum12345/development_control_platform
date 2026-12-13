@@ -58,6 +58,7 @@ class LocalProjectGatewayAPITests(unittest.TestCase):
                 token="unused-server-token",
                 proxy_secret=self.secret,
                 public_origin=self.origin,
+                identity_mode="test-legacy",
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

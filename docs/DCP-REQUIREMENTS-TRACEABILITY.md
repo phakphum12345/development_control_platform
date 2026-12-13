@@ -69,3 +69,31 @@ Main SHA `a2213b3d6bb4ee23abe19040c7b00fddd3447127` includes PR #267's read-only
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+
+## 2026-12-08 — Current-main traceability delta (append-only)
+
+**Baseline:** main@b908f35daec496a6ed40d80fffcce1a35bbcee17. Full source anchors and current inventories are in:
+- DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md
+- DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md
+- DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-08.md
+- DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md (historical; refresh before acceptance)
+
+| Requirement family | Current source boundary | Test/evidence reference | Status at b908f35 |
+|---|---|---|---|
+| Identity contract/resolver | Identity schema, resolver and tenant authorization primitives merged via #218/#219/#222/#223 | Exact-head workflows for merged PRs; resolver/store tests | Implemented primitives; Gateway route integration and tenant-scoped persistence not proven. |
+| OIDC issuer/audience identity | OIDC signer, trusted ingress, Gateway ProxyIdentityVerifier and session store candidate in #188/#196 | OIDC signer, ingress, proxy authorization and preflight suites | Candidate only; #188 current-main head 9900304f has pending Validate, two unresolved review threads and no approval. |
+| Job ownership | JobStore/job events/logs and scheduler | tests/test_cloud_gateway_job_control.py, tests/test_cloud_gateway_scheduler_integration.py | Global ID/list paths; canonical tenant owner missing/UNKNOWN (#233). |
+| Artifact ownership/download | ArtifactStore and artifact download handler | tests/test_cloud_gateway_artifact_download.py, tests/test_cloud_gateway_artifacts.py | Global artifact open; caller-scoped parent-job owner validation GAP (#233–#235). |
+| Infrastructure ownership | InfrastructureManager/Store and gates | tests/test_cloud_gateway_infrastructure_api.py, tests/test_cloud_gateway_infrastructure_gates.py | Global resource IDs; tenant owner UNKNOWN. |
+| Document workflow | Project/path-scoped DocumentWorkflowStore with actor/event | tests/test_document_workflow_gateway.py | Project scope exists; project-to-tenant owner mapping UNKNOWN. |
+| Terminal grant authorization | TerminalGrantStore subject/session/project/workspace/job/worker binding | tests/test_terminal_grants.py, tests/test_cloud_gateway_runner_terminal_grant.py | Domain-specific binding; does not establish JobStore/ArtifactStore tenancy. Terminal remains disabled until #240. |
+| Runner trust/lease | RunnerRegistry, Scheduler and runner worker APIs | tests/test_cloud_gateway_runner_registry.py, tests/test_runner_agent_gateway_e2e.py | Worker identity and lease checks exist; worker is execution principal, not tenant owner. |
+| API contract parity | OpenAPI and Gateway route dispatch | tests/test_cloud_gateway.py; issue #266 | GET/DELETE /v1/runners/{id} handlers exist; method-specific HTTP coverage incomplete. |
+| Dashboard actions | dashboard/index.html, work-playlist.js, Recon Back Box, service worker | tests/test_dashboard_contract.py, tests/work_playlist.test.cjs | 24 views/173 event bindings inventoried; complete dynamic DOM and browser/accessibility evidence OPEN. |
+| Work Playlist | Work Playlist UI + server-side queue/source-SHA verification | tests/work_playlist.test.cjs, tests/test_dcp_automation_controller.py | Dry-run planning only; no code execution or GitHub mutation. |
+| Test inventory | scripts/audit_test_inventory.py | tests/test_audit_test_inventory.py; CEEP artifact | Prior head e5fd508: 1,258 static discovery = 1,235 definitions + 23 inherited; 1,258 runtime, 43 skipped, 0 failures. Later false-positive direct-base classification fix awaits exact-head CI. |
+
+## Acceptance rule reaffirmed
+
+A related test file is not proof of a route-level test. A successful workflow on another SHA is not evidence for the current head. A static inventory is not runtime/browser/host acceptance. Missing, skipped, pending, stale or unknown evidence remains non-PASS. #231 remains IN_PROGRESS and #232 remains blocked.

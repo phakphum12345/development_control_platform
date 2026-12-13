@@ -17,8 +17,13 @@ client, or enable sign-in in the existing local HTTP listener.
 - `DCP_TRUSTED_PROXY_CIDRS`: comma-separated canonical IP CIDRs for the
   immediate TLS-terminating proxy peers that connect directly to the WSGI
   listener. Empty, malformed, or duplicate entries are rejected.
+- `DCP_IDENTITY_DB_PATH`: explicit path to the already-existing canonical identity SQLite database. It must be distinct from the OIDC session DB; the login callback opens it with SQLite `mode=rw`, validates the exact identity schema and foreign keys, and never creates the file or applies identity migrations.
 - `DCP_OIDC_SESSION_DB_PATH`: durable SQLite file path on protected persistent
-  storage; `:memory:` is rejected.
+  storage; `:memory:` is rejected. Use a separate file for each environment.
+- `DCP_OIDC_ENVIRONMENT_ID`: stable, unique, non-secret identifier for this
+  deployment environment (1..128 characters; letters, digits, `.`, `_`, `:`,
+  and `-` only). Never reuse the same value across development, staging,
+  production, or separate customer environments.
 - `DCP_OIDC_OWNER_GROUPS`: comma-separated, explicit owner group identifiers.
 - `DCP_OIDC_OPERATOR_GROUPS`: comma-separated, explicit operator group
   identifiers, disjoint from owner groups.
@@ -27,7 +32,9 @@ client, or enable sign-in in the existing local HTTP listener.
   defaults to 43200.
 - `DCP_OIDC_POST_LOGIN_PATH`: optional safe same-origin path; defaults to `/`.
 
-The factory does not read or return a client secret. It requires injected
+After ID-token cryptographic validation, the callback resolves the exact case-sensitive `(iss, sub)` pair through `DCP_IDENTITY_DB_PATH` and only then creates a durable session bound to `principal_id`, `tenant_id`, and `membership_id`. If the identity store is missing, unsupported, has foreign-key violations, or the principal/personal tenant/membership is inactive, the callback fails closed and creates no session. Platform `owner`/`operator` role mapping remains separate from tenant membership roles. The session endpoint exposes canonical identifiers as context only; protected routes must still call the #234 tenant authorization service and re-check current membership inside the protected resource transaction. A session snapshot is not authorization.
+
+The factory does not read or return a client secret. Durable session and one-time transaction handles are cryptographically namespaced by `DCP_OIDC_ENVIRONMENT_ID`; even if two environments accidentally share a SQLite file, a handle from one namespace is not valid in another. The store also requires exact configured issuer and client ID on lookup, CSRF validation, rotation and logout/revocation. Changing the environment ID intentionally invalidates all existing session and pending transaction handles; users must authenticate again. Canonical identity references are stored with each session. Existing session databases require the explicit offline `python -m tools.cloud_gateway.oidc_session_migrations --database PATH --canonical-identity` migration after the prior issuer and audience migrations; it creates a non-overwriting `.pre-canonical-identity.bak` backup. Legacy rows remain unauthenticated because their canonical IDs are NULL. Never run this migration at startup or against production without the separately approved backup/migration gate. The factory requires injected
 `fetch_json(url)` and `post_form(url, form)` callables. The deployment must
 supply transports that validate TLS certificates, enforce strict connection
 and read timeouts, bound response sizes, reject redirects to untrusted hosts,
@@ -84,8 +91,10 @@ Nginx 1.19.4 or later for `ssl_reject_handshake`. It is a reference
 configuration, not a deployed or production-validated reverse proxy.
 
 Use persistent, access-controlled storage with backups and single-instance
-SQLite semantics. Horizontal scaling is not supported by this SQLite session
-store without a shared transactional session/nonce backend.
+SQLite semantics. Keep a separate session DB file per environment even though
+the environment namespace is an additional defense. Horizontal scaling is not
+supported by this SQLite session store without a shared transactional
+session/nonce backend.
 
 ## Explicit non-goals and acceptance gates
 
