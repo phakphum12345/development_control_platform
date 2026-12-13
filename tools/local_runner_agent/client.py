@@ -95,6 +95,7 @@ class GatewayClient:
     def __init__(self, config: RunnerAgentConfig):
         self.config = config
         self.base_url = config.gateway_url.rstrip("/")
+        self._lease_generations: dict[str, int] = {}
 
     def _request(self, method: str, path: str, payload=None, authenticated=True,
                  max_response_bytes: int = 32768):
@@ -179,16 +180,27 @@ class GatewayClient:
             max_response_bytes=40 * 1024,
         )
         job = result.get("job")
-        if job is not None and not isinstance(job, dict):
-            raise RunnerGatewayError("Gateway returned an invalid claimed job")
+        if job is not None:
+            if not isinstance(job, dict):
+                raise RunnerGatewayError("Gateway returned an invalid claimed job")
+            generation = job.get("lease_generation")
+            if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+                raise RunnerGatewayError("Gateway omitted the fenced lease generation")
+            self._lease_generations[job["id"]] = generation
         return job
+
+    def _lease_generation(self, job_id: str) -> int:
+        generation = self._lease_generations.get(job_id)
+        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+            raise RunnerGatewayError("No current fenced lease generation is available for this Job")
+        return generation
 
     def heartbeat(self, job_id: str, lease_seconds: int = 30) -> dict:
         self._validate_job_id(job_id)
         self._validate_lease(lease_seconds)
         return self._request(
             "POST", f"/v1/runner/{job_id}/heartbeat",
-            {"lease_seconds": lease_seconds},
+            {"lease_seconds": lease_seconds, "lease_generation": self._lease_generation(job_id)},
         )
 
     def verify_terminal_grant(self, job_id: str, authorization_id: str) -> dict:
@@ -197,7 +209,7 @@ class GatewayClient:
         self._validate_job_id(authorization_id)
         result = self._request(
             "POST", f"/v1/runner/{job_id}/terminal-grant",
-            {"authorization_id": authorization_id},
+            {"authorization_id": authorization_id, "lease_generation": self._lease_generation(job_id)},
         )
         grant = result.get("grant")
         if not isinstance(grant, dict) or grant.get("authorized") is not True:
@@ -213,7 +225,8 @@ class GatewayClient:
             raise ValueError("sequence must be a positive integer")
         if not isinstance(checkpoint, dict):
             raise ValueError("checkpoint must be an object")
-        payload = {"sequence": sequence, "checkpoint": checkpoint}
+        payload = {"sequence": sequence, "checkpoint": checkpoint,
+                   "lease_generation": self._lease_generation(job_id)}
         try:
             job = self._request(
                 "POST", f"/v1/runner/{job_id}/checkpoint", payload,
@@ -243,7 +256,8 @@ class GatewayClient:
             raise ValueError("message must contain 1..8192 UTF-8 bytes")
         return self._request(
             "POST", f"/v1/runner/{job_id}/logs",
-            {"message": message, "stream": stream},
+            {"message": message, "stream": stream,
+             "lease_generation": self._lease_generation(job_id)},
         )
 
     def upload_artifact(self, job_id: str, file_path: str, name: str | None = None,
@@ -274,6 +288,7 @@ class GatewayClient:
             "Content-Type": "application/octet-stream",
             "Content-Length": str(size),
             "X-DCP-Artifact-Name": artifact_name,
+            "X-DCP-Lease-Generation": str(self._lease_generation(job_id)),
             "Authorization": "Bearer " + self.config.token,
         }
         request = Request(
@@ -331,7 +346,7 @@ class GatewayClient:
             not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code)
         ):
             raise ValueError("invalid error_code")
-        payload = {"outcome": outcome}
+        payload = {"outcome": outcome, "lease_generation": self._lease_generation(job_id)}
         if result is not None:
             payload["result"] = result
         if error_code is not None:

@@ -95,7 +95,7 @@ jobs:
               f"test_definitions={report['test_definition_count']} "
               f"lifecycle_hooks={report['lifecycle_hook_count']} "
               f"skip_decorators={report['skip_decorator_count']} "
-              f"runtime_skips={report['runtime_skip_call_count']} "
+              f"runtime_skip_calls={report['runtime_skip_call_count']} "
               f"pytest_fixtures={report['pytest_fixture_count']} "
               f"subprocess_calls={report['subprocess_call_count']}"
           )

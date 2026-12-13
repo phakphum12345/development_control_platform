@@ -15,7 +15,9 @@ if ($runnerSource -notmatch '-m tools\.local_runner_agent' -or
     $runnerSource -match '-m tools\.runner_agent\.agent') {
     throw 'Windows launcher must invoke the unified Local Runner Agent.'
 }
-$testRoot = Join-Path $env:RUNNER_TEMP 'dcp-local-runner-credential-test'
+# RUNNER_TEMP may be backed by ReFS on hosted Windows images. WP-06 intentionally
+# requires NTFS, so keep the test state beneath the user's NTFS LocalAppData volume.
+$testRoot = Join-Path $env:LOCALAPPDATA 'dcp-local-runner-credential-test'
 $previousLocalAppData = $env:LOCALAPPDATA
 
 if (Test-Path -LiteralPath $testRoot) {

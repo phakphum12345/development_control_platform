@@ -5,6 +5,7 @@ assertion. No GitHub or cloud provider endpoint is contacted.
 """
 import hashlib
 import hmac
+import io
 import json
 import secrets
 import tempfile
@@ -17,9 +18,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from tools.cloud_gateway.policy import GatewaySettings
-from tools.cloud_gateway.server import make_handler
+from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
+from tools.cloud_gateway.job_control import JobStore
 
 
 class NeverCalledProvider:
@@ -47,6 +49,7 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                 token="unused-server-token",
                 proxy_secret=self.secret,
                 public_origin=self.origin,
+                identity_mode="test-legacy",
             ),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -148,6 +151,216 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                     self.assertEqual(caught.exception.code, 501)
                 finally:
                     caught.exception.close()
+
+
+class ProxyReadAuthorizationTests(unittest.TestCase):
+    ISSUER = "https://identity.example.test/"
+    AUDIENCE = "dcp-dashboard"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.secret = "oidc-member-read-test-secret-" + ("x" * 32)
+        self.service = GatewayService(
+            GatewaySettings(),
+            RunnerStore(str(Path(self.temp.name) / "gateway.sqlite")),
+            NeverCalledProvider(),
+        )
+        service = self.service
+        self.principal_id = "11111111-1111-4111-8111-111111111111"
+        self.tenant_id = "22222222-2222-4222-8222-222222222222"
+        self.other_principal_id = "33333333-3333-4333-8333-333333333333"
+        self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        principal_id, tenant_id = self.principal_id, self.tenant_id
+        self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
+        self.owned_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/private", "commit_sha": "a" * 40, "target": "test"},
+            "owned-job-key-0001", tenant_id=self.tenant_id, principal_id=self.principal_id,
+        )
+        self.foreign_job, _ = self.jobs.create_for_tenant(
+            {"repository": "other/private", "commit_sha": "b" * 40, "target": "test"},
+            "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
+        )
+        service.job_store = self.jobs
+        class TestEdgeSessionStore:
+            def get_session(self, session_id, issuer, audience, subject, now):
+                if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
+                    return None
+                return {
+                    "issuer": issuer, "audience": audience, "subject": subject,
+                    "principal_id": principal_id, "tenant_id": tenant_id,
+                    "membership_id": "55555555-5555-4555-8555-555555555555",
+                    "platform_role": "member",
+                    "tenant_role": "tenant_admin",
+                }
+        self_issuer, self_audience = self.ISSUER, self.AUDIENCE
+        service.edge_session_store = TestEdgeSessionStore()
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(
+                service,
+                token="unused-server-token",
+                proxy_secret=self.secret,
+                public_origin="https://dcp.example.test",
+                identity_mode="oidc",
+                expected_issuer=self.ISSUER,
+                expected_audience=self.AUDIENCE,
+            ),
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = "http://127.0.0.1:" + str(self.server.server_port)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def headers(self, method, path, role):
+        subject = "verified-member@example.test"
+        session = secrets.token_urlsafe(24)
+        timestamp = str(int(time.time()))
+        nonce = secrets.token_urlsafe(24)
+        canonical = "\n".join((
+            "2", self.ISSUER, self.AUDIENCE, method, path,
+            subject, role, session, timestamp, nonce,
+        )).encode("utf-8")
+        signature = hmac.new(self.secret.encode(), canonical, hashlib.sha256).hexdigest()
+        return {
+            "X-DCP-Identity-Version": "2",
+            "X-DCP-Issuer": self.ISSUER,
+            "X-DCP-Audience": self.AUDIENCE,
+            "X-DCP-User": subject,
+            "X-DCP-Role": role,
+            "X-DCP-Session": session,
+            "X-DCP-Auth-Timestamp": timestamp,
+            "X-DCP-Auth-Nonce": nonce,
+            "X-DCP-Auth-Signature": signature,
+        }
+
+    def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
+        for path in (
+            "/api/cloud-runners/status",
+            "/api/cloud-runners",
+            "/api/cloud-runners/runner-123",
+        ):
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "member"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 403)
+            finally:
+                caught.exception.close()
+
+
+    def test_member_job_list_is_tenant_scoped_and_foreign_resources_are_hidden(self):
+        request = Request(
+            self.base + "/api/jobs",
+            headers=self.headers("GET", "/api/jobs", "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual([row["id"] for row in payload["jobs"]], [self.owned_job["id"]])
+
+        foreign_path = "/api/jobs/" + self.foreign_job["id"]
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+
+    def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+    def test_member_job_logs_require_tenant_owned_parent_job(self):
+        foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+    def test_oidc_artifact_download_denies_foreign_parent_before_open(self):
+        artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                self.asserted_id = requested_id
+                return {"id": requested_id, "job_id": self_outer.foreign_job["id"],
+                        "name": "private.zip", "size": 7, "sha256": "b" * 64}, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return ({"id": requested_id, "job_id": self_outer.foreign_job["id"],
+                         "name": "private.zip", "size": 7, "sha256": "b" * 64},
+                        io.BytesIO(b"secret"))
+        self_outer = self
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
+    def test_oidc_artifact_download_allows_owned_parent_job(self):
+        artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                return {"id": requested_id, "job_id": self_outer.owned_job["id"],
+                        "name": "owned.zip", "size": 6, "sha256": "c" * 64}, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return ({"id": requested_id, "job_id": self_outer.owned_job["id"],
+                         "name": "owned.zip", "size": 6, "sha256": "c" * 64},
+                        io.BytesIO(b"owned!"))
+        self_outer = self
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), b"owned!")
+        self.assertEqual(fake.open_calls, 1)
+
+    def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
+        for host in ("::1", "2001:db8::1"):
+            with self.subTest(host=host), self.assertRaisesRegex(ValueError, "IPv6"):
+                validate_server_host(host)
+        self.assertEqual(validate_server_host("127.0.0.1"), "127.0.0.1")
+        self.assertEqual(validate_server_host("localhost"), "localhost")
 
 
 if __name__ == "__main__":

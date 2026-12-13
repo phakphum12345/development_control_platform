@@ -99,7 +99,7 @@ class OIDCWSGIApplication:
                 session_id, _identity = self.auth.complete_callback(
                     environ.get("QUERY_STRING", ""), binding
                 )
-                session = self.auth.sessions.get_session(session_id)
+                session = self.auth.sessions.get_session(session_id, self.auth.config.issuer, self.auth.config.client_id)
                 if session is None:
                     raise ValueError("session creation failed")
                 session_cookie = self.auth.session_cookie(
@@ -124,12 +124,15 @@ class OIDCWSGIApplication:
             if not self._https_request(environ):
                 return self._json(start_response, "400 Bad Request", {"error": "HTTPS origin required"})
             session_id = self._cookie(environ, self.SESSION_COOKIE)
-            session = self.auth.sessions.get_session(session_id)
+            session = self.auth.sessions.get_session(session_id, self.auth.config.issuer, self.auth.config.client_id)
             if session is None:
                 return self._json(start_response, "200 OK", {"authenticated": False})
             return self._json(start_response, "200 OK", {
                 "authenticated": True,
-                "user": {"subject": session["subject"], "role": session["role"]},
+                "user": {"subject": session["subject"], "role": session["role"],
+                        "principalId": session["principal_id"],
+                        "personalTenantId": session["tenant_id"],
+                        "membershipId": session["membership_id"]},
                 "csrfToken": session["csrf_token"],
                 "expiresAt": session["expires_at"],
             })
@@ -139,7 +142,7 @@ class OIDCWSGIApplication:
                 return self._json(start_response, "403 Forbidden", {"error": "same-origin HTTPS request required"})
             session_id = self._cookie(environ, self.SESSION_COOKIE)
             supplied_csrf = environ.get("HTTP_X_CSRF_TOKEN", "")
-            if not self.auth.sessions.csrf_valid(session_id, supplied_csrf):
+            if not self.auth.sessions.csrf_valid(session_id, self.auth.config.issuer, self.auth.config.client_id, supplied_csrf):
                 return self._json(start_response, "403 Forbidden", {"error": "authenticated session and CSRF token required"})
             if path.endswith("/logout"):
                 self.auth.logout(session_id)
