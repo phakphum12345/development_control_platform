@@ -73,7 +73,7 @@ The actual workflow_results array contains one latest observed run for each requ
 
 ## 5. DCP mapping
 
-- A read-only evidence observation does not create a DCP job.
+- A read-only evidence observation does not create a DCP job. DCP validates incoming envelopes with `tools/repository_assurance_contract.py` before consuming them; this validator checks the schema, repository, exact SHA/event, stable workflow IDs, aggregate status and content digest without I/O or persistence.
 - If a later, separately approved operation needs execution, DCP JobStore remains the only job lifecycle authority. It owns idempotency, attempts, worker identity and monotonically increasing `lease_generation`.
 - Every worker mutation and artifact publication remains fenced by the current JobStore lease. The bridge must not bypass `lease_guard`.
 - The existing Runner is a typed executor, not a general shell. Flutter targets are implemented; Laravel/Pest SQLite and MySQL profiles are future work and must be introduced with their own allowlist, permissions, resource limits and tests.
