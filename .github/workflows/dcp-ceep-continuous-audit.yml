@@ -37,16 +37,30 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
         run: |
           python - <<'PY'
-          import json, os, subprocess
+          import os, subprocess
           from pathlib import Path
+          from scripts.audit_metadata import read_audit_metadata, write_audit_metadata
+          workflow_sha = os.environ.get("GITHUB_SHA", "")
+          checkout_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if checkout_sha != workflow_sha:
+              raise SystemExit("Checked-out revision does not match the GitHub Actions GITHUB_SHA")
           metadata = {
               "event": os.environ.get("GITHUB_EVENT_NAME", ""),
-              "checkout_sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "checkout_sha": checkout_sha,
               "pr_head_sha": os.environ.get("PR_HEAD_SHA", ""),
               "pr_base_sha": os.environ.get("PR_BASE_SHA", ""),
           }
           output = Path(os.environ["RUNNER_TEMP"]) / "dcp-audit-metadata.json"
-          output.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+          write_audit_metadata(output, metadata)
+          validated = read_audit_metadata(
+              output,
+              expected_event=metadata["event"],
+              expected_checkout_sha=workflow_sha,
+              expected_pr_head_sha=metadata["pr_head_sha"],
+              expected_pr_base_sha=metadata["pr_base_sha"],
+          )
+          if validated != metadata:
+              raise SystemExit("Audit metadata round-trip changed the recorded values")
           print("DCP_AUDIT_REVISION=" + metadata["checkout_sha"])
           print("DCP_PR_HEAD_SHA=" + metadata["pr_head_sha"])
           print("DCP_PR_BASE_SHA=" + metadata["pr_base_sha"])
@@ -134,9 +148,17 @@ jobs:
                   "module_count", "parse_error_count", "test_definition_count",
                   "lifecycle_hook_count", "skip_decorator_count",
                   "runtime_skip_call_count", "pytest_fixture_count",
-                  "parametrize_decorator_count", "subprocess_call_count"
+                  "parametrize_decorator_count", "subprocess_call_count",
+                  "unittest_test_case_class_count",
+                  "unittest_test_method_definition_count",
+                  "unittest_duplicate_test_definition_count",
+                  "unittest_discovery_test_count",
+                  "inherited_test_method_count", "overridden_test_method_count",
+                  "unresolved_test_case_base_count", "unresolved_external_base_count"
               )
           ))
+          print("UNRESOLVED_TEST_CASE_BASE_EXAMPLES " + json.dumps(report["unresolved_test_case_base_examples"]))
+          print("UNRESOLVED_EXTERNAL_BASE_EXAMPLES " + json.dumps(report["unresolved_external_base_examples"]))
           if report["parse_error_count"]:
               raise SystemExit("Test source inventory contains Python parse errors.")
           PY

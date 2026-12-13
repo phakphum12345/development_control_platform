@@ -43,7 +43,7 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements-mcp.txt
 
       - name: Run durable JobStore recovery tests
-        run: python -m unittest tests.test_cloud_gateway_job_control -v
+        run: python -m unittest tests.test_cloud_gateway_job_control tests.test_cloud_gateway_job_ownership -v
 
       - name: Run authenticated Runner checkpoint and recovery API tests
         run: python -m unittest tests.test_cloud_runner_user_api -v
