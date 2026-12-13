@@ -105,3 +105,27 @@ Latest main SHA: `a2213b3d6bb4ee23abe19040c7b00fddd3447127`. Recursive tree: 408
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+## 2026-12-08 current-main revalidation (append-only)
+
+**Exact main SHA:** `8800e90e941ef8179cb94274bb2b5fc2a5da0856`. Recursive Git tree returned `truncated=false`:
+
+| Area | Count |
+|---|---:|
+| Tree entries | 460 |
+| Files | 431 |
+| Directories | 29 |
+| docs | 123 |
+| tests | 134 |
+| tools | 113 |
+| GitHub Actions workflows | 11 |
+| Dashboard files | 6 |
+| Schemas | 7 |
+
+Live GitHub register at this checkpoint: 39 open Issues and 23 open PRs (including new WP00-A evidence PR #291). The initial pre-#291 workstream snapshot had 24 open PRs; #192 and #195 were subsequently closed as verified superseded duplicates, leaving 22 original workstream PRs plus #291. Re-fetch live state before every action.
+
+Five PRs were merged in the current delivery sequence: #188, #224, #282, #289 and #290; final merge commit/current main is `8800e90e941ef8179cb94274bb2b5fc2a5da0856`. Post-merge Validate, CEEP, Local-first and Recovery workflows all completed SUCCESS on this exact SHA. CEEP run #48003786209 reports 126 test modules, 1,251 test definitions + 23 inherited = 1,274 static discoveries; runtime 1,274 tests, 43 skipped, 0 failures. See the current WP00-A reconciliation and WP00-C revalidation documents for artifact/hash and exact evidence.
+
+The current active ruleset `protect-main-required-ci` (ID `27894637`) requires seven exact status contexts, strict status checks, resolved review threads and no bypass actors. A legacy branch-protection endpoint returning 403 is not evidence that the active ruleset is disabled.
+
+WP00-A #231 remains IN_PROGRESS. #232 remains blocked until #231 acceptance. Current source/API/route, Dashboard DOM/action, test/workflow and document ingestion slices are partial evidence only. Do not mark full project readiness from inventory counts or hosted CI alone.

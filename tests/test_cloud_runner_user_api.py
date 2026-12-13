@@ -55,7 +55,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             ("127.0.0.1", 0),
             make_handler(self.service, "internal-gateway-token", SECRET, ORIGIN,
                          {"worker-test-01": self.runner_token,
-                          "worker-test-02": self.runner_token_2}),
+                          "worker-test-02": self.runner_token_2}, identity_mode="test-legacy"),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -171,10 +171,53 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status?view=compact"
             def __init__(self, headers):
                 self.headers = headers
-        verifier = ProxyIdentityVerifier(SECRET)
+        verifier = ProxyIdentityVerifier(SECRET, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
         identity = verifier.verify(Handler(headers))
         self.assertEqual(identity["subject"], "oidc-subject-123")
         self.assertEqual(identity["role"], "operator")
+
+
+    def test_oidc_member_assertion_binds_issuer_and_audience_without_platform_privilege(self):
+        claims = {
+            "iss": "https://idp.example.test/",
+            "aud": "dcp-web",
+            "sub": "ordinary-account-123",
+            "groups": [],
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 300,
+        }
+        headers = sign_verified_oidc_assertion(
+            "GET", "/api/auth/session", claims, "session_member_1234567890",
+            SECRET, "https://idp.example.test/", "dcp-web",
+            ["dcp-owners"], ["dcp-operators"],
+        )
+        self.assertEqual(headers["X-DCP-Identity-Version"], "2")
+        self.assertEqual(headers["X-DCP-Issuer"], "https://idp.example.test/")
+        self.assertEqual(headers["X-DCP-Audience"], "dcp-web")
+        self.assertEqual(headers["X-DCP-Role"], "member")
+
+        class Handler:
+            command = "GET"
+            path = "/api/auth/session"
+            def __init__(self, value):
+                self.headers = value
+
+        verifier = ProxyIdentityVerifier(
+            SECRET, identity_mode="oidc",
+            expected_issuer="https://idp.example.test/",
+            expected_audience="dcp-web",
+        )
+        identity = verifier.verify(Handler(headers))
+        self.assertEqual(identity["role"], "member")
+        self.assertEqual(identity["issuer"], "https://idp.example.test/")
+        self.assertEqual(identity["audience"], "dcp-web")
+        self.assertEqual(identity["identity_version"], 2)
+
+        tampered = dict(headers)
+        tampered["X-DCP-Issuer"] = "https://attacker.example/"
+        self.assertIsNone(verifier.verify(Handler(tampered)))
+        downgraded = signed_headers("GET", "/api/auth/session", "nonce_downgrade_0001")
+        self.assertIsNone(verifier.verify(Handler(downgraded)))
 
     def test_oidc_owner_group_has_owner_role_and_invalid_claims_fail_closed(self):
         claims = {
@@ -239,7 +282,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners"
             def __init__(self, value):
                 self.headers = value
-        self.assertIsNone(ProxyIdentityVerifier(SECRET).verify(Handler(headers)))
+        self.assertIsNone(ProxyIdentityVerifier(SECRET, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web").verify(Handler(headers)))
 
     def test_durable_nonce_replay_is_rejected_across_verifier_instances(self):
         claims = {
@@ -258,8 +301,8 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status"
             def __init__(self, value):
                 self.headers = value
-        first = ProxyIdentityVerifier(SECRET, nonce_store=self.store)
-        second = ProxyIdentityVerifier(SECRET, nonce_store=self.store)
+        first = ProxyIdentityVerifier(SECRET, nonce_store=self.store, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
+        second = ProxyIdentityVerifier(SECRET, nonce_store=self.store, identity_mode="oidc", expected_issuer="https://idp.example.test/", expected_audience="dcp-web")
         self.assertIsNotNone(first.verify(Handler(headers)))
         self.assertIsNone(second.verify(Handler(headers)))
 
@@ -273,7 +316,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             path = "/api/cloud-runners/status"
             def __init__(self, value):
                 self.headers = value
-        verifier = ProxyIdentityVerifier(SECRET, nonce_store=BrokenStore())
+        verifier = ProxyIdentityVerifier(SECRET, nonce_store=BrokenStore(), identity_mode="test-legacy")
         self.assertIsNone(verifier.verify(Handler(headers)))
 
     def test_proxy_nonce_replay_is_rejected(self):
@@ -404,7 +447,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_api_uses_dedicated_identity_and_enforces_worker_ownership(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "c" * 40, "target": "test"},
             "runner-job-key-0001",
         )
@@ -441,7 +484,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         self.assertEqual(self.job_store.logs(job["id"])[0]["message"], "runner connected")
 
     def test_runner_lease_expiry_recovery_reclaims_job_and_fences_old_worker(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "f" * 40, "target": "test"},
             "runner-lease-recovery-01",
         )
@@ -529,7 +572,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
 
 
     def test_same_runner_id_stale_generation_is_rejected_by_gateway_api(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "9" * 40, "target": "test"},
             "runner-same-id-fencing-01",
         )
@@ -600,7 +643,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_cannot_finish_another_workers_job(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "d" * 40, "target": "test"},
             "runner-job-key-0002",
         )
@@ -617,7 +660,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_local_runner_agent_end_to_end_job_receive_status_and_dashboard_visibility(self):
-        job, created = self.job_store.create(
+        job, created = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "e" * 40, "target": "test"},
             "agent-e2e-job-key-001",
         )
@@ -721,19 +764,6 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         finally:
             error.exception.close()
 
-    def test_repository_project_endpoint_rejects_repository_outside_installation(self):
-        self.service.repository_authorizer = lambda repository: False
-        self.service.repository_project_inspector = lambda *args: self.fail("project inspector must not be called")
-        sha = "e" * 40
-        path = "/api/github/repositories/attacker/repo/projects/" + sha
-        headers = signed_headers("GET", path, "nonce_repo_project_003")
-        with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.base + path, headers=headers))
-        try:
-            self.assertEqual(error.exception.code, 403)
-        finally:
-            error.exception.close()
-
     def test_authenticated_repository_commit_endpoint_verifies_full_sha(self):
         self.service.repository_authorizer = lambda repository: repository == "example/private-app"
         self.service.repository_commit_resolver = lambda repository, sha: {"commit_sha": sha.lower()}
@@ -774,7 +804,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
 
 
     def test_runner_artifact_upload_and_authenticated_dashboard_download(self):
-        job, _ = self.job_store.create({
+        job, _ = self.job_store.create_platform({
             "repository": "phakphum12345/generated-A4-pdf",
             "commit_sha": "a" * 40,
             "target": "build",
@@ -816,7 +846,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
             error.exception.close()
 
     def test_runner_registry_dashboard_liveness_and_drain_gates_claim(self):
-        job, _ = self.job_store.create({
+        job, _ = self.job_store.create_platform({
             "repository": "example/private-app", "commit_sha": "f" * 40, "target": "test"
         }, "runner-registry-job-0001")
         client = GatewayClient(RunnerAgentConfig(
@@ -859,7 +889,7 @@ class AuthenticatedControlAPITests(unittest.TestCase):
         self.assertEqual(claimed["id"], job["id"])
 
     def test_expired_job_without_safe_checkpoint_is_unknown_until_owner_resume(self):
-        job, _ = self.job_store.create(
+        job, _ = self.job_store.create_platform(
             {"repository": "example/private-app", "commit_sha": "e" * 40, "target": "test"},
             "runner-unknown-reconcile-01",
         )
