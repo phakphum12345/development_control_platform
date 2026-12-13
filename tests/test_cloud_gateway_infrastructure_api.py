@@ -79,7 +79,7 @@ class InfrastructureApiTests(unittest.TestCase):
         service.terminal_template_store = self.terminal_template_store
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
-            make_handler(service, "unused-token", self.secret, self.origin),
+            make_handler(service, "unused-token", self.secret, self.origin, identity_mode="test-legacy"),
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()

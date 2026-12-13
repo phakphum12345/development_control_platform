@@ -27,8 +27,9 @@ signature against its JWKS, exact issuer, audience, expiry, issue time, state,
 nonce, and exact redirect URI. Use Authorization Code flow with PKCE. The
 middleware must manage its protected OIDC session cookie and set
 `Secure; HttpOnly; SameSite=Lax` (or stricter compatible) attributes. The DCP
-edge signer separately creates a random, stateless HMAC-protected session cookie
-bound to the verified subject for CSRF session binding. Do not return ID tokens,
+edge signer separately creates a random HMAC-protected session cookie bound to
+issuer, audience and verified subject. The cookie is only a handle; the signer
+and Gateway both require a matching active durable session row. Do not return ID tokens,
 access tokens, refresh tokens, client secrets, or the HMAC secret to browser
 JavaScript.
 
@@ -87,6 +88,11 @@ identity-provider/application deployment responsibilities.
 ## Required server-side configuration
 
 - `DCP_PUBLIC_ORIGIN`: exact HTTPS origin serving both UI and API.
+- `DCP_TRUSTED_PROXY_MODE=oidc`: explicitly selects the OIDC v2 verifier.
+- `DCP_OIDC_ISSUER` and `DCP_OIDC_AUDIENCE`: the exact issuer/audience shared with the edge signer.
+- `DCP_IDENTITY_DATABASE`: path to the already-existing canonical identity SQLite database, shared by signer and Gateway.
+- `DCP_ENVIRONMENT_ID`: stable environment namespace used to hash edge-session identifiers; must match across signer and Gateway.
+- `DCP_OIDC_EDGE_SESSION_SECONDS`: durable edge-session lifetime (300..43200 seconds); configure identically on signer and Gateway.
 - `DCP_TRUSTED_PROXY_HMAC_SECRET`: random secret of at least 32 characters,
   stored server-side only (e.g. Key Vault).
 - OIDC issuer URL and API audience for the selected identity provider.
@@ -97,14 +103,61 @@ identity-provider/application deployment responsibilities.
 Never place any of these values in dashboard HTML, JavaScript, query strings,
 Git history, browser storage, screenshots, or support logs.
 
+
+## Durable edge-session database gate
+
+The actual edge-signer path now requires a durable session record. Both signer
+and Gateway must use the same existing canonical identity database and stable
+environment namespace. Startup fails closed if the database is absent, the
+identity schema is invalid, or the edge-session migration has not been applied.
+No component creates the database or runs a migration at startup.
+
+After the canonical identity schema v1 has been explicitly applied and its
+backup/approval gate has passed, an operator may apply the additive edge-session
+schema offline to the selected existing database:
+
+```python
+import time
+from contextlib import closing
+from tools.cloud_gateway.identity_store import open_identity_database
+from tools.cloud_gateway.edge_session_migrations import apply_edge_session_migrations
+
+with closing(open_identity_database("/approved/path/identity.sqlite3")) as db:
+    apply_edge_session_migrations(db, now=int(time.time()))
+```
+
+The migration validates the existing identity schema, enables SQLite foreign
+keys, refuses unversioned collisions, and records a checksum. It creates only
+the `dcp_edge_sessions` table, its expiry index, and a version ledger. It does
+not modify identity principals, tenants, memberships, legacy application
+stores, or existing OIDC WSGI session tables.
+
+Each durable session binds issuer, audience, subject, canonical principal,
+personal tenant, membership, platform role, creation/expiry and revocation.
+Every lookup also rechecks that the principal, tenant and membership remain
+active. Platform roles (`owner`, `operator`, `member`) remain distinct from
+tenant membership roles (for example, `tenant_admin`); neither can be inferred
+from a request-supplied tenant/principal/role field. A verified platform-role
+change revokes the old edge session before a replacement is issued.
+
+Required signer and Gateway environment:
+- `DCP_IDENTITY_DATABASE` — same absolute path to the migrated existing database.
+- `DCP_ENVIRONMENT_ID` — same stable namespace in both processes.
+- `DCP_OIDC_EDGE_SESSION_SECONDS` — same session TTL in both processes.
+
+The Gateway HTTP handler refuses OIDC mode without a durable session store.
+The standalone low-level assertion verifier may still be instantiated in
+isolated unit tests, but it is not a production HTTP entry point.
+
 ## Loopback oauth2-proxy reference edge
 
 The repository now includes a concrete reference integration:
 
 - `tools/cloud_gateway/oidc_edge_signer.py` is a private auth-request service.
   For each request it calls the loopback-only oauth2-proxy `/oauth2/auth`
-  endpoint. Only a successful `202` response with a stable subject and
-  verified groups can produce DCP identity headers.
+  endpoint. Only a successful `202` response with a stable subject and an explicitly present
+  groups header can produce DCP identity headers. An explicitly empty verified
+  groups header maps the authenticated account to the least-privilege `member` role.
 - `deploy/oidc-edge/nginx.conf` serves the dashboard and routes same-origin
   `/api/*` requests to the Gateway. It protects both the dashboard and API,
   keeps `/oauth2/*` as the login/callback path, and returns JSON 401 for API
@@ -131,9 +184,11 @@ HTTP and unknown hosts. Required behavior:
   immutable OIDC `sub` claim (the normal OIDC user-claim default), not an
   email or mutable display name. Verify the actual header from a test login;
   do not rely on a configuration label alone.
-- Ensure `X-Auth-Request-Groups` contains the verified, stable group IDs used
-  by the owner/operator mapping. Group overage or a missing groups claim must
-  deny access rather than falling back to email.
+- Ensure `X-Auth-Request-Groups` is present and contains only verified, stable
+  group IDs. Owner-only and operator-only membership map to those platform
+  ceilings; a verified account with no privileged group maps to `member`.
+  Membership in both privileged groups is rejected as ambiguous. A missing
+  header or group-overage response is denied; never fall back to email.
 - Keep `--pass-access-token=false`,
   `--pass-authorization-header=false`, and
   `--set-authorization-header=false`; browser tokens are not forwarded to
@@ -148,7 +203,7 @@ HTTP and unknown hosts. Required behavior:
 - The signer calls only
   `http://127.0.0.1:4180/oauth2/auth`. It rejects non-loopback auth URLs,
   redirects, non-202 responses, missing sessions, malformed subjects and
-  identities without an explicitly configured owner/operator group.
+  accounts with no privileged group are assigned `member`; missing group headers are denied.
 
 The signer requires these server-only settings:
 
@@ -169,9 +224,10 @@ The signer requires these server-only settings:
 The edge-session cookie is separately HMAC-bound to the OIDC subject and
 provides a stable session ID for DCP CSRF binding. It is not an OIDC token and
 is never sent to the Gateway. The signer emits a fresh per-request nonce and
-HMAC assertion only after oauth2-proxy confirms the session. The Nginx
-configuration overwrites all six `X-DCP-*` headers from the signer and strips
-browser Cookie and Authorization headers before proxying to the Gateway.
+HMAC assertion only after oauth2-proxy confirms the session. The Nginx configuration overwrites all nine `X-DCP-*` identity headers from
+ the signer, disables implicit request-header forwarding on the auth and API
+ proxy paths, and forwards only the explicit API header allowlist. Browser
+ Cookie, Authorization and arbitrary identity headers never reach the Gateway.
 
 The Nginx template assumes:
 - TLS terminates at a trusted ingress that rejects HTTP and preserves the
@@ -213,3 +269,14 @@ Alongside the loopback oauth2-proxy edge signer described above, the repository 
 - `oidc_wsgi.py`: HTTPS-only login redirect, exact-host callback, session introspection, CSRF-protected rotation/logout, and secure cookie handling.
 
 Offline regression tests cover invalid signatures, issuer/audience/nonce, expired tokens, algorithm rejection, key ambiguity, PKCE, state replay, browser binding, session rotation, and logout. These modules are reusable server-side building blocks; the WSGI adapter is not mounted by the current local password proxy or a production web host. A production HTTPS host must instantiate and mount it behind a trusted proxy with TLS-verified bounded transports. Do not treat these modules or mock tests as a configured production identity provider or live sign-in acceptance.
+
+
+## Gateway identity assertion v2
+
+The edge signer now emits a versioned assertion containing `X-DCP-Identity-Version: 2`, `X-DCP-Issuer` and `X-DCP-Audience`. All three fields are included in the HMAC canonical message ahead of method/path/subject/role/session/timestamp/nonce. The Gateway OIDC verifier requires exact configured issuer and audience and accepts only v2; it never falls back to the legacy v1 assertion.
+
+The Gateway must run with `DCP_TRUSTED_PROXY_MODE=oidc`, `DCP_OIDC_ISSUER`, and `DCP_OIDC_AUDIENCE` matching the signer. Local single-Owner mode is separate: `DCP_TRUSTED_PROXY_MODE=local-owner`, loopback-only HTTP, and provisioning/owner approval disabled. The Gateway process rejects a missing or unsupported mode when proxy identity is enabled.
+
+A verified OIDC account with no privileged owner/operator group can authenticate as `member`. This role is not a platform Owner/Operator and the existing Cloud Runner endpoints remain owner/operator-only. Workspace membership and tenant authorization are separate future controls; the assertion does not carry or authorize a tenant ID.
+
+The provider-neutral OIDC WSGI/session adapter has its own session-role schema and is not made multi-account by this edge-signer change. Do not infer that its role lifecycle has been upgraded by the v2 edge protocol.

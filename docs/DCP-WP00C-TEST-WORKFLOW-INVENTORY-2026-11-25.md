@@ -261,3 +261,59 @@ python scripts/audit_test_inventory.py --root . --output artifacts/dcp-test-inve
 The report records each `tests/test_*.py` module, AST test definitions, class counts, lifecycle hooks, skip decorators, runtime skip calls, pytest fixture/parametrize declarations, and statically observed subprocess call sites. Syntax/read failures are reported as parse errors and produce a non-zero exit code.
 
 **Evidence boundary:** this is a source inventory, not unittest collection, test execution, workflow selection, skip-condition evaluation, or PASS evidence. A declared test method may not be collected; a skip decorator may be conditional; subprocess call detection is static. The tool deliberately does not infer outcomes. Requirement IDs and workflow/job/step relationships still require the separate traceability crosswalk.
+
+## 7. Current-main test and workflow revalidation — 2026-12-08
+
+**Exact baseline:** `main@8800e90e941ef8179cb94274bb2b5fc2a5da0856`. Historical 2026-11-25 counts above remain unchanged.
+
+### Source and runtime test evidence
+
+From CEEP run #48003786209 / job #147264983525:
+- Checkout SHA exactly matches the baseline above.
+- 126 `tests/test_*.py` modules; 0 parse errors.
+- 1,251 test definitions; 161 unittest TestCase classes.
+- 1,251 unittest method definitions; 0 duplicate definitions collapsed.
+- 23 inherited unittest test methods; static unittest discovery estimate 1,274.
+- 0 unresolved TestCase-like bases; 9 ordinary unresolved external bases.
+- 124 lifecycle hooks; 30 skip decorators; 29 runtime skip calls; 0 pytest fixtures; 0 parametrize decorators; 19 subprocess calls.
+- Runtime: 1,274 tests in 120.818 seconds; OK, 43 skipped, 0 failures/errors.
+
+The arithmetic reconciles exactly: 1,251 definitions + 23 inherited = 1,274 static discoveries = 1,274 runtime tests. This agreement is exact for this main SHA only. Skip reasons/platform applicability remain a separate audit item. The nine external bases include ordinary helper/platform types (BytesIO, HTMLParser, BaseHTTPRequestHandler and ctypes.Structure), not unresolved TestCase-like classes.
+
+Evidence artifact #16143005371 (53,717 bytes), ZIP SHA-256 `09c25e2871e7766708f820292de2952e61f815ca1ec40569a6e198afc7cac72b`.
+
+### Current workflow file and declared-job register
+
+The current recursive tree contains 11 workflow files and 15 declared job IDs. Matrix expansion and conditional execution may change the number of runtime jobs:
+
+| Workflow | Declared job ID(s) | Purpose / evidence boundary |
+|---|---|---|
+| `cloud-gateway-live-smoke.yml` | `live-gateway-readonly-smoke` | Manual, opt-in GET-only live Gateway health/auth smoke; no provisioning. |
+| `cross-platform-recovery.yml` | `recovery-tests` | Ubuntu/Windows matrix: JobStore, Runner checkpoint/recovery, Local Runner interruption/hardlink, Proxy, Flutter policy, Linux sandbox and Terminal executor tests. |
+| `dcp-automation-controller.yml` | `plan-work-queue` | Read-only dependency-aware queue planner, durable task store and Play readiness/authorization tests; does not execute or merge work. |
+| `dcp-ceep-continuous-audit.yml` | `repository-audit` | Local Mode Doctor, bounded Project Intelligence, read-only AST inventory, full unittest regression, evidence artifact. |
+| `deploy-pages.yml` | `deploy` | Confirmed static Dashboard Pages deployment only; no backend deployment. |
+| `local-first-emulator.yml` | `linux-minimal-emulator`, `windows-11-launcher-emulator` | Linux Gateway/health/safe-default checks; Windows local Auth Proxy + Gateway end-to-end. |
+| `macos-cloud-runner.yml` | `request-cloud-runner` | Manual opt-in provider request; separate explicit provisioning variables and user input gate. |
+| `package-release.yml` | `package` | PWA, portable ZIP and Windows installer packaging; not clean-machine install/upgrade/rollback acceptance. |
+| `static.yml` | `notice` | Disabled duplicate Pages workflow notice; no product acceptance. |
+| `validate-control-plane.yml` | `validate`, `windows-launcher-integration`, `wp06-handle-relative-windows-smoke`, `windows-runner-smoke-test` | Python/schema/Dashboard/browser validation; Windows cmd.exe pipeline and dynamic-port launcher; native handle-relative Windows operations; optional self-hosted runner acceptance. |
+| `windows-psec-host-acceptance.yml` | `windows-psec-host-acceptance` | Hosted Windows NTFS/AppContainer/PSEC capability probes; inspect evidence payload, because workflow success may report BLOCKED/UNAVAILABLE and is not automatically target-user acceptance. |
+
+**Declared job count:** 15 (the `recovery-tests` matrix is one declared job ID that expands to OS-specific runtime jobs).
+
+### Required checks vs supplementary acceptance
+
+The active main ruleset requires seven exact contexts: `validate`, `Linux Minimal Emulator (Gateway + health + safe defaults)`, `Windows 11 local Auth Proxy + Gateway end-to-end`, `Recovery tests (ubuntu-latest)`, `Recovery tests (windows-latest)`, `WP-06 native Windows handle-relative file operations`, and `Windows dynamic-port launcher integration`.
+
+The CEEP inventory/audit, DCP automation controller, PSEC host probe, Pages deployment, package release and live smoke are supplementary workflows. Their presence or success must not be conflated with the seven required PR checks. The optional self-hosted Windows runner acceptance check is frequently SKIPPED; SKIPPED remains UNKNOWN for target-host acceptance.
+
+### Remaining WP-00C gaps
+
+1. Resolve all 43 skip outcomes to exact test IDs, skip reason and platform/host dependency.
+2. Map each of the 1,274 collected test IDs to requirement IDs, source modules and workflow/job/step; identify tests not selected by any workflow.
+3. Map each of the 126 test modules to production modules through imports/call paths, distinguishing broad contract suites from direct module tests.
+4. Classify the 19 subprocess call sites by command, safety boundary, host dependency and timeout/cleanup coverage.
+5. Capture browser engine execution results separately from unittest and distinguish engine installation/readiness skips.
+6. Capture target Windows, macOS and user's supported host acceptance separately from GitHub-hosted CI.
+7. Preserve artifact/run/SHA evidence; do not transfer current-main counts to later PR heads without re-running.

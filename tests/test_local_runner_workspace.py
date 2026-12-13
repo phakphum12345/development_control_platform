@@ -164,7 +164,7 @@ class WorkspaceManagerTests(unittest.TestCase):
     def test_job_claim_workspace_and_cleanup_end_to_end(self):
         database = self.root.parent / "jobs.sqlite3"
         store = JobStore(str(database))
-        job, created = store.create({
+        job, created = store.create_platform({
             "repository": "example/mobile-app",
             "commit_sha": "f" * 40,
             "target": "build",
