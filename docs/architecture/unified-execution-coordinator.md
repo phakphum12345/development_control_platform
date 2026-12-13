@@ -136,7 +136,7 @@ Initial safe defaults should be conservative and documented. A limit may be rais
 
 - Job claim and lease ownership must be atomic under concurrent requests.
 - Enforce one current lease owner per job; reject stale, expired, wrong-worker and wrong-generation operations.
-- **Source audit finding (confirmed on current `main`):** `JobStore` in `tools/cloud_gateway/job_control.py` persists the worker identity and lease expiry, but does not persist a monotonically increasing lease generation or per-claim token. `heartbeat`, `checkpoint`, `append_log` and `finish` validate worker identity and expiry only. This is insufficient when a stale process survives expiry and the same worker identity is reclaimed. Before coordinator acceptance, extend this existing JobStore (do not create a second ledger) with a monotonic `lease_generation` or unguessable claim token and require it for every heartbeat, checkpoint, log, artifact publication and finish mutation; reject stale generations even when the worker ID matches. Add migration-safe schema evolution and adversarial same-worker reclaim, stale-return, concurrency, cancellation and recovery tests.
+- **Historical finding (superseded by §16):** the 2026-12-02 source review found no persisted lease generation. That finding is retained as historical context only and is not a statement about current `main`. Current `JobStore` persists `lease_generation`, increments it atomically on claim, and checks the generation together with worker identity and lease expiry for lease-bound mutations. Artifact publication uses `JobStore.lease_guard`; retain this single fencing authority and do not add a parallel lease ledger.
 - A requeued job must not accept writes from its previous worker.
 - Artifact publication and terminal success must be fenced by the current lease.
 - Never assume that fencing can undo external side effects. Job operations must be idempotent or explicitly marked unsafe to retry.
@@ -456,7 +456,7 @@ Do not rewrite old audit snapshots to look current. Add a dated exact-SHA reconc
 - `tools/cloud_gateway/artifacts.py`
 
 
-## 15. Current-main reconciliation — 2026-12-11
+## 15. Historical current-main reconciliation — 2026-12-11 (superseded by §16)
 
 The original source review baseline (main@249560f1b8a63c1c7f50609149898453afe43eb5, reviewed 2026-12-02) is retained as historical evidence. Current main at reconciliation is c3da7d84ec448ee23d5e72de0836a40ba06e9a4b.
 
@@ -470,3 +470,20 @@ Current execution-control foundation and dependencies:
 - No production execution authority, new worker daemon, public webhook endpoint, GitHub write authority, automatic approval/merge, cloud provisioning or Terminal execution is enabled by this reconciliation.
 
 Before implementation, re-read current source and exact PR heads; this reconciliation is not proof of target-host isolation, tenant authorization, production readiness or end-to-end execution acceptance.
+
+## 16. Current-main reconciliation — 2026-12-13
+
+Current DCP main inspected for this reconciliation: `dbf38c3b77f6422dce0cf716f4039f1f14e59d1b`.
+
+The historical §4.2 gap is closed in source on this main:
+- `jobs.lease_generation` is persisted with an additive migration-safe column.
+- `JobStore.claim` increments the generation when a job is claimed.
+- Lease-bound mutations validate the current worker, unexpired lease and exact generation; a reclaimed job cannot accept a stale generation from the same worker identity.
+- `JobStore.lease_guard` holds the JobStore write boundary for protected side effects. `ArtifactStore.store` checks the lease before writing and again while publishing the artifact.
+- The JobStore test suite includes generation migration and generation-bound worker operations.
+
+The DCP main SHA has four successful workflow runs at this observation. This is exact-SHA CI evidence, not proof of production multi-host deployment or all external Runner profiles.
+
+The read-only Repository Assurance Bridge v1 is specified separately in `docs/architecture/repository-assurance-bridge-v1.md`. It consumes external GitHub Actions evidence; it does not create a Job, bypass typed Runner authorization, or replace JobStore. Flutter typed execution remains the current Runner boundary. Laravel/Pest SQLite and MySQL profiles are not claimed implemented.
+
+This reconciliation corrects documentation drift only. It does not claim distributed production lease qualification, target-host isolation, live Laravel acceptance, or end-to-end product completion.
