@@ -89,23 +89,18 @@ class ArtifactStore:
             raise ArtifactError("artifact size must be positive")
 
     @staticmethod
-    def _assert_lease(job_store, job_id: str, worker_id: str):
-        row = job_store.get(job_id)
-        if not row or row.get("state") not in ("running", "cancel_requested") or row.get("worker") != worker_id:
-            raise ArtifactError("Runner does not own an active Job")
+    def _assert_lease(job_store, job_id: str, worker_id: str, lease_generation: int):
         try:
-            expiry = datetime.fromisoformat(row["lease_until"])
-        except (TypeError, ValueError, KeyError):
-            raise ArtifactError("Job lease is invalid") from None
-        if expiry <= datetime.now(timezone.utc):
-            raise ArtifactError("Job lease has expired")
-        return row
+            with job_store.lease_guard(job_id, worker_id, lease_generation) as row:
+                return row
+        except (ValueError, RuntimeError) as exc:
+            raise ArtifactError("Runner does not own the current fenced Job lease") from exc
 
-    def store(self, job_store, job_id: str, worker_id: str, name: str, source, size: int) -> dict:
+    def store(self, job_store, job_id: str, worker_id: str, lease_generation: int, name: str, source, size: int) -> dict:
         self._validate_identity(job_id, worker_id, name, size)
         if size > self.max_artifact_bytes:
             raise ArtifactError("artifact exceeds configured size limit")
-        self._assert_lease(job_store, job_id, worker_id)
+        self._assert_lease(job_store, job_id, worker_id, lease_generation)
         job_dir = self.root / job_id
         if job_dir.exists() and job_dir.is_symlink():
             raise ArtifactError("artifact job directory must not be a symlink")
@@ -135,19 +130,19 @@ class ArtifactStore:
                     remaining -= len(chunk)
                 output.flush()
                 os.fsync(output.fileno())
-            self._assert_lease(job_store, job_id, worker_id)
-            os.replace(temp_path, final_path)
-            metadata = {
-                "id": artifact_id, "job_id": job_id, "worker_id": worker_id,
-                "name": name, "size": size, "sha256": digest.hexdigest(),
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            }
-            with self.lock, self._db() as db:
-                db.execute(
-                    "INSERT INTO artifacts(id,job_id,worker_id,name,storage_key,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
-                    (artifact_id, job_id, worker_id, name, storage_key, size,
-                     metadata["sha256"], metadata["created_at"]),
-                )
+            with job_store.lease_guard(job_id, worker_id, lease_generation):
+                os.replace(temp_path, final_path)
+                metadata = {
+                    "id": artifact_id, "job_id": job_id, "worker_id": worker_id,
+                    "name": name, "size": size, "sha256": digest.hexdigest(),
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+                with self.lock, self._db() as db:
+                    db.execute(
+                        "INSERT INTO artifacts(id,job_id,worker_id,name,storage_key,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                        (artifact_id, job_id, worker_id, name, storage_key, size,
+                         metadata["sha256"], metadata["created_at"]),
+                    )
             return {key: value for key, value in metadata.items() if key != "worker_id"}
         except Exception:
             for path in (temp_path, final_path):
