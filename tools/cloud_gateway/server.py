@@ -644,10 +644,48 @@ def make_handler(
                         return self.send_json(404, {"error": "job not found"})
                     except (ValueError, TypeError):
                         return self.send_json(400, {"error": "invalid log cursor or limit"})
-                # This slice intentionally exposes only the tenant-scoped job
-                # list, detail, and logs above. Do not fall through to legacy
-                # platform-role preview handlers for an OIDC tenant session.
+                # OIDC tenant sessions may read previews only through the
+                # tenant-scoped parent job. Never fall through to the legacy
+                # global JobStore lookup for preview metadata or content.
                 if tenant_owner is not None:
+                    preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
+                    if preview_list:
+                        job_id = preview_list.group(1)
+                        try:
+                            jobs.get_for_owner(job_id, tenant_owner)
+                        except JobNotFound:
+                            return self.send_json(404, {"error": "preview not found"})
+                        previews = getattr(service, "preview_manager", None)
+                        if not previews:
+                            return self.send_json(404, {"error": "preview not found"})
+                        return self.send_json(200, {"previews": previews.list_for_job(job_id)})
+                    preview_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/previews/([0-9a-f-]{36})(?:/content/(.*))?",
+                        path,
+                    )
+                    if preview_match:
+                        job_id, runtime_id, relative_path = preview_match.groups()
+                        try:
+                            job = jobs.get_for_owner(job_id, tenant_owner)
+                        except JobNotFound:
+                            job = None
+                        worker_id = (job.get("last_worker") or job.get("worker")) if job else None
+                        previews = getattr(service, "preview_manager", None)
+                        if not job or not previews or not worker_id:
+                            return self.send_json(404, {"error": "preview not found"})
+                        try:
+                            if relative_path is None:
+                                return self.send_json(200, previews.status(runtime_id, job_id))
+                            status, content_type, body = previews.get_content(
+                                runtime_id, job_id, relative_path
+                            )
+                            import base64
+                            return self.send_json(status, {
+                                "content_type": content_type,
+                                "body_base64": base64.b64encode(body).decode("ascii"),
+                            })
+                        except PreviewError:
+                            return self.send_json(404, {"error": "preview not found"})
                     return self.send_json(404, {"error": "job not found"})
                 preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                 if preview_list:
