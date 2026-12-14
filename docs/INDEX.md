@@ -1,4 +1,12 @@
 # DCP Documentation Index
+
+## Master Product Specification and Complete Capability Catalog
+- [DCP Master Product Specification](DCP-MASTER-PRODUCT-SPECIFICATION.md) — canonical 42-part product scope and required user journeys.
+- [DCP Complete Capability Catalog](DCP-CAPABILITY-CATALOG.md) — module-by-module implementation state and current source boundaries.
+- [DCP Product Requirements Traceability](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — product requirement IDs mapped to source, tests, issues, PRs and acceptance.
+- [DCP Repository-wide Audit 2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md) — historical exact-main inventory and evidence snapshot.
+- [Workspace Center & Project Studio Work Packages](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — atomic functions, workflows, acceptance criteria and delivery slices.
+
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
