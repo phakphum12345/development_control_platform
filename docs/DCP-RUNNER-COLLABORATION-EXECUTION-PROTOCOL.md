@@ -165,3 +165,26 @@ The first RCEP-1 UI slice is recorded in [DCP-RCEP-1-UI-ACCEPTANCE.md](DCP-RCEP-
 - Mode selection is presentation-only and does not call a backend endpoint or create authority.
 
 This checkpoint does not complete RCEP-1 host discovery, RCEP-2 authorization, RCEP-3 writes, RCEP-4 execution, or RCEP-5 target-host acceptance.
+
+
+## 14. RCEP-2 authenticated host preflight reporting checkpoint
+
+**Status:** Implemented as an opt-in, authenticated Agent report in PR #204; pending exact-head CI and independent review. This is not an independent attestation of host integrity.
+
+- The Agent collects the existing read-only host preflight and reports a bounded schema over its existing Runner bearer-authenticated Gateway channel.
+- `--enroll-only` first records an offline Runner registry entry, then submits the preflight report. It does not heartbeat, claim, or execute jobs.
+- Execution-enabled Agent startup refreshes the report after authenticated registration and before entering the heartbeat/claim loop.
+- Gateway accepts reports only from a known Runner credential and only after that worker has enrolled/registered.
+- Registry performs strict schema, host and capability consistency checks; it stores only an allow-listed tool inventory.
+- Android SDK filesystem paths are removed before transmission and again at the registry boundary.
+- Registry exposes separate report timestamp, registry state, and heartbeat-derived connection state. An offline enrollment is not displayed as a live connection.
+- Dashboard labels the inventory as agent-reported, displays registry/connection separately, and continues to show Authorization as NO GRANT.
+- The report does not grant project-write, terminal, backend execution, cloud provisioning, or platform authority. It is not used as a new source of scheduling authority; the existing verified capability allow-list remains the scheduling input.
+
+### RCEP-2 exit criteria still required
+
+1. Exact-head required CI passes on the final PR head.
+2. Adversarial tests cover invalid schema, unknown worker, credential absence, capability mismatch, host mismatch, path redaction, and offline-versus-live status.
+3. Host acceptance on Windows, Linux, and macOS confirms the actual Agent sends a report without exposing host paths or secrets.
+4. Reviewer confirms the report is treated as self-reported inventory, not remote attestation or proof of secure isolation.
+5. RCEP-2 must not enable any write or execution mode; those remain separate future phases and grants.
