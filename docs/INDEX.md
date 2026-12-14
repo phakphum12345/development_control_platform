@@ -220,3 +220,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
 - [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
 - [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
+
+- [WSP-01B Store Inventory and Migration Gates](WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md) — source inventory and safe migration prerequisites; design evidence only, no live store migration.
