@@ -36,7 +36,7 @@ class TenantAuthorizationTests(unittest.TestCase):
                 context = self.context(membership_role=role)
                 for action in actions:
                     extra = {}
-                    if action == "jobs.cancel" and role in {"member", "contributor"}:
+                    if action in {"jobs.cancel", "jobs.retry"} and role in {"member", "contributor"}:
                         extra["resource_owner_principal_id"] = "principal-a"
                     self.authorize(context, action=action, **extra)
                 self.assertNotIn("platform.owner", actions)
