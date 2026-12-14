@@ -220,3 +220,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
 - [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
 - [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
+
+- [Application Control typed contract](../schemas/application-control.schema.json) — typed domain schema and validation tests; not runtime authorization or execution authority.
