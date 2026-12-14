@@ -1,24 +1,8 @@
 name: DCP Automation Controller
 
 on:
+  # This workflow is a required PR check; do not path-filter its pull_request trigger.
   pull_request:
-    paths:
-      - ".github/workflows/dcp-automation-controller.yml"
-      - "tools/dcp_automation_controller.py"
-      - "tests/test_dcp_automation_controller.py"
-      - "tests/test_worker_tasks.py"
-      - "tests/test_playlist_verifier.py"
-      - "tests/test_cloud_gateway.py"
-      - "tools/cloud_gateway/worker_tasks.py"
-      - "tools/cloud_gateway/worker_events.py"
-      - "tests/test_worker_events.py"
-      - "tools/cloud_gateway/playlist_verifier.py"
-      - "tools/cloud_gateway/server.py"
-      - "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md"
-      - "tests/work_playlist.test.cjs"
-      - "dashboard/index.html"
-      - "dashboard/work-playlist.js"
-      - "docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md"
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:

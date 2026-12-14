@@ -644,10 +644,48 @@ def make_handler(
                         return self.send_json(404, {"error": "job not found"})
                     except (ValueError, TypeError):
                         return self.send_json(400, {"error": "invalid log cursor or limit"})
-                # This slice intentionally exposes only the tenant-scoped job
-                # list, detail, and logs above. Do not fall through to legacy
-                # platform-role preview handlers for an OIDC tenant session.
+                # OIDC tenant sessions may read previews only through the
+                # tenant-scoped parent job. Never fall through to the legacy
+                # global JobStore lookup for preview metadata or content.
                 if tenant_owner is not None:
+                    preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
+                    if preview_list:
+                        job_id = preview_list.group(1)
+                        try:
+                            jobs.get_for_owner(job_id, tenant_owner)
+                        except JobNotFound:
+                            return self.send_json(404, {"error": "preview not found"})
+                        previews = getattr(service, "preview_manager", None)
+                        if not previews:
+                            return self.send_json(404, {"error": "preview not found"})
+                        return self.send_json(200, {"previews": previews.list_for_job(job_id)})
+                    preview_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/previews/([0-9a-f-]{36})(?:/content/(.*))?",
+                        path,
+                    )
+                    if preview_match:
+                        job_id, runtime_id, relative_path = preview_match.groups()
+                        try:
+                            job = jobs.get_for_owner(job_id, tenant_owner)
+                        except JobNotFound:
+                            job = None
+                        worker_id = (job.get("last_worker") or job.get("worker")) if job else None
+                        previews = getattr(service, "preview_manager", None)
+                        if not job or not previews or not worker_id:
+                            return self.send_json(404, {"error": "preview not found"})
+                        try:
+                            if relative_path is None:
+                                return self.send_json(200, previews.status(runtime_id, job_id))
+                            status, content_type, body = previews.get_content(
+                                runtime_id, job_id, relative_path
+                            )
+                            import base64
+                            return self.send_json(status, {
+                                "content_type": content_type,
+                                "body_base64": base64.b64encode(body).decode("ascii"),
+                            })
+                        except PreviewError:
+                            return self.send_json(404, {"error": "preview not found"})
                     return self.send_json(404, {"error": "job not found"})
                 preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                 if preview_list:
@@ -1521,7 +1559,8 @@ def make_handler(
                 identity = self.proxy_identity()
                 if not identity:
                     return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
+                is_oidc_tenant = identity.get("identity_version") == 2
+                if not is_oidc_tenant and identity.get("role") not in ("owner", "operator"):
                     return self.send_json(403, {"error": "dashboard role required"})
                 if not self.same_origin():
                     return self.send_json(403, {"error": "same-origin request required"})
@@ -1530,6 +1569,51 @@ def make_handler(
                 jobs = self.job_store()
                 if jobs is None:
                     return self.send_json(503, {"error": "job control plane unavailable"})
+                if is_oidc_tenant:
+                    # OIDC tenant sessions may cancel or retry only authorized
+                    # tenant-owned jobs. Identity is sourced from the durable,
+                    # issuer/audience-bound session, never request fields.
+                    cancel_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/cancel", path
+                    )
+                    retry_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/retry", path
+                    )
+                    if not cancel_match and not retry_match:
+                        return self.send_json(404, {"error": "not found"})
+                    try:
+                        tenant_context = TenantAuthorizationContext(
+                            principal_id=identity["principal_id"],
+                            principal_status="active",
+                            tenant_id=identity["tenant_id"],
+                            tenant_status="active",
+                            membership_role=identity["tenant_role"],
+                            membership_status="active",
+                        )
+                        tenant_owner = JobOwner.tenant(
+                            identity["tenant_id"], identity["principal_id"]
+                        )
+                        job_id = (cancel_match or retry_match).group(1)
+                        job = jobs.get_for_owner(job_id, tenant_owner)
+                        action = "jobs.cancel" if cancel_match else "jobs.retry"
+                        authorize_tenant_action(
+                            tenant_context,
+                            action=action,
+                            resource_tenant_id=identity["tenant_id"],
+                            resource_owner_principal_id=job.get("principal_id"),
+                        )
+                        if cancel_match:
+                            row = jobs.cancel_for_owner(job_id, tenant_owner)
+                        else:
+                            row = jobs.retry_for_owner(
+                                job_id, identity["principal_id"], tenant_owner
+                            )
+                        return self.send_json(200, self.public_job(row))
+                    except (JobNotFound, KeyError, TypeError, ValueError,
+                            TenantAuthorizationDenied):
+                        return self.send_json(404, {"error": "not found"})
+                    except JobConflict as exc:
+                        return self.send_json(409, {"error": str(exc)})
                 try:
                     preview_start = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                     if preview_start:

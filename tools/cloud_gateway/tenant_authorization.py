@@ -23,23 +23,23 @@ ROLE_ACTIONS: Final[dict[str, frozenset[str]]] = {
     }),
     "member": frozenset({
         "workspace.read", "project.read", "project.create",
-        "jobs.read", "jobs.submit", "jobs.cancel", "artifacts.read"
+        "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry", "artifacts.read"
     }),
     "contributor": frozenset({
         "workspace.read", "workspace.update",
         "project.read", "project.create", "project.update",
-        "jobs.read", "jobs.submit", "jobs.cancel", "artifacts.read"
+        "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry", "artifacts.read"
     }),
     "maintainer": frozenset({
         "workspace.read", "workspace.update",
         "project.read", "project.create", "project.update", "project.delete",
-        "jobs.read", "jobs.submit", "jobs.cancel",
+        "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry",
         "artifacts.read", "artifacts.delete"
     }),
     "tenant_admin": frozenset({
         "workspace.read", "workspace.update", "workspace.members.manage",
         "project.read", "project.create", "project.update", "project.delete",
-        "jobs.read", "jobs.submit", "jobs.cancel",
+        "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry",
         "artifacts.read", "artifacts.delete", "audit.read"
     }),
 }
@@ -109,10 +109,10 @@ def authorize_tenant_action(
     if not isinstance(action, str) or action not in allowed_actions:
         raise TenantAuthorizationDenied("not found")
 
-    # Members and contributors may cancel only jobs they submitted. Maintainers
-    # and tenant admins may cancel tenant-shared jobs under the tenant policy.
+    # Members and contributors may cancel or retry only jobs they submitted.
+    # Maintainers and tenant admins may manage tenant-shared jobs.
     if (
-        action == "jobs.cancel"
+        action in {"jobs.cancel", "jobs.retry"}
         and context.membership_role in {"member", "contributor"}
         and resource_owner_principal_id != context.principal_id
     ):

@@ -170,6 +170,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.tenant_id = "22222222-2222-4222-8222-222222222222"
         self.other_principal_id = "33333333-3333-4333-8333-333333333333"
         self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        self.tenant_role = "tenant_admin"
         principal_id, tenant_id = self.principal_id, self.tenant_id
         self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
         self.owned_job, _ = self.jobs.create_for_tenant(
@@ -181,6 +182,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
         )
         service.job_store = self.jobs
+        self_outer = self
         class TestEdgeSessionStore:
             def get_session(self, session_id, issuer, audience, subject, now):
                 if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
@@ -190,7 +192,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     "principal_id": principal_id, "tenant_id": tenant_id,
                     "membership_id": "55555555-5555-4555-8555-555555555555",
                     "platform_role": "member",
-                    "tenant_role": "tenant_admin",
+                    "tenant_role": self_outer.tenant_role,
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
         service.edge_session_store = TestEdgeSessionStore()
@@ -216,7 +218,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.thread.join(timeout=2)
         self.temp.cleanup()
 
-    def headers(self, method, path, role):
+    def headers(self, method, path, role, include_csrf=False):
         subject = "verified-member@example.test"
         session = secrets.token_urlsafe(24)
         timestamp = str(int(time.time()))
@@ -226,7 +228,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             subject, role, session, timestamp, nonce,
         )).encode("utf-8")
         signature = hmac.new(self.secret.encode(), canonical, hashlib.sha256).hexdigest()
-        return {
+        result = {
             "X-DCP-Identity-Version": "2",
             "X-DCP-Issuer": self.ISSUER,
             "X-DCP-Audience": self.AUDIENCE,
@@ -237,6 +239,14 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "X-DCP-Auth-Nonce": nonce,
             "X-DCP-Auth-Signature": signature,
         }
+        if include_csrf:
+            result["Origin"] = "https://dcp.example.test"
+            result["X-CSRF-Token"] = hmac.new(
+                self.secret.encode(),
+                ("csrf\n" + subject + "\n" + session).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+        return result
 
     def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
         for path in (
@@ -279,11 +289,11 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
 
 
-    def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
-        path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+    def test_oidc_tenant_admin_cannot_cancel_foreign_tenant_job(self):
+        path = "/api/jobs/" + self.foreign_job["id"] + "/cancel"
         request = Request(
-            self.base + path,
-            headers=self.headers("GET", path, "member"),
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
         )
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=5)
@@ -291,6 +301,236 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
         finally:
             caught.exception.close()
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "queued")
+
+    def test_oidc_member_can_cancel_own_tenant_job(self):
+        self.tenant_role = "member"
+        path = "/api/jobs/" + self.owned_job["id"] + "/cancel"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "cancelled")
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "cancelled")
+
+    def test_oidc_member_cannot_cancel_another_principals_tenant_job(self):
+        self.tenant_role = "member"
+        same_tenant_other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
+            "same-tenant-other-0001", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        path = "/api/jobs/" + same_tenant_other_job["id"] + "/cancel"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(same_tenant_other_job["id"])["state"], "queued")
+
+    def _mark_job_failed(self, job_id):
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET state='failed' WHERE id=?", (job_id,))
+
+    def test_oidc_member_can_retry_own_failed_job(self):
+        self.tenant_role = "member"
+        self._mark_job_failed(self.owned_job["id"])
+        path = "/api/jobs/" + self.owned_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "queued")
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "queued")
+
+    def test_oidc_member_cannot_retry_foreign_tenant_job(self):
+        self.tenant_role = "member"
+        self._mark_job_failed(self.foreign_job["id"])
+        path = "/api/jobs/" + self.foreign_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "failed")
+
+    def test_oidc_member_cannot_retry_another_principals_tenant_job(self):
+        self.tenant_role = "member"
+        other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
+            "same-tenant-retry-0001", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        self._mark_job_failed(other_job["id"])
+        path = "/api/jobs/" + other_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(other_job["id"])["state"], "failed")
+
+    def test_oidc_tenant_admin_can_retry_tenant_shared_failed_job(self):
+        self.tenant_role = "tenant_admin"
+        other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "d" * 40, "target": "test"},
+            "tenant-admin-retry-01", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        self._mark_job_failed(other_job["id"])
+        path = "/api/jobs/" + other_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "queued")
+        self.assertEqual(self.jobs.get(other_job["id"])["state"], "queued")
+
+    def test_oidc_viewer_cannot_retry_failed_job(self):
+        self.tenant_role = "viewer"
+        self._mark_job_failed(self.owned_job["id"])
+        path = "/api/jobs/" + self.owned_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "failed")
+
+    def test_oidc_job_mutations_other_than_cancel_fail_closed(self):
+        path = "/api/jobs"
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), 2)
+
+    def test_oidc_preview_reads_are_scoped_to_tenant_owned_parent_job(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+
+        class FakePreviews:
+            def __init__(self):
+                self.list_calls = []
+                self.status_calls = []
+                self.content_calls = []
+
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return [{"runtime_id": runtime_id, "job_id": job_id, "state": "running"}]
+
+            def status(self, requested_runtime_id, job_id):
+                self.status_calls.append((requested_runtime_id, job_id))
+                return {"runtime_id": requested_runtime_id, "job_id": job_id, "state": "running"}
+
+            def get_content(self, requested_runtime_id, job_id, relative_path):
+                self.content_calls.append((requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"owned preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        owned_list_path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+        request = Request(
+            self.base + owned_list_path,
+            headers=self.headers("GET", owned_list_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["previews"][0]["job_id"], self.owned_job["id"])
+
+        owned_status_path = owned_list_path + "/" + runtime_id
+        request = Request(
+            self.base + owned_status_path,
+            headers=self.headers("GET", owned_status_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.loads(response.read())["state"], "running")
+
+        owned_content_path = owned_status_path + "/content/index.html"
+        request = Request(
+            self.base + owned_content_path,
+            headers=self.headers("GET", owned_content_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["content_type"], "text/html")
+            self.assertEqual(
+                __import__("base64").b64decode(payload["body_base64"]),
+                b"owned preview",
+            )
+
+        foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/previews"
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+        foreign_status_path = foreign_path + "/" + runtime_id
+        request = Request(
+            self.base + foreign_status_path,
+            headers=self.headers("GET", foreign_status_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        self.assertEqual(fake.status_calls, [(runtime_id, self.owned_job["id"])])
+        self.assertEqual(
+            fake.content_calls,
+            [(runtime_id, self.owned_job["id"], "index.html")],
+        )
 
     def test_member_job_logs_require_tenant_owned_parent_job(self):
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
