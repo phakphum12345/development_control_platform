@@ -440,11 +440,71 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
         self.assertEqual(len(self.jobs.list_recent()), 2)
 
-    def test_oidc_job_preview_subroutes_fail_closed_until_scoped(self):
-        path = "/api/jobs/" + self.owned_job["id"] + "/previews"
+    def test_oidc_preview_reads_are_scoped_to_tenant_owned_parent_job(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+
+        class FakePreviews:
+            def __init__(self):
+                self.list_calls = []
+                self.status_calls = []
+                self.content_calls = []
+
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return [{"runtime_id": runtime_id, "job_id": job_id, "state": "running"}]
+
+            def status(self, requested_runtime_id, job_id):
+                self.status_calls.append((requested_runtime_id, job_id))
+                return {"runtime_id": requested_runtime_id, "job_id": job_id, "state": "running"}
+
+            def get_content(self, requested_runtime_id, job_id, relative_path):
+                self.content_calls.append((requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"owned preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        owned_list_path = "/api/jobs/" + self.owned_job["id"] + "/previews"
         request = Request(
-            self.base + path,
-            headers=self.headers("GET", path, "member"),
+            self.base + owned_list_path,
+            headers=self.headers("GET", owned_list_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["previews"][0]["job_id"], self.owned_job["id"])
+
+        owned_status_path = owned_list_path + "/" + runtime_id
+        request = Request(
+            self.base + owned_status_path,
+            headers=self.headers("GET", owned_status_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.loads(response.read())["state"], "running")
+
+        owned_content_path = owned_status_path + "/content/index.html"
+        request = Request(
+            self.base + owned_content_path,
+            headers=self.headers("GET", owned_content_path, "member"),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["content_type"], "text/html")
+            self.assertEqual(
+                __import__("base64").b64decode(payload["body_base64"]),
+                b"owned preview",
+            )
+
+        foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/previews"
+        request = Request(
+            self.base + foreign_path,
+            headers=self.headers("GET", foreign_path, "member"),
         )
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=5)
@@ -452,6 +512,25 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
         finally:
             caught.exception.close()
+
+        foreign_status_path = foreign_path + "/" + runtime_id
+        request = Request(
+            self.base + foreign_status_path,
+            headers=self.headers("GET", foreign_status_path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        self.assertEqual(fake.status_calls, [(runtime_id, self.owned_job["id"])])
+        self.assertEqual(
+            fake.content_calls,
+            [(runtime_id, self.owned_job["id"], "index.html")],
+        )
 
     def test_member_job_logs_require_tenant_owned_parent_job(self):
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
