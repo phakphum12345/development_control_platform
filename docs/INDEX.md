@@ -224,3 +224,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-01B Store Inventory and Migration Gates](WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md) — source inventory and safe migration prerequisites; design evidence only, no live store migration.
 
 - [Application Control typed contract](../schemas/application-control.schema.json) — typed domain schema and validation tests; not runtime authorization or execution authority.
+
+- [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
