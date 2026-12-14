@@ -222,3 +222,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
 
 - [WSP-01B Store Inventory and Migration Gates](WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md) — source inventory and safe migration prerequisites; design evidence only, no live store migration.
+
+- [Application Control typed contract](../schemas/application-control.schema.json) — typed domain schema and validation tests; not runtime authorization or execution authority.
