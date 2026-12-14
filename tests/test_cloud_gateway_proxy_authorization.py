@@ -336,6 +336,96 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
         self.assertEqual(self.jobs.get(same_tenant_other_job["id"])["state"], "queued")
 
+    def _mark_job_failed(self, job_id):
+        with self.jobs.db() as db:
+            db.execute("UPDATE jobs SET state='failed' WHERE id=?", (job_id,))
+
+    def test_oidc_member_can_retry_own_failed_job(self):
+        self.tenant_role = "member"
+        self._mark_job_failed(self.owned_job["id"])
+        path = "/api/jobs/" + self.owned_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "queued")
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "queued")
+
+    def test_oidc_member_cannot_retry_foreign_tenant_job(self):
+        self.tenant_role = "member"
+        self._mark_job_failed(self.foreign_job["id"])
+        path = "/api/jobs/" + self.foreign_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "failed")
+
+    def test_oidc_member_cannot_retry_another_principals_tenant_job(self):
+        self.tenant_role = "member"
+        other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "c" * 40, "target": "test"},
+            "same-tenant-retry-0001", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        self._mark_job_failed(other_job["id"])
+        path = "/api/jobs/" + other_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(other_job["id"])["state"], "failed")
+
+    def test_oidc_tenant_admin_can_retry_tenant_shared_failed_job(self):
+        self.tenant_role = "tenant_admin"
+        other_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/shared", "commit_sha": "d" * 40, "target": "test"},
+            "tenant-admin-retry-01", tenant_id=self.tenant_id,
+            principal_id=self.other_principal_id,
+        )
+        self._mark_job_failed(other_job["id"])
+        path = "/api/jobs/" + other_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "queued")
+        self.assertEqual(self.jobs.get(other_job["id"])["state"], "queued")
+
+    def test_oidc_viewer_cannot_retry_failed_job(self):
+        self.tenant_role = "viewer"
+        self._mark_job_failed(self.owned_job["id"])
+        path = "/api/jobs/" + self.owned_job["id"] + "/retry"
+        request = Request(
+            self.base + path, data=b"", method="POST",
+            headers=self.headers("POST", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], "failed")
+
     def test_oidc_job_mutations_other_than_cancel_fail_closed(self):
         path = "/api/jobs"
         request = Request(
