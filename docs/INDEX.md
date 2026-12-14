@@ -220,3 +220,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
 - [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
 - [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
+
+- [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
