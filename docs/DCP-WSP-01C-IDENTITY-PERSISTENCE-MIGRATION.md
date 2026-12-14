@@ -50,7 +50,7 @@ The additive schema is proposed for the existing Gateway control-plane DB only a
 | Table | Key / constraints | Purpose |
 |---|---|---|
 | `identity_principals` | PK `principal_id`; UNIQUE `(issuer, subject)` | Stable local identity mapped to verified OIDC identity |
-| `identity_tenants` | PK `tenant_id`; CHECK tenant_type | Personal and organization tenant records |
+| `identity_tenants` | PK `tenant_id`; FK `owner_principal_id` to principals; CHECK tenant_type; UNIQUE partial index on personal owner | Personal and organization tenant records; personal rows require one owning principal |
 | `identity_memberships` | PK `membership_id`; UNIQUE `(tenant_id, principal_id)`; FK to principals/tenants | Tenant membership and least-privilege role |
 | `identity_sessions` | PK session hash; FK principal_id; unique session hash | Optional local session-to-principal index only if session lifecycle can be transactionally and operationally coordinated |
 | `dcp_identity_schema_migrations` | PK version; checksum; applied_at | Applied schema migration ledger; each migration checksum is verified before reuse |
@@ -59,7 +59,7 @@ The additive schema is proposed for the existing Gateway control-plane DB only a
 
 Membership roles are limited to tenant-scoped values such as `member`, `viewer`, `contributor`, `maintainer`, `tenant_admin`. Platform authority is a separate policy domain and is never encoded as a tenant membership role.
 
-A personal tenant must be unique per principal (enforce with a partial unique index where supported, or a deterministic provisioning transaction with a uniqueness constraint). An organization tenant may have many active memberships. Revocation must be represented as a state transition and take effect on the next authorization decision.
+For SQLite, `identity_tenants` must include nullable `owner_principal_id` referencing `identity_principals(principal_id)`. A `personal` row must have a non-null owner; an `organization` row must not use this field as its membership list. Enforce exactly one personal tenant per principal with `CREATE UNIQUE INDEX uq_identity_personal_tenant_owner ON identity_tenants(owner_principal_id) WHERE tenant_type = 'personal'`. This partial unique index is mandatory, not an optional optimization. Provisioning must use one transaction and, on a uniqueness conflict, re-read the existing personal tenant and verify its owner before continuing. An organization tenant may have many active memberships. Revocation must be represented as a state transition and take effect on the next authorization decision.
 
 ### 3.3 Session boundary
 
@@ -98,6 +98,7 @@ For each resource family, inventory every read, write, list, export, cancel, res
 ## 6. Migration mechanics
 
 Use additive, versioned, restart-safe migrations:
+- open each SQLite connection with `PRAGMA foreign_keys = ON` before beginning the migration transaction; immediately read `PRAGMA foreign_keys` and require the value `1`; fail closed before any schema/data write if enforcement is unavailable;
 - acquire the store's supported exclusive migration lock / transaction;
 - verify the expected prior schema version and database identity;
 - create new tables/indexes without dropping or rewriting existing tables;
@@ -131,10 +132,12 @@ Synthetic disposable SQLite fixtures only:
 - malformed/empty issuer or subject rejected;
 - forged principal, tenant, role and membership fields ignored;
 - disabled principal denied;
+- quarantined principal denied on every admission attempt (separate from the legacy-resource quarantine cases);
 - revoked membership not reactivated by login;
 - two principals cannot obtain the same personal tenant;
 - one principal may hold multiple explicit organization memberships;
-- membership uniqueness and FK violations fail closed;
+- membership uniqueness and FK violations fail closed on a fresh connection and after reopening the database;
+- every migration/runtime SQLite connection reports `PRAGMA foreign_keys = 1`; a deliberately orphaned membership insert is rejected;
 - interrupted migration reruns safely;
 - unknown/newer schema version stops without mutation;
 - migration checksum mismatch stops without mutation;
