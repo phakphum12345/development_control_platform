@@ -21,7 +21,9 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # Playwright's Firefox/WebKit install-deps must run on a supported Ubuntu LTS.
+    # ubuntu-latest moved to 26.04 (resolute), where the Microsoft apt source returns 403.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
