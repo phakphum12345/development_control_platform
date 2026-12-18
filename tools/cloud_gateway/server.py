@@ -56,6 +56,7 @@ from .terminal_execution_contract import TerminalContractError, validate_termina
 from .terminal_authorization import TerminalAuthorizationError, issue_terminal_grant
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
+from .authorization_audit_store import AuthorizationAuditStore
 
 
 class DisabledProvider:
@@ -289,9 +290,62 @@ def make_handler(
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
 
+        def record_artifact_authorization(
+            self, identity, *, resource_kind, resource_id, decision, reason_code,
+            route_template, http_status, resource_owner_verified,
+        ):
+            """Persist an OIDC artifact decision before protected store access."""
+            if identity_mode != "oidc":
+                return True
+            audit = getattr(service, "authorization_audit_store", None)
+            if not callable(getattr(audit, "append_decision", None)):
+                return False
+            verified_oidc = (
+                isinstance(identity, dict)
+                and identity.get("identity_version") == 2
+                and isinstance(identity.get("principal_id"), str)
+                and isinstance(identity.get("tenant_id"), str)
+            )
+            if verified_oidc:
+                actor = {
+                    "actor_kind": "principal",
+                    "actor_principal_id": identity["principal_id"],
+                    "issuer": identity.get("issuer"),
+                    "audience": identity.get("audience"),
+                    "tenant_scope": "tenant",
+                    "tenant_id": identity["tenant_id"],
+                }
+            else:
+                actor = {"actor_kind": "anonymous", "tenant_scope": "unresolved",
+                         "tenant_id": None, "issuer": None, "audience": None}
+            details = {"http_status": http_status,
+                       "resource_owner_verified": bool(resource_owner_verified),
+                       "capability": "artifacts.read"}
+            role = identity.get("tenant_role") if verified_oidc else None
+            if role in {"member", "viewer", "contributor", "maintainer", "tenant_admin", "owner", "operator"}:
+                details["membership_role"] = role
+            try:
+                audit.append_decision(
+                    **actor, resource_kind=resource_kind, resource_id=resource_id,
+                    action="artifacts.read", decision=decision, reason_code=reason_code,
+                    request_id=str(uuid.uuid4()), correlation_id=str(uuid.uuid4()),
+                    route_template=route_template, http_method=self.command,
+                    policy_version="dcp-authz-v1", details=details,
+                )
+                return True
+            except Exception:
+                return False
+
         def serve_artifact_download(self, artifact_id, head_only=False):
             identity = self.proxy_identity()
             if not identity:
+                if not self.record_artifact_authorization(
+                    None, resource_kind="artifact", resource_id=artifact_id,
+                    decision="deny", reason_code="session.required",
+                    route_template="/api/artifacts/{artifact_id}/download",
+                    http_status=401, resource_owner_verified=False,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 return self.send_json(401, {"error": "authenticated dashboard session required"})
             artifacts = self.artifact_store()
             if artifacts is None:
@@ -322,9 +376,30 @@ def make_handler(
                         return self.send_json(503, {"error": "job control plane unavailable"})
                     jobs.get_for_owner(metadata["job_id"], tenant_owner)
                 except ArtifactError:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="artifact", resource_id=artifact_id,
+                        decision="deny", reason_code="resource.not_found",
+                        route_template="/api/artifacts/{artifact_id}/download",
+                        http_status=404, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(404, {"error": "artifact not found"})
                 except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="artifact", resource_id=artifact_id,
+                        decision="deny", reason_code="resource.not_found_or_denied",
+                        route_template="/api/artifacts/{artifact_id}/download",
+                        http_status=404, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(404, {"error": "artifact not found"})
+                if not self.record_artifact_authorization(
+                    identity, resource_kind="artifact", resource_id=artifact_id,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/artifacts/{artifact_id}/download",
+                    http_status=200, resource_owner_verified=True,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
             elif identity.get("role") not in ("owner", "operator"):
                 return self.send_json(401, {"error": "authenticated dashboard session required"})
 
@@ -688,7 +763,15 @@ def make_handler(
                 })
             if path == "/api/jobs" or path.startswith("/api/jobs/"):
                 identity = self.proxy_identity()
+                artifact_list_route = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/artifacts", path)
                 if not identity:
+                    if artifact_list_route and not self.record_artifact_authorization(
+                        None, resource_kind="job", resource_id=artifact_list_route.group(1),
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/jobs/{job_id}/artifacts",
+                        http_status=401, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 tenant_owner = None
                 if identity.get("identity_version") == 2:
@@ -714,6 +797,13 @@ def make_handler(
                             identity["tenant_id"], identity["principal_id"]
                         )
                     except (KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                        if artifact_list_route and not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=artifact_list_route.group(1),
+                            decision="deny", reason_code="resource.not_found_or_denied",
+                            route_template="/api/jobs/{job_id}/artifacts",
+                            http_status=404, resource_owner_verified=False,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(404, {"error": "job not found"})
                 elif identity.get("role") not in ("owner", "operator"):
                     return self.send_json(403, {"error": "dashboard role required"})
@@ -819,7 +909,21 @@ def make_handler(
                             )
                             jobs.get_for_owner(job_id, tenant_owner)
                         except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/artifacts",
+                                http_status=404, resource_owner_verified=False,
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "artifact not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/artifacts",
+                            http_status=200, resource_owner_verified=True,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         artifacts = self.artifact_store()
                         if artifacts is None:
                             return self.send_json(503, {"error": "artifact storage unavailable"})
@@ -2356,17 +2460,22 @@ def main():
             raise SystemExit("DCP_TRUSTED_PROXY_MODE must be explicitly local-owner or oidc")
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
     edge_session_store = None
+    authorization_audit_store = None
     if identity_mode == "oidc":
         identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
         environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
         try:
+            identity_connection_factory = lambda: open_identity_database(identity_database)
             edge_session_store = EdgeSessionStore(
-                lambda: open_identity_database(identity_database),
+                identity_connection_factory,
                 environment_id,
                 int(os.getenv("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
             )
+            # Require the explicit offline audit migration; Gateway startup never
+            # creates or migrates the configured identity database.
+            authorization_audit_store = AuthorizationAuditStore(identity_connection_factory)
         except Exception as exc:
-            raise SystemExit("OIDC Gateway requires an existing, migrated canonical identity database and durable edge-session schema") from exc
+            raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session and authorization-audit schemas") from exc
     store = RunnerStore(database_path)
     jobs_store = JobStore(os.getenv("DCP_GATEWAY_JOBS_DATABASE", database_path + ".jobs"))
     try:
@@ -2432,6 +2541,7 @@ def main():
             raise SystemExit("DCP Document Workflow configuration is invalid") from exc
     service.job_store = jobs_store
     service.edge_session_store = edge_session_store
+    service.authorization_audit_store = authorization_audit_store
     service.preview_manager = None
     workspace_root = os.getenv("DCP_RUNNER_WORKSPACE_ROOT", "").strip()
     if workspace_root:
