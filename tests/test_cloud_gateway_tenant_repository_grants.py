@@ -4,6 +4,8 @@ from __future__ import annotations
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 
 from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
@@ -284,6 +286,69 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         self.assertEqual(first["grant_version"], second["grant_version"])
         event = self.audit.list_for_tenant(TENANT, limit=1)[0]
         self.assertEqual(event["reason_code"], "grant.already_revoked")
+
+    def test_revoke_vs_submission_reservation_race_is_serialized(self):
+        grant = self.grant()
+        barrier = Barrier(2)
+
+        def reserve():
+            barrier.wait(timeout=5)
+            try:
+                return ("reserved", self.reserve(now=NOW + 40))
+            except TenantRepositoryGrantDenied:
+                return ("denied", None)
+
+        def revoke():
+            barrier.wait(timeout=5)
+            try:
+                return ("revoked", self.revoke(grant["grant_id"], now=NOW + 40))
+            except TenantRepositoryGrantConflict:
+                return ("conflict", None)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reserve_future = pool.submit(reserve)
+            revoke_future = pool.submit(revoke)
+            reserve_result = reserve_future.result(timeout=10)
+            revoke_result = revoke_future.result(timeout=10)
+
+        self.assertIn(reserve_result[0], {"reserved", "denied"})
+        self.assertIn(revoke_result[0], {"revoked", "conflict"})
+        db = self.connect()
+        try:
+            current = db.execute(
+                "SELECT status FROM tenant_repository_grants WHERE grant_id=?",
+                (grant["grant_id"],),
+            ).fetchone()
+            active_reservations = db.execute(
+                """SELECT COUNT(*) FROM tenant_repository_grant_reservations
+                   WHERE grant_id=? AND status='reserved' AND expires_at>?""",
+                (grant["grant_id"], NOW + 40),
+            ).fetchone()[0]
+        finally:
+            db.close()
+
+        if reserve_result[0] == "reserved":
+            self.assertEqual(revoke_result[0], "conflict")
+            self.assertEqual(current["status"], "active")
+            self.assertEqual(active_reservations, 1)
+        else:
+            self.assertEqual(revoke_result[0], "revoked")
+            self.assertEqual(current["status"], "revoked")
+            self.assertEqual(active_reservations, 0)
+
+    def test_grant_persists_across_store_reconstruction(self):
+        grant = self.grant()
+        reopened = TenantRepositoryGrantStore(self.connect, self.audit)
+        listed = reopened.list_for_tenant(
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+            verified_audience=AUDIENCE,
+            tenant_id=TENANT,
+            now=NOW + 11,
+        )
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["grant_id"], grant["grant_id"])
+        self.assertEqual(listed[0]["grant_version"], grant["grant_version"])
 
     def test_expired_grant_and_expired_reservation_fail_closed(self):
         grant = self.grant(expires_at=NOW + 15)
