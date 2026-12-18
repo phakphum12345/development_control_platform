@@ -55,8 +55,6 @@ class RunnerLeaseConcurrencyTests(unittest.TestCase):
         started = threading.Event()
         release = threading.Event()
         stream = BlockingStream(b'concurrent artifact payload', started, release)
-        errors = []
-
         def upload():
             return self.artifacts.store(
                 self.jobs, job['id'], 'worker-one', first_generation,
