@@ -839,7 +839,18 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.headers.get("Content-Range"), "bytes 1-3/6")
             self.assertEqual(response.headers.get("Content-Length"), "3")
             self.assertEqual(response.read(), b"wne")
-        self.assertEqual(fake.open_calls, 2)
+
+        request = Request(self.base + path, headers={
+            **self.headers("GET", path, "member"), "Range": "bytes=0-1,3-4",
+        })
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 416)
+            self.assertEqual(caught.exception.headers.get("Content-Range"), "bytes */6")
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 3)
 
     def test_oidc_foreign_artifact_head_is_denied_before_open(self):
         artifact_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
