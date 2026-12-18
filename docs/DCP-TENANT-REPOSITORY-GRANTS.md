@@ -1,6 +1,6 @@
 # Tenant-to-GitHub Repository Grants
 
-**Status:** Grant foundation merged (#369); Gateway grant-route and OIDC job-submission integration merged (#371) to `main@77019b058d27f44cc849a9e7573b5190f451c675`. Post-merge Validate Control Plane is still running; #235/#236 adversarial and concurrency acceptance remain open.
+**Status:** Grant foundation merged (#369); Gateway grant-route and OIDC job-submission integration merged (#371) to `main@77019b058d27f44cc849a9e7573b5190f451c675`. Post-merge verification for #371 passed 4/4 main push workflows; #235/#236 adversarial and concurrency acceptance remain open.
 **Parent:** #234 WSP-03 Gateway and Local Auth Proxy authorization coverage.
 **Work item:** #368 WSP-03R canonical tenant-to-GitHub repository grants and revocation.
 **Parent program:** #230 DCP Master Delivery Program.
@@ -41,7 +41,7 @@ Live application of this extension is not part of this code change. It requires 
 
 ## Gateway integration — PR #371 merged to main (2026-12-18)
 
-The #370 branch now contains the production composition and HTTP integration candidate. It is not yet accepted or merged.
+PR #371 merged this production composition and HTTP integration into main at `77019b058d27f44cc849a9e7573b5190f451c675`.
 
 ### Tenant grant management routes
 
@@ -65,9 +65,9 @@ Once a reservation is acquired, the only protected operation performed before it
 
 ### Candidate validation scope
 
-The #370 integration tests now exercise a real ephemeral HTTP server and disposable SQLite identity, audit and grant stores, including grant/list/revoke, forged identities, cross-tenant non-disclosure, tenant-admin capability, missing schema, audit rollback, job submission with grant provenance, immutable commit mismatch, platform repository drift, audit outage, reservation completion failure, restart reconstruction and concurrent HTTP submit-versus-revoke fencing.
+PR #371's integration tests exercise a real ephemeral HTTP server and disposable SQLite identity, audit and grant stores, including grant/list/revoke, forged identities, cross-tenant non-disclosure, tenant-admin capability, missing schema, audit rollback, job submission with grant provenance, immutable commit mismatch, platform repository drift, audit outage, reservation completion failure, restart reconstruction and concurrent HTTP submit-versus-revoke fencing.
 
-This is still a PR candidate. Exact-head CI, security review and integration with the broader #235 adversarial and #236 revocation/concurrency acceptance remain required before the workstream is accepted. The tests do not prove live GitHub App credentials or an operator's production identity database; platform API responses are represented by a deterministic resolver fixture in the HTTP integration tests, while the GitHub App resolver itself has separate response-validation unit tests.
+PR #371 is merged and all four post-merge workflows are PASS. The full WSP-03 workstream is not yet accepted: the broader #235 adversarial route matrix, #236 revocation/concurrency acceptance, and #239 execution-time Runner grant/lease revalidation remain required. The tests do not prove live GitHub App credentials or an operator's production identity database; platform API responses are represented by a deterministic resolver fixture in the HTTP integration tests, while the GitHub App resolver itself has separate response-validation unit tests.
 
 ## Not enabled by this foundation
 
@@ -76,7 +76,7 @@ No production migration, tenant backfill, GitHub secret or credential change, re
 
 ## Post-merge acceptance boundary — 2026-12-19
 
-- PR #371 is merged. Its `Cross-platform Recovery Acceptance`, `Local-first Minimal Emulator` and `DCP CEEP Continuous Audit` post-merge workflows have completed SUCCESS; `Validate Control Plane` remains IN_PROGRESS at the latest recorded observation. Do not mark the workstream fully accepted until that final workflow succeeds.
+- PR #371 is merged. Its `Validate Control Plane`, `Cross-platform Recovery Acceptance`, `Local-first Minimal Emulator` and `DCP CEEP Continuous Audit` post-merge workflows all completed SUCCESS (4/4 PASS). This does not mark the full WSP-03 workstream complete.
 - PR #373 adds the remaining tenant-scoped `GET /api/jobs/{job_id}/events` route slice and is undergoing exact-head CI. It does not close the full #234 route matrix.
 - The PR #371 security review explicitly leaves live GitHub App/production identity-database acceptance outside CI. Runner execution must re-check current installation/repository availability and tenant grant/lease generation under #239.
 - #235 remains responsible for the broad adversarial two-tenant route matrix; #236 remains responsible for membership/grant revocation and lease/concurrency races. No production migration, live grant creation, credential change, Runner enrollment or provider activation is performed by these merges.
