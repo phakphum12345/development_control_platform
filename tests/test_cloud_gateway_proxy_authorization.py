@@ -775,6 +775,123 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.read(), b"owned!")
         self.assertEqual(fake.open_calls, 1)
 
+    def test_oidc_artifact_list_is_scoped_to_parent_job(self):
+        artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        class FakeArtifacts:
+            def __init__(self):
+                self.list_calls = []
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return [{"id": artifact_id, "job_id": job_id, "name": "owned.zip",
+                         "size": 6, "sha256": hashlib.sha256(b"owned!").hexdigest()}]
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+
+        path = "/api/jobs/" + self.owned_job["id"] + "/artifacts"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["artifacts"][0]["id"], artifact_id)
+        self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+
+        foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/artifacts"
+        request = Request(self.base + foreign_path, headers=self.headers("GET", foreign_path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+
+    def test_oidc_artifact_head_and_single_range_download(self):
+        artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        payload = b"owned!"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                return metadata, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, method="HEAD",
+                          headers=self.headers("HEAD", path, "member"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Length"), str(len(payload)))
+            self.assertEqual(response.headers.get("Accept-Ranges"), "bytes")
+            self.assertEqual(response.read(), b"")
+
+        request = Request(self.base + path, headers={
+            **self.headers("GET", path, "member"), "Range": "bytes=1-3",
+        })
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers.get("Content-Range"), "bytes 1-3/6")
+            self.assertEqual(response.headers.get("Content-Length"), "3")
+            self.assertEqual(response.read(), b"wne")
+
+        request = Request(self.base + path, headers={
+            **self.headers("GET", path, "member"), "Range": "bytes=0-1,3-4",
+        })
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 416)
+            self.assertEqual(caught.exception.headers.get("Content-Range"), "bytes */6")
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 3)
+
+    def test_oidc_foreign_artifact_head_is_denied_before_open(self):
+        artifact_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        payload = b"secret"
+        metadata = {
+            "id": artifact_id, "job_id": self.foreign_job["id"], "name": "private.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+            def get(self, requested_id):
+                return metadata, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, method="HEAD",
+                          headers=self.headers("HEAD", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
+        # The GET path is equally non-disclosing and must be denied before
+        # ArtifactStore.open can return or stream any bytes.
+        request = Request(self.base + path,
+                          headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):
             with self.subTest(host=host), self.assertRaisesRegex(ValueError, "IPv6"):
