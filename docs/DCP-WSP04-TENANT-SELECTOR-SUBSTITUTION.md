@@ -15,7 +15,7 @@ An OIDC request's principal and tenant scope are derived from the signed identit
 - Query selectors: `tenant_id`, `principal_id`, `owner_tenant_id` and `worker_id`.
 - Untrusted headers: `X-DCP-Tenant`, `X-DCP-Tenant-ID`, `X-DCP-Principal`, `X-DCP-Principal-ID`, `X-DCP-Actor-Principal-ID` and `X-DCP-Worker-ID`.
 
-The collection test proves the caller receives only its tenant's job and that the allow audit retains the server-resolved principal and tenant. The foreign-job logs test proves a selector-substitution attempt still returns a non-disclosing 404, records a deny audit for the actual signed principal/tenant, does not invoke the owner-scoped child-log query, and leaves the foreign job state unchanged.
+The collection test proves the caller receives only its tenant's job and that the allow audit retains the server-resolved principal and tenant. The foreign-job logs and events tests prove selector-substitution attempts still return non-disclosing 404 responses, record deny audits for the actual signed principal/tenant, do not invoke the owner-scoped child log/event query, and leave foreign job state unchanged. The events case also injects conflicting query selectors and signed-path-bound untrusted headers.
 
 The fixture uses temporary SQLite stores, a loopback HTTP server and synthetic identity/session records. No external GitHub/provider call, production database or host operation is used.
 
