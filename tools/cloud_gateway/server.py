@@ -637,11 +637,40 @@ def make_handler(
         def do_GET(self):
             path = urlparse(self.path).path
             if path == "/api/automation/tasks":
+                audit_fields = {
+                    "resource_kind": "automation_task_collection",
+                    "resource_id": "collection",
+                    "decision": "allow",
+                    "reason_code": "capability.granted",
+                    "route_template": "/api/automation/tasks",
+                    "http_status": 200,
+                    "resource_owner_verified": False,
+                    "action": "automation_tasks.read",
+                    "capability": "automation_tasks.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        resource_kind="automation_task_collection", resource_id="collection",
+                        route_template="/api/automation/tasks", http_status=401,
+                        resource_owner_verified=False, action="automation_tasks.read",
+                        capability="automation_tasks.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        resource_kind="automation_task_collection", resource_id="collection",
+                        route_template="/api/automation/tasks", http_status=403,
+                        resource_owner_verified=False, action="automation_tasks.read",
+                        capability="automation_tasks.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+                if not self.record_artifact_authorization(identity, **audit_fields):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 tasks = self.worker_task_store()
                 if tasks is None:
                     return self.send_json(503, {"error": "automation task store unavailable"})
@@ -655,11 +684,36 @@ def make_handler(
                 except Exception:
                     return self.send_json(503, {"error": "automation task read failed"})
             if path.startswith("/api/recon/"):
+                audit_fields = {
+                    "resource_kind": "recon_resource",
+                    "resource_id": path[len("/api/recon/"):],
+                    "route_template": "/api/recon/{resource_path}",
+                    "resource_owner_verified": False,
+                    "action": "recon.read",
+                    "capability": "recon.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                # Recon is a platform diagnostics integration; it is not a
+                # tenant-owned resource lookup.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 try:
                     payload = fetch_recon_resource(path)
                 except ReconAPIError as exc:
@@ -1189,6 +1243,14 @@ def make_handler(
             if path == "/api/runners":
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="runner_registry", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/runners", http_status=401,
+                        resource_owner_verified=False,
+                        action="runners.read", capability="runners.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 oidc_identity = identity.get("identity_version") == 2
                 allowed = identity.get("role") in ("owner", "operator")
@@ -1219,6 +1281,14 @@ def make_handler(
             if path == "/api/infrastructure/gates":
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="infrastructure_gates", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/infrastructure/gates", http_status=401,
+                        resource_owner_verified=False,
+                        action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 oidc_identity = identity.get("identity_version") == 2
                 allowed = identity.get("role") in ("owner", "operator")
@@ -1369,6 +1439,33 @@ def make_handler(
             if path.startswith("/api/"):
                 identity = self.proxy_identity()
                 if not identity:
+                    if (path == "/api/github/repositories"
+                            or path.startswith("/api/github/repositories/")):
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="github_repository_request",
+                            resource_id=None, decision="deny",
+                            reason_code="session.required",
+                            route_template="/api/github/repositories/{resource}",
+                            http_status=401, resource_owner_verified=False,
+                            action="github_repositories.read",
+                            capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                    elif (path in ("/api/cloud-runners/status", "/api/cloud-runners")
+                            or path.startswith("/api/cloud-runners/")):
+                        route = (
+                            "/api/cloud-runners/status" if path == "/api/cloud-runners/status"
+                            else "/api/cloud-runners" if path == "/api/cloud-runners"
+                            else "/api/cloud-runners/{runner_id}"
+                        )
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="cloud_runner_request", resource_id=None,
+                            decision="deny", reason_code="session.required",
+                            route_template=route, http_status=401,
+                            resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if path == "/api/auth/session":
                     return self.send_json(200, {
@@ -1377,6 +1474,15 @@ def make_handler(
                         "user": {"displayName": identity["subject"], "role": identity["role"]},
                     })
                 if path == "/api/github/repositories":
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="github_repository_catalog",
+                        resource_id="collection", decision="allow",
+                        reason_code="capability.granted",
+                        route_template="/api/github/repositories", http_status=200,
+                        resource_owner_verified=False,
+                        action="github_repositories.read", capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     try:
                         repositories = service.list_repositories()
                     except Exception:
@@ -1394,36 +1500,79 @@ def make_handler(
                         commit_sha = unquote(parts[3])
                         if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
                             return self.send_json(400, {"error": "commit SHA must be 40 hexadecimal characters"})
-                        try:
-                            project = service.inspect_repository_project(repository, commit_sha)
-                        except PermissionError:
-                            return self.send_json(403, {"error": "repository is not accessible"})
-                        except Exception:
-                            return self.send_json(503, {"error": "GitHub repository project inspection unavailable"})
-                        return self.send_json(200, project)
-                    if len(parts) == 4 and parts[2] == "commits":
+                        resource_kind = "github_repository_project"
+                        resource_id = repository + "@" + commit_sha.lower()
+                        route_template = "/api/github/repositories/{owner}/{repo}/projects/{commit_sha}"
+                        service_method = service.inspect_repository_project
+                    elif len(parts) == 4 and parts[2] == "commits":
                         commit_sha = unquote(parts[3])
                         if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
                             return self.send_json(400, {"error": "commit SHA must be 40 hexadecimal characters"})
-                        try:
-                            commit = service.resolve_repository_commit(repository, commit_sha)
-                        except PermissionError:
-                            return self.send_json(403, {"error": "repository is not accessible"})
-                        except Exception:
-                            return self.send_json(503, {"error": "GitHub commit verification unavailable"})
-                        return self.send_json(200, {"repository": repository, **commit})
-                    if len(parts) != 3 or parts[2] != "refs":
+                        resource_kind = "github_repository_commit"
+                        resource_id = repository + "@" + commit_sha.lower()
+                        route_template = "/api/github/repositories/{owner}/{repo}/commits/{commit_sha}"
+                        service_method = service.resolve_repository_commit
+                    elif len(parts) == 3 and parts[2] == "refs":
+                        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                        kinds = query.get("kind", ["branches"])
+                        if len(kinds) != 1 or kinds[0] not in ("branches", "tags"):
+                            return self.send_json(400, {"error": "kind must be branches or tags"})
+                        resource_kind = "github_repository_refs"
+                        resource_id = repository
+                        route_template = "/api/github/repositories/{owner}/{repo}/refs"
+                        service_method = None
+                    else:
                         return self.send_json(404, {"error": "not found"})
-                    query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-                    kinds = query.get("kind", ["branches"])
-                    if len(kinds) != 1 or kinds[0] not in ("branches", "tags"):
-                        return self.send_json(400, {"error": "kind must be branches or tags"})
+
+                    # The GitHub App repository allowlist is the current authority
+                    # for this platform catalog. It is not a verified tenant-owner
+                    # mapping, so audit the platform grant without claiming one.
+                    repository_authorizer = getattr(service, "repository_authorizer", None)
                     try:
+                        repository_allowed = (
+                            callable(repository_authorizer)
+                            and repository_authorizer(repository) is True
+                        )
+                    except Exception:
+                        repository_allowed = False
+                    if not repository_allowed:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="deny", reason_code="repository.access_denied",
+                            route_template=route_template, http_status=403,
+                            resource_owner_verified=False,
+                            action="github_repositories.read", capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(403, {"error": "repository is not accessible"})
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind=resource_kind, resource_id=resource_id,
+                        decision="allow", reason_code="repository.access_granted",
+                        route_template=route_template, http_status=200,
+                        resource_owner_verified=False,
+                        action="github_repositories.read", capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    try:
+                        if len(parts) == 4 and parts[2] == "projects":
+                            project = service.inspect_repository_project(repository, commit_sha)
+                            return self.send_json(200, project)
+                        if len(parts) == 4 and parts[2] == "commits":
+                            commit = service.resolve_repository_commit(repository, commit_sha)
+                            return self.send_json(200, {"repository": repository, **commit})
                         refs = service.list_repository_refs(repository, kinds[0])
                     except PermissionError:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="deny", reason_code="repository.access_revoked",
+                            route_template=route_template, http_status=403,
+                            resource_owner_verified=False,
+                            action="github_repositories.read", capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(403, {"error": "repository is not accessible"})
                     except Exception:
-                        return self.send_json(503, {"error": "GitHub repository refs unavailable"})
+                        return self.send_json(503, {"error": "GitHub repository source unavailable"})
                     return self.send_json(200, {"repository": repository, "kind": kinds[0], "refs": refs})
                 cloud_runner_read = (
                     path in ("/api/cloud-runners/status", "/api/cloud-runners")

@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -270,6 +271,190 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 hashlib.sha256,
             ).hexdigest()
         return result
+
+    def test_oidc_automation_task_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeWorkerTaskStore:
+            def list_recent(inner_self, limit):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "automation_tasks.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append(limit)
+                return [{"task_id": "task-1"}]
+
+        self.service.worker_task_store = FakeWorkerTaskStore()
+        path = "/api/automation/tasks"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read())
+            self.assertFalse(payload["execution_enabled"])
+            self.assertEqual(payload["tasks"][0]["task_id"], "task-1")
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "automation_task_collection")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [200])
+
+    def test_oidc_automation_task_read_fails_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.worker_task_store = type(
+            "FakeWorkerTaskStore", (), {"list_recent": lambda inner_self, limit: calls.append(limit) or []}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/automation/tasks"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_recon_reads_audit_before_external_fetch(self):
+        self.edge_sessions.platform_role = "owner"
+        path = "/api/recon/status"
+        def fetch(path_value):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "recon.read")
+            self.assertEqual(event["decision"], "allow")
+            return {"resource": path_value}
+        with patch("tools.cloud_gateway.server.fetch_recon_resource", side_effect=fetch) as mocked:
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read())["resource"], path)
+            mocked.assert_called_once_with(path)
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "recon_resource")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_recon_reads_fail_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/recon/status"
+        with patch("tools.cloud_gateway.server.fetch_recon_resource") as mocked:
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            mocked.assert_not_called()
+
+    def test_oidc_github_repository_reads_audit_before_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        repository = "owner/private"
+        self.service.repository_authorizer = lambda requested: requested == repository
+
+        def list_refs(requested, kind):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "github_repositories.read")
+            self.assertEqual(event["decision"], "allow")
+            calls.append((requested, kind))
+            return ["main"]
+
+        self.service.list_repository_refs = list_refs
+        path = "/api/github/repositories/owner/private/refs"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["refs"], ["main"])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "github_repository_refs")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [(repository, "branches")])
+
+    def test_oidc_github_repository_denial_is_audited_before_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.repository_authorizer = lambda requested: False
+        self.service.list_repository_refs = lambda *args: calls.append(args) or []
+        path = "/api/github/repositories/foreign/private/refs"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "github_repositories.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "repository.access_denied")
+        self.assertEqual(calls, [])
+
+    def test_oidc_anonymous_runner_gate_and_cloud_runner_reads_are_audited(self):
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, expected_action in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 401)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["actor_kind"], "anonymous")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["action"], expected_action)
+
+    def test_oidc_anonymous_platform_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.service.authorization_audit_store.fail_writes = True
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, _ in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+
+    def test_oidc_github_repository_anonymous_read_denial_is_audited(self):
+        path = "/api/github/repositories"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+        self.assertEqual(event["action"], "github_repositories.read")
+
+    def test_oidc_github_repository_catalog_read_fails_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.list_repositories = lambda: calls.append("catalog") or []
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/github/repositories"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
 
     def test_oidc_infrastructure_reads_audit_before_store_access(self):
         self.edge_sessions.platform_role = "owner"
