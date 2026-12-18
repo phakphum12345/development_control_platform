@@ -138,6 +138,20 @@ class WorkerTaskStore:
                 "CREATE INDEX IF NOT EXISTS automation_tasks_retry_idx "
                 "ON automation_tasks(state,retry_after,created_at)"
             )
+            if db.execute("SELECT COUNT(*) FROM automation_task_audit").fetchone()[0] == 0:
+                legacy_events = db.execute(
+                    "SELECT * FROM automation_task_events ORDER BY id"
+                ).fetchall()
+                for legacy in legacy_events:
+                    detail = json.loads(legacy["detail"])
+                    generation = detail.get("lease_generation", 0) if isinstance(detail, dict) else 0
+                    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+                        generation = 0
+                    WorkerTaskStore._append_audit(
+                        db, legacy["task_id"], legacy["event"], legacy["detail"],
+                        legacy["created_at"], lease_generation=generation,
+                    )
+                WorkerTaskStore._verify_audit_chain(db)
 
     @staticmethod
     def _decode(row):
@@ -181,14 +195,7 @@ class WorkerTaskStore:
             previous = row["event_hash"]
 
     @staticmethod
-    def _event(db, task_id, event, detail=None):
-        encoded = _canonical(detail or {})
-        created = _now().isoformat()
-        db.execute(
-            "INSERT INTO automation_task_events(task_id,event,detail,created_at) VALUES(?,?,?,?)",
-            (task_id, event, encoded, created),
-        )
-        WorkerTaskStore._verify_audit_chain(db)
+    def _append_audit(db, task_id, event, encoded, created, *, lease_generation=None):
         task = db.execute(
             """SELECT origin_delivery_id,origin_actor_id,origin_actor_login,
                       policy_version,source_sha,lease_generation
@@ -202,13 +209,14 @@ class WorkerTaskStore:
         ).fetchone()
         previous = last["event_hash"] if last else "0" * 64
         audit_id = db.execute("SELECT COALESCE(MAX(id),0)+1 FROM automation_task_audit").fetchone()[0]
+        generation = task["lease_generation"] if lease_generation is None else lease_generation
         material = {
             "id": audit_id, "task_id": task_id, "event": event, "detail": encoded,
             "created_at": created, "origin_delivery_id": task["origin_delivery_id"],
             "origin_actor_id": task["origin_actor_id"],
             "origin_actor_login": task["origin_actor_login"],
             "policy_version": task["policy_version"], "source_sha": task["source_sha"],
-            "lease_generation": task["lease_generation"], "prev_hash": previous,
+            "lease_generation": generation, "prev_hash": previous,
         }
         digest = hashlib.sha256(_canonical(material).encode("utf-8")).hexdigest()
         db.execute(
@@ -218,8 +226,19 @@ class WorkerTaskStore:
             ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (audit_id, task_id, event, encoded, created, task["origin_delivery_id"],
              task["origin_actor_id"], task["origin_actor_login"], task["policy_version"],
-             task["source_sha"], task["lease_generation"], previous, digest),
+             task["source_sha"], generation, previous, digest),
         )
+
+    @staticmethod
+    def _event(db, task_id, event, detail=None):
+        encoded = _canonical(detail or {})
+        created = _now().isoformat()
+        db.execute(
+            "INSERT INTO automation_task_events(task_id,event,detail,created_at) VALUES(?,?,?,?)",
+            (task_id, event, encoded, created),
+        )
+        WorkerTaskStore._verify_audit_chain(db)
+        WorkerTaskStore._append_audit(db, task_id, event, encoded, created)
 
     def enqueue(self, queue: dict[str, Any], *, repository: str,
                 source_sha: str, policy_version: str = "dcp-worker-durable-v1",
