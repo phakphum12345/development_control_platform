@@ -28,7 +28,7 @@ DCP already has a scheduled, read-only controller that inventories open Issues, 
 The next capability is a separately governed worker that can react to GitHub events, preserve durable task state, and—only after explicit approval gates—perform bounded work on isolated branches.
 
 Non-goals:
-- Replacing DCP-CEEP, GitHub branch protection, independent review, or human merge authority.
+- Replacing DCP-CEEP or GitHub branch protection. Reviewer approval is required only where effective repository rules or a specific documented security-sensitive policy requires it; it is not a universal merge gate.
 - Autonomous approval, review-thread resolution, or merge.
 - Direct writes to `main`, force-push, branch-protection bypass, or permission escalation.
 - Production database/schema changes, secret changes, cloud provisioning/deployment, Runner enrollment, or enabling Terminal execution.
@@ -46,7 +46,7 @@ Non-goals:
 | Isolated executor | Run allowlisted tools in disposable workspaces | No ambient credentials; network restricted |
 | GitHub adapter | Create/update isolated branch and draft PR after Phase 2 approval | Short-lived, narrowly scoped installation token |
 | Evidence collector | Bind source SHA, patch, tests, artifacts, review and merge metadata | Append-only evidence |
-| Human approval gate | Authorize elevated actions and merge readiness | Human authority; never inferred from model confidence |
+| Owner authorization policy | Enforce explicit authorization for elevated/sensitive actions and apply the user's standing routine-merge authorization | Authorization is external to model confidence; do not require repeated approval for routine PRs once actual merge gates pass |
 
 The queue planner and worker must remain separate deployable capabilities. A failure or compromise in the planner must not grant execution authority.
 
@@ -111,7 +111,7 @@ PATCHING
 TESTING
   -> FAILED | REVIEW_REQUIRED
 REVIEW_REQUIRED
-  -> APPROVED_TO_MERGE (human approval only)
+  -> APPROVED_TO_MERGE (effective repository rules + recorded Owner authorization)
   -> CANCELLED
 APPROVED_TO_MERGE
   -> MERGED (existing GitHub protection and expected-head gate)
@@ -119,7 +119,7 @@ MERGED
   -> VERIFIED | POST_MERGE_FAILURE
 ```
 
-Terminal or operator-visible states include BLOCKED, FAILED, CANCELLED, VERIFIED, and POST_MERGE_FAILURE. A worker must never transition itself into APPROVED_TO_MERGE. Model output, passing tests, a green check, or an issue label cannot substitute for human approval.
+Terminal or operator-visible states include BLOCKED, FAILED, CANCELLED, VERIFIED, and POST_MERGE_FAILURE. A worker must never fabricate an approval or grant itself authority. Model output, passing tests, a green check, or an issue label cannot substitute for applicable authorization. The user's standing authorization may be applied to routine PR merges once the central DCP-CEEP and effective branch-protection gates pass; do not request a separate human approval for every routine merge. New sensitive actions or policy changes still require the specific Owner authorization they call for.
 
 Every transition records:
 - Prior and next state.
@@ -202,7 +202,7 @@ Controls:
 4. Do not allow untrusted content to choose credentials, tools, repositories, branches, or approval targets.
 5. Require explicit allowlisted path sets and deny sensitive paths by default.
 6. Scan proposed diffs for secrets, permission changes, workflow privilege escalation and protected-file modifications.
-7. Require independent review for security-sensitive code and all changes outside low-risk documentation/test scopes.
+7. Apply independent review to security-sensitive code only when required by effective repository rules or a specific documented Work Package policy; do not treat it as a universal PR merge prerequisite.
 8. Preserve adversarial fixtures covering malicious issue text, PR comments, README instructions, test output and artifact metadata.
 
 ## 9. Provenance and audit evidence
@@ -261,10 +261,10 @@ On cancellation or failure:
 - Adversarial tests for prompt injection and credential exfiltration.
 
 ### Phase 3 — human-gated merge and verification
-- Human approval is recorded outside the worker's control.
+- The applicable Owner authorization is recorded outside the worker's control; the user's standing authorization covers routine PR merges once the actual gates pass.
 - Exact current-head required checks pass.
-- Independent review and all review threads handled.
-- H3 authority, provenance and policy audit pass.
+- Actionable review threads are handled; reviewer approval is required only if effective repository rules or a specific documented Work Package policy requires it.
+- H3 authority/provenance/policy checks apply only where a concrete Work Package acceptance contract defines them; H3 is not a universal independent-review or merge-approval requirement.
 - Merge through normal repository protections with expected-head SHA.
 - Verify merge commit and post-merge main workflows.
 
