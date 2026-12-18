@@ -2056,7 +2056,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(event["reason_code"], "capability.granted")
             self.assertEqual(event["route_template"], "/api/jobs")
             self.assertEqual(event["tenant_id"], self.tenant_id)
-            self.assertFalse(event["details"]["resource_owner_verified"])
+            self.assertTrue(event["details"]["resource_owner_verified"])
             calls.append(event)
             return original_create(*args, **kwargs)
 
@@ -2239,7 +2239,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(len(self.jobs.list_recent()), 2)
 
     def test_oidc_job_submission_requires_tenant_repository_authority(self):
-        self.service.tenant_repository_authorizer = lambda identity, repository: False
+        self.service.tenant_repository_grant_store.allow = False
         path = "/api/jobs"
         payload = {
             "repository": "other/private",
