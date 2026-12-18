@@ -2673,47 +2673,68 @@ def make_handler(
                                 resource_tenant_id=identity["tenant_id"],
                             )
                         except TenantAuthorizationDenied:
-                            if not record_job_submission(
-                                "deny", "capability.denied", 404
-                            ):
+                            if not record_job_submission("deny", "capability.denied", 404):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "not found"})
+
+                        reservation = None
+                        grant_store = getattr(service, "tenant_repository_grant_store", None)
+                        repository_identity_resolver = getattr(
+                            service, "repository_identity_resolver", None
+                        )
                         try:
                             payload = self.body()
                             if payload.get("source_type", "github") != "github":
-                                if not record_job_submission(
-                                    "deny", "source_type.unsupported", 404
-                                ):
+                                if not record_job_submission("deny", "source_type.unsupported", 404):
                                     return self.send_json(503, {"error": "authorization audit unavailable"})
                                 return self.send_json(404, {"error": "not found"})
                             repository = payload.get("repository")
-                            tenant_authorizer = getattr(
-                                service, "tenant_repository_authorizer", None
-                            )
-                            if not callable(tenant_authorizer):
+                            if not isinstance(repository, str) or not repository:
+                                if not record_job_submission("deny", "repository.invalid", 404):
+                                    return self.send_json(503, {"error": "authorization audit unavailable"})
+                                return self.send_json(404, {"error": "repository not found"})
+                            if grant_store is None or not callable(repository_identity_resolver):
                                 if not record_job_submission(
-                                    "deny", "repository.authorization_unavailable", 503
+                                    "deny", "repository.grant_authority_unavailable", 503
                                 ):
                                     return self.send_json(503, {"error": "authorization audit unavailable"})
                                 return self.send_json(
-                                    503, {"error": "tenant repository authorization unavailable"}
+                                    503, {"error": "tenant repository grant authority unavailable"}
                                 )
+
+                            # Resolve the platform installation and immutable repository
+                            # identity before entering the submission reservation. This
+                            # is the only external GitHub metadata call in this route.
                             try:
-                                allowed = tenant_authorizer(identity, repository)
+                                repository_identity = repository_identity_resolver(
+                                    repository, refresh=True
+                                )
                             except Exception:
                                 if not record_job_submission(
-                                    "deny", "repository.authorization_unavailable", 503
+                                    "deny", "repository.identity_unavailable", 503
                                 ):
                                     return self.send_json(503, {"error": "authorization audit unavailable"})
                                 return self.send_json(
                                     503, {"error": "repository access could not be verified"}
                                 )
-                            if allowed is not True:
+                            if (
+                                not isinstance(repository_identity, dict)
+                                or repository_identity.get("private") is not True
+                                or isinstance(repository_identity.get("installation_id"), bool)
+                                or not isinstance(repository_identity.get("installation_id"), int)
+                                or repository_identity.get("installation_id") < 1
+                                or isinstance(repository_identity.get("repository_id"), bool)
+                                or not isinstance(repository_identity.get("repository_id"), int)
+                                or repository_identity.get("repository_id") < 1
+                                or not isinstance(repository_identity.get("full_name"), str)
+                                or repository_identity["full_name"].lower() != repository.lower()
+                            ):
                                 if not record_job_submission(
-                                    "deny", "repository.not_authorized", 404
+                                    "deny", "repository.identity_mismatch", 404
                                 ):
                                     return self.send_json(503, {"error": "authorization audit unavailable"})
                                 return self.send_json(404, {"error": "repository not found"})
+
                             resolver = getattr(service, "repository_commit_resolver", None)
                             if not callable(resolver):
                                 if not record_job_submission(
@@ -2742,31 +2763,76 @@ def make_handler(
                                 ):
                                     return self.send_json(503, {"error": "authorization audit unavailable"})
                                 return self.send_json(404, {"error": "repository revision not found"})
-                            # Persist the authorization decision before the JobStore
-                            # write. Audit loss therefore cannot leave an untracked job.
-                            if not record_job_submission(
-                                "allow", "capability.granted"
-                            ):
-                                return self.send_json(503, {"error": "authorization audit unavailable"})
-                            row, created = jobs.create(
-                                payload,
-                                self.headers.get("Idempotency-Key", ""),
-                                owner=tenant_owner,
-                                event_detail={
-                                    "actor_principal_id": identity["principal_id"],
-                                    "issuer": identity["issuer"],
-                                    "audience": identity["audience"],
-                                    "tenant_id": identity["tenant_id"],
-                                    "action": "jobs.submit",
-                                    "correlation_id": str(uuid.uuid4()),
-                                },
+
+                            # The grant store re-reads active membership, requires the
+                            # exact tenant+installation+repository/action grant, and
+                            # durably audits/reserves it in one SQLite transaction.
+                            # No external network call is performed after this point.
+                            reservation = grant_store.reserve_submission(
+                                verified_issuer=identity["issuer"],
+                                verified_subject=identity["subject"],
+                                verified_audience=identity["audience"],
+                                tenant_id=identity["tenant_id"],
+                                installation_id=repository_identity["installation_id"],
+                                repository_id=repository_identity["repository_id"],
+                                action="jobs.submit",
+                                platform_repository_verified=True,
+                                now=int(time.time()),
                             )
+                            try:
+                                row, created = jobs.create(
+                                    payload,
+                                    self.headers.get("Idempotency-Key", ""),
+                                    owner=tenant_owner,
+                                    event_detail={
+                                        "actor_principal_id": identity["principal_id"],
+                                        "issuer": identity["issuer"],
+                                        "audience": identity["audience"],
+                                        "tenant_id": identity["tenant_id"],
+                                        "action": "jobs.submit",
+                                        "repository_id": repository_identity["repository_id"],
+                                        "installation_id": repository_identity["installation_id"],
+                                        "grant_id": reservation["grant_id"],
+                                        "grant_version": reservation["grant_version"],
+                                        "correlation_id": str(uuid.uuid4()),
+                                    },
+                                )
+                            except Exception:
+                                try:
+                                    grant_store.finish_submission(
+                                        reservation_id=reservation["reservation_id"],
+                                        now=int(time.time()),
+                                        completed=False,
+                                    )
+                                except Exception:
+                                    # The reservation remains bounded by expiry and
+                                    # continues to fence revocation until reconciliation.
+                                    pass
+                                raise
+                            try:
+                                grant_store.finish_submission(
+                                    reservation_id=reservation["reservation_id"],
+                                    now=int(time.time()),
+                                    completed=True,
+                                )
+                            except Exception:
+                                # The job row is already durable and authorized by the
+                                # persisted reservation. Keep the response idempotent;
+                                # an unclosed reservation expires and blocks revoke only
+                                # until its bounded lease expires.
+                                pass
                             return self.send_json(
                                 202 if created else 200, self.public_job(row)
                             )
+                        except TenantRepositoryGrantDenied:
+                            return self.send_json(404, {"error": "repository not found"})
+                        except TenantRepositoryGrantConflict:
+                            return self.send_json(409, {"error": "repository grant is in use"})
+                        except TenantRepositoryGrantError:
+                            return self.send_json(503, {"error": "tenant repository authorization unavailable"})
                         except JobConflict as exc:
                             return self.send_json(409, {"error": str(exc)})
-                        except (TypeError, ValueError) as exc:
+                        except (TypeError, ValueError, KeyError) as exc:
                             return self.send_json(400, {"error": str(exc)})
                         except Exception:
                             return self.send_json(503, {"error": "job submission unavailable"})
