@@ -753,12 +753,60 @@ def make_handler(
                     return self.send_json(exc.status_code, {"error": str(exc)})
                 except Exception:
                     return self.send_json(503, {"error": "Document Workflow read failed"})
-            if path == "/api/local-projects" or path.startswith("/api/local-projects/"):
+            local_project_match = re.fullmatch(
+                r"/api/local-projects/([0-9a-f-]{36})", path
+            )
+            if path in ("/api/local-projects", "/api/local-projects/roots") or local_project_match:
+                if path == "/api/local-projects":
+                    resource_kind = "local_project_collection"
+                    resource_id = "collection"
+                    route_template = "/api/local-projects"
+                elif path == "/api/local-projects/roots":
+                    resource_kind = "local_project_roots"
+                    resource_id = "roots"
+                    route_template = "/api/local-projects/roots"
+                else:
+                    resource_kind = "local_project"
+                    resource_id = local_project_match.group(1)
+                    route_template = "/api/local-projects/{project_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "local_projects.read",
+                    "capability": "local_projects.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # The Local Project Registry is host-local and is not currently
+                # bound to a verified tenant owner. A platform OIDC role cannot
+                # authorize reads of host-local project metadata or root paths.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Local Project tenant ownership is not verified"
+                    })
+
                 registry = self.local_project_registry()
                 if registry is None:
                     return self.send_json(503, {"error": "Local Project Registry unavailable"})
@@ -778,11 +826,8 @@ def make_handler(
                                 for row in registry.list_roots()
                             ]
                         })
-                    parts = path[len("/api/local-projects/"):].split("/")
-                    if len(parts) != 1 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
-                        return self.send_json(404, {"error": "not found"})
                     return self.send_json(
-                        200, self.public_local_project(registry.get_project(parts[0]))
+                        200, self.public_local_project(registry.get_project(local_project_match.group(1)))
                     )
                 except LocalProjectError:
                     return self.send_json(404, {"error": "local project not found or invalid"})
