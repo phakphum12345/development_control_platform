@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -153,6 +154,18 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                     caught.exception.close()
 
 
+class FakeAuthorizationAuditStore:
+    def __init__(self):
+        self.events = []
+        self.fail_writes = False
+
+    def append_decision(self, **event):
+        if self.fail_writes:
+            raise RuntimeError("simulated audit outage")
+        self.events.append(dict(event))
+        return dict(event)
+
+
 class ProxyReadAuthorizationTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
@@ -192,6 +205,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         )
         self_outer = self
         class TestEdgeSessionStore:
+            platform_role = "member"
             def get_session(self, session_id, issuer, audience, subject, now):
                 if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
                     return None
@@ -199,11 +213,13 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     "issuer": issuer, "audience": audience, "subject": subject,
                     "principal_id": principal_id, "tenant_id": tenant_id,
                     "membership_id": "55555555-5555-4555-8555-555555555555",
-                    "platform_role": "member",
+                    "platform_role": self.platform_role,
                     "tenant_role": self_outer.tenant_role,
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
-        service.edge_session_store = TestEdgeSessionStore()
+        self.edge_sessions = TestEdgeSessionStore()
+        service.edge_session_store = self.edge_sessions
+        service.authorization_audit_store = FakeAuthorizationAuditStore()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
@@ -256,6 +272,836 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_document_workflow_mutations_fail_closed_without_tenant_project_ownership(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.document_workflow_store = None
+        grant_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        proposal_id = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+        cases = (
+            ("/api/document-workflow/grants", "document_workflow.grant"),
+            ("/api/document-workflow/grants/" + grant_id + "/revoke", "document_workflow.revoke"),
+            ("/api/document-workflow/proposals", "document_workflow.propose"),
+            ("/api/document-workflow/proposals/" + proposal_id + "/approve", "document_workflow.approve"),
+        )
+        for path, expected_action in cases:
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], expected_action)
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_terminal_authorization_and_grant_revocation_fail_closed(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.terminal_grant_store = None
+        self.service.local_project_registry = None
+        grant_id = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        cases = (
+            ("/api/terminal/authorize", "terminal_authorization.issue",
+             "resource.tenant_owner_unverified", 503),
+            ("/api/terminal/grants/" + grant_id + "/revoke", "terminal_grants.revoke",
+             "resource.tenant_owner_unverified", 503),
+        )
+        for path, expected_action, expected_reason, expected_status in cases:
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, expected_status)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], expected_action)
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], expected_reason)
+
+    def test_oidc_terminal_job_submission_remains_disabled_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.job_store = None
+        self.service.terminal_grant_store = None
+        self.service.local_project_registry = None
+        path = "/api/terminal/jobs"
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "terminal-safe-key-123"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 409)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "terminal_jobs.submit")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "terminal.os_isolation_unverified")
+
+    def test_oidc_automation_plan_audits_before_verification_and_enqueue(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeWorkerTaskStore:
+            def enqueue(inner_self, queue, repository, source_sha):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "automation_tasks.plan")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append((queue, repository, source_sha))
+                return [{"task_id": "planned-1"}]
+
+        self.service.worker_task_store = FakeWorkerTaskStore()
+        path = "/api/automation/tasks/plan"
+        body = json.dumps({"source_sha": "a" * 40, "queue": {"tasks": []}}).encode()
+        def verify(queue, source_sha, repository):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "automation_tasks.plan")
+            self.assertEqual(event["decision"], "allow")
+            return {"verified": True}
+        with patch("tools.cloud_gateway.server.verify_playlist_queue", side_effect=verify) as mocked:
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                payload = json.loads(response.read())
+                self.assertFalse(payload["execution_enabled"])
+                self.assertEqual(payload["accepted"], 1)
+            mocked.assert_called_once()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["action"], "automation_tasks.plan")
+
+    def test_oidc_automation_plan_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.worker_task_store = type(
+            "FakeWorkerTaskStore", (), {"enqueue": lambda inner_self, *args, **kwargs: calls.append(args)}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/automation/tasks/plan"
+        body = json.dumps({"source_sha": "a" * 40, "queue": {"tasks": []}}).encode()
+        with patch("tools.cloud_gateway.server.verify_playlist_queue") as mocked:
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            mocked.assert_not_called()
+        self.assertEqual(calls, [])
+
+    def test_oidc_automation_plan_audits_anonymous_and_role_denials(self):
+        path = "/api/automation/tasks/plan"
+        request = Request(self.base + path, data=b"{}", method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["action"], "automation_tasks.plan")
+        self.assertEqual(event["reason_code"], "session.required")
+
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "member", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+    def test_oidc_terminal_command_preview_audits_before_template_resolution(self):
+        self.edge_sessions.platform_role = "owner"
+        path = "/api/terminal/commands/preview"
+        body = json.dumps({"template_id": "safe-template", "parameters": {}}).encode()
+        def validate(payload):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "terminal_commands.preview")
+            self.assertEqual(event["decision"], "allow")
+            return "safe-template", {}
+        with patch("tools.cloud_gateway.server.validate_preview_payload", side_effect=validate):
+            with patch("tools.cloud_gateway.server.preview_terminal_template",
+                       return_value={"execution_enabled": False, "command_preview": ["echo", "safe"]}) as preview:
+                request = Request(
+                    self.base + path, data=body, method="POST",
+                    headers={**self.headers("POST", path, "owner", include_csrf=True),
+                             "Content-Type": "application/json"},
+                )
+                with urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    payload = json.loads(response.read())
+                    self.assertFalse(payload["execution_enabled"])
+                preview.assert_called_once_with("safe-template", {})
+
+    def test_oidc_terminal_command_preview_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/terminal/commands/preview"
+        body = json.dumps({"template_id": "safe-template", "parameters": {}}).encode()
+        with patch("tools.cloud_gateway.server.validate_preview_payload") as validate:
+            with patch("tools.cloud_gateway.server.preview_terminal_template") as preview:
+                request = Request(
+                    self.base + path, data=body, method="POST",
+                    headers={**self.headers("POST", path, "owner", include_csrf=True),
+                             "Content-Type": "application/json"},
+                )
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(request, timeout=5)
+                try:
+                    self.assertEqual(caught.exception.code, 503)
+                finally:
+                    caught.exception.close()
+                validate.assert_not_called()
+                preview.assert_not_called()
+
+    def test_oidc_terminal_command_preview_audits_anonymous_denial(self):
+        path = "/api/terminal/commands/preview"
+        request = Request(self.base + path, data=b"{}", method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["action"], "terminal_commands.preview")
+        self.assertEqual(event["reason_code"], "session.required")
+
+    def test_oidc_automation_task_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeWorkerTaskStore:
+            def list_recent(inner_self, limit):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "automation_tasks.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append(limit)
+                return [{"task_id": "task-1"}]
+
+        self.service.worker_task_store = FakeWorkerTaskStore()
+        path = "/api/automation/tasks"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read())
+            self.assertFalse(payload["execution_enabled"])
+            self.assertEqual(payload["tasks"][0]["task_id"], "task-1")
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "automation_task_collection")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [200])
+
+    def test_oidc_automation_task_read_fails_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.worker_task_store = type(
+            "FakeWorkerTaskStore", (), {"list_recent": lambda inner_self, limit: calls.append(limit) or []}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/automation/tasks"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_recon_reads_audit_before_external_fetch(self):
+        self.edge_sessions.platform_role = "owner"
+        path = "/api/recon/status"
+        def fetch(path_value):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "recon.read")
+            self.assertEqual(event["decision"], "allow")
+            return {"resource": path_value}
+        with patch("tools.cloud_gateway.server.fetch_recon_resource", side_effect=fetch) as mocked:
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read())["resource"], path)
+            mocked.assert_called_once_with(path)
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "recon_resource")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_recon_reads_fail_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/recon/status"
+        with patch("tools.cloud_gateway.server.fetch_recon_resource") as mocked:
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            mocked.assert_not_called()
+
+    def test_oidc_github_repository_reads_audit_before_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        repository = "owner/private"
+        self.service.repository_authorizer = lambda requested: requested == repository
+
+        def list_refs(requested, kind):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "github_repositories.read")
+            self.assertEqual(event["decision"], "allow")
+            calls.append((requested, kind))
+            return ["main"]
+
+        self.service.list_repository_refs = list_refs
+        path = "/api/github/repositories/owner/private/refs"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["refs"], ["main"])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "github_repository_refs")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [(repository, "branches")])
+
+    def test_oidc_github_repository_denial_is_audited_before_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.repository_authorizer = lambda requested: False
+        self.service.list_repository_refs = lambda *args: calls.append(args) or []
+        path = "/api/github/repositories/foreign/private/refs"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "github_repositories.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "repository.access_denied")
+        self.assertEqual(calls, [])
+
+    def test_oidc_anonymous_runner_gate_and_cloud_runner_reads_are_audited(self):
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, expected_action in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 401)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["actor_kind"], "anonymous")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["action"], expected_action)
+
+    def test_oidc_anonymous_platform_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.service.authorization_audit_store.fail_writes = True
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, _ in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+
+    def test_oidc_github_repository_anonymous_read_denial_is_audited(self):
+        path = "/api/github/repositories"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+        self.assertEqual(event["action"], "github_repositories.read")
+
+    def test_oidc_github_repository_catalog_read_fails_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.list_repositories = lambda: calls.append("catalog") or []
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/github/repositories"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_infrastructure_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        resource_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        self_outer = self
+
+        class FakeInfrastructureStore:
+            def events(inner_self, requested_id):
+                calls.append(("events", requested_id))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return [{"event": "created"}]
+
+        class FakeInfrastructureManager:
+            store = FakeInfrastructureStore()
+
+            def catalog(inner_self):
+                calls.append(("catalog",))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return {"catalog": []}
+
+            def list_resources(inner_self):
+                calls.append(("list_resources",))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return [{"id": resource_id, "state": "provisioned"}]
+
+            def inspect(inner_self, requested_id):
+                calls.append(("inspect", requested_id))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return {"id": requested_id, "state": "provisioned"}
+
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        cases = (
+            ("/api/infrastructure?view=catalog", "/api/infrastructure", "infrastructure_catalog"),
+            ("/api/infrastructure", "/api/infrastructure", "infrastructure_collection"),
+            ("/api/infrastructure/" + resource_id, "/api/infrastructure/" + resource_id,
+             "infrastructure_resource"),
+            ("/api/infrastructure/" + resource_id + "/events",
+             "/api/infrastructure/" + resource_id + "/events", "infrastructure_resource_events"),
+        )
+        for url_path, signed_path, expected_kind in cases:
+            request = Request(
+                self.base + url_path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                json.loads(response.read())
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["action"], "infrastructure.read")
+            self.assertEqual(event["decision"], "allow")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 4)
+
+    def test_oidc_infrastructure_reads_fail_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeInfrastructureManager:
+            store = None
+
+            def catalog(inner_self):
+                calls.append(("catalog",))
+                return {}
+
+            def list_resources(inner_self):
+                calls.append(("list_resources",))
+                return []
+
+            def inspect(inner_self, requested_id):
+                calls.append(("inspect", requested_id))
+                return {}
+
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        self.service.authorization_audit_store.fail_writes = True
+        for path in (
+            "/api/infrastructure",
+            "/api/infrastructure?view=catalog",
+            "/api/infrastructure/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        ):
+            signed_path = path.split("?", 1)[0]
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_infrastructure_read_denials_are_audited(self):
+        path = "/api/infrastructure"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "infrastructure.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+
+    def test_oidc_terminal_template_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.terminal_template_store = None
+        self_outer = self
+
+        class FakeTerminalTemplateStore:
+            def list_imported(inner_self):
+                events = self_outer.service.authorization_audit_store.events
+                calls.append("list_imported")
+                self_outer.assertTrue(events)
+                self_outer.assertEqual(events[-1]["action"], "terminal_templates.read")
+                self_outer.assertEqual(events[-1]["decision"], "allow")
+                return []
+
+            def events(inner_self, template_id):
+                events = self_outer.service.authorization_audit_store.events
+                calls.append(("events", template_id))
+                self_outer.assertTrue(events)
+                self_outer.assertEqual(events[-1]["action"], "terminal_templates.read")
+                self_outer.assertEqual(events[-1]["decision"], "allow")
+                return [{"event": "reviewed"}]
+
+        self.service.terminal_template_store = FakeTerminalTemplateStore()
+        path = "/api/terminal/templates"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("templates", json.loads(response.read()))
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "terminal_template_collection")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+        event_path = "/api/terminal/templates/custom-safe-template/events"
+        request = Request(
+            self.base + event_path,
+            headers=self.headers("GET", event_path, "owner"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["events"], [{"event": "reviewed"}])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "terminal_template")
+        self.assertEqual(event["resource_id"], "custom-safe-template")
+        self.assertEqual(event["decision"], "allow")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, ["list_imported", ("events", "custom-safe-template")])
+
+    def test_oidc_terminal_template_reads_fail_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeTerminalTemplateStore:
+            def list_imported(inner_self):
+                calls.append("list_imported")
+                return []
+
+            def events(inner_self, template_id):
+                calls.append(("events", template_id))
+                return []
+
+        self.service.terminal_template_store = FakeTerminalTemplateStore()
+        self.service.authorization_audit_store.fail_writes = True
+        for path in (
+            "/api/terminal/templates",
+            "/api/terminal/templates/custom-safe-template/events",
+        ):
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_terminal_template_read_denials_are_audited(self):
+        path = "/api/terminal/templates"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "terminal_templates.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+
+    def test_oidc_document_workflow_reads_fail_closed_without_tenant_owner_binding(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeDocumentWorkflow:
+            def list_grants(inner_self, project_id=None):
+                calls.append(("list_grants", project_id))
+                return [{"grant_id": "must-not-be-read"}]
+
+            def inspect_target(inner_self, project_id, relative_path):
+                calls.append(("inspect_target", project_id, relative_path))
+                return {"path": relative_path}
+
+            def get_proposal(inner_self, proposal_id):
+                calls.append(("get_proposal", proposal_id))
+                return {"proposal_id": proposal_id}
+
+        self.service.document_workflow_store = FakeDocumentWorkflow()
+        project_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        proposal_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        cases = (
+            ("/api/document-workflow/grants?project_id=" + project_id,
+             "/api/document-workflow/grants", "document_workflow_grant_collection"),
+            ("/api/document-workflow/target?project_id=" + project_id + "&path=docs%2FREADME.md",
+             "/api/document-workflow/target", "document_workflow_target"),
+            ("/api/document-workflow/proposals/" + proposal_id,
+             "/api/document-workflow/proposals/" + proposal_id, "document_workflow_proposal"),
+        )
+        for url_path, signed_path, expected_kind in cases:
+            request = Request(
+                self.base + url_path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with self.subTest(path=signed_path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "document_workflow.read")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["route_template"], (
+                "/api/document-workflow/proposals/{proposal_id}"
+                if expected_kind == "document_workflow_proposal" else signed_path
+            ))
+            self.assertEqual(event["details"]["capability"], "document_workflow.read")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+
+    def test_oidc_local_project_reads_fail_closed_without_tenant_owner_binding(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeLocalProjectRegistry:
+            def reload(inner_self):
+                calls.append(("reload",))
+
+            def list_projects(inner_self):
+                calls.append(("list_projects",))
+                return [{"project_id": "must-not-be-read"}]
+
+            def list_roots(inner_self):
+                calls.append(("list_roots",))
+                return [{"root_id": "must-not-be-read"}]
+
+            def get_project(inner_self, project_id):
+                calls.append(("get_project", project_id))
+                return {"project_id": project_id}
+
+        self.service.local_project_registry = FakeLocalProjectRegistry()
+        project_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        cases = (
+            ("/api/local-projects", "local_project_collection"),
+            ("/api/local-projects/roots", "local_project_roots"),
+            ("/api/local-projects/" + project_id, "local_project"),
+        )
+        for path, expected_kind in cases:
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "local_projects.read")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["details"]["capability"], "local_projects.read")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+
+    def test_oidc_local_project_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeLocalProjectRegistry:
+            def reload(inner_self):
+                calls.append(("reload",))
+
+        self.service.local_project_registry = FakeLocalProjectRegistry()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/local-projects"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_document_workflow_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeDocumentWorkflow:
+            def list_grants(inner_self, project_id=None):
+                calls.append(project_id)
+                return []
+
+        self.service.document_workflow_store = FakeDocumentWorkflow()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/document-workflow/grants"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_document_workflow_read_denial_is_audited_for_non_owner(self):
+        path = "/api/document-workflow/grants"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "document_workflow.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_document_workflow_anonymous_read_denial_is_audited(self):
+        path = "/api/document-workflow/grants"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+        self.assertEqual(event["action"], "document_workflow.read")
+
     def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
         for path in (
             "/api/cloud-runners/status",
@@ -272,7 +1118,120 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 403)
             finally:
                 caught.exception.close()
+        denied = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "cloud_runners.read" and event["decision"] == "deny"
+        ]
+        self.assertEqual(len(denied), 3)
+        self.assertTrue(all(event["details"]["capability"] == "cloud_runners.read" for event in denied))
 
+    def test_cloud_runner_inventory_audit_precedes_service_read(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        def list_recent(limit):
+            events = self.service.authorization_audit_store.events
+            self.assertTrue(events)
+            self.assertEqual(events[-1]["action"], "cloud_runners.read")
+            self.assertEqual(events[-1]["decision"], "allow")
+            calls.append(limit)
+            return [{"id": "runner-owned"}]
+        self.service.list_recent = list_recent
+        path = "/api/cloud-runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["runners"][0]["id"], "runner-owned")
+        self.assertEqual(calls, [50])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "cloud_runner_collection")
+        self.assertEqual(event["details"]["capability"], "cloud_runners.read")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_cloud_runner_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        called = []
+        self.service.list_recent = lambda limit: called.append(limit) or []
+        path = "/api/cloud-runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(called, [])
+
+
+    def test_oidc_platform_read_routes_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        class FakeRunnerRegistry:
+            def list_workers(inner_self):
+                events = self.service.authorization_audit_store.events
+                self.assertTrue(events)
+                self.assertEqual(events[-1]["action"], "runners.read")
+                self.assertEqual(events[-1]["decision"], "allow")
+                return [{"worker_id": "worker-1"}]
+        self.service.runner_registry = FakeRunnerRegistry()
+        path = "/api/runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["runners"][0]["worker_id"], "worker-1")
+        runner_event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(runner_event["resource_kind"], "runner_registry")
+        self.assertFalse(runner_event["details"]["resource_owner_verified"])
+
+        class FakeGateStore:
+            def status(inner_self, readiness):
+                events = self.service.authorization_audit_store.events
+                self.assertTrue(events)
+                self.assertEqual(events[-1]["action"], "infrastructure_gates.read")
+                self.assertEqual(events[-1]["decision"], "allow")
+                return {"gates": readiness}
+        self.service.infrastructure_gate_store = FakeGateStore()
+        path = "/api/infrastructure/gates"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("gates", json.loads(response.read()))
+        gate_event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(gate_event["resource_kind"], "infrastructure_gates")
+        self.assertEqual(gate_event["details"]["capability"], "infrastructure_gates.read")
+        self.assertFalse(gate_event["details"]["resource_owner_verified"])
+
+    def test_oidc_platform_read_routes_audit_denials_and_fail_closed(self):
+        self.service.runner_registry = type("Registry", (), {
+            "list_workers": lambda inner_self: self.fail("unauthorized runner registry read")
+        })()
+        self.service.infrastructure_gate_store = type("GateStore", (), {
+            "status": lambda inner_self, readiness: self.fail("unauthorized gate read")
+        })()
+        for path, action in (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+        ):
+            request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 403)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], action)
+            self.assertEqual(event["decision"], "deny")
+
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        for path in ("/api/runners", "/api/infrastructure/gates"):
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
 
     def test_member_job_list_is_tenant_scoped_and_foreign_resources_are_hidden(self):
         request = Request(
@@ -628,19 +1587,31 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.list_calls = []
                 self.status_calls = []
                 self.content_calls = []
+                self.audit_before_calls = []
+
+            def _assert_audited(self):
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_calls.append(bool(
+                    events and events[-1]["action"] == "previews.read"
+                    and events[-1]["decision"] == "allow"
+                ))
 
             def list_for_job(self, job_id):
+                self._assert_audited()
                 self.list_calls.append(job_id)
                 return [{"runtime_id": runtime_id, "job_id": job_id, "state": "running"}]
 
             def status(self, requested_runtime_id, job_id):
+                self._assert_audited()
                 self.status_calls.append((requested_runtime_id, job_id))
                 return {"runtime_id": requested_runtime_id, "job_id": job_id, "state": "running"}
 
             def get_content(self, requested_runtime_id, job_id, relative_path):
+                self._assert_audited()
                 self.content_calls.append((requested_runtime_id, job_id, relative_path))
                 return 200, "text/html", b"owned preview"
 
+        self_outer = self
         fake = FakePreviews()
         self.service.preview_manager = fake
         with self.jobs.db() as db:
@@ -711,6 +1682,50 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             fake.content_calls,
             [(runtime_id, self.owned_job["id"], "index.html")],
         )
+        self.assertEqual(fake.audit_before_calls, [True, True, True])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.read"
+        ]
+        self.assertEqual(
+            [event["decision"] for event in preview_events],
+            ["allow", "allow", "allow", "deny", "deny"],
+        )
+        self.assertTrue(all(
+            event["details"]["capability"] == "previews.read"
+            for event in preview_events
+        ))
+        self.assertTrue(all(
+            event["details"]["resource_owner_verified"]
+            for event in preview_events[:3]
+        ))
+        self.assertTrue(all(
+            not event["details"]["resource_owner_verified"]
+            for event in preview_events[3:]
+        ))
+
+    def test_oidc_job_reads_emit_audit_before_returning_data(self):
+        cases = [
+            ("/api/jobs", "GET", "job_collection"),
+            ("/api/jobs/" + self.owned_job["id"], "GET", "job"),
+            ("/api/jobs/" + self.owned_job["id"] + "/logs", "GET", "job"),
+        ]
+        for path, method, resource_kind in cases:
+            before = len(self.service.authorization_audit_store.events)
+            request = Request(
+                self.base + path,
+                headers=self.headers(method, path, "member"),
+            )
+            with self.subTest(path=path), urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                response.read()
+            self.assertEqual(len(self.service.authorization_audit_store.events), before + 1)
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "jobs.read")
+            self.assertEqual(event["decision"], "allow")
+            self.assertEqual(event["resource_kind"], resource_kind)
+            self.assertEqual(event["details"]["capability"], "jobs.read")
+            self.assertTrue(event["details"]["resource_owner_verified"])
 
     def test_member_job_logs_require_tenant_owned_parent_job(self):
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
@@ -774,14 +1789,20 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b"owned!")
         self.assertEqual(fake.open_calls, 1)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["decision"], "allow")
+        self.assertTrue(self.service.authorization_audit_store.events[-1]["details"]["resource_owner_verified"])
 
     def test_oidc_artifact_list_is_scoped_to_parent_job(self):
         artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.list_calls = []
+                self.audit_before_list = []
             def list_for_job(self, job_id):
                 self.list_calls.append(job_id)
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_list.append(bool(events and events[-1]["decision"] == "allow"))
                 return [{"id": artifact_id, "job_id": job_id, "name": "owned.zip",
                          "size": 6, "sha256": hashlib.sha256(b"owned!").hexdigest()}]
         fake = FakeArtifacts()
@@ -793,6 +1814,16 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(json.loads(response.read())["artifacts"][0]["id"], artifact_id)
         self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        self.assertEqual(fake.audit_before_list, [True])
+        allowed = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(allowed["decision"], "allow")
+        self.assertEqual(allowed["action"], "artifacts.read")
+        self.assertEqual(allowed["actor_kind"], "principal")
+        self.assertEqual(allowed["actor_principal_id"], self.principal_id)
+        self.assertEqual(allowed["tenant_id"], self.tenant_id)
+        self.assertEqual(allowed["issuer"], self.ISSUER)
+        self.assertEqual(allowed["audience"], self.AUDIENCE)
+        self.assertTrue(allowed["details"]["resource_owner_verified"])
 
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/artifacts"
         request = Request(self.base + foreign_path, headers=self.headers("GET", foreign_path, "member"))
@@ -803,6 +1834,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        denied = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(denied["decision"], "deny")
+        self.assertEqual(denied["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(denied["details"]["resource_owner_verified"])
 
     def test_oidc_artifact_head_and_single_range_download(self):
         artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -811,13 +1846,17 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
             "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
         }
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
+                self.audit_before_open = []
             def get(self, requested_id):
                 return metadata, None
             def open(self, requested_id):
                 self.open_calls += 1
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_open.append(bool(events and events[-1]["decision"] == "allow"))
                 return metadata, io.BytesIO(payload)
         fake = FakeArtifacts()
         self.service.artifact_store = fake
@@ -851,6 +1890,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 3)
+        self.assertEqual(fake.audit_before_open, [True, True, True])
 
     def test_oidc_foreign_artifact_head_is_denied_before_open(self):
         artifact_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
@@ -879,6 +1919,9 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["decision"], "deny")
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["http_method"], "HEAD")
+        self.assertFalse(self.service.authorization_audit_store.events[-1]["details"]["resource_owner_verified"])
 
         # The GET path is equally non-disclosing and must be denied before
         # ArtifactStore.open can return or stream any bytes.
@@ -891,6 +1934,74 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
+
+    def test_oidc_artifact_routes_audit_anonymous_denials(self):
+        artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        paths = [
+            ("/api/artifacts/" + artifact_id + "/download", "GET"),
+            ("/api/artifacts/" + artifact_id + "/download", "HEAD"),
+            ("/api/jobs/" + self.owned_job["id"] + "/artifacts", "GET"),
+        ]
+        for path, method in paths:
+            request = Request(self.base + path, method=method)
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 401)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["actor_kind"], "anonymous")
+            self.assertEqual(event["tenant_scope"], "unresolved")
+            self.assertIsNone(event["tenant_id"])
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["http_method"], method)
+
+    def test_oidc_artifact_read_fails_closed_when_audit_write_fails(self):
+        self.service.authorization_audit_store.fail_writes = True
+        artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        payload = b"owned!"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+                self.list_calls = []
+            def get(self, requested_id):
+                return metadata, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return []
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+
+        download_path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + download_path,
+                          headers=self.headers("GET", download_path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
+        list_path = "/api/jobs/" + self.owned_job["id"] + "/artifacts"
+        request = Request(self.base + list_path,
+                          headers=self.headers("GET", list_path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.list_calls, [])
 
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):

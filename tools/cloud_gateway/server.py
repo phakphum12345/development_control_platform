@@ -56,6 +56,7 @@ from .terminal_execution_contract import TerminalContractError, validate_termina
 from .terminal_authorization import TerminalAuthorizationError, issue_terminal_grant
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
+from .authorization_audit_store import AuthorizationAuditStore
 
 
 class DisabledProvider:
@@ -289,9 +290,66 @@ def make_handler(
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
 
+        def record_artifact_authorization(
+            self, identity, *, resource_kind, resource_id, decision, reason_code,
+            route_template, http_status, resource_owner_verified,
+            action="artifacts.read", capability="artifacts.read",
+        ):
+            """Persist an OIDC protected-read decision before returning resource data."""
+            if identity_mode != "oidc":
+                return True
+            audit = getattr(service, "authorization_audit_store", None)
+            if not callable(getattr(audit, "append_decision", None)):
+                return False
+            verified_oidc = (
+                isinstance(identity, dict)
+                and identity.get("identity_version") == 2
+                and isinstance(identity.get("principal_id"), str)
+                and isinstance(identity.get("tenant_id"), str)
+            )
+            if verified_oidc:
+                actor = {
+                    "actor_kind": "principal",
+                    "actor_principal_id": identity["principal_id"],
+                    "issuer": identity.get("issuer"),
+                    "audience": identity.get("audience"),
+                    "tenant_scope": "tenant",
+                    "tenant_id": identity["tenant_id"],
+                }
+            else:
+                actor = {"actor_kind": "anonymous", "tenant_scope": "unresolved",
+                         "tenant_id": None, "issuer": None, "audience": None}
+            details = {
+                "resource_owner_verified": bool(resource_owner_verified),
+                "capability": capability,
+            }
+            if http_status is not None:
+                details["http_status"] = http_status
+            role = identity.get("tenant_role") if verified_oidc else None
+            if role in {"member", "viewer", "contributor", "maintainer", "tenant_admin", "owner", "operator"}:
+                details["membership_role"] = role
+            try:
+                audit.append_decision(
+                    **actor, resource_kind=resource_kind, resource_id=resource_id,
+                    action=action, decision=decision, reason_code=reason_code,
+                    request_id=str(uuid.uuid4()), correlation_id=str(uuid.uuid4()),
+                    route_template=route_template, http_method=self.command,
+                    policy_version="dcp-authz-v1", details=details,
+                )
+                return True
+            except Exception:
+                return False
+
         def serve_artifact_download(self, artifact_id, head_only=False):
             identity = self.proxy_identity()
             if not identity:
+                if not self.record_artifact_authorization(
+                    None, resource_kind="artifact", resource_id=artifact_id,
+                    decision="deny", reason_code="session.required",
+                    route_template="/api/artifacts/{artifact_id}/download",
+                    http_status=401, resource_owner_verified=False,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 return self.send_json(401, {"error": "authenticated dashboard session required"})
             artifacts = self.artifact_store()
             if artifacts is None:
@@ -322,9 +380,30 @@ def make_handler(
                         return self.send_json(503, {"error": "job control plane unavailable"})
                     jobs.get_for_owner(metadata["job_id"], tenant_owner)
                 except ArtifactError:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="artifact", resource_id=artifact_id,
+                        decision="deny", reason_code="resource.not_found",
+                        route_template="/api/artifacts/{artifact_id}/download",
+                        http_status=404, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(404, {"error": "artifact not found"})
                 except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="artifact", resource_id=artifact_id,
+                        decision="deny", reason_code="resource.not_found_or_denied",
+                        route_template="/api/artifacts/{artifact_id}/download",
+                        http_status=404, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(404, {"error": "artifact not found"})
+                if not self.record_artifact_authorization(
+                    identity, resource_kind="artifact", resource_id=artifact_id,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/artifacts/{artifact_id}/download",
+                    http_status=None, resource_owner_verified=True,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
             elif identity.get("role") not in ("owner", "operator"):
                 return self.send_json(401, {"error": "authenticated dashboard session required"})
 
@@ -558,11 +637,40 @@ def make_handler(
         def do_GET(self):
             path = urlparse(self.path).path
             if path == "/api/automation/tasks":
+                audit_fields = {
+                    "resource_kind": "automation_task_collection",
+                    "resource_id": "collection",
+                    "decision": "allow",
+                    "reason_code": "capability.granted",
+                    "route_template": "/api/automation/tasks",
+                    "http_status": 200,
+                    "resource_owner_verified": False,
+                    "action": "automation_tasks.read",
+                    "capability": "automation_tasks.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        resource_kind="automation_task_collection", resource_id="collection",
+                        route_template="/api/automation/tasks", http_status=401,
+                        resource_owner_verified=False, action="automation_tasks.read",
+                        capability="automation_tasks.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        resource_kind="automation_task_collection", resource_id="collection",
+                        route_template="/api/automation/tasks", http_status=403,
+                        resource_owner_verified=False, action="automation_tasks.read",
+                        capability="automation_tasks.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+                if not self.record_artifact_authorization(identity, **audit_fields):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 tasks = self.worker_task_store()
                 if tasks is None:
                     return self.send_json(503, {"error": "automation task store unavailable"})
@@ -576,11 +684,36 @@ def make_handler(
                 except Exception:
                     return self.send_json(503, {"error": "automation task read failed"})
             if path.startswith("/api/recon/"):
+                audit_fields = {
+                    "resource_kind": "recon_resource",
+                    "resource_id": path[len("/api/recon/"):],
+                    "route_template": "/api/recon/{resource_path}",
+                    "resource_owner_verified": False,
+                    "action": "recon.read",
+                    "capability": "recon.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                # Recon is a platform diagnostics integration; it is not a
+                # tenant-owned resource lookup.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 try:
                     payload = fetch_recon_resource(path)
                 except ReconAPIError as exc:
@@ -597,35 +730,137 @@ def make_handler(
                 r"/api/document-workflow/proposals/([0-9a-f-]{36})", path
             )
             if path in ("/api/document-workflow/grants", "/api/document-workflow/target") or proposal_match:
+                query = parse_qs(urlparse(self.path).query)
+                if path == "/api/document-workflow/grants":
+                    project_id = query.get("project_id", [None])[0]
+                    resource_kind = "document_workflow_grant_collection"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "collection"
+                    route_template = "/api/document-workflow/grants"
+                elif path == "/api/document-workflow/target":
+                    project_id = query.get("project_id", [""])[0]
+                    relative_path = query.get("path", [""])[0]
+                    resource_kind = "document_workflow_target"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "unresolved"
+                    route_template = "/api/document-workflow/target"
+                else:
+                    resource_kind = "document_workflow_proposal"
+                    resource_id = proposal_match.group(1)
+                    route_template = "/api/document-workflow/proposals/{proposal_id}"
+
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "document_workflow.read",
+                    "capability": "document_workflow.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # Document Workflow currently resolves projects from a host-local
+                # registry and has no canonical tenant-to-project ownership binding.
+                # An OIDC platform role is not proof of tenant ownership; deny before
+                # opening the global workflow store until that mapping is implemented.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Document Workflow tenant ownership is not verified"
+                    })
+
                 workflow = self.document_workflow_store()
                 if workflow is None:
                     return self.send_json(503, {"error": "Document Workflow is not configured"})
                 try:
                     if path == "/api/document-workflow/grants":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [None])[0]
                         return self.send_json(200, {"grants": workflow.list_grants(project_id)})
                     if path == "/api/document-workflow/target":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [""])[0]
-                        relative_path = query.get("path", [""])[0]
-                        return self.send_json(200, {"target": workflow.inspect_target(project_id, relative_path)})
-                    return self.send_json(200, {"proposal": workflow.get_proposal(proposal_match.group(1))})
+                        return self.send_json(200, {
+                            "target": workflow.inspect_target(project_id, relative_path)
+                        })
+                    return self.send_json(200, {
+                        "proposal": workflow.get_proposal(proposal_match.group(1))
+                    })
                 except DocumentWorkflowError as exc:
                     return self.send_json(exc.status_code, {"error": str(exc)})
                 except Exception:
                     return self.send_json(503, {"error": "Document Workflow read failed"})
-            if path == "/api/local-projects" or path.startswith("/api/local-projects/"):
+            local_project_match = re.fullmatch(
+                r"/api/local-projects/([0-9a-f-]{36})", path
+            )
+            if path in ("/api/local-projects", "/api/local-projects/roots") or local_project_match:
+                if path == "/api/local-projects":
+                    resource_kind = "local_project_collection"
+                    resource_id = "collection"
+                    route_template = "/api/local-projects"
+                elif path == "/api/local-projects/roots":
+                    resource_kind = "local_project_roots"
+                    resource_id = "roots"
+                    route_template = "/api/local-projects/roots"
+                else:
+                    resource_kind = "local_project"
+                    resource_id = local_project_match.group(1)
+                    route_template = "/api/local-projects/{project_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "local_projects.read",
+                    "capability": "local_projects.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # The Local Project Registry is host-local and is not currently
+                # bound to a verified tenant owner. A platform OIDC role cannot
+                # authorize reads of host-local project metadata or root paths.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Local Project tenant ownership is not verified"
+                    })
+
                 registry = self.local_project_registry()
                 if registry is None:
                     return self.send_json(503, {"error": "Local Project Registry unavailable"})
@@ -645,11 +880,8 @@ def make_handler(
                                 for row in registry.list_roots()
                             ]
                         })
-                    parts = path[len("/api/local-projects/"):].split("/")
-                    if len(parts) != 1 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
-                        return self.send_json(404, {"error": "not found"})
                     return self.send_json(
-                        200, self.public_local_project(registry.get_project(parts[0]))
+                        200, self.public_local_project(registry.get_project(local_project_match.group(1)))
                     )
                 except LocalProjectError:
                     return self.send_json(404, {"error": "local project not found or invalid"})
@@ -658,27 +890,51 @@ def make_handler(
             terminal_events_match = re.fullmatch(
                 r"/api/terminal/templates/(custom-[a-z0-9][a-z0-9-]{1,62})/events", path
             )
-            if terminal_events_match:
+            terminal_template_collection = path == "/api/terminal/templates"
+            if terminal_events_match or terminal_template_collection:
+                if terminal_events_match:
+                    resource_kind = "terminal_template"
+                    resource_id = terminal_events_match.group(1)
+                    route_template = "/api/terminal/templates/{template_id}/events"
+                else:
+                    resource_kind = "terminal_template_collection"
+                    resource_id = "collection"
+                    route_template = "/api/terminal/templates"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "terminal_templates.read",
+                    "capability": "terminal_templates.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 template_store = self.terminal_template_store()
                 if template_store is None:
                     return self.send_json(503, {"error": "Terminal Template Store unavailable"})
-                return self.send_json(200, {
-                    "events": template_store.events(terminal_events_match.group(1))
-                })
-            if path == "/api/terminal/templates":
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(403, {"error": "dashboard role required"})
-                template_store = self.terminal_template_store()
-                if template_store is None:
-                    return self.send_json(503, {"error": "Terminal Template Store unavailable"})
+                if terminal_events_match:
+                    return self.send_json(200, {
+                        "events": template_store.events(terminal_events_match.group(1))
+                    })
                 templates = list_terminal_templates() + template_store.list_imported()
                 return self.send_json(200, {
                     "templates": templates,
@@ -688,7 +944,15 @@ def make_handler(
                 })
             if path == "/api/jobs" or path.startswith("/api/jobs/"):
                 identity = self.proxy_identity()
+                artifact_list_route = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/artifacts", path)
                 if not identity:
+                    if artifact_list_route and not self.record_artifact_authorization(
+                        None, resource_kind="job", resource_id=artifact_list_route.group(1),
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/jobs/{job_id}/artifacts",
+                        http_status=401, resource_owner_verified=False,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 tenant_owner = None
                 if identity.get("identity_version") == 2:
@@ -714,6 +978,13 @@ def make_handler(
                             identity["tenant_id"], identity["principal_id"]
                         )
                     except (KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                        if artifact_list_route and not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=artifact_list_route.group(1),
+                            decision="deny", reason_code="resource.not_found_or_denied",
+                            route_template="/api/jobs/{job_id}/artifacts",
+                            http_status=404, resource_owner_verified=False,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(404, {"error": "job not found"})
                 elif identity.get("role") not in ("owner", "operator"):
                     return self.send_json(403, {"error": "dashboard role required"})
@@ -724,6 +995,13 @@ def make_handler(
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         limit = int(query.get("limit", ["50"])[0])
+                        if tenant_owner is not None and not self.record_artifact_authorization(
+                            identity, resource_kind="job_collection", resource_id=None,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs", http_status=None,
+                            resource_owner_verified=True, action="jobs.read", capability="jobs.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         rows = (
                             jobs.list_for_owner(tenant_owner, limit)
                             if tenant_owner is not None else jobs.list_recent(limit)
@@ -740,6 +1018,14 @@ def make_handler(
                         )
                     except JobNotFound:
                         job = None
+                    if tenant_owner is not None and not self.record_artifact_authorization(
+                        identity, resource_kind="job", resource_id=job_match.group(1),
+                        decision="allow" if job else "deny",
+                        reason_code="capability.granted" if job else "resource.not_found_or_denied",
+                        route_template="/api/jobs/{job_id}", http_status=None if job else 404,
+                        resource_owner_verified=bool(job), action="jobs.read", capability="jobs.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     if not job:
                         return self.send_json(404, {"error": "job not found"})
                     return self.send_json(200, self.public_job(job))
@@ -749,6 +1035,22 @@ def make_handler(
                     try:
                         after_id = int(query.get("after_id", ["0"])[0])
                         limit = int(query.get("limit", ["500"])[0])
+                        if tenant_owner is not None:
+                            try:
+                                jobs.get_for_owner(logs_match.group(1), tenant_owner)
+                                owned = True
+                            except JobNotFound:
+                                owned = False
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=logs_match.group(1),
+                                decision="allow" if owned else "deny",
+                                reason_code="capability.granted" if owned else "resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/logs", http_status=None if owned else 404,
+                                resource_owner_verified=owned, action="jobs.read", capability="jobs.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if not owned:
+                                return self.send_json(404, {"error": "job not found"})
                         logs = (
                             jobs.logs_for_owner(logs_match.group(1), tenant_owner, after_id, limit)
                             if tenant_owner is not None
@@ -769,7 +1071,23 @@ def make_handler(
                         try:
                             jobs.get_for_owner(job_id, tenant_owner)
                         except JobNotFound:
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/previews",
+                                http_status=404, resource_owner_verified=False,
+                                action="previews.read", capability="previews.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "preview not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/previews",
+                            http_status=None, resource_owner_verified=True,
+                            action="previews.read", capability="previews.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         previews = getattr(service, "preview_manager", None)
                         if not previews:
                             return self.send_json(404, {"error": "preview not found"})
@@ -787,7 +1105,23 @@ def make_handler(
                         worker_id = (job.get("last_worker") or job.get("worker")) if job else None
                         previews = getattr(service, "preview_manager", None)
                         if not job or not previews or not worker_id:
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/previews/{runtime_id}",
+                                http_status=404, resource_owner_verified=False,
+                                action="previews.read", capability="previews.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "preview not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/previews/{runtime_id}",
+                            http_status=None, resource_owner_verified=True,
+                            action="previews.read", capability="previews.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         try:
                             if relative_path is None:
                                 return self.send_json(200, previews.status(runtime_id, job_id))
@@ -819,7 +1153,21 @@ def make_handler(
                             )
                             jobs.get_for_owner(job_id, tenant_owner)
                         except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/artifacts",
+                                http_status=404, resource_owner_verified=False,
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "artifact not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/artifacts",
+                            http_status=None, resource_owner_verified=True,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         artifacts = self.artifact_store()
                         if artifacts is None:
                             return self.send_json(503, {"error": "artifact storage unavailable"})
@@ -894,8 +1242,38 @@ def make_handler(
                 return self.send_json(404, {"error": "not found"})
             if path == "/api/runners":
                 identity = self.proxy_identity()
-                if not identity or identity.get("role") not in ("owner", "operator"):
+                if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="runner_registry", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/runners", http_status=401,
+                        resource_owner_verified=False,
+                        action="runners.read", capability="runners.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
+                oidc_identity = identity.get("identity_version") == 2
+                allowed = identity.get("role") in ("owner", "operator")
+                if oidc_identity and not allowed:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="runner_registry", resource_id=None,
+                        decision="deny", reason_code="capability.denied",
+                        route_template="/api/runners", http_status=403,
+                        resource_owner_verified=False,
+                        action="runners.read", capability="runners.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "dashboard role required"})
+                if not allowed:
+                    return self.send_json(401, {"error": "authenticated dashboard session required"})
+                if oidc_identity and not self.record_artifact_authorization(
+                    identity, resource_kind="runner_registry", resource_id=None,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/runners", http_status=None,
+                    resource_owner_verified=False,
+                    action="runners.read", capability="runners.read",
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 registry = self.runner_registry()
                 if registry is None:
                     return self.send_json(503, {"error": "local Runner registry unavailable"})
@@ -903,26 +1281,100 @@ def make_handler(
             if path == "/api/infrastructure/gates":
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="infrastructure_gates", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/infrastructure/gates", http_status=401,
+                        resource_owner_verified=False,
+                        action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
-                if identity.get("role") not in ("owner", "operator"):
+                oidc_identity = identity.get("identity_version") == 2
+                allowed = identity.get("role") in ("owner", "operator")
+                if oidc_identity and not allowed:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="infrastructure_gates", resource_id=None,
+                        decision="deny", reason_code="capability.denied",
+                        route_template="/api/infrastructure/gates", http_status=403,
+                        resource_owner_verified=False,
+                        action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                if not allowed:
+                    return self.send_json(403, {"error": "dashboard role required"})
+                if oidc_identity and not self.record_artifact_authorization(
+                    identity, resource_kind="infrastructure_gates", resource_id=None,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/infrastructure/gates", http_status=None,
+                    resource_owner_verified=False,
+                    action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 gate_store = getattr(service, "infrastructure_gate_store", None)
                 if gate_store is None:
                     return self.send_json(503, {"error": "infrastructure gate store unavailable"})
                 return self.send_json(200, {"gates": gate_store.status(self.infrastructure_gate_readiness())})
             if path == "/api/infrastructure" or path.startswith("/api/infrastructure/"):
+                if path == "/api/infrastructure":
+                    query = parse_qs(urlparse(self.path).query)
+                    if query.get("view", [""])[0] == "catalog":
+                        resource_kind = "infrastructure_catalog"
+                        resource_id = "catalog"
+                    else:
+                        resource_kind = "infrastructure_collection"
+                        resource_id = "collection"
+                    route_template = "/api/infrastructure"
+                else:
+                    parts = path[len("/api/infrastructure/"):].split("/")
+                    raw_resource_id = parts[0] if parts else ""
+                    resource_id = raw_resource_id if re.fullmatch(
+                        r"[0-9a-f-]{36}", raw_resource_id
+                    ) else "unresolved"
+                    if len(parts) == 2 and parts[1] == "events":
+                        resource_kind = "infrastructure_resource_events"
+                        route_template = "/api/infrastructure/{resource_id}/events"
+                    else:
+                        resource_kind = "infrastructure_resource"
+                        route_template = "/api/infrastructure/{resource_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "infrastructure.read",
+                    "capability": "infrastructure.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                # Infrastructure is a platform control-plane inventory, not a
+                # tenant-owned resource collection. Record that boundary without
+                # asserting tenant resource ownership.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 manager = self.infrastructure_manager()
                 if manager is None:
                     return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
                     if path == "/api/infrastructure":
-                        query = parse_qs(urlparse(self.path).query)
-                        if query.get("view", [""])[0] == "catalog":
+                        if resource_kind == "infrastructure_catalog":
                             return self.send_json(200, manager.catalog())
                         return self.send_json(200, {"resources": [
                             self.public_infrastructure(row) for row in manager.list_resources()]})
@@ -987,6 +1439,33 @@ def make_handler(
             if path.startswith("/api/"):
                 identity = self.proxy_identity()
                 if not identity:
+                    if (path == "/api/github/repositories"
+                            or path.startswith("/api/github/repositories/")):
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="github_repository_request",
+                            resource_id=None, decision="deny",
+                            reason_code="session.required",
+                            route_template="/api/github/repositories/{resource}",
+                            http_status=401, resource_owner_verified=False,
+                            action="github_repositories.read",
+                            capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                    elif (path in ("/api/cloud-runners/status", "/api/cloud-runners")
+                            or path.startswith("/api/cloud-runners/")):
+                        route = (
+                            "/api/cloud-runners/status" if path == "/api/cloud-runners/status"
+                            else "/api/cloud-runners" if path == "/api/cloud-runners"
+                            else "/api/cloud-runners/{runner_id}"
+                        )
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="cloud_runner_request", resource_id=None,
+                            decision="deny", reason_code="session.required",
+                            route_template=route, http_status=401,
+                            resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if path == "/api/auth/session":
                     return self.send_json(200, {
@@ -995,6 +1474,15 @@ def make_handler(
                         "user": {"displayName": identity["subject"], "role": identity["role"]},
                     })
                 if path == "/api/github/repositories":
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="github_repository_catalog",
+                        resource_id="collection", decision="allow",
+                        reason_code="capability.granted",
+                        route_template="/api/github/repositories", http_status=200,
+                        resource_owner_verified=False,
+                        action="github_repositories.read", capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     try:
                         repositories = service.list_repositories()
                     except Exception:
@@ -1012,43 +1500,118 @@ def make_handler(
                         commit_sha = unquote(parts[3])
                         if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
                             return self.send_json(400, {"error": "commit SHA must be 40 hexadecimal characters"})
-                        try:
-                            project = service.inspect_repository_project(repository, commit_sha)
-                        except PermissionError:
-                            return self.send_json(403, {"error": "repository is not accessible"})
-                        except Exception:
-                            return self.send_json(503, {"error": "GitHub repository project inspection unavailable"})
-                        return self.send_json(200, project)
-                    if len(parts) == 4 and parts[2] == "commits":
+                        resource_kind = "github_repository_project"
+                        resource_id = repository + "@" + commit_sha.lower()
+                        route_template = "/api/github/repositories/{owner}/{repo}/projects/{commit_sha}"
+                        service_method = service.inspect_repository_project
+                    elif len(parts) == 4 and parts[2] == "commits":
                         commit_sha = unquote(parts[3])
                         if not re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha):
                             return self.send_json(400, {"error": "commit SHA must be 40 hexadecimal characters"})
-                        try:
-                            commit = service.resolve_repository_commit(repository, commit_sha)
-                        except PermissionError:
-                            return self.send_json(403, {"error": "repository is not accessible"})
-                        except Exception:
-                            return self.send_json(503, {"error": "GitHub commit verification unavailable"})
-                        return self.send_json(200, {"repository": repository, **commit})
-                    if len(parts) != 3 or parts[2] != "refs":
+                        resource_kind = "github_repository_commit"
+                        resource_id = repository + "@" + commit_sha.lower()
+                        route_template = "/api/github/repositories/{owner}/{repo}/commits/{commit_sha}"
+                        service_method = service.resolve_repository_commit
+                    elif len(parts) == 3 and parts[2] == "refs":
+                        query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                        kinds = query.get("kind", ["branches"])
+                        if len(kinds) != 1 or kinds[0] not in ("branches", "tags"):
+                            return self.send_json(400, {"error": "kind must be branches or tags"})
+                        resource_kind = "github_repository_refs"
+                        resource_id = repository
+                        route_template = "/api/github/repositories/{owner}/{repo}/refs"
+                        service_method = None
+                    else:
                         return self.send_json(404, {"error": "not found"})
-                    query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
-                    kinds = query.get("kind", ["branches"])
-                    if len(kinds) != 1 or kinds[0] not in ("branches", "tags"):
-                        return self.send_json(400, {"error": "kind must be branches or tags"})
+
+                    # The GitHub App repository allowlist is the current authority
+                    # for this platform catalog. It is not a verified tenant-owner
+                    # mapping, so audit the platform grant without claiming one.
+                    repository_authorizer = getattr(service, "repository_authorizer", None)
                     try:
+                        repository_allowed = (
+                            callable(repository_authorizer)
+                            and repository_authorizer(repository) is True
+                        )
+                    except Exception:
+                        repository_allowed = False
+                    if not repository_allowed:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="deny", reason_code="repository.access_denied",
+                            route_template=route_template, http_status=403,
+                            resource_owner_verified=False,
+                            action="github_repositories.read", capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(403, {"error": "repository is not accessible"})
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind=resource_kind, resource_id=resource_id,
+                        decision="allow", reason_code="repository.access_granted",
+                        route_template=route_template, http_status=200,
+                        resource_owner_verified=False,
+                        action="github_repositories.read", capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    try:
+                        if len(parts) == 4 and parts[2] == "projects":
+                            project = service.inspect_repository_project(repository, commit_sha)
+                            return self.send_json(200, project)
+                        if len(parts) == 4 and parts[2] == "commits":
+                            commit = service.resolve_repository_commit(repository, commit_sha)
+                            return self.send_json(200, {"repository": repository, **commit})
                         refs = service.list_repository_refs(repository, kinds[0])
                     except PermissionError:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="deny", reason_code="repository.access_revoked",
+                            route_template=route_template, http_status=403,
+                            resource_owner_verified=False,
+                            action="github_repositories.read", capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(403, {"error": "repository is not accessible"})
                     except Exception:
-                        return self.send_json(503, {"error": "GitHub repository refs unavailable"})
+                        return self.send_json(503, {"error": "GitHub repository source unavailable"})
                     return self.send_json(200, {"repository": repository, "kind": kinds[0], "refs": refs})
                 cloud_runner_read = (
                     path in ("/api/cloud-runners/status", "/api/cloud-runners")
                     or path.startswith("/api/cloud-runners/")
                 )
-                if cloud_runner_read and identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(403, {"error": "dashboard role required"})
+                if cloud_runner_read:
+                    oidc_identity = identity.get("identity_version") == 2
+                    allowed_dashboard_role = identity.get("role") in ("owner", "operator")
+                    if oidc_identity and not allowed_dashboard_role:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="cloud_runner", resource_id=None,
+                            decision="deny", reason_code="capability.denied",
+                            route_template="/api/cloud-runners/{resource}",
+                            http_status=403, resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(403, {"error": "dashboard role required"})
+                    if not allowed_dashboard_role:
+                        return self.send_json(403, {"error": "dashboard role required"})
+                    if oidc_identity:
+                        if path == "/api/cloud-runners/status":
+                            resource_kind, resource_id, route = "cloud_runner_status", None, "/api/cloud-runners/status"
+                        elif path == "/api/cloud-runners":
+                            resource_kind, resource_id, route = "cloud_runner_collection", None, "/api/cloud-runners"
+                        else:
+                            resource_kind = "cloud_runner"
+                            resource_id = unquote(path[len("/api/cloud-runners/"):])
+                            route = "/api/cloud-runners/{runner_id}"
+                        # Cloud runner inventory is platform-scoped, not tenant-owned.
+                        # Record the platform capability decision before any service read.
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template=route, http_status=None,
+                            resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                 if path == "/api/cloud-runners/status":
                     return self.send_json(200, self.control_status())
                 if path == "/api/cloud-runners":
@@ -1212,15 +1775,48 @@ def make_handler(
         def do_POST(self):
             path = urlparse(self.path).path
             if path == "/api/automation/tasks/plan":
+                audit_fields = {
+                    "resource_kind": "automation_task_collection",
+                    "resource_id": "planner",
+                    "route_template": "/api/automation/tasks/plan",
+                    "resource_owner_verified": False,
+                    "action": "automation_tasks.plan",
+                    "capability": "automation_tasks.plan",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 tasks = self.worker_task_store()
                 if tasks is None:
                     return self.send_json(503, {"error": "automation task store unavailable"})
@@ -1261,15 +1857,53 @@ def make_handler(
                 except Exception:
                     return self.send_json(503, {"error": "automation task planning failed"})
             if path == "/api/terminal/jobs":
+                audit_fields = {
+                    "resource_kind": "terminal_job_collection",
+                    "resource_id": "collection",
+                    "route_template": "/api/terminal/jobs",
+                    "resource_owner_verified": False,
+                    "action": "terminal_jobs.submit",
+                    "capability": "terminal_jobs.submit",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="terminal.os_isolation_unverified",
+                        http_status=409, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(409, {
+                        "error": "Terminal execution remains disabled pending OS-isolation acceptance"
+                    })
                 jobs = self.job_store()
                 grants = self.terminal_grant_store()
                 registry = self.local_project_registry()
@@ -1362,15 +1996,54 @@ def make_handler(
                 r"/api/terminal/grants/([0-9a-f-]{36})/revoke", path
             )
             if terminal_grant_revoke:
+                grant_id = terminal_grant_revoke.group(1)
+                audit_fields = {
+                    "resource_kind": "terminal_grant",
+                    "resource_id": grant_id,
+                    "route_template": "/api/terminal/grants/{grant_id}/revoke",
+                    "resource_owner_verified": False,
+                    "action": "terminal_grants.revoke",
+                    "capability": "terminal_grants.revoke",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Terminal grant ownership is not verified for this tenant"
+                    })
                 grants = self.terminal_grant_store()
                 if grants is None:
                     return self.send_json(503, {"error": "Terminal Grant Store unavailable"})
@@ -1382,15 +2055,53 @@ def make_handler(
                 except TerminalGrantError as exc:
                     return self.send_json(400, {"error": str(exc)})
             if path == "/api/terminal/authorize":
+                audit_fields = {
+                    "resource_kind": "terminal_authorization",
+                    "resource_id": "grant_request",
+                    "route_template": "/api/terminal/authorize",
+                    "resource_owner_verified": False,
+                    "action": "terminal_authorization.issue",
+                    "capability": "terminal_authorization.issue",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Local Project ownership is not verified for Terminal authorization"
+                    })
                 grants = self.terminal_grant_store()
                 registry = self.local_project_registry()
                 if grants is None or registry is None:
@@ -1415,15 +2126,65 @@ def make_handler(
                 r"/api/document-workflow/proposals/([0-9a-f-]{36})/approve", path
             )
             if document_grant or document_revoke or document_proposal or document_approve:
+                if document_grant:
+                    resource_kind, resource_id = "document_workflow_grant", "new"
+                    route_template, action = "/api/document-workflow/grants", "document_workflow.grant"
+                elif document_revoke:
+                    resource_kind, resource_id = "document_workflow_grant", document_revoke.group(1)
+                    route_template, action = "/api/document-workflow/grants/{grant_id}/revoke", "document_workflow.revoke"
+                elif document_proposal:
+                    resource_kind, resource_id = "document_workflow_proposal", "new"
+                    route_template, action = "/api/document-workflow/proposals", "document_workflow.propose"
+                else:
+                    resource_kind, resource_id = "document_workflow_proposal", document_approve.group(1)
+                    route_template, action = "/api/document-workflow/proposals/{proposal_id}/approve", "document_workflow.approve"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": action,
+                    "capability": action,
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Document Workflow tenant ownership is not verified"
+                    })
                 workflow = self.document_workflow_store()
                 if workflow is None:
                     return self.send_json(503, {"error": "Document Workflow is not configured"})
@@ -1559,15 +2320,49 @@ def make_handler(
                     status = 409 if "already exists" in str(exc) else 400
                     return self.send_json(status, {"error": str(exc)})
             if path == "/api/terminal/commands/preview":
+                audit_fields = {
+                    "resource_kind": "terminal_command_preview",
+                    "resource_id": "unresolved",
+                    "route_template": "/api/terminal/commands/preview",
+                    "resource_owner_verified": False,
+                    "action": "terminal_commands.preview",
+                    "capability": "terminal_commands.preview",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                # Preview is metadata-only and never authorizes command execution.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 try:
                     payload = self.body()
                     template_id, parameters = validate_preview_payload(payload)
@@ -2356,17 +3151,22 @@ def main():
             raise SystemExit("DCP_TRUSTED_PROXY_MODE must be explicitly local-owner or oidc")
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
     edge_session_store = None
+    authorization_audit_store = None
     if identity_mode == "oidc":
         identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
         environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
         try:
+            identity_connection_factory = lambda: open_identity_database(identity_database)
             edge_session_store = EdgeSessionStore(
-                lambda: open_identity_database(identity_database),
+                identity_connection_factory,
                 environment_id,
                 int(os.getenv("DCP_OIDC_EDGE_SESSION_SECONDS", "28800")),
             )
+            # Require the explicit offline audit migration; Gateway startup never
+            # creates or migrates the configured identity database.
+            authorization_audit_store = AuthorizationAuditStore(identity_connection_factory)
         except Exception as exc:
-            raise SystemExit("OIDC Gateway requires an existing, migrated canonical identity database and durable edge-session schema") from exc
+            raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session and authorization-audit schemas") from exc
     store = RunnerStore(database_path)
     jobs_store = JobStore(os.getenv("DCP_GATEWAY_JOBS_DATABASE", database_path + ".jobs"))
     try:
@@ -2432,6 +3232,7 @@ def main():
             raise SystemExit("DCP Document Workflow configuration is invalid") from exc
     service.job_store = jobs_store
     service.edge_session_store = edge_session_store
+    service.authorization_audit_store = authorization_audit_store
     service.preview_manager = None
     workspace_root = os.getenv("DCP_RUNNER_WORKSPACE_ROOT", "").strip()
     if workspace_root:
