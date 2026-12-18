@@ -98,7 +98,7 @@ _MIGRATION_V1_STATEMENTS = (
     _ACTIVE_RESERVATION_INDEX_SQL,
 )
 _CHECKSUM_V1 = hashlib.sha256(
-    "\\n-- statement boundary --\\n".join(_MIGRATION_V1_STATEMENTS).encode("utf-8")
+    "\n-- statement boundary --\n".join(_MIGRATION_V1_STATEMENTS).encode("utf-8")
 ).hexdigest()
 
 _MIGRATION_V2_STATEMENTS = (
@@ -107,7 +107,7 @@ _MIGRATION_V2_STATEMENTS = (
     "ALTER TABLE tenant_repository_grant_reservations ADD COLUMN reserved_audience TEXT",
 )
 _CHECKSUM_V2 = hashlib.sha256(
-    "\\n-- statement boundary --\\n".join(_MIGRATION_V2_STATEMENTS).encode("utf-8")
+    "\n-- statement boundary --\n".join(_MIGRATION_V2_STATEMENTS).encode("utf-8")
 ).hexdigest()
 
 _EXPECTED_OBJECTS = {
