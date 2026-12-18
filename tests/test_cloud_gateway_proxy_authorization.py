@@ -390,6 +390,42 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["reason_code"], "repository.access_denied")
         self.assertEqual(calls, [])
 
+    def test_oidc_anonymous_runner_gate_and_cloud_runner_reads_are_audited(self):
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, expected_action in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 401)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["actor_kind"], "anonymous")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["action"], expected_action)
+
+    def test_oidc_anonymous_platform_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.service.authorization_audit_store.fail_writes = True
+        cases = (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+            ("/api/cloud-runners/status", "cloud_runners.read"),
+        )
+        for path, _ in cases:
+            request = Request(self.base + path)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+
     def test_oidc_github_repository_anonymous_read_denial_is_audited(self):
         path = "/api/github/repositories"
         request = Request(self.base + path)
