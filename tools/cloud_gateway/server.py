@@ -345,7 +345,7 @@ def make_handler(
             start, end = 0, size - 1
             partial = bool(range_header)
             if partial:
-                match = re.fullmatch(r"bytes=(\\d*)-(\\d*)", range_header)
+                match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header)
                 if not match or (not match.group(1) and not match.group(2)):
                     handle.close()
                     self.send_response(416)
