@@ -841,11 +841,14 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self_outer.assertEqual(event["decision"], "allow")
                 return [{"id": resource_id, "state": "provisioned"}]
 
-            def inspect(inner_self, requested_id):
+            def inspect(inner_self, requested_id, *, audit_detail=None):
                 calls.append(("inspect", requested_id))
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.read")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.read_reconcile")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.read")
+                self_outer.assertEqual(audit_detail["actor"]["platform_role"], "owner")
                 return {"id": requested_id, "state": "provisioned"}
 
         self.service.infrastructure_manager = FakeInfrastructureManager()
