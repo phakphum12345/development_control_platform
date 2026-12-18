@@ -1775,15 +1775,48 @@ def make_handler(
         def do_POST(self):
             path = urlparse(self.path).path
             if path == "/api/automation/tasks/plan":
+                audit_fields = {
+                    "resource_kind": "automation_task_collection",
+                    "resource_id": "planner",
+                    "route_template": "/api/automation/tasks/plan",
+                    "resource_owner_verified": False,
+                    "action": "automation_tasks.plan",
+                    "capability": "automation_tasks.plan",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 tasks = self.worker_task_store()
                 if tasks is None:
                     return self.send_json(503, {"error": "automation task store unavailable"})
@@ -2122,15 +2155,49 @@ def make_handler(
                     status = 409 if "already exists" in str(exc) else 400
                     return self.send_json(status, {"error": str(exc)})
             if path == "/api/terminal/commands/preview":
+                audit_fields = {
+                    "resource_kind": "terminal_command_preview",
+                    "resource_id": "unresolved",
+                    "route_template": "/api/terminal/commands/preview",
+                    "resource_owner_verified": False,
+                    "action": "terminal_commands.preview",
+                    "capability": "terminal_commands.preview",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                # Preview is metadata-only and never authorizes command execution.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 try:
                     payload = self.body()
                     template_id, parameters = validate_preview_payload(payload)
