@@ -18,7 +18,9 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
     headers = ProxyReadAuthorizationTests.headers
 
     def _forged_scope_headers(self, method, path):
-        headers = self.headers(method, path, "member")
+        # ProxyIdentityVerifier signs urlparse(handler.path).path, excluding the query string.
+        signed_path = path.split("?", 1)[0]
+        headers = self.headers(method, signed_path, "member")
         headers.update({
             "X-DCP-Tenant": self.other_tenant_id,
             "X-DCP-Tenant-ID": self.other_tenant_id,
