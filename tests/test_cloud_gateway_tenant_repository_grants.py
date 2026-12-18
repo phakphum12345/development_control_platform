@@ -1,0 +1,318 @@
+"""Synthetic SQLite tests for tenant repository grant lifecycle and fencing."""
+from __future__ import annotations
+
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
+from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore
+from tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.tenant_repository_grant_migrations import (
+    TenantRepositoryGrantMigrationError,
+    apply_tenant_repository_grant_migrations,
+    validate_tenant_repository_grant_schema,
+)
+from tools.cloud_gateway.tenant_repository_grants import (
+    TenantRepositoryGrantConflict,
+    TenantRepositoryGrantDenied,
+    TenantRepositoryGrantError,
+    TenantRepositoryGrantStore,
+)
+
+
+NOW = 1_800_000_000
+ISSUER = "https://issuer.example"
+AUDIENCE = "dcp-dashboard"
+SUBJECT = "subject-a"
+PRINCIPAL = "11111111-1111-4111-8111-111111111111"
+TENANT = "22222222-2222-4222-8222-222222222222"
+MEMBERSHIP = "33333333-3333-4333-8333-333333333333"
+INSTALLATION_ID = 12345
+REPOSITORY_ID = 67890
+REPOSITORY = "acme/mobile-app"
+
+
+class TenantRepositoryGrantStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = str(Path(self.temp.name) / "identity.sqlite")
+        db = sqlite3.connect(self.path)
+        try:
+            apply_identity_migrations(db, now=NOW)
+            db.execute(
+                """INSERT INTO identity_principals
+                   (principal_id,issuer,subject,status,created_at,updated_at)
+                   VALUES(?,?,?,'active',?,?)""",
+                (PRINCIPAL, ISSUER, SUBJECT, NOW, NOW),
+            )
+            db.execute(
+                """INSERT INTO identity_tenants
+                   (tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at)
+                   VALUES(?,'personal','Tenant A','active',?,?)""",
+                (TENANT, PRINCIPAL, NOW),
+            )
+            db.execute(
+                """INSERT INTO identity_memberships
+                   (membership_id,tenant_id,principal_id,role,status,created_at)
+                   VALUES(?,?,?,'tenant_admin','active',?)""",
+                (MEMBERSHIP, TENANT, PRINCIPAL, NOW),
+            )
+            db.commit()
+            apply_authorization_audit_migrations(db, now=NOW + 1)
+            apply_tenant_repository_grant_migrations(db, now=NOW + 2)
+        finally:
+            db.close()
+        self.audit = AuthorizationAuditStore(self.connect)
+        self.store = TenantRepositoryGrantStore(self.connect, self.audit)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=5000")
+        return db
+
+    def grant(self, **changes):
+        values = {
+            "verified_issuer": ISSUER,
+            "verified_subject": SUBJECT,
+            "verified_audience": AUDIENCE,
+            "tenant_id": TENANT,
+            "installation_id": INSTALLATION_ID,
+            "repository_id": REPOSITORY_ID,
+            "repository_full_name": REPOSITORY,
+            "actions": ["jobs.submit"],
+            "platform_repository_verified": True,
+            "now": NOW + 10,
+        }
+        values.update(changes)
+        return self.store.grant_repository(**values)
+
+    def reserve(self, **changes):
+        values = {
+            "verified_issuer": ISSUER,
+            "verified_subject": SUBJECT,
+            "verified_audience": AUDIENCE,
+            "tenant_id": TENANT,
+            "installation_id": INSTALLATION_ID,
+            "repository_id": REPOSITORY_ID,
+            "action": "jobs.submit",
+            "platform_repository_verified": True,
+            "now": NOW + 20,
+        }
+        values.update(changes)
+        return self.store.reserve_submission(**values)
+
+    def revoke(self, grant_id, **changes):
+        values = {
+            "verified_issuer": ISSUER,
+            "verified_subject": SUBJECT,
+            "verified_audience": AUDIENCE,
+            "tenant_id": TENANT,
+            "grant_id": grant_id,
+            "reason": "tenant_admin_requested",
+            "now": NOW + 30,
+        }
+        values.update(changes)
+        return self.store.revoke_repository(**values)
+
+    def test_explicit_grant_migration_is_validated_and_idempotent(self):
+        db = self.connect()
+        try:
+            self.assertIsNone(validate_tenant_repository_grant_schema(db))
+            self.assertEqual(
+                apply_tenant_repository_grant_migrations(db, now=NOW + 3), 1
+            )
+            self.assertIsNone(validate_tenant_repository_grant_schema(db))
+        finally:
+            db.close()
+
+    def test_missing_grant_migration_fails_closed_without_creating_tables(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / "identity.sqlite")
+            db = sqlite3.connect(path)
+            apply_identity_migrations(db, now=NOW)
+            apply_authorization_audit_migrations(db, now=NOW + 1)
+            db.close()
+
+            def factory():
+                connection = sqlite3.connect(path, timeout=5, isolation_level=None)
+                connection.row_factory = sqlite3.Row
+                return connection
+
+            audit = AuthorizationAuditStore(factory)
+            with self.assertRaises(TenantRepositoryGrantError):
+                TenantRepositoryGrantStore(factory, audit)
+            check = sqlite3.connect(path)
+            try:
+                self.assertIsNone(check.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='tenant_repository_grants'"
+                ).fetchone())
+            finally:
+                check.close()
+
+    def test_tenant_admin_can_grant_and_read_exact_repository_identity(self):
+        grant = self.grant()
+        self.assertEqual(grant["tenant_id"], TENANT)
+        self.assertEqual(grant["installation_id"], INSTALLATION_ID)
+        self.assertEqual(grant["repository_id"], REPOSITORY_ID)
+        self.assertEqual(grant["repository_full_name"], REPOSITORY)
+        self.assertEqual(grant["actions"], ["jobs.submit"])
+        self.assertEqual(grant["status"], "active")
+        self.assertEqual(grant["grant_version"], 1)
+        listed = self.store.list_for_tenant(
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+            verified_audience=AUDIENCE,
+            tenant_id=TENANT,
+            now=NOW + 11,
+        )
+        self.assertEqual([row["grant_id"] for row in listed], [grant["grant_id"]])
+        events = self.audit.list_for_tenant(TENANT, limit=10)
+        self.assertEqual(
+            [event["action"] for event in events],
+            ["repositories.read", "repositories.grant"],
+        )
+
+    def test_member_cannot_grant_and_denial_is_durable(self):
+        db = self.connect()
+        db.execute(
+            "UPDATE identity_memberships SET role='member' WHERE membership_id=?",
+            (MEMBERSHIP,),
+        )
+        db.close()
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.grant()
+        check = self.connect()
+        try:
+            self.assertEqual(check.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grants"
+            ).fetchone()[0], 0)
+        finally:
+            check.close()
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "capability.denied")
+
+    def test_platform_installation_access_alone_does_not_create_a_tenant_grant(self):
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.grant(platform_repository_verified=False)
+        db = self.connect()
+        try:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grants"
+            ).fetchone()[0], 0)
+        finally:
+            db.close()
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "platform.repository_unavailable")
+
+    def test_submission_requires_exact_tenant_installation_and_repository_grant(self):
+        self.grant()
+        reservation = self.reserve()
+        self.assertEqual(reservation["grant_id"], self.store.list_for_tenant(
+            verified_issuer=ISSUER, verified_subject=SUBJECT,
+            verified_audience=AUDIENCE, tenant_id=TENANT, now=NOW + 21
+        )[0]["grant_id"])
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.reserve(installation_id=INSTALLATION_ID + 1)
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.reserve(repository_id=REPOSITORY_ID + 1)
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.reserve(tenant_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        self.store.finish_submission(
+            reservation_id=reservation["reservation_id"],
+            now=NOW + 22, completed=True,
+        )
+
+    def test_repository_rename_keeps_immutable_repository_id_binding(self):
+        self.grant(repository_full_name="acme/renamed-mobile-app")
+        reservation = self.reserve()
+        self.assertEqual(reservation["repository_id"], REPOSITORY_ID)
+        self.assertEqual(reservation["installation_id"], INSTALLATION_ID)
+        self.store.finish_submission(
+            reservation_id=reservation["reservation_id"],
+            now=NOW + 22, completed=True,
+        )
+
+    def test_revoke_is_serialized_behind_an_active_submission_reservation(self):
+        grant = self.grant()
+        reservation = self.reserve()
+        with self.assertRaises(TenantRepositoryGrantConflict):
+            self.revoke(grant["grant_id"])
+        self.assertEqual(
+            self.audit.list_for_tenant(TENANT, limit=1)[0]["reason_code"],
+            "grant.reservation_active",
+        )
+        self.store.finish_submission(
+            reservation_id=reservation["reservation_id"],
+            now=NOW + 25, completed=True,
+        )
+        revoked = self.revoke(grant["grant_id"], now=NOW + 31)
+        self.assertEqual(revoked["status"], "revoked")
+        self.assertEqual(revoked["grant_version"], 2)
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.reserve(now=NOW + 32)
+
+    def test_expired_grant_and_expired_reservation_fail_closed(self):
+        grant = self.grant(expires_at=NOW + 15)
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.reserve(now=NOW + 20)
+        self.assertEqual(grant["status"], "active")
+        new_grant = self.grant(now=NOW + 21, expires_at=NOW + 100)
+        reservation = self.reserve(now=NOW + 22)
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.store.finish_submission(
+                reservation_id=reservation["reservation_id"],
+                now=reservation["expires_at"] + 1,
+                completed=True,
+            )
+        revoked = self.revoke(new_grant["grant_id"], now=reservation["expires_at"] + 2)
+        self.assertEqual(revoked["status"], "revoked")
+
+    def test_audit_store_outage_rolls_back_grant_mutation(self):
+        class BrokenAudit:
+            def append_decision(self, **kwargs):
+                raise AuthorizationAuditUnavailable("simulated audit failure")
+
+        broken = TenantRepositoryGrantStore(self.connect, BrokenAudit())
+        with self.assertRaises(AuthorizationAuditUnavailable):
+            broken.grant_repository(
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+                verified_audience=AUDIENCE,
+                tenant_id=TENANT,
+                installation_id=INSTALLATION_ID,
+                repository_id=REPOSITORY_ID,
+                repository_full_name=REPOSITORY,
+                actions=["jobs.submit"],
+                platform_repository_verified=True,
+                now=NOW + 10,
+            )
+        db = self.connect()
+        try:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grants"
+            ).fetchone()[0], 0)
+        finally:
+            db.close()
+
+    def test_wrong_installation_and_repository_name_are_rejected_at_grant_boundary(self):
+        with self.assertRaises(ValueError):
+            self.grant(installation_id=0)
+        with self.assertRaises(ValueError):
+            self.grant(repository_id=True)
+        with self.assertRaises(ValueError):
+            self.grant(repository_full_name="../repo")
+        with self.assertRaises(ValueError):
+            self.grant(actions=["jobs.submit", "terminal.execute"])
+
+
+if __name__ == "__main__":
+    unittest.main()
