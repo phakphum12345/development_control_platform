@@ -16,7 +16,7 @@ Use actual paths returned by the read-only inventory. The destination parent mus
 
 Command:
 
-    python -m tools.dcp_store_backup --restore-from "E:\\DCP-Backups\\gateway.sqlite3" --destination "C:\\DCP-Restore\\gateway-recovered.sqlite3"
+    python -m tools.dcp_store_backup --restore-from "E:\DCP-Backups\gateway.sqlite3" --destination "C:\DCP-Restore\gateway-recovered.sqlite3"
 
 The source backup, matching manifest and destination parent must already exist; the destination database must not exist. The restore operation validates the manifest schema, recorded backup size and SHA-256, SQLite integrity, foreign keys, schema versions, table inventory and row counts before copying. It then restores through SQLite's online backup API into the new destination and repeats integrity, foreign-key, schema and row-count verification. If any step fails, only the destination file exclusively created by that invocation is removed. The source backup and manifest are never rewritten. A caller may supply a non-default manifest with `--manifest`.
 
