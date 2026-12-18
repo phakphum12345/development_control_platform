@@ -231,3 +231,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-PRODUCT-REQUIREMENTS-TRACEABILITY](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
 - [DCP-REPOSITORY-AUDIT-2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
 - [DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+
+- [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
