@@ -2255,24 +2255,58 @@ def make_handler(
                     return self.send_json(503, {"error": "Document Workflow operation failed"})
             gate_match = re.fullmatch(r"/api/infrastructure/gates/([a-z_]+)", path)
             if gate_match:
+                gate_name = gate_match.group(1)
+                audit_fields = {
+                    "resource_kind": "infrastructure_gate",
+                    "resource_id": gate_name,
+                    "route_template": "/api/infrastructure/gates/{gate}",
+                    "resource_owner_verified": False,
+                    "action": "infrastructure_gates.update",
+                    "capability": "infrastructure_gates.update",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 gate_store = getattr(service, "infrastructure_gate_store", None)
                 if gate_store is None:
                     return self.send_json(503, {"error": "infrastructure gate store unavailable"})
                 try:
                     payload = self.body()
                     row = gate_store.set_enabled(
-                        gate_match.group(1), payload.get("enabled"), identity.get("subject", ""),
+                        gate_name, payload.get("enabled"), identity.get("subject", ""),
                         payload.get("confirmation", ""),
-                        self.infrastructure_gate_readiness().get(gate_match.group(1), False),
+                        self.infrastructure_gate_readiness().get(gate_name, False),
                     )
                     return self.send_json(200, {"gate": row})
                 except GateUnavailable as exc:
@@ -2283,15 +2317,49 @@ def make_handler(
                 r"/api/terminal/templates/(custom-[a-z0-9][a-z0-9-]{1,62})/review", path
             )
             if terminal_review_match:
+                template_id = terminal_review_match.group(1)
+                audit_fields = {
+                    "resource_kind": "terminal_template",
+                    "resource_id": template_id,
+                    "route_template": "/api/terminal/templates/{template_id}/review",
+                    "resource_owner_verified": False,
+                    "action": "terminal_templates.review",
+                    "capability": "terminal_templates.review",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 template_store = self.terminal_template_store()
                 if template_store is None:
                     return self.send_json(503, {"error": "Terminal Template Store unavailable"})
@@ -2300,7 +2368,7 @@ def make_handler(
                     if set(payload) != {"decision", "confirmation", "source_sha256"}:
                         return self.send_json(400, {"error": "review request fields are invalid"})
                     result = template_store.review(
-                        terminal_review_match.group(1),
+                        template_id,
                         payload["decision"],
                         identity.get("subject", ""),
                         payload["confirmation"],
@@ -2316,15 +2384,48 @@ def make_handler(
                 except TerminalTemplateError as exc:
                     return self.send_json(400, {"error": str(exc)})
             if path == "/api/terminal/templates/import":
+                audit_fields = {
+                    "resource_kind": "terminal_template_pack",
+                    "resource_id": "import",
+                    "route_template": "/api/terminal/templates/import",
+                    "resource_owner_verified": False,
+                    "action": "terminal_templates.import",
+                    "capability": "terminal_templates.import",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=201, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 template_store = self.terminal_template_store()
                 if template_store is None:
                     return self.send_json(503, {"error": "Terminal Template Store unavailable"})
