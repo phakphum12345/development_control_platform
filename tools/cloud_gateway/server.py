@@ -2676,81 +2676,116 @@ def make_handler(
                                 resource_tenant_id=identity["tenant_id"],
                             )
                         except TenantAuthorizationDenied:
-                            if not record_job_submission(
-                                "deny", "capability.denied", 404
-                            ):
+                            if not record_job_submission("deny", "capability.denied", 404):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "not found"})
+
                         try:
                             payload = self.body()
-                            if payload.get("source_type", "github") != "github":
-                                if not record_job_submission(
-                                    "deny", "source_type.unsupported", 404
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(404, {"error": "not found"})
-                            repository = payload.get("repository")
-                            tenant_authorizer = getattr(
-                                service, "tenant_repository_authorizer", None
-                            )
-                            if not callable(tenant_authorizer):
-                                if not record_job_submission(
-                                    "deny", "repository.authorization_unavailable", 503
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(
-                                    503, {"error": "tenant repository authorization unavailable"}
-                                )
-                            try:
-                                allowed = tenant_authorizer(identity, repository)
-                            except Exception:
-                                if not record_job_submission(
-                                    "deny", "repository.authorization_unavailable", 503
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(
-                                    503, {"error": "repository access could not be verified"}
-                                )
-                            if allowed is not True:
-                                if not record_job_submission(
-                                    "deny", "repository.not_authorized", 404
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(404, {"error": "repository not found"})
-                            resolver = getattr(service, "repository_commit_resolver", None)
-                            if not callable(resolver):
-                                if not record_job_submission(
-                                    "deny", "commit.verification_unavailable", 503
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(
-                                    503, {"error": "immutable commit verification unavailable"}
-                                )
-                            try:
-                                resolved = resolver(repository, payload.get("commit_sha"))
-                            except Exception:
-                                if not record_job_submission(
-                                    "deny", "commit.verification_unavailable", 503
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(
-                                    503, {"error": "commit could not be verified"}
-                                )
-                            if (
-                                not isinstance(resolved, dict)
-                                or resolved.get("commit_sha") != payload.get("commit_sha")
-                            ):
-                                if not record_job_submission(
-                                    "deny", "repository.revision_not_found", 404
-                                ):
-                                    return self.send_json(503, {"error": "authorization audit unavailable"})
-                                return self.send_json(404, {"error": "repository revision not found"})
-                            # Persist the authorization decision before the JobStore
-                            # write. Audit loss therefore cannot leave an untracked job.
-                            if not record_job_submission(
-                                "allow", "capability.granted"
-                            ):
+                        except PolicyDenied as exc:
+                            if not record_job_submission("deny", "request.invalid", exc.status_code):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(exc.status_code, {"error": str(exc)})
+
+                        if (
+                            payload.get("source_type", "github") != "github"
+                            or not set(payload).issubset({"source_type", "repository", "commit_sha", "target"})
+                        ):
+                            if not record_job_submission("deny", "source_type.unsupported", 404):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(404, {"error": "not found"})
+
+                        repository = payload.get("repository")
+                        commit_sha = payload.get("commit_sha")
+                        if (
+                            not isinstance(repository, str)
+                            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository)
+                            or any(part in {".", ".."} for part in repository.split("/"))
+                            or not isinstance(commit_sha, str)
+                            or not re.fullmatch(r"[0-9a-f]{40}", commit_sha)
+                        ):
+                            if not record_job_submission("deny", "request.invalid", 400):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(400, {"error": "invalid GitHub job request"})
+
+                        grant_store = getattr(service, "tenant_repository_grant_store", None)
+                        identity_resolver = getattr(service, "repository_identity_resolver", None)
+                        if grant_store is None or not callable(identity_resolver):
+                            if not record_job_submission("deny", "repository.grant_store_unavailable", 503):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(503, {"error": "tenant repository authorization unavailable"})
+
+                        # All GitHub network checks occur before the short-lived
+                        # submission reservation is created. The reservation is
+                        # held only across the local JobStore operation.
+                        try:
+                            platform = identity_resolver(repository, refresh=True)
+                        except Exception:
+                            platform = None
+                        if (
+                            not isinstance(platform, dict)
+                            or isinstance(platform.get("installation_id"), bool)
+                            or not isinstance(platform.get("installation_id"), int)
+                            or platform.get("installation_id") < 1
+                            or isinstance(platform.get("repository_id"), bool)
+                            or not isinstance(platform.get("repository_id"), int)
+                            or platform.get("repository_id") < 1
+                            or platform.get("private") is not True
+                            or not isinstance(platform.get("repository_full_name"), str)
+                            or platform["repository_full_name"].casefold() != repository.casefold()
+                        ):
+                            if not record_job_submission("deny", "platform.repository_unavailable", 404):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(404, {"error": "repository not found"})
+
+                        resolver = getattr(service, "repository_commit_resolver", None)
+                        if not callable(resolver):
+                            if not record_job_submission("deny", "commit.verification_unavailable", 503):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(503, {"error": "immutable commit verification unavailable"})
+                        try:
+                            resolved = resolver(repository, commit_sha)
+                        except Exception:
+                            resolved = None
+                        if not isinstance(resolved, dict) or resolved.get("commit_sha") != commit_sha:
+                            if not record_job_submission("deny", "repository.revision_not_found", 404):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(404, {"error": "repository revision not found"})
+
+                        try:
+                            reservation = grant_store.reserve_submission(
+                                verified_issuer=identity["issuer"],
+                                verified_subject=identity["subject"],
+                                verified_audience=identity["audience"],
+                                tenant_id=identity["tenant_id"],
+                                installation_id=platform["installation_id"],
+                                repository_id=platform["repository_id"],
+                                action="jobs.submit",
+                                platform_repository_verified=True,
+                                now=int(time.time()),
+                                lease_seconds=900,
+                            )
+                        except TenantRepositoryGrantDenied:
+                            # The grant store records the durable denial in the
+                            # same transaction as its live membership/grant check.
+                            return self.send_json(404, {"error": "repository not found"})
+                        except ValueError as exc:
+                            if not record_job_submission("deny", "request.invalid", 400):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(400, {"error": str(exc)})
+                        except Exception:
+                            if not record_job_submission("deny", "repository.grant_store_unavailable", 503):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(503, {"error": "tenant repository authorization unavailable"})
+
+                        def finish_reservation(completed):
+                            return grant_store.finish_submission(
+                                reservation_id=reservation["reservation_id"],
+                                now=int(time.time()),
+                                completed=completed,
+                            )
+
+                        try:
                             row, created = jobs.create(
                                 payload,
                                 self.headers.get("Idempotency-Key", ""),
@@ -2762,17 +2797,45 @@ def make_handler(
                                     "tenant_id": identity["tenant_id"],
                                     "action": "jobs.submit",
                                     "correlation_id": str(uuid.uuid4()),
+                                    "grant_id": reservation["grant_id"],
+                                    "grant_version": reservation["grant_version"],
+                                    "repository_id": reservation["repository_id"],
+                                    "installation_id": reservation["installation_id"],
                                 },
                             )
-                            return self.send_json(
-                                202 if created else 200, self.public_job(row)
-                            )
                         except JobConflict as exc:
+                            try:
+                                finish_reservation(False)
+                            except Exception:
+                                return self.send_json(503, {"error": "submission reservation could not be released"})
                             return self.send_json(409, {"error": str(exc)})
                         except (TypeError, ValueError) as exc:
+                            try:
+                                finish_reservation(False)
+                            except Exception:
+                                return self.send_json(503, {"error": "submission reservation could not be released"})
                             return self.send_json(400, {"error": str(exc)})
                         except Exception:
+                            try:
+                                finish_reservation(False)
+                            except Exception:
+                                pass
                             return self.send_json(503, {"error": "job submission unavailable"})
+
+                        try:
+                            completed = finish_reservation(True)
+                            if not isinstance(completed, dict) or completed.get("status") != "completed":
+                                raise RuntimeError("submission reservation was not completed")
+                        except Exception:
+                            # A job must not remain runnable if its grant lease
+                            # expired or was fenced before completion is committed.
+                            if created:
+                                try:
+                                    jobs.cancel_for_owner(row["id"], tenant_owner)
+                                except Exception:
+                                    pass
+                            return self.send_json(503, {"error": "submission authorization expired; job was not accepted"})
+                        return self.send_json(202 if created else 200, self.public_job(row))
 
                     cancel_match = re.fullmatch(
                         r"/api/jobs/([0-9a-f-]{36})/cancel", path
