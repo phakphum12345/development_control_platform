@@ -272,6 +272,153 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_automation_plan_audits_before_verification_and_enqueue(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeWorkerTaskStore:
+            def enqueue(inner_self, queue, repository, source_sha):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "automation_tasks.plan")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append((queue, repository, source_sha))
+                return [{"task_id": "planned-1"}]
+
+        self.service.worker_task_store = FakeWorkerTaskStore()
+        path = "/api/automation/tasks/plan"
+        body = json.dumps({"source_sha": "a" * 40, "queue": {"tasks": []}}).encode()
+        def verify(queue, source_sha, repository):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "automation_tasks.plan")
+            self.assertEqual(event["decision"], "allow")
+            return {"verified": True}
+        with patch("tools.cloud_gateway.server.verify_playlist_queue", side_effect=verify) as mocked:
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                payload = json.loads(response.read())
+                self.assertFalse(payload["execution_enabled"])
+                self.assertEqual(payload["accepted"], 1)
+            mocked.assert_called_once()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["action"], "automation_tasks.plan")
+
+    def test_oidc_automation_plan_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.worker_task_store = type(
+            "FakeWorkerTaskStore", (), {"enqueue": lambda inner_self, *args, **kwargs: calls.append(args)}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/automation/tasks/plan"
+        body = json.dumps({"source_sha": "a" * 40, "queue": {"tasks": []}}).encode()
+        with patch("tools.cloud_gateway.server.verify_playlist_queue") as mocked:
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            mocked.assert_not_called()
+        self.assertEqual(calls, [])
+
+    def test_oidc_automation_plan_audits_anonymous_and_role_denials(self):
+        path = "/api/automation/tasks/plan"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["action"], "automation_tasks.plan")
+        self.assertEqual(event["reason_code"], "session.required")
+
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "member", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+    def test_oidc_terminal_command_preview_audits_before_template_resolution(self):
+        self.edge_sessions.platform_role = "owner"
+        path = "/api/terminal/commands/preview"
+        body = json.dumps({"template_id": "safe-template", "parameters": {}}).encode()
+        def validate(payload):
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "terminal_commands.preview")
+            self.assertEqual(event["decision"], "allow")
+            return "safe-template", {}
+        with patch("tools.cloud_gateway.server.validate_preview_payload", side_effect=validate):
+            with patch("tools.cloud_gateway.server.preview_terminal_template",
+                       return_value={"execution_enabled": False, "command_preview": ["echo", "safe"]}) as preview:
+                request = Request(
+                    self.base + path, data=body, method="POST",
+                    headers={**self.headers("POST", path, "owner", include_csrf=True),
+                             "Content-Type": "application/json"},
+                )
+                with urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.status, 200)
+                    payload = json.loads(response.read())
+                    self.assertFalse(payload["execution_enabled"])
+                preview.assert_called_once_with("safe-template", {})
+
+    def test_oidc_terminal_command_preview_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/terminal/commands/preview"
+        body = json.dumps({"template_id": "safe-template", "parameters": {}}).encode()
+        with patch("tools.cloud_gateway.server.validate_preview_payload") as validate:
+            with patch("tools.cloud_gateway.server.preview_terminal_template") as preview:
+                request = Request(
+                    self.base + path, data=body, method="POST",
+                    headers={**self.headers("POST", path, "owner", include_csrf=True),
+                             "Content-Type": "application/json"},
+                )
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(request, timeout=5)
+                try:
+                    self.assertEqual(caught.exception.code, 503)
+                finally:
+                    caught.exception.close()
+                validate.assert_not_called()
+                preview.assert_not_called()
+
+    def test_oidc_terminal_command_preview_audits_anonymous_denial(self):
+        path = "/api/terminal/commands/preview"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["action"], "terminal_commands.preview")
+        self.assertEqual(event["reason_code"], "session.required")
+
     def test_oidc_automation_task_reads_audit_before_store_access(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
