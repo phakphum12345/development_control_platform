@@ -17,12 +17,12 @@ from .tenant_repository_grants import (
 )
 
 _TENANT_PATH = re.compile(
-    r"/api/tenants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/repository-grants\\Z"
+    r"/api/tenants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/repository-grants\Z"
 )
 _GRANT_PATH = re.compile(
-    r"/api/tenants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/repository-grants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\Z"
+    r"/api/tenants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/repository-grants/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\Z"
 )
-_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\\Z")
+_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
 
 
 def _audit_denial(handler, identity, *, tenant_id, resource_id, action,
@@ -233,14 +233,25 @@ def handle_tenant_repository_grant_request(handler, path: str, service) -> bool:
         reason = "tenant_admin_requested"
         content_lengths = handler.headers.get_all("Content-Length", [])
         if content_lengths:
-            payload = handler.body()
-            if set(payload) != {"reason"}:
+            if len(content_lengths) != 1:
                 _send_invalid(
                     handler, identity, tenant_id=tenant_id, resource_id=grant_id,
                     action=action, route_template=route_template,
                 )
                 return True
-            reason = payload["reason"]
+            try:
+                body_length = int(content_lengths[0])
+            except ValueError:
+                body_length = -1
+            if body_length < 0 or body_length > 0:
+                payload = handler.body()
+                if set(payload) != {"reason"}:
+                    _send_invalid(
+                        handler, identity, tenant_id=tenant_id, resource_id=grant_id,
+                        action=action, route_template=route_template,
+                    )
+                    return True
+                reason = payload["reason"]
         revoked = store.revoke_repository(
             **common, grant_id=grant_id, reason=reason, now=int(time.time())
         )
@@ -258,6 +269,6 @@ def handle_tenant_repository_grant_request(handler, path: str, service) -> bool:
             action=action, route_template=route_template,
         )
         return True
-    except (TenantRepositoryGrantError, Exception):
+    except Exception:
         handler.send_json(503, {"error": "tenant repository grant operation unavailable"})
         return True
