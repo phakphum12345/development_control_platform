@@ -304,7 +304,10 @@ class WorkerTaskStore:
                 "dependencies_json": _canonical(sorted(set(dependencies))),
                 **provenance_values,
             }
-            fingerprint = _canonical(values)
+            fingerprint = _canonical({
+                key: value for key, value in values.items()
+                if key not in {"origin_delivery_id", "origin_actor_id", "origin_actor_login"}
+            })
             prepared.append((idem, fingerprint, values))
 
         created = []
@@ -318,6 +321,22 @@ class WorkerTaskStore:
                 if old:
                     if old["fingerprint"] != fingerprint:
                         raise JobConflict("worker task idempotency conflict")
+                    if provenance is not None and old["origin_delivery_id"] is None:
+                        db.execute(
+                            """UPDATE automation_tasks SET origin_delivery_id=?,
+                                   origin_actor_id=?,origin_actor_login=?,updated_at=?
+                               WHERE task_id=? AND origin_delivery_id IS NULL""",
+                            (values["origin_delivery_id"], values["origin_actor_id"],
+                             values["origin_actor_login"], timestamp, old["task_id"]),
+                        )
+                        self._event(db, old["task_id"], "origin_provenance_attached", {
+                            "delivery_id": values["origin_delivery_id"],
+                            "actor_id": values["origin_actor_id"],
+                            "actor_login": values["origin_actor_login"],
+                        })
+                        old = db.execute(
+                            "SELECT * FROM automation_tasks WHERE task_id=?", (old["task_id"],)
+                        ).fetchone()
                     created.append(self._decode(old))
                     continue
                 task_id = str(uuid.uuid4())
