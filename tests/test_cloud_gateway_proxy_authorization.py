@@ -1980,7 +1980,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             event = events[-1]
             self.assertEqual(event["resource_kind"], "job_submission")
             self.assertEqual(event["action"], "jobs.submit")
-            self.assertEqual(event["capability"], "jobs.submit") if "capability" in event else None
+            self.assertEqual(event["details"]["capability"], "jobs.submit")
             self.assertEqual(event["decision"], "allow")
             self.assertEqual(event["reason_code"], "capability.granted")
             self.assertEqual(event["route_template"], "/api/jobs")
