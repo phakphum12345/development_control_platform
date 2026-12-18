@@ -33,4 +33,4 @@ The tool does not run automatically and does not choose backup destinations. It 
 
 ## Validation
 
-`tests/test_dcp_store_backup.py` covers a verified backup and isolated restore rehearsal, committed WAL capture, refusal to overwrite, refusal of incomplete WAL/rollback journal state, symlink refusal and POSIX backup permissions.
+`tests/test_dcp_store_backup.py` covers a verified backup and isolated restore rehearsal, committed WAL capture, refusal to overwrite, refusal of incomplete WAL/rollback journal state, symlink refusal, POSIX backup permissions, simulated interruption during backup, corrupt backup rejection and failed restore-rehearsal cleanup. Failure tests assert that only files created by the invocation are removed and the source database bytes remain unchanged.
