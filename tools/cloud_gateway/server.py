@@ -676,25 +676,79 @@ def make_handler(
                 r"/api/document-workflow/proposals/([0-9a-f-]{36})", path
             )
             if path in ("/api/document-workflow/grants", "/api/document-workflow/target") or proposal_match:
+                query = parse_qs(urlparse(self.path).query)
+                if path == "/api/document-workflow/grants":
+                    project_id = query.get("project_id", [None])[0]
+                    resource_kind = "document_workflow_grant_collection"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "collection"
+                    route_template = "/api/document-workflow/grants"
+                elif path == "/api/document-workflow/target":
+                    project_id = query.get("project_id", [""])[0]
+                    relative_path = query.get("path", [""])[0]
+                    resource_kind = "document_workflow_target"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "unresolved"
+                    route_template = "/api/document-workflow/target"
+                else:
+                    resource_kind = "document_workflow_proposal"
+                    resource_id = proposal_match.group(1)
+                    route_template = "/api/document-workflow/proposals/{proposal_id}"
+
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "document_workflow.read",
+                    "capability": "document_workflow.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # Document Workflow currently resolves projects from a host-local
+                # registry and has no canonical tenant-to-project ownership binding.
+                # An OIDC platform role is not proof of tenant ownership; deny before
+                # opening the global workflow store until that mapping is implemented.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Document Workflow tenant ownership is not verified"
+                    })
+
                 workflow = self.document_workflow_store()
                 if workflow is None:
                     return self.send_json(503, {"error": "Document Workflow is not configured"})
                 try:
                     if path == "/api/document-workflow/grants":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [None])[0]
                         return self.send_json(200, {"grants": workflow.list_grants(project_id)})
                     if path == "/api/document-workflow/target":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [""])[0]
-                        relative_path = query.get("path", [""])[0]
-                        return self.send_json(200, {"target": workflow.inspect_target(project_id, relative_path)})
-                    return self.send_json(200, {"proposal": workflow.get_proposal(proposal_match.group(1))})
+                        return self.send_json(200, {
+                            "target": workflow.inspect_target(project_id, relative_path)
+                        })
+                    return self.send_json(200, {
+                        "proposal": workflow.get_proposal(proposal_match.group(1))
+                    })
                 except DocumentWorkflowError as exc:
                     return self.send_json(exc.status_code, {"error": str(exc)})
                 except Exception:
