@@ -523,6 +523,11 @@ class WorkerEventProcessor:
                         repository=self.repository,
                         source_sha=event.source_sha,
                         policy_version=self.policy_version,
+                        provenance={
+                            "delivery_id": event.delivery_id,
+                            "actor_id": event.actor_id,
+                            "actor_login": event.actor_login,
+                        },
                     )
                     decision = {
                         "status": "ELIGIBLE",
