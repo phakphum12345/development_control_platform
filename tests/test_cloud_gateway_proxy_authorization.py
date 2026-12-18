@@ -3200,5 +3200,177 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.jobs.list_recent()), before)
 
 
+
+    def test_http_grant_rejects_public_uninstalled_and_renamed_repository_identity(self):
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        cases = (
+            ("public", {
+                "installation_id": self.INSTALLATION_ID,
+                "repository_id": 70001,
+                "repository_full_name": "owner/public",
+                "private": False,
+            }),
+            ("renamed", {
+                "installation_id": self.INSTALLATION_ID,
+                "repository_id": self.REPOSITORIES["owner/private"],
+                "repository_full_name": "owner/renamed",
+                "private": True,
+            }),
+        )
+        for name, metadata in cases:
+            self.service.repository_identity_resolver = lambda repository, refresh=True, item=metadata: item
+            request = Request(
+                self.base + path,
+                data=json.dumps({"repository": "owner/private", "actions": ["jobs.submit"]}).encode(),
+                method="POST",
+                headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
+            )
+            with self.subTest(repository_state=name), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 404)
+            finally:
+                caught.exception.close()
+
+        self.service.repository_identity_resolver = lambda repository, refresh=True: (_ for _ in ()).throw(
+            RuntimeError("repository is no longer installed")
+        )
+        request = Request(
+            self.base + path,
+            data=json.dumps({"repository": "owner/private", "actions": ["jobs.submit"]}).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(
+            self.grant_store.list_for_tenant(
+                verified_issuer=self.ISSUER, verified_subject=self.subject,
+                verified_audience=self.AUDIENCE, tenant_id=self.tenant_id,
+                now=int(time.time()),
+            ),
+            [],
+        )
+
+    def test_post_jobs_rejects_immutable_commit_mismatch_without_job_write(self):
+        self.grant()
+        self.service.repository_commit_resolver = lambda repository, commit_sha: {
+            "commit_sha": "0" * 40
+        }
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path,
+            data=json.dumps(self.job_payload("1" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-commit-mismatch-01"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+    def test_post_jobs_audit_failure_prevents_reservation_and_job_write(self):
+        self.grant()
+        original = self.audit_store.append_decision
+        self.audit_store.append_decision = lambda **kwargs: (_ for _ in ()).throw(
+            RuntimeError("simulated authorization audit outage")
+        )
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path,
+            data=json.dumps(self.job_payload("2" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-audit-down-01"},
+        )
+        try:
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        finally:
+            self.audit_store.append_decision = original
+        self.assertEqual(len(self.jobs.list_recent()), before)
+        db = self._connect_identity()
+        try:
+            active = db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grant_reservations WHERE status='reserved'"
+            ).fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(active, 0)
+
+    def test_post_jobs_cancels_new_job_when_submission_reservation_expires(self):
+        self.grant()
+        original_finish = self.grant_store.finish_submission
+
+        def expire_completion(*, reservation_id, now, completed):
+            if completed:
+                raise TenantRepositoryGrantDenied("reservation expired before completion")
+            return original_finish(reservation_id=reservation_id, now=now, completed=completed)
+
+        self.grant_store.finish_submission = expire_completion
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path,
+            data=json.dumps(self.job_payload("3" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-expired-01"},
+        )
+        try:
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        finally:
+            self.grant_store.finish_submission = original_finish
+
+        self.assertEqual(len(self.jobs.list_recent()), before + 1)
+        latest = self.jobs.list_recent()[0]
+        self.assertEqual(latest["state"], "cancelled")
+
+    def test_grant_reservation_and_revocation_survive_store_reconstruction(self):
+        grant = self.grant()
+        # Simulate a Gateway process restart by reconstructing both stores from
+        # the same canonical identity database before the next request.
+        self.audit_store = AuthorizationAuditStore(self._connect_identity)
+        self.grant_store = TenantRepositoryGrantStore(self._connect_identity, self.audit_store)
+        self.service.authorization_audit_store = self.audit_store
+        self.service.tenant_repository_grant_store = self.grant_store
+
+        status, result = self.request_json(
+            "POST", "/api/jobs", self.job_payload("4" * 40), key="grant-submit-restart-01"
+        )
+        self.assertEqual(status, 202)
+        self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
+
+        self.audit_store = AuthorizationAuditStore(self._connect_identity)
+        self.grant_store = TenantRepositoryGrantStore(self._connect_identity, self.audit_store)
+        self.service.authorization_audit_store = self.audit_store
+        self.service.tenant_repository_grant_store = self.grant_store
+        revoke_path = "/api/tenants/" + self.tenant_id + "/repository-grants/" + grant["grant_id"]
+        status, revoked = self.request_json("DELETE", revoke_path)
+        self.assertEqual(status, 200)
+        self.assertEqual(revoked["grant"]["status"], "revoked")
+        self.assertEqual(revoked["grant"]["grant_version"], grant["grant_version"] + 1)
+
+
 if __name__ == "__main__":
     unittest.main()
