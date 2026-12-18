@@ -29,6 +29,11 @@ class EvidenceTrustTests(unittest.TestCase):
         self.assertEqual(result.device_id,"device-01")
         self.assertEqual(len(result.envelope_digest),64)
 
+    def test_nested_evidence_mutation_after_verification_invalidates_trust(self):
+        result = self.check()
+        result.evidence.value["total_bytes"] = 1
+        self.assertFalse(is_verified_evidence(result))
+
     def test_plain_dataclass_is_not_verified(self): self.assertFalse(is_verified_evidence(ev()))
 
     def test_payload_tampering_fails_signature(self):
