@@ -82,9 +82,7 @@ _RESERVATIONS_V2_SQL = """CREATE TABLE tenant_repository_grant_reservations (
     expires_at INTEGER NOT NULL CHECK(expires_at>created_at),
     status TEXT NOT NULL CHECK(status IN ('reserved','completed','released')),
     finished_at INTEGER CHECK(finished_at IS NULL OR finished_at>=created_at)
-, reserved_by_principal_id TEXT REFERENCES identity_principals(principal_id)
-, reserved_issuer TEXT
-, reserved_audience TEXT)"""
+, reserved_by_principal_id TEXT REFERENCES identity_principals(principal_id), reserved_issuer TEXT, reserved_audience TEXT)"""
 
 _ACTIVE_RESERVATION_INDEX_SQL = """CREATE INDEX tenant_repository_grant_reservations_active
     ON tenant_repository_grant_reservations(grant_id, status, expires_at)"""
