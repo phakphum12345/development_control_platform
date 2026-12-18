@@ -339,6 +339,7 @@ class WorkerTaskStore:
         timestamp = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             for idem, fingerprint, values in prepared:
                 old = db.execute(
                     "SELECT * FROM automation_tasks WHERE idempotency_key=?", (idem,)
@@ -712,6 +713,7 @@ class WorkerTaskStore:
 
     def get(self, task_id: str):
         with self.job_store.lock, self.job_store.db() as db:
+            self._verify_audit_chain(db)
             return self._decode(db.execute(
                 "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
             ).fetchone())
@@ -720,6 +722,7 @@ class WorkerTaskStore:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("invalid limit")
         with self.job_store.lock, self.job_store.db() as db:
+            self._verify_audit_chain(db)
             rows = db.execute(
                 "SELECT * FROM automation_tasks ORDER BY created_at DESC,issue_number LIMIT ?",
                 (limit,),

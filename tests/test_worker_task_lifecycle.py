@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from tools.cloud_gateway.job_control import JobConflict, JobStore
-from tools.cloud_gateway.worker_tasks import WorkerTaskStore
+from tools.cloud_gateway.worker_tasks import WorkerTaskIntegrityError, WorkerTaskStore
 
 
 class WorkerTaskLifecycleTests(unittest.TestCase):
@@ -71,6 +71,19 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertEqual(first["task_id"], duplicate["task_id"])
         self.assertEqual(duplicate["origin_delivery_id"], first_delivery)
         self.assertEqual(duplicate["origin_actor_id"], 101)
+
+    def test_task_reads_and_idempotent_enqueue_fail_closed_on_audit_tampering(self):
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE automation_task_audit SET detail=? WHERE task_id=?",
+                ('{"tampered":true}', self.task["task_id"]),
+            )
+        with self.assertRaises(WorkerTaskIntegrityError):
+            self.tasks.get(self.task["task_id"])
+        with self.assertRaises(WorkerTaskIntegrityError):
+            self.tasks.list_recent()
+        with self.assertRaises(WorkerTaskIntegrityError):
+            self.tasks.enqueue(self.queue, repository="acme/dcp", source_sha="a" * 40)
 
     def test_additive_migration_preserves_legacy_task_rows(self):
         legacy_path = str(Path(self.temp.name) / "legacy-jobs.sqlite3")
