@@ -272,6 +272,134 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_infrastructure_mutations_audit_before_manager_calls(self):
+        self.edge_sessions.platform_role = "owner"
+        resource_id = "99999999-9999-4999-8999-999999999999"
+        calls = []
+        self_outer = self
+
+        class FakeInfrastructureManager:
+            def create(inner_self, **kwargs):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.create")
+                self_outer.assertEqual(event["decision"], "allow")
+                detail = kwargs["audit_detail"]
+                self_outer.assertEqual(detail["action"], "infrastructure.create")
+                self_outer.assertEqual(detail["capability"], "infrastructure.create")
+                self_outer.assertEqual(detail["actor"]["platform_role"], "owner")
+                self_outer.assertFalse(detail["resource_owner_verified"])
+                calls.append(("create", kwargs))
+                return ({
+                    "id": resource_id, "provider_id": "fake", "state": "provisioned",
+                    "target_os": "linux", "image_id": "image", "template_id": "template",
+                }, True)
+
+            def start(inner_self, requested_id, *, audit_detail=None):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.start")
+                self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.start")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.start")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
+                calls.append(("start", requested_id))
+                return {"id": requested_id, "provider_id": "fake", "state": "running"}
+
+            def stop(inner_self, requested_id, *, audit_detail=None):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.stop")
+                self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.stop")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.stop")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
+                calls.append(("stop", requested_id))
+                return {"id": requested_id, "provider_id": "fake", "state": "stopped"}
+
+            def restart(inner_self, requested_id, *, audit_detail=None):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.restart")
+                self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.restart")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.restart")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
+                calls.append(("restart", requested_id))
+                return {"id": requested_id, "provider_id": "fake", "state": "running"}
+
+            def delete(inner_self, requested_id, *, audit_detail=None):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.delete")
+                self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.delete")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.delete")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
+                calls.append(("delete", requested_id))
+                return {"id": requested_id, "provider_id": "fake", "state": "deleted"}
+
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        create_path = "/api/infrastructure"
+        request = Request(
+            self.base + create_path, data=b'{"target_os":"linux","image_id":"image","template_id":"template","provider_id":"fake"}',
+            method="POST",
+            headers={**self.headers("POST", create_path, "owner", include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "infra-test-key-01"},
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 201)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["action"], "infrastructure.create")
+
+        for action in ("start", "stop", "restart"):
+            path = "/api/infrastructure/" + resource_id + "/" + action
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+            self.assertEqual(self.service.authorization_audit_store.events[-1]["action"], "infrastructure." + action)
+
+        delete_path = "/api/infrastructure/" + resource_id
+        request = Request(
+            self.base + delete_path, method="DELETE",
+            headers=self.headers("DELETE", delete_path, "owner", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["action"], "infrastructure.delete")
+        self.assertEqual([row[0] for row in calls], ["create", "start", "stop", "restart", "delete"])
+
+    def test_oidc_infrastructure_mutations_fail_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        class FakeInfrastructureManager:
+            def create(inner_self, **kwargs):
+                calls.append("create")
+                return ({}, True)
+            def start(inner_self, resource_id, *, audit_detail=None):
+                calls.append("start")
+                return {}
+            def delete(inner_self, resource_id, *, audit_detail=None):
+                calls.append("delete")
+                return {}
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        self.service.authorization_audit_store.fail_writes = True
+        cases = (
+            ("/api/infrastructure", "POST", b'{"target_os":"linux","image_id":"image","template_id":"template","provider_id":"fake"}'),
+            ("/api/infrastructure/99999999-9999-4999-8999-999999999999/start", "POST", b"{}"),
+            ("/api/infrastructure/99999999-9999-4999-8999-999999999999", "DELETE", None),
+        )
+        for path, method, body in cases:
+            headers = self.headers(method, path, "owner", include_csrf=True)
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            request = Request(self.base + path, data=body, method=method, headers=headers)
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
     def test_oidc_document_workflow_mutations_fail_closed_without_tenant_project_ownership(self):
         self.edge_sessions.platform_role = "owner"
         self.service.document_workflow_store = None
@@ -713,11 +841,14 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self_outer.assertEqual(event["decision"], "allow")
                 return [{"id": resource_id, "state": "provisioned"}]
 
-            def inspect(inner_self, requested_id):
+            def inspect(inner_self, requested_id, *, audit_detail=None):
                 calls.append(("inspect", requested_id))
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.read")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.read_reconcile")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.read")
+                self_outer.assertEqual(audit_detail["actor"]["platform_role"], "owner")
                 return {"id": requested_id, "state": "provisioned"}
 
         self.service.infrastructure_manager = FakeInfrastructureManager()

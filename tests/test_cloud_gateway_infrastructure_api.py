@@ -243,6 +243,96 @@ class InfrastructureApiTests(unittest.TestCase):
             resource_id, provider_resource_id, "deleted"
         )
 
+    def test_lifecycle_actor_audit_is_committed_with_resource_state(self):
+        status, created = self.request(
+            "POST", "/api/infrastructure",
+            payload={"target_os": "linux", "image_id": "dcp-linux-ubuntu-24.04",
+                     "template_id": "flutter-linux-small", "provider_id": "fake"},
+            extra={"Idempotency-Key": "api-infra-audit-actor-01"},
+        )
+        self.assertEqual(status, 201)
+        resource_id = created["id"]
+        events = self.infrastructure_store.events(resource_id)
+        self.assertEqual(events[0]["event"], "resource_created")
+        self.assertEqual(events[0]["detail"]["action"], "infrastructure.create")
+        self.assertEqual(events[0]["detail"]["actor"]["subject"], self.subject)
+        self.assertEqual(events[0]["detail"]["actor"]["platform_role"], "owner")
+        self.assertFalse(events[0]["detail"]["resource_owner_verified"])
+
+        status, running = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/start", payload={}
+        )
+        self.assertEqual(status, 200)
+        events = self.infrastructure_store.events(resource_id)
+        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.start")
+        self.assertEqual(events[-1]["detail"]["transition_step"], "start")
+        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
+
+        status, stopped = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/stop", payload={}
+        )
+        self.assertEqual(status, 200)
+        events = self.infrastructure_store.events(resource_id)
+        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.stop")
+        self.assertEqual(events[-1]["detail"]["capability"], "infrastructure.stop")
+        self.assertEqual(events[-1]["detail"]["transition_step"], "stop")
+        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
+        self.assertFalse(events[-1]["detail"]["resource_owner_verified"])
+
+        # Restart's two-step transition is exercised from a running state.
+        # The preceding explicit stop leaves the resource stopped, where restart
+        # correctly performs only the start step.
+        status, running_again = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/start", payload={}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(running_again["state"], "running")
+
+        status, restarted = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/restart", payload={}
+        )
+        self.assertEqual(status, 200)
+        events = self.infrastructure_store.events(resource_id)
+        restart_events = [event for event in events if event["detail"].get("action") == "infrastructure.restart"]
+        self.assertEqual([event["detail"]["transition_step"] for event in restart_events], ["stop", "start"])
+        self.assertTrue(all(event["detail"]["actor"]["subject"] == self.subject for event in restart_events))
+
+        status, deleted = self.request("DELETE", "/api/infrastructure/" + resource_id)
+        self.assertEqual(status, 200)
+        events = self.infrastructure_store.events(resource_id)
+        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.delete")
+        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
+
+    def test_inspect_reconciliation_commits_authenticated_actor_detail(self):
+        status, created = self.request(
+            "POST", "/api/infrastructure",
+            payload={"target_os": "linux", "image_id": "dcp-linux-ubuntu-24.04",
+                     "template_id": "flutter-linux-small", "provider_id": "fake"},
+            extra={"Idempotency-Key": "api-infra-inspect-audit-01"},
+        )
+        self.assertEqual(status, 201)
+        resource_id = created["id"]
+        resource = self.infrastructure_store.get(resource_id)
+        provider_id = resource["provider_resource_id"]
+        # Simulate provider-side drift using the deterministic fake provider only.
+        self.infrastructure_provider.resources[provider_id]["state"] = "running"
+
+        status, inspected = self.request("GET", "/api/infrastructure/" + resource_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(inspected["state"], "running")
+        events = self.infrastructure_store.events(resource_id)
+        reconciliation = events[-1]
+        self.assertEqual(reconciliation["event"], "running")
+        self.assertEqual(reconciliation["detail"]["action"], "infrastructure.read_reconcile")
+        self.assertEqual(reconciliation["detail"]["capability"], "infrastructure.read")
+        self.assertEqual(
+            reconciliation["detail"]["transition_step"],
+            "provider_state_reconciliation",
+        )
+        self.assertEqual(reconciliation["detail"]["actor"]["subject"], self.subject)
+        self.assertEqual(reconciliation["detail"]["actor"]["platform_role"], "owner")
+        self.assertFalse(reconciliation["detail"]["resource_owner_verified"])
+
     def test_operator_cannot_delete_resource(self):
         status, created = self.request(
             "POST", "/api/infrastructure",
