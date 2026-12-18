@@ -166,6 +166,167 @@ class FakeAuthorizationAuditStore:
         return dict(event)
 
 
+class FakeTenantRepositoryGrantStore:
+    def __init__(self, audit_store):
+        self.audit_store = audit_store
+        self.grants = {}
+        self.reservations = {}
+        self.denied_repositories = set()
+        self.next_reservation = 0
+        self.repository_ids = {
+            "owner/private": 10001,
+            "other/private": 10002,
+        }
+        self.installation_id = 987654
+
+    def _record(self, *, tenant_id, repository_id, action, decision, reason_code,
+                capability, route_template="/api/jobs", http_method="POST",
+                resource_owner_verified=False, http_status=None):
+        details = {
+            "capability": capability,
+            "resource_owner_verified": resource_owner_verified,
+        }
+        if http_status is not None:
+            details["http_status"] = http_status
+        return self.audit_store.append_decision(
+            actor_kind="principal",
+            actor_principal_id="11111111-1111-4111-8111-111111111111",
+            issuer=ProxyReadAuthorizationTests.ISSUER,
+            audience=ProxyReadAuthorizationTests.AUDIENCE,
+            tenant_scope="tenant",
+            tenant_id=tenant_id,
+            resource_kind="job_submission" if action == "jobs.submit" else "tenant_repository_grant",
+            resource_id=str(repository_id) if repository_id else "collection",
+            action=action,
+            decision=decision,
+            reason_code=reason_code,
+            route_template=route_template,
+            http_method=http_method,
+            policy_version="dcp-authz-v1",
+            details=details,
+        )
+
+    def reserve_submission(self, **kwargs):
+        tenant_id = kwargs["tenant_id"]
+        repository_id = kwargs["repository_id"]
+        repository = next(
+            (name for name, value in self.repository_ids.items() if value == repository_id),
+            None,
+        )
+        if (
+            tenant_id != "22222222-2222-4222-8222-222222222222"
+            or kwargs["installation_id"] != self.installation_id
+            or kwargs["action"] != "jobs.submit"
+            or repository is None
+            or repository in self.denied_repositories
+        ):
+            self._record(
+                tenant_id=tenant_id, repository_id=repository_id,
+                action="jobs.submit", decision="deny", reason_code="grant.not_found",
+                capability="jobs.submit", http_status=404,
+            )
+            raise TenantRepositoryGrantDenied("repository not found")
+        self.next_reservation += 1
+        reservation_id = "aaaaaaaa-aaaa-4aaa-8aaa-" + f"{self.next_reservation:012d}"
+        grant_id = "bbbbbbbb-bbbb-4bbb-8bbb-" + f"{repository_idsafe(repository_id):012d}"
+        result = {
+            "reservation_id": reservation_id,
+            "grant_id": grant_id,
+            "grant_version": 1,
+            "tenant_id": tenant_id,
+            "installation_id": kwargs["installation_id"],
+            "repository_id": repository_id,
+            "action": kwargs["action"],
+        }
+        self.reservations[reservation_id] = {"status": "reserved", **result}
+        self._record(
+            tenant_id=tenant_id, repository_id=repository_id,
+            action="jobs.submit", decision="allow", reason_code="capability.granted",
+            capability="jobs.submit", resource_owner_verified=True, http_status=202,
+        )
+        return result
+
+    def finish_submission(self, *, reservation_id, now, completed):
+        row = self.reservations.get(reservation_id)
+        if row is None or row["status"] != "reserved":
+            raise TenantRepositoryGrantDenied("reservation not active")
+        row["status"] = "completed" if completed else "released"
+        row["finished_at"] = now
+        return dict(row)
+
+    def list_for_tenant(self, **kwargs):
+        tenant_id = kwargs["tenant_id"]
+        self._record(
+            tenant_id=tenant_id, repository_id=None, action="repositories.read",
+            decision="allow", reason_code="capability.granted",
+            capability="repositories.manage", route_template="/api/tenants/{tenant_id}/repository-grants",
+            http_method="GET", resource_owner_verified=True, http_status=200,
+        )
+        return [dict(row) for row in self.grants.values() if row["tenant_id"] == tenant_id]
+
+    def grant_repository(self, **kwargs):
+        tenant_id = kwargs["tenant_id"]
+        repository_id = kwargs["repository_id"]
+        if kwargs["platform_repository_verified"] is not True:
+            raise TenantRepositoryGrantDenied("repository not found")
+        existing = next(
+            (row for row in self.grants.values()
+             if row["tenant_id"] == tenant_id
+             and row["repository_id"] == repository_id
+             and row["status"] == "active"),
+            None,
+        )
+        grant_id = existing["grant_id"] if existing else (
+            "cccccccc-cccc-4ccc-8ccc-" + f"{repository_id:012d}"
+        )
+        row = {
+            "grant_id": grant_id, "tenant_id": tenant_id,
+            "installation_id": kwargs["installation_id"],
+            "repository_id": repository_id,
+            "repository_full_name": kwargs["repository_full_name"],
+            "actions": list(kwargs["actions"]), "status": "active",
+            "grant_version": (existing["grant_version"] + 1) if existing else 1,
+            "granted_by_principal_id": "11111111-1111-4111-8111-111111111111",
+            "created_at": kwargs["now"], "expires_at": kwargs.get("expires_at"),
+            "revoked_at": None, "revoked_by_principal_id": None,
+            "revocation_reason": None,
+        }
+        self._record(
+            tenant_id=tenant_id, repository_id=repository_id,
+            action="repositories.grant", decision="allow",
+            reason_code="capability.granted", capability="repositories.manage",
+            route_template="/api/tenants/{tenant_id}/repository-grants",
+            http_method="POST", resource_owner_verified=True, http_status=201,
+        )
+        self.grants[grant_id] = row
+        return dict(row)
+
+    def revoke_repository(self, **kwargs):
+        row = self.grants.get(kwargs["grant_id"])
+        if row is None or row["tenant_id"] != kwargs["tenant_id"]:
+            raise TenantRepositoryGrantDenied("not found")
+        if row["status"] == "revoked":
+            return dict(row)
+        row.update(
+            status="revoked", grant_version=row["grant_version"] + 1,
+            revoked_at=kwargs["now"],
+            revoked_by_principal_id="11111111-1111-4111-8111-111111111111",
+            revocation_reason=kwargs["reason"],
+        )
+        self._record(
+            tenant_id=kwargs["tenant_id"], repository_id=row["repository_id"],
+            action="repositories.revoke", decision="allow",
+            reason_code="capability.granted", capability="repositories.manage",
+            route_template="/api/tenants/{tenant_id}/repository-grants/{grant_id}",
+            http_method="DELETE", resource_owner_verified=True, http_status=200,
+        )
+        return dict(row)
+
+
+def repository_idsafe(value):
+    return int(value) % 999999999999
+
+
 class ProxyReadAuthorizationTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
