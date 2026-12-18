@@ -159,3 +159,10 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 - PR #364 was also superseded after main advanced to the #362 merge commit. Its full nine-file content was carried into clean PR #367, based directly on `cfda97f413deab9309460e801d462f8403fa078e`, one commit ahead and zero behind main. New exact-head CI is queued/running; the Issue #327-specific independent reviewer was requested on #367.
 - PR #365 remains the clean main-based continuation for Runner/Cloud Runner authorization audit; exact-head CI is still running.
 - The open documentation checkpoint is PR #366 itself. No PR #364 or #363 should be treated as active candidates.
+
+
+### Final delivery-note consolidation — 2026-12-19
+
+- The docs-only PR #366 had no workflow runs because its changed path did not trigger the repository's required CI; GitHub rejected merge because 7 of 7 required status checks were expected. No rule was bypassed.
+- To preserve the status update while allowing normal required CI, this checkpoint is being consolidated into the current-main WSP-03 implementation PR #365. PR #366 will be closed as superseded only after the document blob is present in #365.
+- Worker Phase 1 stale-base PR #364 is superseded by clean current-main PR #367. PR #367 contains all nine intended files, is one commit ahead/zero behind main, and has a fresh exact-head CI run queued. The Issue #327 security reviewer remains requested; no approval has been received yet.
