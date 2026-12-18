@@ -1964,6 +1964,115 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(detail["action"], "jobs.submit")
         self.assertRegex(detail["correlation_id"], r"^[0-9a-f-]{36}$")
 
+    def test_oidc_job_submission_audits_allow_before_job_store_mutation(self):
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "a" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def audited_create(*args, **kwargs):
+            events = self.service.authorization_audit_store.events
+            self.assertTrue(events)
+            event = events[-1]
+            self.assertEqual(event["resource_kind"], "job_submission")
+            self.assertEqual(event["action"], "jobs.submit")
+            self.assertEqual(event["capability"], "jobs.submit") if "capability" in event else None
+            self.assertEqual(event["decision"], "allow")
+            self.assertEqual(event["reason_code"], "capability.granted")
+            self.assertEqual(event["route_template"], "/api/jobs")
+            self.assertEqual(event["tenant_id"], self.tenant_id)
+            self.assertFalse(event["details"]["resource_owner_verified"])
+            calls.append(event)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = audited_create
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-allow-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 202)
+            result = json.loads(response.read())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
+
+    def test_oidc_job_submission_denial_is_audited_before_no_job_write(self):
+        self.service.tenant_repository_authorizer = lambda identity, repository: False
+        path = "/api/jobs"
+        payload = {
+            "repository": "other/private",
+            "commit_sha": "b" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def counted_create(*args, **kwargs):
+            calls.append(True)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = counted_create
+        before = len(self.jobs.list_recent())
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-deny-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "job_submission")
+        self.assertEqual(event["action"], "jobs.submit")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "repository.not_authorized")
+        self.assertEqual(event["details"]["http_status"], 404)
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+    def test_oidc_job_submission_audit_outage_fails_closed_before_job_write(self):
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "c" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def counted_create(*args, **kwargs):
+            calls.append(True)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = counted_create
+        self.service.authorization_audit_store.fail_writes = True
+        before = len(self.jobs.list_recent())
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-outage-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
     def test_oidc_job_submission_replay_is_idempotent_within_tenant(self):
         path = "/api/jobs"
         payload = {
