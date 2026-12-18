@@ -202,5 +202,75 @@ class DCPStoreBackupTests(unittest.TestCase):
         self.assertIn('"status": "FAILED"', output.getvalue())
 
 
+    def test_interrupted_online_backup_removes_partial_output_and_preserves_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+
+            def interrupted_backup(_source, partial_destination):
+                partial_destination.write_bytes(b"partial-backup-data")
+                raise OSError("simulated interruption")
+
+            with patch("tools.dcp_store_backup._online_backup",
+                       side_effect=interrupted_backup):
+                with self.assertRaises(OSError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_corrupt_backup_is_rejected_and_exclusive_output_is_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+
+            def corrupt_backup(_source, corrupt_destination):
+                corrupt_destination.write_bytes(b"not-a-sqlite-database")
+
+            with patch("tools.dcp_store_backup._online_backup",
+                       side_effect=corrupt_backup):
+                with self.assertRaises(sqlite3.DatabaseError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_failed_isolated_restore_rehearsal_discards_verified_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+            original_restore = __import__(
+                "tools.dcp_store_backup", fromlist=["_restore_rehearsal"]
+            )._restore_rehearsal
+
+            def failed_restore(backup, destination_parent):
+                result = original_restore(backup, destination_parent)
+                result["integrity_check"] = ["simulated-corruption"]
+                return result
+
+            with patch("tools.dcp_store_backup._restore_rehearsal",
+                       side_effect=failed_restore):
+                with self.assertRaises(BackupSafetyError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
