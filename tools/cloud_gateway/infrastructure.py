@@ -173,7 +173,7 @@ class InfrastructureStore:
         result["metadata"] = json.loads(result.pop("metadata_json"))
         return result
 
-    def create(self, row: dict, *, audit_detail: dict | None = None):
+    def create(self, row: dict):
         now = _now()
         with self.lock, self.db() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -195,11 +195,11 @@ class InfrastructureStore:
             conn.execute("""
                 INSERT INTO infrastructure_audit(resource_id,event,detail_json,created_at)
                 VALUES(?,?,?,?)
-            """, (row["id"], "resource_created", json.dumps(audit_detail or {}), now))
+            """, (row["id"], "resource_created", "{}", now))
             conn.commit()
         return self.get(row["id"]), True
 
-    def transition(self, resource_id: str, state: str, metadata: dict | None = None, *, audit_detail: dict | None = None):
+    def transition(self, resource_id: str, state: str, metadata: dict | None = None):
         allowed = {
             "provisioned": {"running", "deleted"},
             "running": {"stopped", "deleted"},
@@ -228,7 +228,7 @@ class InfrastructureStore:
             conn.execute("""
                 INSERT INTO infrastructure_audit(resource_id,event,detail_json,created_at)
                 VALUES(?,?,?,?)
-            """, (resource_id, state, json.dumps(audit_detail or {}), now))
+            """, (resource_id, state, "{}", now))
         return self.get(resource_id)
 
     def list_resources(self):
@@ -286,18 +286,16 @@ class InfrastructureManager:
                 "provisioning_enabled": self.provisioning_enabled}
 
     def create(self, *, target_os: str, image_id: str, template_id: str,
-               idempotency_key: str, provider_id: str | None = None,
-               audit_detail: dict | None = None):
+               idempotency_key: str, provider_id: str | None = None):
         # Serialize idempotency reservation with provider creation to avoid orphaned
         # provider resources when concurrent requests reuse the same key.
         with self.create_lock:
             return self._create(target_os=target_os, image_id=image_id,
                                 template_id=template_id, idempotency_key=idempotency_key,
-                                provider_id=provider_id, audit_detail=audit_detail)
+                                provider_id=provider_id)
 
     def _create(self, *, target_os: str, image_id: str, template_id: str,
-                idempotency_key: str, provider_id: str | None = None,
-                audit_detail: dict | None = None):
+                idempotency_key: str, provider_id: str | None = None):
         if not isinstance(idempotency_key, str) or not 8 <= len(idempotency_key) <= 200:
             raise ValueError("Idempotency key must be 8..200 characters")
         if not isinstance(target_os, str) or target_os not in _OS:
@@ -333,9 +331,9 @@ class InfrastructureManager:
                "provider_resource_id": result["provider_resource_id"],
                "target_os": target_os, "image_id": image_id, "template_id": template_id,
                "state": result["state"], "metadata": {"mode": "simulation" if provider_name == "fake" else "external"}}
-        return self.store.create(row, audit_detail=audit_detail)
+        return self.store.create(row)
 
-    def _operation(self, resource_id: str, action: str, *, audit_detail: dict | None = None):
+    def _operation(self, resource_id: str, action: str):
         row = self.store.get(resource_id)
         if row is None:
             raise ResourceNotFound(resource_id)
@@ -360,10 +358,7 @@ class InfrastructureManager:
         state = observed.get("state")
         if state not in _STATES:
             raise InfrastructureError("Provider returned an invalid lifecycle state")
-        event_detail = dict(audit_detail or {})
-        event_detail.setdefault("action", "infrastructure." + action)
-        event_detail.setdefault("transition_step", action)
-        return self.store.transition(resource_id, state, audit_detail=event_detail)
+        return self.store.transition(resource_id, state)
 
     def inspect(self, resource_id: str):
         row = self.store.get(resource_id)
@@ -377,30 +372,24 @@ class InfrastructureManager:
             row = self.store.transition(resource_id, observed["state"])
         return row
 
-    def start(self, resource_id: str, *, audit_detail: dict | None = None):
-        return self._operation(resource_id, "start", audit_detail=audit_detail)
+    def start(self, resource_id: str):
+        return self._operation(resource_id, "start")
 
-    def stop(self, resource_id: str, *, audit_detail: dict | None = None):
-        return self._operation(resource_id, "stop", audit_detail=audit_detail)
+    def stop(self, resource_id: str):
+        return self._operation(resource_id, "stop")
 
-    def restart(self, resource_id: str, *, audit_detail: dict | None = None):
+    def restart(self, resource_id: str):
         row = self.store.get(resource_id)
         if row is None:
             raise ResourceNotFound(resource_id)
         if row["state"] == "running":
-            stop_detail = dict(audit_detail or {})
-            stop_detail.setdefault("action", "infrastructure.restart")
-            stop_detail["transition_step"] = "stop"
-            self.stop(resource_id, audit_detail=stop_detail)
+            self.stop(resource_id)
         elif row["state"] != "stopped":
             raise LifecycleConflict("Only running or stopped resources can restart")
-        start_detail = dict(audit_detail or {})
-        start_detail.setdefault("action", "infrastructure.restart")
-        start_detail["transition_step"] = "start"
-        return self.start(resource_id, audit_detail=start_detail)
+        return self.start(resource_id)
 
-    def delete(self, resource_id: str, *, audit_detail: dict | None = None):
-        return self._operation(resource_id, "delete", audit_detail=audit_detail)
+    def delete(self, resource_id: str):
+        return self._operation(resource_id, "delete")
 
     def get(self, resource_id: str):
         row = self.store.get(resource_id)

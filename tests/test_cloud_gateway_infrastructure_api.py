@@ -243,46 +243,6 @@ class InfrastructureApiTests(unittest.TestCase):
             resource_id, provider_resource_id, "deleted"
         )
 
-    def test_lifecycle_actor_audit_is_committed_with_resource_state(self):
-        status, created = self.request(
-            "POST", "/api/infrastructure",
-            payload={"target_os": "linux", "image_id": "dcp-linux-ubuntu-24.04",
-                     "template_id": "flutter-linux-small", "provider_id": "fake"},
-            extra={"Idempotency-Key": "api-infra-audit-actor-01"},
-        )
-        self.assertEqual(status, 201)
-        resource_id = created["id"]
-        events = self.infrastructure_store.events(resource_id)
-        self.assertEqual(events[0]["event"], "resource_created")
-        self.assertEqual(events[0]["detail"]["action"], "infrastructure.create")
-        self.assertEqual(events[0]["detail"]["actor"]["subject"], self.subject)
-        self.assertEqual(events[0]["detail"]["actor"]["platform_role"], "owner")
-        self.assertFalse(events[0]["detail"]["resource_owner_verified"])
-
-        status, running = self.request(
-            "POST", "/api/infrastructure/" + resource_id + "/start", payload={}
-        )
-        self.assertEqual(status, 200)
-        events = self.infrastructure_store.events(resource_id)
-        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.start")
-        self.assertEqual(events[-1]["detail"]["transition_step"], "start")
-        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
-
-        status, restarted = self.request(
-            "POST", "/api/infrastructure/" + resource_id + "/restart", payload={}
-        )
-        self.assertEqual(status, 200)
-        events = self.infrastructure_store.events(resource_id)
-        restart_events = [event for event in events if event["detail"].get("action") == "infrastructure.restart"]
-        self.assertEqual([event["detail"]["transition_step"] for event in restart_events], ["stop", "start"])
-        self.assertTrue(all(event["detail"]["actor"]["subject"] == self.subject for event in restart_events))
-
-        status, deleted = self.request("DELETE", "/api/infrastructure/" + resource_id)
-        self.assertEqual(status, 200)
-        events = self.infrastructure_store.events(resource_id)
-        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.delete")
-        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
-
     def test_operator_cannot_delete_resource(self):
         status, created = self.request(
             "POST", "/api/infrastructure",
