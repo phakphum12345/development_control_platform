@@ -2728,5 +2728,467 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(validate_server_host("localhost"), "localhost")
 
 
+
+
+class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
+    """Real ephemeral HTTP + disposable SQLite coverage for tenant repository grants."""
+
+    ISSUER = "https://identity.example.test/"
+    AUDIENCE = "dcp-dashboard"
+    INSTALLATION_ID = 12345
+    REPOSITORIES = {
+        "owner/private": 67890,
+        "other/private": 67891,
+    }
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.secret = "tenant-grants-http-integration-" + ("x" * 32)
+        self.principal_id = "11111111-1111-4111-8111-111111111111"
+        self.tenant_id = "22222222-2222-4222-8222-222222222222"
+        self.membership_id = "33333333-3333-4333-8333-333333333333"
+        self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
+        self.subject = "verified-member@example.test"
+        self.tenant_role = "tenant_admin"
+
+        self.identity_path = str(Path(self.temp.name) / "identity.sqlite")
+        self._create_identity_database()
+        self.audit_store = AuthorizationAuditStore(self._connect_identity)
+        self.grant_store = TenantRepositoryGrantStore(self._connect_identity, self.audit_store)
+
+        gateway_store = RunnerStore(str(Path(self.temp.name) / "gateway.sqlite"))
+        self.service = GatewayService(GatewaySettings(), gateway_store, NeverCalledProvider())
+        self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
+        self.existing_job, _ = self.jobs.create_for_tenant(
+            {"repository": "owner/private", "commit_sha": "a" * 40, "target": "test"},
+            "grant-http-seed-job-001",
+            tenant_id=self.tenant_id,
+            principal_id=self.principal_id,
+        )
+        self.service.job_store = self.jobs
+        self.service.authorization_audit_store = self.audit_store
+        self.service.tenant_repository_grant_store = self.grant_store
+        self.service.repository_identity_resolver = self._resolve_repository_identity
+        self.service.repository_commit_resolver = (
+            lambda repository, commit_sha: {"commit_sha": commit_sha}
+            if repository in self.REPOSITORIES and isinstance(commit_sha, str)
+            else None
+        )
+
+        outer = self
+        class TestEdgeSessionStore:
+            def get_session(inner_self, session_id, issuer, audience, subject, now):
+                if (
+                    issuer != outer.ISSUER or audience != outer.AUDIENCE
+                    or subject != outer.subject
+                ):
+                    return None
+                return {
+                    "issuer": issuer,
+                    "audience": audience,
+                    "subject": subject,
+                    "principal_id": outer.principal_id,
+                    "tenant_id": outer.tenant_id,
+                    "membership_id": outer.membership_id,
+                    "platform_role": "member",
+                    "tenant_role": outer.tenant_role,
+                }
+
+        self.service.edge_session_store = TestEdgeSessionStore()
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(
+                self.service,
+                token="unused-server-token",
+                proxy_secret=self.secret,
+                public_origin="https://dcp.example.test",
+                identity_mode="oidc",
+                expected_issuer=self.ISSUER,
+                expected_audience=self.AUDIENCE,
+            ),
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = "http://127.0.0.1:" + str(self.server.server_port)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def _connect_identity(self):
+        db = sqlite3.connect(self.identity_path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA busy_timeout=10000")
+        return db
+
+    def _create_identity_database(self):
+        now = int(time.time())
+        db = sqlite3.connect(self.identity_path)
+        try:
+            apply_identity_migrations(db, now=now)
+            db.execute(
+                """INSERT INTO identity_principals
+                   (principal_id,issuer,subject,status,created_at,updated_at)
+                   VALUES(?,?,?,'active',?,?)""",
+                (self.principal_id, self.ISSUER, self.subject, now, now),
+            )
+            db.execute(
+                """INSERT INTO identity_tenants
+                   (tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at)
+                   VALUES(?,'personal','Tenant A','active',?,?)""",
+                (self.tenant_id, self.principal_id, now),
+            )
+            db.execute(
+                """INSERT INTO identity_memberships
+                   (membership_id,tenant_id,principal_id,role,status,created_at)
+                   VALUES(?,?,?,'tenant_admin','active',?)""",
+                (self.membership_id, self.tenant_id, self.principal_id, now),
+            )
+            db.commit()
+            apply_authorization_audit_migrations(db, now=now + 1)
+            apply_tenant_repository_grant_migrations(db, now=now + 2)
+        finally:
+            db.close()
+
+    def _resolve_repository_identity(self, repository, refresh=True):
+        if refresh is not True or repository not in self.REPOSITORIES:
+            raise RuntimeError("repository is not installed")
+        return {
+            "installation_id": self.INSTALLATION_ID,
+            "repository_id": self.REPOSITORIES[repository],
+            "repository_full_name": repository,
+            "private": True,
+        }
+
+    def headers(self, method, path, include_csrf=False, role="member"):
+        session = secrets.token_urlsafe(24)
+        timestamp = str(int(time.time()))
+        nonce = secrets.token_urlsafe(24)
+        canonical = "\n".join((
+            "2", self.ISSUER, self.AUDIENCE, method, path,
+            self.subject, role, session, timestamp, nonce,
+        )).encode("utf-8")
+        signature = hmac.new(self.secret.encode(), canonical, hashlib.sha256).hexdigest()
+        result = {
+            "X-DCP-Identity-Version": "2",
+            "X-DCP-Issuer": self.ISSUER,
+            "X-DCP-Audience": self.AUDIENCE,
+            "X-DCP-User": self.subject,
+            "X-DCP-Role": role,
+            "X-DCP-Session": session,
+            "X-DCP-Auth-Timestamp": timestamp,
+            "X-DCP-Auth-Nonce": nonce,
+            "X-DCP-Auth-Signature": signature,
+        }
+        if include_csrf:
+            result["Origin"] = "https://dcp.example.test"
+            result["X-CSRF-Token"] = hmac.new(
+                self.secret.encode(),
+                ("csrf\n" + self.subject + "\n" + session).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+        return result
+
+    def request_json(self, method, path, payload=None, key=None):
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        headers = self.headers(method, path, include_csrf=method in {"POST", "DELETE"})
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        if key:
+            headers["Idempotency-Key"] = key
+        request = Request(self.base + path, data=data, method=method, headers=headers)
+        with urlopen(request, timeout=10) as response:
+            return response.status, json.loads(response.read())
+
+    def grant(self, repository="owner/private"):
+        return self.grant_store.grant_repository(
+            verified_issuer=self.ISSUER,
+            verified_subject=self.subject,
+            verified_audience=self.AUDIENCE,
+            tenant_id=self.tenant_id,
+            installation_id=self.INSTALLATION_ID,
+            repository_id=self.REPOSITORIES[repository],
+            repository_full_name=repository,
+            actions=["jobs.submit"],
+            platform_repository_verified=True,
+            now=int(time.time()),
+        )
+
+    def job_payload(self, sha="c" * 40, repository="owner/private"):
+        return {"repository": repository, "commit_sha": sha, "target": "test"}
+
+    def test_http_tenant_admin_grant_list_and_revoke_uses_server_resolved_identity(self):
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        status, created = self.request_json(
+            "POST", path, {"repository": "owner/private", "actions": ["jobs.submit"]}
+        )
+        self.assertEqual(status, 200)
+        grant = created["grant"]
+        self.assertEqual(grant["installation_id"], self.INSTALLATION_ID)
+        self.assertEqual(grant["repository_id"], self.REPOSITORIES["owner/private"])
+        self.assertEqual(grant["repository_full_name"], "owner/private")
+        self.assertEqual(grant["actions"], ["jobs.submit"])
+
+        status, listed = self.request_json("GET", path)
+        self.assertEqual(status, 200)
+        self.assertEqual([row["grant_id"] for row in listed["grants"]], [grant["grant_id"]])
+
+        revoke_path = path + "/" + grant["grant_id"]
+        status, revoked = self.request_json("DELETE", revoke_path)
+        self.assertEqual(status, 200)
+        self.assertEqual(revoked["grant"]["status"], "revoked")
+        self.assertEqual(revoked["grant"]["grant_version"], 2)
+
+    def test_http_grant_rejects_forged_tenant_principal_installation_and_repository_ids(self):
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        payload = {
+            "repository": "owner/private",
+            "actions": ["jobs.submit"],
+            "tenant_id": self.other_tenant_id,
+            "principal_id": "99999999-9999-4999-8999-999999999999",
+            "installation_id": 999999,
+            "repository_id": 999999,
+            "grantor": "forged",
+        }
+        request = Request(
+            self.base + path,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 400)
+        finally:
+            caught.exception.close()
+        self.assertEqual(
+            self.grant_store.list_for_tenant(
+                verified_issuer=self.ISSUER, verified_subject=self.subject,
+                verified_audience=self.AUDIENCE, tenant_id=self.tenant_id,
+                now=int(time.time()),
+            ),
+            [],
+        )
+
+    def test_http_grant_is_non_disclosing_across_tenants(self):
+        path = "/api/tenants/" + self.other_tenant_id + "/repository-grants"
+        request = Request(self.base + path, headers=self.headers("GET", path))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(json.loads(caught.exception.read())["error"], "not found")
+        finally:
+            caught.exception.close()
+
+    def test_http_grant_requires_tenant_admin_not_platform_owner_role(self):
+        self.tenant_role = "member"
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        request = Request(
+            self.base + path,
+            data=json.dumps({"repository": "owner/private", "actions": ["jobs.submit"]}).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True, role="owner"),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+    def test_http_grant_fails_closed_when_grant_schema_is_unavailable(self):
+        self.service.tenant_repository_grant_store = None
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        request = Request(
+            self.base + path,
+            data=json.dumps({"repository": "owner/private", "actions": ["jobs.submit"]}).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+
+    def test_http_grant_audit_failure_rolls_back_the_grant(self):
+        original = self.audit_store.append_decision
+        def fail_append(**kwargs):
+            raise RuntimeError("simulated audit store outage")
+        self.audit_store.append_decision = fail_append
+        path = "/api/tenants/" + self.tenant_id + "/repository-grants"
+        request = Request(
+            self.base + path,
+            data=json.dumps({"repository": "owner/private", "actions": ["jobs.submit"]}).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+            self.audit_store.append_decision = original
+        db = self._connect_identity()
+        try:
+            count = db.execute("SELECT COUNT(*) FROM tenant_repository_grants").fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(count, 0)
+
+    def test_post_jobs_requires_explicit_grant_and_has_no_job_side_effect(self):
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        payload = self.job_payload()
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-denied-01"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+    def test_post_jobs_completes_exact_tenant_grant_reservation(self):
+        grant = self.grant()
+        path = "/api/jobs"
+        payload = self.job_payload()
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-accept-01"},
+        )
+        with urlopen(request, timeout=10) as response:
+            self.assertEqual(response.status, 202)
+            result = json.loads(response.read())
+        job = self.jobs.get(result["id"])
+        self.assertEqual(job["tenant_id"], self.tenant_id)
+        self.assertEqual(job["principal_id"], self.principal_id)
+        events = self.jobs.events_for_owner(result["id"], JobOwner.tenant(self.tenant_id, self.principal_id))
+        detail = events[-1]["detail"]
+        self.assertEqual(detail["action"], "jobs.submit")
+        self.assertEqual(detail["grant_id"], grant["grant_id"])
+        self.assertEqual(detail["grant_version"], grant["grant_version"])
+        db = self._connect_identity()
+        try:
+            row = db.execute(
+                "SELECT status FROM tenant_repository_grant_reservations WHERE grant_id=?",
+                (grant["grant_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "completed")
+
+    def test_revoke_http_conflicts_while_submission_holds_live_reservation(self):
+        grant = self.grant()
+        original_create = self.jobs.create
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocking_create(*args, **kwargs):
+            entered.set()
+            if not release.wait(timeout=8):
+                raise RuntimeError("test did not release blocked JobStore operation")
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = blocking_create
+        path = "/api/jobs"
+        def submit():
+            request = Request(
+                self.base + path, data=json.dumps(self.job_payload("d" * 40)).encode(),
+                method="POST",
+                headers={**self.headers("POST", path, include_csrf=True),
+                         "Content-Type": "application/json", "Idempotency-Key": "grant-submit-race-01"},
+            )
+            with urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read())
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            submit_future = pool.submit(submit)
+            self.assertTrue(entered.wait(timeout=5), "submission did not reach the local JobStore")
+            revoke_path = "/api/tenants/" + self.tenant_id + "/repository-grants/" + grant["grant_id"]
+            request = Request(
+                self.base + revoke_path,
+                method="DELETE",
+                headers=self.headers("DELETE", revoke_path, include_csrf=True),
+            )
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 409)
+            finally:
+                caught.exception.close()
+            release.set()
+            status, result = submit_future.result(timeout=10)
+
+        self.assertEqual(status, 202)
+        self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
+        revoke_path = "/api/tenants/" + self.tenant_id + "/repository-grants/" + grant["grant_id"]
+        status, revoked = self.request_json("DELETE", revoke_path)
+        self.assertEqual(status, 200)
+        self.assertEqual(revoked["grant"]["status"], "revoked")
+
+    def test_revoked_grant_blocks_later_http_job_submission(self):
+        grant = self.grant()
+        revoke_path = "/api/tenants/" + self.tenant_id + "/repository-grants/" + grant["grant_id"]
+        status, revoked = self.request_json("DELETE", revoke_path)
+        self.assertEqual(status, 200)
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path, data=json.dumps(self.job_payload("e" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-revoked-01"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+    def test_membership_revocation_blocks_http_job_submission_before_job_write(self):
+        self.grant()
+        db = self._connect_identity()
+        try:
+            db.execute(
+                "UPDATE identity_memberships SET status='revoked' WHERE membership_id=?",
+                (self.membership_id,),
+            )
+        finally:
+            db.close()
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path, data=json.dumps(self.job_payload("f" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-revoked-member-01"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+
 if __name__ == "__main__":
     unittest.main()
