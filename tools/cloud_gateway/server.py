@@ -57,6 +57,10 @@ from .terminal_authorization import TerminalAuthorizationError, issue_terminal_g
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
 from .authorization_audit_store import AuthorizationAuditStore
+from .tenant_repository_grants import (
+    TenantRepositoryGrantStore, TenantRepositoryGrantError,
+    TenantRepositoryGrantDenied, TenantRepositoryGrantConflict,
+)
 
 
 class DisabledProvider:
@@ -3513,6 +3517,7 @@ def main():
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
     edge_session_store = None
     authorization_audit_store = None
+    tenant_repository_grant_store = None
     if identity_mode == "oidc":
         identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
         environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
@@ -3526,6 +3531,15 @@ def main():
             # Require the explicit offline audit migration; Gateway startup never
             # creates or migrates the configured identity database.
             authorization_audit_store = AuthorizationAuditStore(identity_connection_factory)
+            # The grant extension is an explicit offline migration. Missing or
+            # unapplied schema leaves tenant repository operations unavailable;
+            # it must not prevent unrelated safe Gateway routes from starting.
+            try:
+                tenant_repository_grant_store = TenantRepositoryGrantStore(
+                    identity_connection_factory, authorization_audit_store
+                )
+            except TenantRepositoryGrantError:
+                tenant_repository_grant_store = None
         except Exception as exc:
             raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session and authorization-audit schemas") from exc
     store = RunnerStore(database_path)
@@ -3537,6 +3551,9 @@ def main():
     if not isinstance(runner_tokens, dict):
         raise SystemExit("DCP_RUNNER_TOKENS must be a JSON object")
     github_app, runner_online_checker, runner_cleanup = build_github_app_runtime(settings)
+    repository_identity_resolver = (
+        github_app.resolve_installed_repository if github_app is not None else None
+    )
     if github_app:
         repository_catalog = github_app.list_installation_repositories
         repository_authorizer = lambda repository: github_app.is_repository_accessible(repository, refresh=True)
@@ -3565,6 +3582,8 @@ def main():
         repository_ref_catalog=repository_ref_catalog,
         repository_commit_resolver=repository_commit_resolver,
         repository_project_inspector=repository_project_inspector,
+        tenant_repository_grant_store=tenant_repository_grant_store,
+        repository_identity_resolver=repository_identity_resolver,
     )
     service.terminal_template_store = TerminalTemplateStore(
         os.getenv("DCP_GATEWAY_TERMINAL_DATABASE", database_path + ".terminal")
