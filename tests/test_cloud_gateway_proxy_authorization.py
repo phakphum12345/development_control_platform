@@ -332,6 +332,76 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(called, [])
 
 
+    def test_oidc_platform_read_routes_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        class FakeRunnerRegistry:
+            def list_workers(inner_self):
+                events = self.service.authorization_audit_store.events
+                self.assertTrue(events)
+                self.assertEqual(events[-1]["action"], "runners.read")
+                self.assertEqual(events[-1]["decision"], "allow")
+                return [{"worker_id": "worker-1"}]
+        self.service.runner_registry = FakeRunnerRegistry()
+        path = "/api/runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["runners"][0]["worker_id"], "worker-1")
+        runner_event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(runner_event["resource_kind"], "runner_registry")
+        self.assertFalse(runner_event["details"]["resource_owner_verified"])
+
+        class FakeGateStore:
+            def status(inner_self, readiness):
+                events = self.service.authorization_audit_store.events
+                self.assertTrue(events)
+                self.assertEqual(events[-1]["action"], "infrastructure_gates.read")
+                self.assertEqual(events[-1]["decision"], "allow")
+                return {"gates": readiness}
+        self.service.infrastructure_gate_store = FakeGateStore()
+        path = "/api/infrastructure/gates"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("gates", json.loads(response.read()))
+        gate_event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(gate_event["resource_kind"], "infrastructure_gates")
+        self.assertEqual(gate_event["details"]["capability"], "infrastructure_gates.read")
+        self.assertFalse(gate_event["details"]["resource_owner_verified"])
+
+    def test_oidc_platform_read_routes_audit_denials_and_fail_closed(self):
+        self.service.runner_registry = type("Registry", (), {
+            "list_workers": lambda inner_self: self.fail("unauthorized runner registry read")
+        })()
+        self.service.infrastructure_gate_store = type("GateStore", (), {
+            "status": lambda inner_self, readiness: self.fail("unauthorized gate read")
+        })()
+        for path, action in (
+            ("/api/runners", "runners.read"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read"),
+        ):
+            request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 403)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], action)
+            self.assertEqual(event["decision"], "deny")
+
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        for path in ("/api/runners", "/api/infrastructure/gates"):
+            request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+
     def test_member_job_list_is_tenant_scoped_and_foreign_resources_are_hidden(self):
         request = Request(
             self.base + "/api/jobs",

@@ -1065,8 +1065,30 @@ def make_handler(
                 return self.send_json(404, {"error": "not found"})
             if path == "/api/runners":
                 identity = self.proxy_identity()
-                if not identity or identity.get("role") not in ("owner", "operator"):
+                if not identity:
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
+                oidc_identity = identity.get("identity_version") == 2
+                allowed = identity.get("role") in ("owner", "operator")
+                if oidc_identity and not allowed:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="runner_registry", resource_id=None,
+                        decision="deny", reason_code="capability.denied",
+                        route_template="/api/runners", http_status=403,
+                        resource_owner_verified=False,
+                        action="runners.read", capability="runners.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "dashboard role required"})
+                if not allowed:
+                    return self.send_json(401, {"error": "authenticated dashboard session required"})
+                if oidc_identity and not self.record_artifact_authorization(
+                    identity, resource_kind="runner_registry", resource_id=None,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/runners", http_status=None,
+                    resource_owner_verified=False,
+                    action="runners.read", capability="runners.read",
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 registry = self.runner_registry()
                 if registry is None:
                     return self.send_json(503, {"error": "local Runner registry unavailable"})
@@ -1075,8 +1097,28 @@ def make_handler(
                 identity = self.proxy_identity()
                 if not identity:
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
-                if identity.get("role") not in ("owner", "operator"):
+                oidc_identity = identity.get("identity_version") == 2
+                allowed = identity.get("role") in ("owner", "operator")
+                if oidc_identity and not allowed:
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="infrastructure_gates", resource_id=None,
+                        decision="deny", reason_code="capability.denied",
+                        route_template="/api/infrastructure/gates", http_status=403,
+                        resource_owner_verified=False,
+                        action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                if not allowed:
+                    return self.send_json(403, {"error": "dashboard role required"})
+                if oidc_identity and not self.record_artifact_authorization(
+                    identity, resource_kind="infrastructure_gates", resource_id=None,
+                    decision="allow", reason_code="capability.granted",
+                    route_template="/api/infrastructure/gates", http_status=None,
+                    resource_owner_verified=False,
+                    action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 gate_store = getattr(service, "infrastructure_gate_store", None)
                 if gate_store is None:
                     return self.send_json(503, {"error": "infrastructure gate store unavailable"})
