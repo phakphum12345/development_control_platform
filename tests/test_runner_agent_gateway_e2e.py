@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from tools.cloud_gateway.artifacts import ArtifactStore
 from tools.cloud_gateway.job_control import JobStore
+from tools.cloud_gateway.job_ownership import JobOwner
 from tools.cloud_gateway.runner_registry import RunnerRegistry
 from tools.cloud_gateway.server import make_handler
 from tools.runner_agent.agent import GatewayClient, GatewayError
@@ -84,6 +85,51 @@ class RunnerAgentGatewayE2ETests(unittest.TestCase):
         })
         self.assertEqual(finished["state"], "succeeded")
         self.assertEqual(self.jobs.get(job["id"])["state"], "succeeded")
+
+    def test_tenant_job_requires_execution_grant_before_runner_claim_or_writes(self):
+        owner = JobOwner.tenant(
+            "11111111-1111-4111-8111-111111111111",
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        )
+        job, _ = self.jobs.create(
+            {"repository": "owner/private", "commit_sha": "c" * 40, "target": "test"},
+            "tenant-runner-e2e-ungranted-01",
+            owner=owner,
+        )
+
+        self.client.register("linux", ["flutter", "linux"])
+        self.client.ping()
+        self.assertIsNone(self.client.claim(30))
+        self.assertEqual(self.jobs.get_for_owner(job["id"], owner)["state"], "queued")
+
+        # Simulate an older unscoped worker lease. New Runner mutations must
+        # still fail closed after the tenant-owner gate is applied.
+        worker = self.worker_id
+        generation = 1
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='running',worker=?,lease_until=?,lease_generation=? WHERE id=?",
+                (worker, "2999-01-01T00:00:00+00:00", generation, job["id"]),
+            )
+        self.client._lease_generations[job["id"]] = generation
+
+        with self.assertRaises(GatewayError):
+            self.client.heartbeat(job["id"], 30)
+        with self.assertRaises(GatewayError):
+            self.client.log(job["id"], "ungranted tenant log", "stdout")
+        artifact_path = Path(self.temp.name) / "tenant-ungranted-artifact.zip"
+        artifact_path.write_bytes(b"tenant artifact must not be published")
+        with self.assertRaises(GatewayError):
+            self.client.upload(job["id"], artifact_path)
+        with self.assertRaises(GatewayError):
+            self.client.finish(job["id"], "succeeded", {"should_not_commit": True})
+
+        current = self.jobs.get_for_owner(job["id"], owner)
+        self.assertEqual(current["state"], "running")
+        self.assertEqual(current["worker"], worker)
+        self.assertEqual(current["lease_generation"], generation)
+        self.assertEqual(self.jobs.logs(job["id"]), [])
+        self.assertEqual(self.artifacts.list_for_job(job["id"]), [])
 
     def test_enroll_only_registration_is_offline_and_cannot_claim_jobs(self):
         job, created = self.jobs.create_platform(
