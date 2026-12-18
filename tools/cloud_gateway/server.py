@@ -638,8 +638,209 @@ def make_handler(
             except StrictJSONError as exc:
                 raise PolicyDenied("Body must be an unambiguous UTF-8 JSON object", 400) from exc
 
+        def handle_tenant_repository_grant_route(self, path):
+            collection = re.fullmatch(
+                r"/api/tenants/([0-9a-fA-F-]{36})/repository-grants", path
+            )
+            item = re.fullmatch(
+                r"/api/tenants/([0-9a-fA-F-]{36})/repository-grants/([0-9a-fA-F-]{36})",
+                path,
+            )
+            if not collection and not item:
+                return False
+            if self.command not in {"GET", "POST", "DELETE"}:
+                self.send_response(405)
+                self.send_header("Allow", "GET, POST, DELETE")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return True
+            if item and self.command != "DELETE":
+                self.send_json(404, {"error": "not found"})
+                return True
+            if collection and self.command == "DELETE":
+                self.send_json(404, {"error": "not found"})
+                return True
+
+            tenant_id = (collection or item).group(1).lower()
+            grant_id = item.group(2).lower() if item else None
+            route_template = (
+                "/api/tenants/{tenant_id}/repository-grants/{grant_id}"
+                if item else "/api/tenants/{tenant_id}/repository-grants"
+            )
+            audit_action = (
+                "repositories.read" if self.command == "GET"
+                else "repositories.revoke" if self.command == "DELETE"
+                else "repositories.grant"
+            )
+            resource_id = grant_id or "unresolved"
+
+            def deny(identity, reason_code, http_status, message):
+                if not self.record_artifact_authorization(
+                    identity,
+                    resource_kind="tenant_repository_grant",
+                    resource_id=resource_id,
+                    decision="deny",
+                    reason_code=reason_code,
+                    route_template=route_template,
+                    http_status=http_status,
+                    resource_owner_verified=False,
+                    action=audit_action,
+                    capability="repositories.manage",
+                ):
+                    self.send_json(503, {"error": "authorization audit unavailable"})
+                else:
+                    self.send_json(http_status, {"error": message})
+                return True
+
+            identity = self.proxy_identity()
+            if not identity:
+                return deny(None, "session.required", 401, "authenticated session required")
+            if (
+                identity.get("identity_version") != 2
+                or not isinstance(identity.get("issuer"), str)
+                or not isinstance(identity.get("subject"), str)
+                or not isinstance(identity.get("audience"), str)
+                or not isinstance(identity.get("tenant_id"), str)
+                or not isinstance(identity.get("principal_id"), str)
+            ):
+                return deny(identity, "identity.invalid", 404, "not found")
+            try:
+                parsed_tenant = str(uuid.UUID(tenant_id))
+                if parsed_tenant != tenant_id:
+                    raise ValueError("non-canonical tenant id")
+            except (ValueError, TypeError, AttributeError):
+                return deny(identity, "tenant.selector_invalid", 404, "not found")
+            if tenant_id != identity["tenant_id"].lower():
+                return deny(identity, "tenant.scope_mismatch", 404, "not found")
+
+            grant_store = getattr(service, "tenant_repository_grant_store", None)
+            if grant_store is None:
+                return deny(
+                    identity, "grant.schema_or_store_unavailable", 503,
+                    "tenant repository grant authority unavailable",
+                )
+            try:
+                tenant_context = TenantAuthorizationContext(
+                    principal_id=identity["principal_id"],
+                    principal_status="active",
+                    tenant_id=identity["tenant_id"],
+                    tenant_status="active",
+                    membership_role=identity.get("tenant_role"),
+                    membership_status="active",
+                )
+                # Preflight the signed tenant-admin capability before making a
+                # read-only GitHub API call. The store repeats this check against
+                # fresh canonical membership inside its SQLite transaction.
+                authorize_tenant_action(
+                    tenant_context,
+                    action="repositories.manage",
+                    resource_tenant_id=identity["tenant_id"],
+                )
+            except TenantAuthorizationDenied:
+                return deny(identity, "capability.denied", 404, "not found")
+
+            if self.command in {"POST", "DELETE"}:
+                if not self.same_origin():
+                    return deny(identity, "origin.mismatch", 403, "same-origin request required")
+                if not self.csrf_valid(identity):
+                    return deny(identity, "csrf.invalid", 403, "CSRF validation failed")
+
+            try:
+                now = int(time.time())
+                if self.command == "GET":
+                    grants = grant_store.list_for_tenant(
+                        verified_issuer=identity["issuer"],
+                        verified_subject=identity["subject"],
+                        verified_audience=identity["audience"],
+                        tenant_id=identity["tenant_id"],
+                        now=now,
+                    )
+                    return self.send_json(200, {"grants": grants})
+
+                if self.command == "POST":
+                    payload = self.body()
+                    allowed_fields = {"repository", "actions", "expires_at"}
+                    if (
+                        not isinstance(payload, dict)
+                        or not {"repository", "actions"}.issubset(payload)
+                        or set(payload) - allowed_fields
+                        or ("expires_at" in payload and (
+                            isinstance(payload["expires_at"], bool)
+                            or not isinstance(payload["expires_at"], int)
+                        ))
+                    ):
+                        return deny(identity, "request.fields_invalid", 400, "invalid grant request")
+                    repository = payload["repository"]
+                    resolver = getattr(service, "repository_identity_resolver", None)
+                    if not callable(resolver):
+                        return deny(
+                            identity, "repository.identity_unavailable", 503,
+                            "repository identity resolver unavailable",
+                        )
+                    try:
+                        repository_identity = resolver(repository, refresh=True)
+                    except Exception:
+                        return deny(
+                            identity, "repository.identity_unavailable", 404,
+                            "repository not found",
+                        )
+                    if (
+                        not isinstance(repository_identity, dict)
+                        or repository_identity.get("private") is not True
+                        or isinstance(repository_identity.get("installation_id"), bool)
+                        or not isinstance(repository_identity.get("installation_id"), int)
+                        or repository_identity["installation_id"] < 1
+                        or isinstance(repository_identity.get("repository_id"), bool)
+                        or not isinstance(repository_identity.get("repository_id"), int)
+                        or repository_identity["repository_id"] < 1
+                        or not isinstance(repository_identity.get("full_name"), str)
+                        or not isinstance(repository, str)
+                        or repository_identity["full_name"].lower() != repository.lower()
+                    ):
+                        return deny(
+                            identity, "repository.identity_mismatch", 404,
+                            "repository not found",
+                        )
+                    grant = grant_store.grant_repository(
+                        verified_issuer=identity["issuer"],
+                        verified_subject=identity["subject"],
+                        verified_audience=identity["audience"],
+                        tenant_id=identity["tenant_id"],
+                        installation_id=repository_identity["installation_id"],
+                        repository_id=repository_identity["repository_id"],
+                        repository_full_name=repository_identity["full_name"],
+                        actions=payload["actions"],
+                        platform_repository_verified=True,
+                        now=now,
+                        expires_at=payload.get("expires_at"),
+                    )
+                    return self.send_json(201, {"grant": grant})
+
+                revoked = grant_store.revoke_repository(
+                    verified_issuer=identity["issuer"],
+                    verified_subject=identity["subject"],
+                    verified_audience=identity["audience"],
+                    tenant_id=identity["tenant_id"],
+                    grant_id=grant_id,
+                    reason="tenant_admin_requested",
+                    now=now,
+                )
+                return self.send_json(200, {"grant": revoked})
+            except TenantRepositoryGrantDenied:
+                return self.send_json(404, {"error": "not found"})
+            except TenantRepositoryGrantConflict:
+                return self.send_json(409, {"error": "repository grant is in use"})
+            except TenantRepositoryGrantError:
+                return self.send_json(503, {"error": "tenant repository authorization unavailable"})
+            except (TypeError, ValueError, KeyError):
+                return self.send_json(400, {"error": "invalid repository grant request"})
+            except Exception:
+                return self.send_json(503, {"error": "tenant repository grant operation unavailable"})
+
         def do_GET(self):
             path = urlparse(self.path).path
+            if self.handle_tenant_repository_grant_route(path):
+                return
             if path == "/api/automation/tasks":
                 audit_fields = {
                     "resource_kind": "automation_task_collection",
@@ -1795,6 +1996,8 @@ def make_handler(
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if self.handle_tenant_repository_grant_route(path):
+                return
             if path == "/api/automation/tasks/plan":
                 audit_fields = {
                     "resource_kind": "automation_task_collection",
@@ -3286,6 +3489,8 @@ def make_handler(
 
         def do_DELETE(self):
             path = urlparse(self.path).path
+            if self.handle_tenant_repository_grant_route(path):
+                return
             preview_stop = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews/([0-9a-f-]{36})", path)
             if preview_stop:
                 identity = self.proxy_identity()
