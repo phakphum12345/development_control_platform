@@ -272,6 +272,30 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_gate_and_terminal_template_write_denials_are_audited(self):
+        cases = (
+            ("/api/infrastructure/gates/vm_creation", "infrastructure_gates.update"),
+            ("/api/terminal/templates/import", "terminal_templates.import"),
+            ("/api/terminal/templates/custom-safe-template/review", "terminal_templates.review"),
+        )
+        for path, expected_action in cases:
+            body = b'{"enabled":false,"confirmation":""}' if "infrastructure/gates" in path else b"{}"
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "member", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 403)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], expected_action)
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "role.insufficient")
+
     def test_oidc_infrastructure_gate_toggle_audits_before_store_mutation(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
