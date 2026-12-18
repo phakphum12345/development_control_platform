@@ -546,7 +546,9 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
                         and int(match.group(3)) <= MAX_ARTIFACT_DOWNLOAD_BYTES
                     )
                 elif response.status == 200:
-                    valid_range = content_range is None
+                    valid_range = content_range is None and (
+                        not range_requested or (if_range and if_range != etag)
+                    )
                 else:
                     valid_range = False
                 if (
