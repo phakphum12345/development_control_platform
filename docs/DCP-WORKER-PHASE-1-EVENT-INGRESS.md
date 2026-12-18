@@ -54,7 +54,9 @@ The automation_event_deliveries table is added to the existing JobStore database
 
 - Event rows are appended under the existing JobStore lock and SQLite transaction.
 - A hash chain binds each event row to its predecessor.
-- The final decision is separately hashed against the event hash.
+- The final decision is separately hashed against the event hash; the decision includes the created task IDs.
+- Each event-created task stores the verified delivery ID, actor ID/login, policy version and source SHA as origin provenance.
+- Task lifecycle events (including lease generation, retry, recovery, cancellation and dead-letter) are appended to a second hash-chained journal in the same JobStore database. Its chain is verified before audit reads and appends.
 - Integrity is checked before reads and writes; detected tampering fails closed.
 - Transient source-verification failures leave a delivery in RECEIVED so the same delivery can be retried.
 - Permanent policy/source conflicts are recorded as BLOCKED decisions.
