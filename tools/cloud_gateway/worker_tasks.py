@@ -222,7 +222,8 @@ class WorkerTaskStore:
         )
 
     def enqueue(self, queue: dict[str, Any], *, repository: str,
-                source_sha: str, policy_version: str = "dcp-worker-durable-v1"):
+                source_sha: str, policy_version: str = "dcp-worker-durable-v1",
+                provenance: dict[str, Any] | None = None):
         if not isinstance(queue, dict) or queue.get("mode") != "read-only-planning":
             raise WorkerTaskPolicyError("queue is not read-only planning input")
         policy = queue.get("policy")
@@ -237,6 +238,31 @@ class WorkerTaskStore:
             raise WorkerTaskPolicyError("queue ready list or summary is missing")
         if summary.get("ready_candidates") != len(ready):
             raise WorkerTaskPolicyError("queue summary does not match ready_queue")
+        if provenance is None:
+            provenance_values = {
+                "origin_delivery_id": None, "origin_actor_id": None, "origin_actor_login": None,
+            }
+        else:
+            if not isinstance(provenance, dict) or set(provenance) != {"delivery_id", "actor_id", "actor_login"}:
+                raise WorkerTaskPolicyError("invalid event provenance")
+            delivery_id = provenance.get("delivery_id")
+            actor_id = provenance.get("actor_id")
+            actor_login = provenance.get("actor_login")
+            try:
+                if str(uuid.UUID(delivery_id)) != delivery_id:
+                    raise ValueError
+            except (ValueError, TypeError, AttributeError):
+                raise WorkerTaskPolicyError("invalid event delivery provenance") from None
+            if isinstance(actor_id, bool) or not isinstance(actor_id, int) or actor_id < 1:
+                raise WorkerTaskPolicyError("invalid event actor provenance")
+            if not isinstance(actor_login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", actor_login):
+                raise WorkerTaskPolicyError("invalid event actor login provenance")
+            provenance_values = {
+                "origin_delivery_id": delivery_id,
+                "origin_actor_id": actor_id,
+                "origin_actor_login": actor_login,
+            }
+
         prepared = []
         seen = set()
         for item in ready:
@@ -275,6 +301,7 @@ class WorkerTaskStore:
                 "issue_url": url, "revision": revision, "source_sha": source_sha,
                 "policy_version": policy_version,
                 "dependencies_json": _canonical(sorted(set(dependencies))),
+                **provenance_values,
             }
             fingerprint = _canonical(values)
             prepared.append((idem, fingerprint, values))
@@ -297,12 +324,14 @@ class WorkerTaskStore:
                     """INSERT INTO automation_tasks(
                         task_id,idempotency_key,fingerprint,repository,issue_number,title,
                         issue_url,revision,source_sha,policy_version,dependencies_json,
+                        origin_delivery_id,origin_actor_id,origin_actor_login,
                         state,version,created_at,updated_at
-                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,'ELIGIBLE',1,?,?)""",
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ELIGIBLE',1,?,?)""",
                     (task_id, idem, fingerprint, values["repository"], values["issue_number"],
                      values["title"], values["issue_url"], values["revision"],
                      values["source_sha"], values["policy_version"],
-                     values["dependencies_json"], timestamp, timestamp),
+                     values["dependencies_json"], values["origin_delivery_id"],
+                     values["origin_actor_id"], values["origin_actor_login"], timestamp, timestamp),
                 )
                 self._event(db, task_id, "eligible", {
                     "issue": values["issue_number"], "source_sha": source_sha,
@@ -650,6 +679,7 @@ class WorkerTaskStore:
 
     def events(self, task_id: str):
         with self.job_store.lock, self.job_store.db() as db:
+            self._verify_audit_chain(db)
             if not db.execute("SELECT 1 FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone():
                 raise JobNotFound(task_id)
             return [
