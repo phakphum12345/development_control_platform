@@ -54,3 +54,5 @@ Do not invent numerical targets until workload and operational requirements are 
 ## 6. Acceptance drills
 
 Run scheduled restore drills on isolated target-equivalent environments. Verify database and artifact consistency, cross-tenant isolation, revocation state, audit continuity, migration resume and application-domain ownership. Publish measured RTO/RPO only after repeated evidence.
+
+The merged single-database SQLite backup primitive has integrity/FK checks, a SHA-256 manifest and a temporary restore rehearsal. The current acceptance extension adds synthetic interruption, corrupt-backup and failed-restore cleanup tests; these prove local failure cleanup only. They do not prove encrypted backup/key custody, multi-store recovery-point consistency, target-equivalent restoration, artifact/object-store reconciliation, measured RTO/RPO or a production recovery drill.
