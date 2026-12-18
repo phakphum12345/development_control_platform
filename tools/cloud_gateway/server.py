@@ -2652,7 +2652,7 @@ def make_handler(
                             return self.record_artifact_authorization(
                                 identity,
                                 resource_kind="job_submission",
-                                resource_id="new",
+                                resource_id="submission",
                                 decision=decision,
                                 reason_code=reason_code,
                                 route_template="/api/jobs",
