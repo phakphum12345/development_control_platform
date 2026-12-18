@@ -265,9 +265,16 @@ class WorkerTaskStore:
                 else:
                     task = self._decode(row)
                     checkpoint = task.get("checkpoint")
-                    safe = (task.get("checkpoint_integrity") == "verified"
-                            and isinstance(checkpoint, dict)
-                            and checkpoint.get("safe_to_resume") is True)
+                    safe = (
+                        task.get("checkpoint_integrity") == "verified"
+                        and isinstance(checkpoint, dict)
+                        and set(checkpoint) == {"version", "step", "safe_to_resume", "data"}
+                        and checkpoint.get("version") == 1
+                        and isinstance(checkpoint.get("step"), str)
+                        and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", checkpoint["step"])
+                        and checkpoint.get("safe_to_resume") is True
+                        and isinstance(checkpoint.get("data"), dict)
+                    )
                     if safe:
                         delay = self._retry_delay_seconds(row["task_id"], row["attempt_count"])
                         retry_after = (now + timedelta(seconds=delay)).isoformat()
@@ -377,7 +384,7 @@ class WorkerTaskStore:
                 db.execute("ROLLBACK")
                 raise WorkerTaskPolicyError(f"transition {row['state']} -> {target} is not allowed")
             next_state, retry_after, dead_lettered_at = target, None, None
-            error_code = row["last_error_code"]
+            error_code = None if target == "PLANNING" else row["last_error_code"]
             if target == "FAILED":
                 error_code = "PLANNING_FAILED"
                 if row["attempt_count"] < row["max_attempts"]:
