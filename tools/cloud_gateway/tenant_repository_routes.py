@@ -14,7 +14,6 @@ from .policy import PolicyDenied
 from .tenant_repository_grants import (
     TenantRepositoryGrantConflict,
     TenantRepositoryGrantDenied,
-    TenantRepositoryGrantError,
 )
 
 _TENANT_PATH = re.compile(
@@ -95,7 +94,6 @@ def handle_tenant_repository_grant_request(handler, path: str, service) -> bool:
         handler.send_json(404, {"error": "not found"})
         return True
 
-    is_list = method == "GET"
     action = "repositories.read" if is_list else ("repositories.grant" if method == "POST" else "repositories.revoke")
     collection_route = "/api/tenants/{tenant_id}/repository-grants"
     route_template = collection_route if not grant_id else collection_route + "/{grant_id}"
