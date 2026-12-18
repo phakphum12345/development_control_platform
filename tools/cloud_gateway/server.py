@@ -1570,17 +1570,9 @@ def make_handler(
                 if jobs is None:
                     return self.send_json(503, {"error": "job control plane unavailable"})
                 if is_oidc_tenant:
-                    # OIDC tenant sessions may cancel or retry only authorized
-                    # tenant-owned jobs. Identity is sourced from the durable,
-                    # issuer/audience-bound session, never request fields.
-                    cancel_match = re.fullmatch(
-                        r"/api/jobs/([0-9a-f-]{36})/cancel", path
-                    )
-                    retry_match = re.fullmatch(
-                        r"/api/jobs/([0-9a-f-]{36})/retry", path
-                    )
-                    if not cancel_match and not retry_match:
-                        return self.send_json(404, {"error": "not found"})
+                    # Tenant authority is derived only from the durable,
+                    # issuer/audience-bound session. Browser tenant/principal
+                    # selectors are never used to construct JobOwner.
                     try:
                         tenant_context = TenantAuthorizationContext(
                             principal_id=identity["principal_id"],
@@ -1593,6 +1585,85 @@ def make_handler(
                         tenant_owner = JobOwner.tenant(
                             identity["tenant_id"], identity["principal_id"]
                         )
+                    except (KeyError, TypeError, ValueError):
+                        return self.send_json(404, {"error": "not found"})
+
+                    if path == "/api/jobs":
+                        try:
+                            authorize_tenant_action(
+                                tenant_context,
+                                action="jobs.submit",
+                                resource_tenant_id=identity["tenant_id"],
+                            )
+                            payload = self.body()
+                            if payload.get("source_type", "github") != "github":
+                                return self.send_json(404, {"error": "not found"})
+                            repository = payload.get("repository")
+                            tenant_authorizer = getattr(
+                                service, "tenant_repository_authorizer", None
+                            )
+                            if not callable(tenant_authorizer):
+                                return self.send_json(
+                                    503, {"error": "tenant repository authorization unavailable"}
+                                )
+                            try:
+                                allowed = tenant_authorizer(identity, repository)
+                            except Exception:
+                                return self.send_json(
+                                    503, {"error": "repository access could not be verified"}
+                                )
+                            if allowed is not True:
+                                return self.send_json(404, {"error": "repository not found"})
+                            resolver = getattr(service, "repository_commit_resolver", None)
+                            if not callable(resolver):
+                                return self.send_json(
+                                    503, {"error": "immutable commit verification unavailable"}
+                                )
+                            try:
+                                resolved = resolver(repository, payload.get("commit_sha"))
+                            except Exception:
+                                return self.send_json(
+                                    503, {"error": "commit could not be verified"}
+                                )
+                            if (
+                                not isinstance(resolved, dict)
+                                or resolved.get("commit_sha") != payload.get("commit_sha")
+                            ):
+                                return self.send_json(404, {"error": "repository revision not found"})
+                            row, created = jobs.create(
+                                payload,
+                                self.headers.get("Idempotency-Key", ""),
+                                owner=tenant_owner,
+                                event_detail={
+                                    "actor_principal_id": identity["principal_id"],
+                                    "issuer": identity["issuer"],
+                                    "audience": identity["audience"],
+                                    "tenant_id": identity["tenant_id"],
+                                    "action": "jobs.submit",
+                                    "correlation_id": str(uuid.uuid4()),
+                                },
+                            )
+                            return self.send_json(
+                                202 if created else 200, self.public_job(row)
+                            )
+                        except TenantAuthorizationDenied:
+                            return self.send_json(404, {"error": "not found"})
+                        except JobConflict as exc:
+                            return self.send_json(409, {"error": str(exc)})
+                        except (TypeError, ValueError) as exc:
+                            return self.send_json(400, {"error": str(exc)})
+                        except Exception:
+                            return self.send_json(503, {"error": "job submission unavailable"})
+
+                    cancel_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/cancel", path
+                    )
+                    retry_match = re.fullmatch(
+                        r"/api/jobs/([0-9a-f-]{36})/retry", path
+                    )
+                    if not cancel_match and not retry_match:
+                        return self.send_json(404, {"error": "not found"})
+                    try:
                         job_id = (cancel_match or retry_match).group(1)
                         job = jobs.get_for_owner(job_id, tenant_owner)
                         action = "jobs.cancel" if cancel_match else "jobs.retry"
