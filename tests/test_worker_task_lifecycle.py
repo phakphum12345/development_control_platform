@@ -162,6 +162,27 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertEqual(events[-1]["event"], "cancelled")
         self.assertEqual(events[-1]["detail"]["actor"], "operator")
 
+    def test_released_planning_task_cancels_without_waiting_for_a_worker(self):
+        claimed = self.tasks.claim("planner-a")
+        planned = self.tasks.transition(
+            self.task["task_id"], "planner-a", claimed["lease_generation"],
+            "PLANNING", expected_version=claimed["version"],
+        )
+        self.tasks.release(self.task["task_id"], "planner-a", claimed["lease_generation"])
+        cancelled = self.tasks.cancel(self.task["task_id"], "operator")
+        self.assertEqual(cancelled["state"], "CANCELLED")
+        self.assertIsNone(cancelled["worker"])
+        self.assertIsNone(cancelled["lease_until"])
+        self.assertIsNone(self.tasks.claim("planner-b"))
+
+    def test_already_expired_lease_cancels_immediately(self):
+        self.tasks.claim("planner-a")
+        self.expire()
+        cancelled = self.tasks.cancel(self.task["task_id"], "operator")
+        self.assertEqual(cancelled["state"], "CANCELLED")
+        self.assertIsNone(cancelled["worker"])
+        self.assertIsNone(self.tasks.claim("planner-b"))
+
     def test_running_cancellation_requires_current_lease_acknowledgement(self):
         claimed = self.tasks.claim("planner-a")
         requested = self.tasks.cancel(self.task["task_id"], "operator")
