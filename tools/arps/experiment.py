@@ -63,11 +63,13 @@ def _fingerprint_for_record(record: dict[str, Any]) -> str:
 
 def validate_experiment(
     experiment: Any, task_contract: Any, proposal: Any,
-    history: list[dict[str, Any]] | None = None,
+    history: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Validate a bounded plan against task authority and trusted prior outcomes."""
-    if history is None:
-        history = []
+    """Validate a bounded plan against task authority and trusted prior outcomes.
+
+    The caller must explicitly supply history loaded from a trusted append-only
+    store. This pure validator does not provide or authenticate that store.
+    """
     if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
         raise ExperimentValidationError("experiment history must be a list of records")
     action_value = experiment.get("action") if isinstance(experiment, dict) else None
@@ -130,8 +132,11 @@ def validate_experiment(
 
     authority = task_contract["authority"]
     action = experiment["action"]
+    allowed_paths = set(authority["allowed_paths"])
     if action not in authority["allowed_actions"]:
         raise ExperimentValidationError("experiment action is outside the task contract authority")
+    if not set(experiment["scope"]).issubset(allowed_paths):
+        raise ExperimentValidationError("experiment scope is outside the task contract allowed_paths")
     if action in {"inspect", "research", "propose"} and experiment["isolation"] not in {"read_only", "temporary_workspace"}:
         raise ExperimentValidationError("read-only/proposal actions require read-only or temporary isolation")
 
@@ -145,6 +150,8 @@ def validate_experiment(
             raise ExperimentValidationError("experiment history contains an invalid record")
         if item["task_id"] != experiment["task_id"]:
             continue
+        if item["action"] not in authority["allowed_actions"] or not set(item["scope"]).issubset(allowed_paths):
+            raise ExperimentValidationError("experiment history exceeds the task contract authority")
         if item["strategy_id"] not in strategies or item["hypothesis_id"] not in hypotheses:
             raise ExperimentValidationError("experiment history references an unknown strategy or hypothesis")
         historical_strategy = strategies[item["strategy_id"]]

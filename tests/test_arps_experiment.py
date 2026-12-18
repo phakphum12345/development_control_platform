@@ -10,6 +10,12 @@ from tools.arps.experiment import (
 from tests.test_arps_strategy_evaluation import valid_contract, valid_proposal
 
 
+def experiment_contract():
+    contract = experiment_contract()
+    contract["authority"]["allowed_paths"] = ["tools/arps"]
+    return contract
+
+
 def make_experiment(contract, proposal, evidence_ids=None):
     evidence_ids = evidence_ids or ["EV-01"]
     strategy = proposal["strategies"][0]
@@ -48,23 +54,39 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
     def test_schema_and_read_only_plan_validate_without_authorizing(self):
         from jsonschema import Draft202012Validator
         Draft202012Validator.check_schema(load_experiment_schema())
-        contract = valid_contract()
+        contract = experiment_contract()
         proposal = valid_proposal(contract)
-        result = validate_experiment(make_experiment(contract, proposal), contract, proposal)
+        result = validate_experiment(make_experiment(contract, proposal), contract, proposal, history=[])
         self.assertTrue(result["valid"])
         self.assertFalse(result["execution_authorized"])
         self.assertFalse(result["approval_granted"])
         self.assertEqual(result["remaining_attempts"], 2)
 
+    def test_history_is_explicit_and_scope_is_allowlisted(self):
+        contract = experiment_contract()
+        proposal = valid_proposal(contract)
+        item = make_experiment(contract, proposal)
+        with self.assertRaisesRegex(ExperimentValidationError, "history must be a list"):
+            validate_experiment(item, contract, proposal, history=None)
+
+        item["scope"] = ["../outside"]
+        item["fingerprint"] = compute_experiment_fingerprint(
+            task_id=item["task_id"], strategy_id=item["strategy_id"],
+            hypothesis_id=item["hypothesis_id"], action=item["action"],
+            scope=item["scope"], input_evidence_ids=item["input_evidence_ids"],
+        )
+        with self.assertRaisesRegex(ExperimentValidationError, "allowed_paths"):
+            validate_experiment(item, contract, proposal, history=[])
+
     def test_rejects_same_fingerprint_retry(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         proposal = valid_proposal(contract)
         first = make_experiment(contract, proposal)
         with self.assertRaisesRegex(ExperimentValidationError, "identical experiment"):
             validate_experiment(first, contract, proposal, history=[completed_record(first)])
 
     def test_retry_requires_new_evidence(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         contract["evidence"].append({
             "id": "EV-02", "kind": "test_result",
             "claim": "A new bounded test produced additional evidence.",
@@ -89,7 +111,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         self.assertTrue(result["valid"])
 
     def test_attempt_budget_is_enforced(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         for index in range(2, 5):
             contract["evidence"].append({
                 "id": f"EV-{index:02d}", "kind": "test_result",
@@ -109,7 +131,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             validate_experiment(current, contract, proposal, history=history)
 
     def test_budget_cannot_be_expanded_between_attempts(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         proposal = valid_proposal(contract)
         first = make_experiment(contract, proposal)
         first["budget"]["max_attempts"] = 1
@@ -124,7 +146,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             validate_experiment(retry, contract, proposal, history=[completed_record(first)])
 
     def test_estimated_usage_must_fit_remaining_total_budget(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         contract["evidence"].append({
             "id": "EV-02", "kind": "test_result",
             "claim": "New test evidence.",
@@ -139,7 +161,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             validate_experiment(retry, contract, proposal, history=[completed_record(first, duration=550, cost=1)])
 
     def test_privileged_action_cannot_run_under_propose_only(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         proposal = valid_proposal(contract)
         item = make_experiment(contract, proposal)
         item["action"] = "write_files"
@@ -150,10 +172,10 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             scope=item["scope"], input_evidence_ids=item["input_evidence_ids"],
         )
         with self.assertRaisesRegex(ExperimentValidationError, "ARPS v1 cannot authorize privileged actions"):
-            validate_experiment(item, contract, proposal)
+            validate_experiment(item, contract, proposal, history=[])
 
     def test_forged_task_contract_approval_cannot_authorize_experiment(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         contract["authority"]["mode"] = "approved_scope"
         contract["authority"]["approval_state"] = "approved"
         contract["authority"]["approval_id"] = "fake-approval"
@@ -163,7 +185,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             validate_experiment(item, contract, proposal)
 
     def test_fingerprint_tampering_is_rejected(self):
-        contract = valid_contract()
+        contract = experiment_contract()
         proposal = valid_proposal(contract)
         item = make_experiment(contract, proposal)
         item["fingerprint"] = "0" * 64
