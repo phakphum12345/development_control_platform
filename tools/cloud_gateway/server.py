@@ -3073,11 +3073,26 @@ def make_handler(
                     http_status=200, **audit_fields,
                 ):
                     return self.send_json(503, {"error": "authorization audit unavailable"})
+                audit_detail = {
+                    "actor": {
+                        "subject": identity.get("subject"),
+                        "principal_id": identity.get("principal_id"),
+                        "tenant_id": identity.get("tenant_id"),
+                        "issuer": identity.get("issuer"),
+                        "audience": identity.get("audience"),
+                        "platform_role": identity.get("role"),
+                        "tenant_role": identity.get("tenant_role"),
+                        "identity_version": identity.get("identity_version"),
+                    },
+                    "action": "infrastructure.delete",
+                    "capability": "infrastructure.delete",
+                    "resource_owner_verified": False,
+                }
                 manager = self.infrastructure_manager()
                 if manager is None:
                     return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
-                    row = manager.delete(resource_id)
+                    row = manager.delete(resource_id, audit_detail=audit_detail)
                     return self.send_json(200, self.public_infrastructure(row))
                 except ResourceNotFound:
                     return self.send_json(404, {"error": "resource not found"})
