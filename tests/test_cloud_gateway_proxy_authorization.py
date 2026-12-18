@@ -356,12 +356,9 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
         )
         service.job_store = self.jobs
-        service.tenant_repository_authorizer = (
-            lambda identity, repository: repository == "owner/private"
-        )
         service.repository_commit_resolver = (
             lambda repository, commit_sha: {"commit_sha": commit_sha}
-            if repository == "owner/private" and isinstance(commit_sha, str)
+            if repository in {"owner/private", "other/private"} and isinstance(commit_sha, str)
             else None
         )
         self_outer = self
@@ -381,6 +378,21 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.edge_sessions = TestEdgeSessionStore()
         service.edge_session_store = self.edge_sessions
         service.authorization_audit_store = FakeAuthorizationAuditStore()
+        service.tenant_repository_grant_store = FakeTenantRepositoryGrantStore(
+            service.authorization_audit_store
+        )
+        service.repository_identity_resolver = (
+            lambda repository, refresh=True: {
+                "installation_id": 987654,
+                "repository_id": FakeTenantRepositoryGrantStore(
+                    service.authorization_audit_store
+                ).repository_ids[repository],
+                "full_name": repository,
+                "private": True,
+            }
+            if repository in {"owner/private", "other/private"}
+            else (_ for _ in ()).throw(ValueError("unknown repository"))
+        )
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
@@ -2164,7 +2176,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
 
     def test_oidc_job_submission_denial_is_audited_before_no_job_write(self):
-        self.service.tenant_repository_authorizer = lambda identity, repository: False
+        self.service.tenant_repository_grant_store.denied_repositories.add("other/private")
         path = "/api/jobs"
         payload = {
             "repository": "other/private",
@@ -2196,7 +2208,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["resource_kind"], "job_submission")
         self.assertEqual(event["action"], "jobs.submit")
         self.assertEqual(event["decision"], "deny")
-        self.assertEqual(event["reason_code"], "repository.not_authorized")
+        self.assertEqual(event["reason_code"], "grant.not_found")
         self.assertEqual(event["details"]["http_status"], 404)
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(calls, [])
@@ -2263,7 +2275,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(len(self.jobs.list_recent()), 3)
 
     def test_oidc_job_submission_fails_closed_without_tenant_repository_resolver(self):
-        del self.service.tenant_repository_authorizer
+        self.service.repository_identity_resolver = None
         path = "/api/jobs"
         payload = {
             "repository": "owner/private",
