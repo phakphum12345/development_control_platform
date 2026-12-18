@@ -166,3 +166,11 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 - The docs-only PR #366 had no workflow runs because its changed path did not trigger the repository's required CI; GitHub rejected merge because 7 of 7 required status checks were expected. No rule was bypassed.
 - To preserve the status update while allowing normal required CI, this checkpoint is being consolidated into the current-main WSP-03 implementation PR #365. PR #366 will be closed as superseded only after the document blob is present in #365.
 - Worker Phase 1 stale-base PR #364 is superseded by clean current-main PR #367. PR #367 contains all nine intended files, is one commit ahead/zero behind main, and has a fresh exact-head CI run queued. The Issue #327 security reviewer remains requested; no approval has been received yet.
+
+
+### Acceptance closure — Issue #266 — 2026-12-19
+
+- Issue #266's originally missing GET runtime tests are present in `tests/test_cloud_gateway.py::HTTPTests` on main: unauthenticated denial, existing-runner success, exact response allowlist/redaction, unknown ID, malformed extra path segment, and no lifecycle mutation on GET.
+- Current-main validation evidence: post-merge `Validate Control Plane` run `50372597096` completed SUCCESS on `cfda97f413deab9309460e801d462f8403fa078e`; all four post-merge workflows for that commit completed SUCCESS.
+- The historical 2026-12-04 source finding and 2026-12-08 route inventory snapshot are preserved; the route inventory now carries an append-only current-main correction.
+- Issue #266 is ready to close as its stated runtime test acceptance is met. This is not acceptance of all Runner lifecycle methods or tenant-scoped RCEP authority.
