@@ -112,16 +112,19 @@ class TenantRepositoryGrantStore:
         return previous
 
     @staticmethod
-    def _validate_actor_and_tenant(db: sqlite3.Connection, tenant_id: str, actor_principal_id: str):
+    def _validate_actor_and_tenant(
+        db: sqlite3.Connection, tenant_id: str, actor_principal_id: str,
+        *, allow_suspended_tenant: bool = False,
+    ):
         row = db.execute(
             """SELECT p.status AS principal_status,t.status AS tenant_status
                FROM identity_principals p CROSS JOIN identity_tenants t
                WHERE p.principal_id=? AND t.tenant_id=?""",
             (actor_principal_id, tenant_id),
         ).fetchone()
-        if row is None or row["principal_status"] != "active" or row["tenant_status"] not in (
-            "active", "suspended"
-        ):
+        allowed_tenant_states = {"active", "suspended"} if allow_suspended_tenant else {"active"}
+        if (row is None or row["principal_status"] != "active"
+                or row["tenant_status"] not in allowed_tenant_states):
             raise TenantRepositoryGrantConflict("Tenant or platform actor is not available")
 
     def _append_event(
@@ -224,7 +227,9 @@ class TenantRepositoryGrantStore:
             try:
                 db.execute("BEGIN IMMEDIATE")
                 self.verify_chain(db)
-                self._validate_actor_and_tenant(db, tenant_id, actor_principal_id)
+                self._validate_actor_and_tenant(
+                    db, tenant_id, actor_principal_id, allow_suspended_tenant=True
+                )
                 active = db.execute(
                     self._active_grant_query() + """
                     AND g.grant_id=? AND g.tenant_id=? AND g.installation_id=? LIMIT 1""",
@@ -292,20 +297,44 @@ class TenantRepositoryGrantStore:
             ).fetchone()
             return grant is not None
 
-    def list_active_for_tenant(self, tenant_id: str, *, installation_id: int, limit: int = 100):
+    def get_active_grant(self, tenant_id: str, grant_id: str) -> dict[str, Any] | None:
         tenant_id = _uuid(tenant_id, "tenant_id")
-        if isinstance(installation_id, bool) or not isinstance(installation_id, int) or installation_id < 1:
+        grant_id = _uuid(grant_id, "grant_id")
+        with closing(self._connect()) as db:
+            self.verify_chain(db)
+            row = db.execute(
+                self._active_grant_query() + """
+                AND g.tenant_id=? AND g.grant_id=? LIMIT 1""",
+                (tenant_id, grant_id),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    def list_active_for_tenant(
+        self, tenant_id: str, *, installation_id: int | None = None, limit: int = 100
+    ):
+        tenant_id = _uuid(tenant_id, "tenant_id")
+        if installation_id is not None and (
+            isinstance(installation_id, bool) or not isinstance(installation_id, int)
+            or installation_id < 1
+        ):
             raise ValueError("GitHub App installation ID must be positive")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with closing(self._connect()) as db:
             self.verify_chain(db)
-            rows = db.execute(
-                self._active_grant_query() + """
-                AND g.tenant_id=? AND g.installation_id=?
-                ORDER BY g.sequence DESC LIMIT ?""",
-                (tenant_id, installation_id, limit),
-            ).fetchall()
+            if installation_id is None:
+                rows = db.execute(
+                    self._active_grant_query() + """
+                    AND g.tenant_id=? ORDER BY g.sequence DESC LIMIT ?""",
+                    (tenant_id, limit),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    self._active_grant_query() + """
+                    AND g.tenant_id=? AND g.installation_id=?
+                    ORDER BY g.sequence DESC LIMIT ?""",
+                    (tenant_id, installation_id, limit),
+                ).fetchall()
             return [{
                 "grant_id": row["grant_id"], "tenant_id": row["tenant_id"],
                 "repository": row["repository"], "installation_id": row["installation_id"],
