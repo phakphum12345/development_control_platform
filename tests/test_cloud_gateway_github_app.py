@@ -60,8 +60,8 @@ class GitHubAppBootstrapTests(unittest.TestCase):
             clock=lambda: 1_800_000_000,
         )
         app.list_installation_repositories = lambda refresh=False: [
-            {"full_name": "example/public-app", "private": False},
-            {"full_name": "example/private-app", "private": True},
+            {"id": 111222334,\n                        "full_name": "example/public-app", "private": False},
+            {"id": 111222333,\n                        "full_name": "example/private-app", "private": True},
         ]
         self.assertFalse(app.is_repository_accessible("example/public-app"))
         self.assertFalse(app.is_repository_accessible("example/private-app"))
@@ -367,12 +367,54 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._request = lambda *args, **kwargs: {
             "total_count": 2,
             "repositories": [
-                {"full_name": "example/private-a", "private": True, "default_branch": "main"},
-                {"full_name": "example/private-b", "private": True, "default_branch": "main"},
+                {"id": 111222335, "full_name": "example/private-a", "private": True, "default_branch": "main"},
+                {"id": 111222336, "full_name": "example/private-b", "private": True, "default_branch": "main"},
             ],
         }
         catalog = app.list_installation_repositories()
         self.assertEqual([item["full_name"] for item in catalog], ["example/private-a"])
+
+    def test_resolve_repository_identity_returns_immutable_private_installation_binding(self):
+        app = GitHubAppRunnerBootstrap(
+            "123456", 987654, self.pem, [],
+            clock=lambda: 1_800_000_000,
+        )
+        app._installation_catalog_token = lambda: "catalog-token"
+        app._request = lambda *args, **kwargs: {
+            "total_count": 1,
+            "repositories": [{
+                "id": 991234,
+                "full_name": "example/private-app",
+                "private": True,
+                "default_branch": "main",
+            }],
+        }
+        result = app.resolve_repository_identity("example/private-app")
+        self.assertEqual(result, {
+            "installation_id": 987654,
+            "repository_id": 991234,
+            "repository_full_name": "example/private-app",
+            "private": True,
+        })
+
+    def test_resolve_repository_identity_rejects_malformed_or_public_repository_ids(self):
+        for repository_id in (True, 0, -1, "991234"):
+            app = GitHubAppRunnerBootstrap(
+                "123456", 987654, self.pem, [],
+                clock=lambda: 1_800_000_000,
+            )
+            app._installation_catalog_token = lambda: "catalog-token"
+            app._request = lambda *args, value=repository_id, **kwargs: {
+                "total_count": 1,
+                "repositories": [{
+                    "id": value,
+                    "full_name": "example/private-app",
+                    "private": True,
+                    "default_branch": "main",
+                }],
+            }
+            with self.subTest(repository_id=repository_id), self.assertRaisesRegex(GitHubAppError, "malformed"):
+                app.resolve_repository_identity("example/private-app")
 
     def test_dynamic_installation_catalog_fails_closed_on_malformed_repository(self):
         app = GitHubAppRunnerBootstrap(
@@ -396,7 +438,7 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._request = lambda method, path, token, payload=None: {
             "total_count": 1,
             "repositories": [{
-                "full_name": "example/installed",
+                "id": 111222337,\n                "full_name": "example/installed",
                 "private": True,
                 "default_branch": "main",
             }],
