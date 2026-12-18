@@ -460,6 +460,7 @@ class WorkerTaskStore:
         expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = db.execute(
                 """SELECT * FROM automation_tasks
                    WHERE state IN ('ELIGIBLE','RETRY_WAIT','CLAIMED','PLANNING')
@@ -513,6 +514,7 @@ class WorkerTaskStore:
         now = _now()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = self._assert_lease(db, task_id, worker, lease_generation)
             db.execute(
                 "UPDATE automation_tasks SET lease_until=?,version=version+1,updated_at=? WHERE task_id=?",
@@ -530,6 +532,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = self._assert_lease(db, task_id, worker, lease_generation)
             if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version != row["version"]:
                 db.execute("ROLLBACK")
@@ -596,6 +599,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = self._assert_lease(db, task_id, worker, lease_generation)
             if sequence == row["checkpoint_seq"] and row["checkpoint_sha256"] == digest:
                 db.execute("COMMIT")
@@ -614,6 +618,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = self._assert_lease(db, task_id, worker, lease_generation)
             db.execute(
                 "UPDATE automation_tasks SET worker=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE task_id=?",
@@ -630,6 +635,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
                 raise JobNotFound(task_id)
@@ -667,6 +673,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
                 raise JobNotFound(task_id)
@@ -690,6 +697,7 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
                 raise JobNotFound(task_id)
