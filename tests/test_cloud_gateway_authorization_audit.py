@@ -129,6 +129,45 @@ class AuthorizationAuditTests(unittest.TestCase):
         self.assertEqual(rows[0]["details"]["http_status"], 404)
         self.assertEqual(self.store.verify_chain(), denied["event_hash"])
 
+    def test_append_decision_can_join_caller_transaction(self):
+        first = self.event(
+            request_id="88888888-8888-4888-8888-888888888888",
+            correlation_id="99999999-9999-4999-8999-999999999999",
+        )
+        db = self.connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            self.store.append_decision(**first, connection=db)
+            self.assertTrue(db.in_transaction)
+            # The uncommitted audit row is not visible to another connection.
+            self.assertEqual(self.store.list_for_tenant(
+                "22222222-2222-4222-8222-222222222222", limit=10
+            ), [])
+            db.rollback()
+        finally:
+            db.close()
+        self.assertEqual(self.store.list_for_tenant(
+            "22222222-2222-4222-8222-222222222222", limit=10
+        ), [])
+
+        second = self.event(
+            request_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            correlation_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        )
+        db = self.connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            self.store.append_decision(**second, connection=db)
+            self.assertTrue(db.in_transaction)
+            db.commit()
+        finally:
+            db.close()
+        rows = self.store.list_for_tenant(
+            "22222222-2222-4222-8222-222222222222", limit=10
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["request_id"], second["request_id"])
+
     def test_platform_and_anonymous_denials_are_attributable_without_forged_tenant(self):
         anonymous = self.store.append_decision(
             actor_kind="anonymous", tenant_scope="unresolved",
