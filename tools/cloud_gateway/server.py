@@ -382,6 +382,27 @@ def make_handler(
                     if jobs is None:
                         return self.send_json(503, {"error": "job control plane unavailable"})
                     jobs.get_for_owner(metadata["job_id"], tenant_owner)
+                    # Session verification at request ingress is not sufficient
+                    # for long metadata/read paths: revalidate membership at the
+                    # defined download boundary immediately before ArtifactStore.open.
+                    session_state = self.revalidate_tenant_session(identity)
+                    if session_state not in ("active", "not_applicable"):
+                        unavailable = session_state == "unavailable"
+                        status = 503 if unavailable else 401
+                        reason = (
+                            "authorization.session_store_unavailable"
+                            if unavailable else "session.revoked_or_membership_changed"
+                        )
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="artifact", resource_id=artifact_id,
+                            decision="deny", reason_code=reason,
+                            route_template="/api/artifacts/{artifact_id}/download",
+                            http_status=status, resource_owner_verified=False,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        if unavailable:
+                            return self.send_json(503, {"error": "authorization unavailable"})
+                        return self.send_json(401, {"error": "authenticated dashboard session required"})
                 except ArtifactError:
                     if not self.record_artifact_authorization(
                         identity, resource_kind="artifact", resource_id=artifact_id,
@@ -607,6 +628,47 @@ def make_handler(
 
         def proxy_identity(self):
             return verifier.verify(self) if verifier else None
+
+        def revalidate_tenant_session(self, identity):
+            """Re-read canonical membership/session immediately before protected artifact open.
+
+            This is the artifact-download revocation linearization point:
+            revocation committed before this read denies the open; revocation
+            after it treats the already-authorized stream as in flight.
+            """
+            if not isinstance(identity, dict) or identity.get("identity_version") != 2:
+                return "not_applicable"
+            store = getattr(service, "edge_session_store", None)
+            get_session = getattr(store, "get_session", None)
+            if not callable(get_session):
+                return "unavailable"
+            try:
+                current = get_session(
+                    identity.get("session_id"),
+                    identity.get("issuer"),
+                    identity.get("audience"),
+                    identity.get("subject"),
+                    int(time.time()),
+                )
+            except Exception:
+                return "unavailable"
+            if current is None:
+                return "inactive"
+            if not isinstance(current, dict):
+                return "unavailable"
+            expected = {
+                "issuer": identity.get("issuer"),
+                "audience": identity.get("audience"),
+                "subject": identity.get("subject"),
+                "principal_id": identity.get("principal_id"),
+                "tenant_id": identity.get("tenant_id"),
+                "membership_id": identity.get("membership_id"),
+                "platform_role": identity.get("role"),
+                "tenant_role": identity.get("tenant_role"),
+            }
+            if any(current.get(key) != value for key, value in expected.items()):
+                return "changed"
+            return "active"
 
         def csrf_valid(self, identity):
             if not verifier:
