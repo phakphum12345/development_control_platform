@@ -49,3 +49,8 @@ The trust anchor binds one key to one issuer, collector and its version, tenant,
 5. Revoke by removing the key from the authoritative trust registry and invalidating associated replay/session state. Revocation propagation must be atomic or bounded and measured across every verifier instance.
 6. Store trust anchors in an approved secret-management service with access audit, least privilege, backup/restore controls and an incident response procedure. The current Python module accepts an in-memory mapping only and does not implement this deployment lifecycle.
 7. A multi-worker deployment must use a shared atomic replay store keyed by key ID and nonce, with expiry aligned to the maximum evidence age. The current process-local replay cache is test/foundation-only.
+
+
+## In-process evidence object integrity — follow-up
+
+VerifiedCapabilityEvidence carries a digest of the canonical capability payload that was authenticated at ingress. The preview boundary recomputes this digest before trusting the object. This detects mutation of nested dictionaries inside the otherwise frozen CapabilityEvidence dataclass between verification and preview. The marker remains defense in depth only; it is not a Python sandbox. Cryptographic verification remains mandatory at the authenticated ingress, and remote/multi-worker collectors remain gated on the separately approved trust-anchor lifecycle and atomic shared replay store.
