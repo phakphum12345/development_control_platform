@@ -53,7 +53,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         self.artifacts = ArtifactStore(root / "artifacts")
 
         self.job_a, _ = self.jobs.create_for_tenant(
-            {"repository": "owner/private-a", "commit_sha": "a" * 40, "target": "build_web"},
+            {"repository": "owner/private-a", "commit_sha": "a" * 40, "target": "build_static_web"},
             "tenant-artifact-job-a-0001",
             tenant_id=self.tenant_a,
             principal_id=self.principal_a,
@@ -69,7 +69,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         self.payload_a = payload_a
 
         self.job_b, _ = self.jobs.create_for_tenant(
-            {"repository": "other/private-b", "commit_sha": "b" * 40, "target": "build_web"},
+            {"repository": "other/private-b", "commit_sha": "b" * 40, "target": "build_static_web"},
             "tenant-artifact-job-b-0001",
             tenant_id=self.tenant_b,
             principal_id=self.principal_b,
