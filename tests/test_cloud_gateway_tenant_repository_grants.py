@@ -12,6 +12,10 @@ from tools.cloud_gateway.authorization_audit_migrations import apply_authorizati
 from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore, AuthorizationAuditUnavailable
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
 from tools.cloud_gateway.tenant_repository_grant_migrations import (
+    MIGRATION_TABLE,
+    _CHECKSUM_V1,
+    _LEDGER_SQL,
+    _MIGRATION_V1_STATEMENTS,
     TenantRepositoryGrantMigrationError,
     apply_tenant_repository_grant_migrations,
     validate_tenant_repository_grant_schema,
@@ -133,6 +137,41 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
         finally:
             db.close()
+
+    def test_explicit_v1_extension_is_upgraded_additively_to_v2(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / "identity.sqlite")
+            db = sqlite3.connect(path)
+            try:
+                apply_identity_migrations(db, now=NOW)
+                apply_authorization_audit_migrations(db, now=NOW + 1)
+                db.execute(_LEDGER_SQL)
+                for statement in _MIGRATION_V1_STATEMENTS:
+                    db.execute(statement)
+                db.execute(
+                    f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(1,?,?)",
+                    (_CHECKSUM_V1, NOW + 2),
+                )
+                db.commit()
+                self.assertEqual(
+                    validate_tenant_repository_grant_schema(db, require_latest=False), 1
+                )
+                with self.assertRaises(TenantRepositoryGrantMigrationError):
+                    validate_tenant_repository_grant_schema(db)
+                self.assertEqual(
+                    apply_tenant_repository_grant_migrations(db, now=NOW + 3), 2
+                )
+                self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
+                columns = {
+                    row[1] for row in db.execute(
+                        "PRAGMA table_info(tenant_repository_grant_reservations)"
+                    )
+                }
+                self.assertTrue({
+                    "reserved_by_principal_id", "reserved_issuer", "reserved_audience"
+                }.issubset(columns))
+            finally:
+                db.close()
 
     def test_missing_grant_migration_fails_closed_without_creating_tables(self):
         with tempfile.TemporaryDirectory() as temp:
