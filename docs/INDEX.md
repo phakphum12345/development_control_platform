@@ -77,6 +77,7 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
+- [WSP-03 Tenant-Scoped Job Event Reads](DCP-WSP03-TENANT-JOB-EVENT-READS.md) — scoped parent lookup, actor audit and non-disclosing denial for OIDC job event history.
 - [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
 - [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
 - [WSP-01E Tenant-Scoped Storage Migration Runbook](WSP-01E-TENANT-STORAGE-MIGRATION-RUNBOOK.md) — additive migration, quarantine, integrity and restore plan; no live migration authorized.

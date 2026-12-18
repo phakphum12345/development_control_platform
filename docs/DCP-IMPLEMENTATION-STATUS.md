@@ -178,8 +178,34 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 
 ### WSP-03 follow-up — tenant job-submission audit and remaining grant blocker (2026-12-19)
 
+**Historical checkpoint only — superseded by PR #369 (grant foundation) and PR #371 (Gateway/job-submission integration), both merged to main on 2026-12-18.** The following paragraphs record the state before those merges; use the later `Current-main reconciliation` section below for current status.
+
 - PR #365 now adds durable OIDC `jobs.submit` allow/deny decisions for `POST /api/jobs`, with the decision appended before `JobStore.create`. Denials include insufficient tenant capability, unsupported source, repository-authorizer failure/denial and immutable-commit verification failure. If audit persistence fails, the route returns 503 before the JobStore write.
 - Tests added for audit-before-create allow, repository-scope denial/no-write, and audit-outage/no-write.
 - This closes the missing audit-event slice, not the tenant repository authorization implementation. A fresh current-main code search shows `tenant_repository_authorizer` exists only at the fail-closed route injection point and in test fixtures; `server.main` does not assign a production callback. Thus OIDC `POST /api/jobs` currently remains fail-closed with 503 when no authoritative tenant repository resolver is injected.
 - Next #234 implementation must deliver an explicit canonical tenant→repository grant store and grant/revoke lifecycle, re-resolve membership and grant at request time, serialize revocation with submission, and preserve the separate GitHub App installation/platform allowlist. Do not infer tenant grants from installation visibility.
 - The production callback must remain absent/fail-closed until that authority and migration path pass their dedicated tests. No identity DB migration or production data change is part of this PR.
+
+
+### Current-main reconciliation — 2026-12-19, main@77019b058d27f44cc849a9e7573b5190f451c675
+
+- PR #362 and PR #365 are merged WSP-03 authorization-audit slices. PR #369 merged the canonical tenant repository grant store, explicit schema extension migration, tenant-admin-only `repositories.manage`, audited grant/revoke lifecycle and bounded submission reservations.
+- PR #371 merged production Gateway composition, tenant-admin grant/list/revoke routes and OIDC `POST /api/jobs` binding to current GitHub App repository identity plus the tenant `jobs.submit` grant. Startup remains fail-closed when the explicit grant migration is absent; no startup migration, production DB mutation, live grant creation or secret change was performed.
+- PR #371 post-merge `Validate Control Plane`, `Cross-platform Recovery Acceptance`, `Local-first Minimal Emulator` and `DCP CEEP Continuous Audit` are all SUCCESS (4/4 PASS; runs `50387632996`, `50387633012`, `50387633059`, `50387633273`).
+- PR #372 (VRAM capability-evidence mutation detection) is merged; all four post-merge workflows completed SUCCESS. Issue #330 remains open for the broader trusted-evidence provenance/anti-forgery work and downstream collector acceptance.
+- PR #373 adds tenant-scoped OIDC `GET /api/jobs/{job_id}/events`; exact-head required CI is still running. Its acceptance is limited to this route and does not close #234, #235 or #236.
+- Worker Phase 1 bounded lifecycle work is on clean PR #374, based directly on this main SHA, with all nine intended files preserved. Exact-head CI is running. The independent security review required specifically by #327 has been requested from `phakphumwiri-boop` and remains outstanding; Phase 1 stays dry-run and disabled by default.
+- PR #217 remains Draft/HOLD. Hosted API probe success does not replace PSEC-specific Windows target-host evidence; no Terminal templates or execution are enabled.
+- Open gates remain #234–#236, #239–#241, #243–#246, #250–#252, #298–#304, #315, #327, #330–#343 and the additional product backlog. The dependency graph, not PR count, defines completion.
+
+
+### Post-merge verification correction — PR #371 — 2026-12-19
+
+The earlier observation above recorded Validate Control Plane as IN_PROGRESS while the main push workflows were still running. The final post-merge result for main commit `77019b058d27f44cc849a9e7573b5190f451c675` is now:
+
+- Validate Control Plane — SUCCESS (run `50387632996`).
+- Cross-platform Recovery Acceptance — SUCCESS (run `50387633012`).
+- Local-first Minimal Emulator — SUCCESS (run `50387633059`).
+- DCP CEEP Continuous Audit — SUCCESS (run `50387633273`).
+
+Thus PR #371 post-merge verification is PASS for the four main push workflows. This does not close #234/#235/#236/#239; broader route, adversarial and Runner execution acceptance remains outstanding.

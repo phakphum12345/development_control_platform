@@ -152,3 +152,16 @@ This section narrows grouped route-family claims into concrete route branches an
 **Acceptance rule:** A source-level observation, an exact test name, a green workflow, or an Owner/Operator check cannot be promoted to tenant-isolation PASS. Every unresolved route must remain UNKNOWN until a test demonstrates the intended principal/tenant/resource relationship, non-disclosure, no side effect on denial, and the expected audit outcome.
 
 **Safety:** This continuation changes documentation only. It does not patch Gateway/Proxy behavior, schemas, stores, secrets, permissions, cloud resources, Runner enrollment, Terminal execution, deployment or production data.
+
+
+## Current-main correction — 2026-12-19 (historical source map retained)
+
+The rows above describe the recorded 2026-12-05 source baseline. Later implementation slices changed several findings; this append-only correction supersedes only the stated current status and preserves the historical evidence:
+
+- OIDC artifact access and tenant job collection/detail/log reads gained owner-scoped lookup and audit slices (#350/#351); PR #373 now proposes the missing tenant-owned job-event read route and is still awaiting exact-head CI/merge.
+- Infrastructure lifecycle decisions now have actor-attributed audit before Manager/Provider calls (#359). Infrastructure gate and Terminal template writes have audit-before-mutation and fail-closed coverage (#362). Runner registry and Cloud Runner writes plus OIDC job-submit decision audit landed in #365.
+- Tenant→GitHub repository grant lifecycle is now a real canonical store, not an inferred installation allowlist: #369 adds additive versioned schema, tenant-admin scope, audit and reservations; #371 integrates it into OIDC grant routes and job submission.
+- These changes do not prove the full route matrix accepted. #235 still owns broad path/body/query/header/resource substitution, non-disclosure and denied-side-effect coverage. #236 owns membership/grant revocation and lease/stream race invariants. #239 owns Runner execution-time grant and worker-generation enforcement.
+- Document Workflow and Local Project OIDC reads/writes intentionally fail closed because project ownership is not yet bound to canonical tenant membership. Platform-scoped infrastructure, gates, local Runner inventory and Cloud Runner controls must not be labelled tenant isolation.
+
+**Current interpretation:** use the current-main source and exact-head tests for status; treat every route without a demonstrated principal/tenant/resource test, no-side-effect denial and audit evidence as UNKNOWN. A green workflow or route-map document alone is not an acceptance pass.
