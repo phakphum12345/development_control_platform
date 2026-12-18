@@ -403,6 +403,7 @@ class WorkerTaskStore:
         recovered = []
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+            self._verify_audit_chain(db)
             rows = db.execute(
                 """SELECT * FROM automation_tasks
                    WHERE state IN ('CLAIMED','PLANNING','CANCEL_REQUESTED')

@@ -84,6 +84,8 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
             self.tasks.list_recent()
         with self.assertRaises(WorkerTaskIntegrityError):
             self.tasks.enqueue(self.queue, repository="acme/dcp", source_sha="a" * 40)
+        with self.assertRaises(WorkerTaskIntegrityError):
+            self.tasks.recover_expired_leases()
 
     def test_additive_migration_preserves_legacy_task_rows(self):
         legacy_path = str(Path(self.temp.name) / "legacy-jobs.sqlite3")
