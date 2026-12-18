@@ -271,7 +271,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         )
         service.repository_commit_resolver = (
             lambda repository, commit_sha: {"commit_sha": commit_sha}
-            if repository == "owner/private" and isinstance(commit_sha, str)
+            if repository in ("owner/private", "other/private") and isinstance(commit_sha, str)
             else None
         )
         self_outer = self
