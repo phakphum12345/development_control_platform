@@ -77,6 +77,12 @@ class WorkerTaskStore:
                     checkpoint_json TEXT,
                     checkpoint_seq INTEGER NOT NULL DEFAULT 0,
                     checkpoint_sha256 TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    retry_after TEXT,
+                    cancel_requested_at TEXT,
+                    last_error_code TEXT,
+                    dead_lettered_at TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -91,8 +97,22 @@ class WorkerTaskStore:
                 );
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
-            if "checkpoint_seq" not in columns:
-                db.execute("ALTER TABLE automation_tasks ADD COLUMN checkpoint_seq INTEGER NOT NULL DEFAULT 0")
+            migrations = {
+                "checkpoint_seq": "INTEGER NOT NULL DEFAULT 0",
+                "attempt_count": "INTEGER NOT NULL DEFAULT 0",
+                "max_attempts": "INTEGER NOT NULL DEFAULT 3",
+                "retry_after": "TEXT",
+                "cancel_requested_at": "TEXT",
+                "last_error_code": "TEXT",
+                "dead_lettered_at": "TEXT",
+            }
+            for name, definition in migrations.items():
+                if name not in columns:
+                    db.execute(f"ALTER TABLE automation_tasks ADD COLUMN {name} {definition}")
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS automation_tasks_retry_idx "
+                "ON automation_tasks(state,retry_after,created_at)"
+            )
 
     @staticmethod
     def _decode(row):
