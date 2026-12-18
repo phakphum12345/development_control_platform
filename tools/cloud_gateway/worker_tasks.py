@@ -468,7 +468,7 @@ class WorkerTaskStore:
             row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
                 raise JobNotFound(task_id)
-            if row["state"] in ("CANCELLED", "DEAD_LETTER", "BLOCKED", "FAILED"):
+            if row["state"] in ("CANCELLED", "CANCEL_REQUESTED", "DEAD_LETTER", "BLOCKED", "FAILED"):
                 db.execute("COMMIT")
                 return self._decode(row)
             if row["state"] in ("ELIGIBLE", "RETRY_WAIT", "UNKNOWN"):
