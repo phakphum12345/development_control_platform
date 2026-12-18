@@ -371,8 +371,8 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._request = lambda *args, **kwargs: {
             "total_count": 2,
             "repositories": [
-                {"id": 111222335, "id": 111222335, "full_name": "example/private-a", "private": True, "default_branch": "main"},
-                {"id": 111222336, "id": 111222336, "full_name": "example/private-b", "private": True, "default_branch": "main"},
+                {"id": 111222335, "full_name": "example/private-a", "private": True, "default_branch": "main"},
+                {"id": 111222336, "full_name": "example/private-b", "private": True, "default_branch": "main"},
             ],
         }
         catalog = app.list_installation_repositories()
