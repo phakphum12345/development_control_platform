@@ -5,6 +5,8 @@ It does not rank, approve, execute, or grant authority to any strategy.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -14,6 +16,21 @@ from .task_contract import (
     _is_rfc3339_date_time,
     load_task_contract_schema,
 )
+
+
+def task_contract_sha256(task_contract: Any) -> str:
+    """Return a deterministic digest binding a proposal to the exact task contract."""
+    try:
+        encoded = json.dumps(
+            task_contract,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        raise StrategyProposalValidationError("task contract is not canonical JSON") from None
+    return hashlib.sha256(encoded).hexdigest()
 
 
 class StrategyProposalValidationError(ValueError):
@@ -52,6 +69,10 @@ def validate_strategy_proposal(proposal: Any, task_contract: Any) -> dict[str, A
 
     if proposal["task_id"] != task_contract["task_id"]:
         raise StrategyProposalValidationError("proposal task_id does not match task contract")
+    if proposal["task_contract_sha256"] != task_contract_sha256(task_contract):
+        raise StrategyProposalValidationError(
+            "proposal task_contract_sha256 does not match the exact task contract"
+        )
 
     evidence_ids = {item["id"] for item in task_contract["evidence"]}
     acceptance = {item["id"] for item in task_contract["acceptance_criteria"] if item["required"]}
