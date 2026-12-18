@@ -237,41 +237,97 @@ class WorkerTaskStore:
             db.execute("COMMIT")
         return created
 
+    @staticmethod
+    def _retry_delay_seconds(task_id: str, attempt_count: int) -> float:
+        base = min(300, 5 * (2 ** max(0, attempt_count - 1)))
+        jitter = hashlib.sha256(f"{task_id}:{attempt_count}".encode("utf-8")).digest()[0] / 255.0
+        return min(300, base + jitter * 2.0)
+
+    def recover_expired_leases(self):
+        """Recover expired planning leases only from a verified safe checkpoint."""
+        now = _now()
+        current = now.isoformat()
+        recovered = []
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                """SELECT * FROM automation_tasks
+                   WHERE state IN ('CLAIMED','PLANNING','CANCEL_REQUESTED')
+                     AND worker IS NOT NULL AND lease_until IS NOT NULL AND lease_until<=?
+                   ORDER BY lease_until,task_id""",
+                (current,),
+            ).fetchall()
+            for row in rows:
+                if row["state"] == "CANCEL_REQUESTED":
+                    state, event, retry_after, dead_at = "CANCELLED", "cancelled_after_lease_expiry", None, None
+                elif row["attempt_count"] >= row["max_attempts"]:
+                    state, event, retry_after, dead_at = "DEAD_LETTER", "lease_expired_dead_lettered", None, current
+                else:
+                    task = self._decode(row)
+                    checkpoint = task.get("checkpoint")
+                    safe = (task.get("checkpoint_integrity") == "verified"
+                            and isinstance(checkpoint, dict)
+                            and checkpoint.get("safe_to_resume") is True)
+                    if safe:
+                        delay = self._retry_delay_seconds(row["task_id"], row["attempt_count"])
+                        retry_after = (now + timedelta(seconds=delay)).isoformat()
+                        state, event, dead_at = "RETRY_WAIT", "lease_expired_retry_wait", None
+                    else:
+                        state, event, retry_after, dead_at = "UNKNOWN", "lease_expired_unknown", None, None
+                db.execute(
+                    """UPDATE automation_tasks SET state=?,worker=NULL,lease_until=NULL,
+                           retry_after=?,dead_lettered_at=?,version=version+1,updated_at=?
+                       WHERE task_id=? AND lease_generation=?""",
+                    (state, retry_after, dead_at, current, row["task_id"], row["lease_generation"]),
+                )
+                self._event(db, row["task_id"], event, {
+                    "attempt_count": row["attempt_count"], "max_attempts": row["max_attempts"],
+                    "lease_generation": row["lease_generation"], "checkpoint_seq": row["checkpoint_seq"],
+                    "retry_after": retry_after,
+                })
+                recovered.append({"task_id": row["task_id"], "state": state, "retry_after": retry_after})
+            db.execute("COMMIT")
+        return recovered
+
     def claim(self, worker: str, lease_seconds: int = 30):
         if not isinstance(worker, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", worker):
             raise ValueError("invalid worker identity")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
             raise ValueError("invalid worker task lease")
+        self.recover_expired_leases()
         now = _now()
         expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 """SELECT * FROM automation_tasks
-                   WHERE state IN ('ELIGIBLE','CLAIMED','PLANNING')
-                     AND (worker IS NULL OR lease_until IS NULL OR lease_until<=?)
+                   WHERE state IN ('ELIGIBLE','RETRY_WAIT','CLAIMED','PLANNING')
+                     AND (worker IS NULL OR worker='')
+                     AND (retry_after IS NULL OR retry_after<=?)
+                     AND attempt_count < max_attempts
                    ORDER BY created_at,issue_number LIMIT 1""",
                 (now.isoformat(),),
             ).fetchone()
             if row is None:
                 db.execute("COMMIT")
                 return None
-            new_state = "CLAIMED" if row["state"] == "ELIGIBLE" else row["state"]
+            new_state = "CLAIMED" if row["state"] in ("ELIGIBLE", "RETRY_WAIT") else row["state"]
+            next_attempt = row["attempt_count"] + 1
             changed = db.execute(
                 """UPDATE automation_tasks SET state=?,worker=?,lease_until=?,
-                       lease_generation=lease_generation+1,version=version+1,updated_at=?
-                   WHERE task_id=? AND version=?""",
-                (new_state, worker, expiry, now.isoformat(), row["task_id"], row["version"]),
+                       lease_generation=lease_generation+1,version=version+1,
+                       attempt_count=?,retry_after=NULL,updated_at=?
+                   WHERE task_id=? AND version=? AND (worker IS NULL OR worker='')""",
+                (new_state, worker, expiry, next_attempt, now.isoformat(), row["task_id"], row["version"]),
             ).rowcount
             if changed != 1:
                 db.execute("ROLLBACK")
                 raise JobConflict("worker task claim raced with another claimant")
             self._event(db, row["task_id"], "claimed", {
-                "worker": worker, "lease_generation": row["lease_generation"] + 1,
+                "worker": worker, "attempt_count": next_attempt,
+                "max_attempts": row["max_attempts"], "lease_generation": row["lease_generation"] + 1,
             })
-            claimed = db.execute(
-                "SELECT * FROM automation_tasks WHERE task_id=?", (row["task_id"],)
-            ).fetchone()
+            claimed = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (row["task_id"],)).fetchone()
             db.execute("COMMIT")
             return self._decode(claimed)
 
@@ -320,11 +376,28 @@ class WorkerTaskStore:
             if target not in allowed.get(row["state"], set()):
                 db.execute("ROLLBACK")
                 raise WorkerTaskPolicyError(f"transition {row['state']} -> {target} is not allowed")
+            next_state, retry_after, dead_lettered_at = target, None, None
+            error_code = row["last_error_code"]
+            if target == "FAILED":
+                error_code = "PLANNING_FAILED"
+                if row["attempt_count"] < row["max_attempts"]:
+                    next_state = "RETRY_WAIT"
+                    retry_after = (_now() + timedelta(
+                        seconds=self._retry_delay_seconds(task_id, row["attempt_count"])
+                    )).isoformat()
+                else:
+                    next_state, dead_lettered_at = "DEAD_LETTER", now
             db.execute(
-                "UPDATE automation_tasks SET state=?,version=version+1,updated_at=? WHERE task_id=? AND version=?",
-                (target, now, task_id, expected_version),
+                """UPDATE automation_tasks SET state=?,retry_after=?,last_error_code=?,
+                       dead_lettered_at=?,worker=NULL,lease_until=NULL,
+                       version=version+1,updated_at=? WHERE task_id=? AND version=?""",
+                (next_state, retry_after, error_code, dead_lettered_at, now, task_id, expected_version),
             )
-            self._event(db, task_id, target.lower(), {"worker": worker, "lease_generation": lease_generation})
+            self._event(db, task_id, next_state.lower(), {
+                "worker": worker, "lease_generation": lease_generation,
+                "attempt_count": row["attempt_count"], "max_attempts": row["max_attempts"],
+                "retry_after": retry_after, "error_code": error_code,
+            })
             updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             db.execute("COMMIT")
             return self._decode(updated)
@@ -376,12 +449,92 @@ class WorkerTaskStore:
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            self._assert_lease(db, task_id, worker, lease_generation)
+            row = self._assert_lease(db, task_id, worker, lease_generation)
             db.execute(
                 "UPDATE automation_tasks SET worker=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE task_id=?",
                 (now, task_id),
             )
             self._event(db, task_id, "lease_released", {"lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def cancel(self, task_id: str, actor: str):
+        if not isinstance(actor, str) or not actor.strip() or len(actor) > 200 or any(ord(c) < 32 for c in actor):
+            raise ValueError("invalid cancellation actor")
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if row is None:
+                raise JobNotFound(task_id)
+            if row["state"] in ("CANCELLED", "DEAD_LETTER", "BLOCKED", "FAILED"):
+                db.execute("COMMIT")
+                return self._decode(row)
+            if row["state"] in ("ELIGIBLE", "RETRY_WAIT", "UNKNOWN"):
+                state = "CANCELLED"
+                worker = lease_until = None
+            elif row["state"] in ("CLAIMED", "PLANNING"):
+                state, worker, lease_until = "CANCEL_REQUESTED", row["worker"], row["lease_until"]
+            else:
+                db.execute("ROLLBACK")
+                raise WorkerTaskPolicyError("task cannot be cancelled from its current state")
+            db.execute(
+                """UPDATE automation_tasks SET state=?,worker=?,lease_until=?,retry_after=NULL,
+                       cancel_requested_at=?,version=version+1,updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (state, worker, lease_until, now, now, task_id, row["version"]),
+            )
+            self._event(db, task_id, state.lower(), {"actor": actor, "lease_generation": row["lease_generation"]})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def acknowledge_cancel(self, task_id: str, worker: str, lease_generation: int):
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if row is None:
+                raise JobNotFound(task_id)
+            if (row["state"] != "CANCEL_REQUESTED" or row["worker"] != worker
+                    or row["lease_generation"] != lease_generation
+                    or not row["lease_until"] or row["lease_until"] <= now):
+                raise JobConflict("worker does not own the active cancellation lease")
+            db.execute(
+                """UPDATE automation_tasks SET state='CANCELLED',worker=NULL,lease_until=NULL,
+                       version=version+1,updated_at=? WHERE task_id=? AND version=?""",
+                (now, task_id, row["version"]),
+            )
+            self._event(db, task_id, "cancelled", {"worker": worker, "lease_generation": lease_generation})
+            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def resume_unknown(self, task_id: str, actor: str):
+        if not isinstance(actor, str) or not actor.strip() or len(actor) > 200 or any(ord(c) < 32 for c in actor):
+            raise ValueError("invalid recovery actor")
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if row is None:
+                raise JobNotFound(task_id)
+            if row["state"] != "UNKNOWN":
+                raise JobConflict("only UNKNOWN tasks can be explicitly resumed")
+            if row["attempt_count"] >= row["max_attempts"]:
+                db.execute("ROLLBACK")
+                raise JobConflict("task exhausted its maximum attempt count")
+            db.execute(
+                """UPDATE automation_tasks SET state='RETRY_WAIT',retry_after=NULL,
+                       last_error_code=NULL,version=version+1,updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (now, task_id, row["version"]),
+            )
+            self._event(db, task_id, "unknown_resumed", {
+                "actor": actor, "attempt_count": row["attempt_count"],
+                "max_attempts": row["max_attempts"], "checkpoint_seq": row["checkpoint_seq"],
+            })
             updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             db.execute("COMMIT")
             return self._decode(updated)
