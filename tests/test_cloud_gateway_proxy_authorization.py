@@ -390,6 +390,21 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["reason_code"], "repository.access_denied")
         self.assertEqual(calls, [])
 
+    def test_oidc_github_repository_anonymous_read_denial_is_audited(self):
+        path = "/api/github/repositories"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+        self.assertEqual(event["action"], "github_repositories.read")
+
     def test_oidc_github_repository_catalog_read_fails_closed_on_audit_outage(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
