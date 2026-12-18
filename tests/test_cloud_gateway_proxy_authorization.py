@@ -271,6 +271,136 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_infrastructure_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        resource_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        self_outer = self
+
+        class FakeInfrastructureStore:
+            def events(inner_self, requested_id):
+                calls.append(("events", requested_id))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return [{"event": "created"}]
+
+        class FakeInfrastructureManager:
+            store = FakeInfrastructureStore()
+
+            def catalog(inner_self):
+                calls.append(("catalog",))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return {"catalog": []}
+
+            def list_resources(inner_self):
+                calls.append(("list_resources",))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return [{"id": resource_id, "state": "provisioned"}]
+
+            def inspect(inner_self, requested_id):
+                calls.append(("inspect", requested_id))
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure.read")
+                self_outer.assertEqual(event["decision"], "allow")
+                return {"id": requested_id, "state": "provisioned"}
+
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        cases = (
+            ("/api/infrastructure?view=catalog", "/api/infrastructure", "infrastructure_catalog"),
+            ("/api/infrastructure", "/api/infrastructure", "infrastructure_collection"),
+            ("/api/infrastructure/" + resource_id, "/api/infrastructure/" + resource_id,
+             "infrastructure_resource"),
+            ("/api/infrastructure/" + resource_id + "/events",
+             "/api/infrastructure/" + resource_id + "/events", "infrastructure_resource_events"),
+        )
+        for url_path, signed_path, expected_kind in cases:
+            request = Request(
+                self.base + url_path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                json.loads(response.read())
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["action"], "infrastructure.read")
+            self.assertEqual(event["decision"], "allow")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 4)
+
+    def test_oidc_infrastructure_reads_fail_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeInfrastructureManager:
+            store = None
+
+            def catalog(inner_self):
+                calls.append(("catalog",))
+                return {}
+
+            def list_resources(inner_self):
+                calls.append(("list_resources",))
+                return []
+
+            def inspect(inner_self, requested_id):
+                calls.append(("inspect", requested_id))
+                return {}
+
+        self.service.infrastructure_manager = FakeInfrastructureManager()
+        self.service.authorization_audit_store.fail_writes = True
+        for path in (
+            "/api/infrastructure",
+            "/api/infrastructure?view=catalog",
+            "/api/infrastructure/dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        ):
+            signed_path = path.split("?", 1)[0]
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_infrastructure_read_denials_are_audited(self):
+        path = "/api/infrastructure"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "infrastructure.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+
     def test_oidc_terminal_template_reads_audit_before_store_access(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
