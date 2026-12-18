@@ -24,6 +24,7 @@ The foundation adds a separate, versioned extension migration to the existing ca
 - A partial unique index permits only one active grant for a tenant/installation/repository identity.
 - `tenant_repository_grant_reservations` records bounded repository-action reservations and captures the grant version used for the authorization decision.
 - Migration version/checksum and every expected object are validated. Existing identity and authorization-audit schemas must already validate.
+- Extension migration v2 adds the verified submitting principal, issuer and audience to each reservation so completion/release decisions retain actor provenance. The v1-to-v2 upgrade is additive and checksum-validated.
 - The migration is an explicit offline function. It is not called by Gateway startup and does not create a new identity database.
 
 Live application of this extension is not part of this code change. It requires configured-path inventory, backup/restore rehearsal, and separate maintenance authorization.
@@ -36,7 +37,7 @@ Live application of this extension is not part of this code change. It requires 
 - Grant and revoke decisions append to the existing hash-chained authorization audit ledger using the same caller-owned SQLite transaction as the grant mutation. Audit and grant state therefore commit or roll back together.
 - An absent, stale, inactive, wrong-tenant, wrong-installation, wrong-repository or wrong-action grant fails closed.
 - Repository submission reservation captures `grant_version`. Revocation is rejected while an unexpired reservation is active. Expired reservations are released under the same SQLite write transaction before revocation.
-- Reservation completion/release is explicit. The route integration must obtain platform repository metadata and immutable commit verification before reserving, perform only the local JobStore operation while the reservation is live, and finish/release the reservation on every path.
+- Reservation completion/release is explicit and independently audited as `jobs.submit.reservation_finish` in the same SQLite transaction as the status transition. Audit failure rolls the transition back. The route integration obtains platform repository metadata and immutable commit verification before reserving, performs only the local JobStore operation while the reservation is live, and finishes/releases the reservation on every handled path.
 
 ## Gateway integration candidate — Issue #370
 
