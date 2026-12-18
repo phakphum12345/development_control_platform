@@ -124,14 +124,18 @@
 
 อนุญาต Merge เมื่อ:
 
-- PR เป็น PR ที่ตรวจสอบแล้ว
-- Base และ Head SHA ถูกต้อง
+- PR เป็น PR ที่ตรวจสอบแล้ว และไม่มี PR ซ้ำสำหรับงานเดียวกัน
+- Base และ Head SHA ถูกต้อง และตรวจ ancestry/dependency แล้ว
 - Mergeability เป็น TRUE
-- CI ที่จำเป็นผ่านบน Head SHA ล่าสุด
-- ไม่มี unresolved review thread ที่ยังต้องแก้
-- ไม่มี review request หรือ approval requirement ที่ยังไม่ครบ
+- CI/status checks ที่ branch protection หรือ repository policy กำหนด ผ่านบน Head SHA ล่าสุด
+- ไม่มี unresolved review thread ที่ยังมีข้อแก้ไขเชิงสาระค้างอยู่
+- Approval มีผลเป็นเงื่อนไขเฉพาะเมื่อ effective branch protection หรือ repository policy กำหนดจำนวน approval มากกว่า 0 เท่านั้น
 - ไม่มีการเปลี่ยนแปลงนอก scope ที่ไม่ได้ตรวจสอบ
-- มีการอนุมัติ Merge จากผู้ใช้ตามขอบเขตที่กำหนด
+- ใช้ merge authorization แบบต่อเนื่องที่ผู้ใช้มอบไว้: เมื่อเงื่อนไขข้างต้นครบ ให้ Merge และเดินงานถัดไปได้เลย โดยไม่ต้องขออนุมัติซ้ำเป็นพิธีการ
+
+**ไม่มีข้อบังคับ Fresh Independent Review หรือ H3 approval สำหรับทุก PR** เว้นแต่มีข้อกำหนดเฉพาะที่ตรวจพบได้จริงใน effective branch protection หรือ policy ของ Work Package นั้น ๆ การไม่มี reviewer/approval ไม่ใช่ blocker โดยตัวมันเองเมื่อ GitHub ruleset กำหนด approval count เป็น 0 และไม่มีข้อกำหนดเฉพาะอื่น
+
+AI ต้องไม่สร้าง review approval ปลอม ไม่ self-approve และไม่อ้างว่ามี human approval หากไม่มีจริง หาก policy บังคับ approval ที่ไม่มีผู้มีอำนาจดำเนินการ ให้รายงาน blocker ตามจริงแทนการรอ AI กดอนุมัติ
 
 ห้าม Merge เพียงเพราะ PR เปิดอยู่หรือมีบาง workflow ผ่าน
 
@@ -153,7 +157,7 @@
 - Last verified Head SHA
 - Last verified CI run
 - Outstanding blockers
-- Pending approvals
+- Pending approvals เฉพาะที่ effective branch protection หรือ policy กำหนดจริง
 - Next exact action
 
 การเริ่มรอบใหม่ต้องอ่าน Continuity Ledger ก่อนเริ่มดำเนินงาน

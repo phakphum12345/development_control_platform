@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from tools.arps.strategy_proposal import (
     StrategyProposalValidationError,
     load_strategy_proposal_schema,
+    task_contract_sha256,
     validate_strategy_proposal,
 )
 def valid_contract():
@@ -58,6 +59,7 @@ def valid_proposal(contract):
     return {
         "schema_version": 1,
         "task_id": contract["task_id"],
+        "task_contract_sha256": task_contract_sha256(contract),
         "diagnosis": {
             "problem_statement": "The requested workflow is blocked by an implementation incompatibility.",
             "facts": [{
@@ -110,6 +112,21 @@ class ARPSStrategyProposalTests(unittest.TestCase):
         contract = valid_contract()
         proposal = valid_proposal(contract)
         self.assertEqual(validate_strategy_proposal(proposal, contract), proposal)
+
+    def test_rejects_mutated_task_contract_with_same_task_id(self):
+        contract = valid_contract()
+        proposal = valid_proposal(contract)
+        changed = dict(contract)
+        changed["goal"] = "A changed goal with the same task ID."
+        with self.assertRaises(StrategyProposalValidationError):
+            validate_strategy_proposal(proposal, changed)
+
+    def test_rejects_wrong_task_contract_digest(self):
+        contract = valid_contract()
+        proposal = valid_proposal(contract)
+        proposal["task_contract_sha256"] = "0" * 64
+        with self.assertRaises(StrategyProposalValidationError):
+            validate_strategy_proposal(proposal, contract)
 
     def test_rejects_task_contract_mismatch(self):
         contract = valid_contract()
