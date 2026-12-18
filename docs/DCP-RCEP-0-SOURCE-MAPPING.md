@@ -70,3 +70,11 @@ Source: `dashboard/index.html` at the repository baseline above.
 - Real host acceptance: **UNKNOWN**.
 
 RCEP-0 is complete as a source-inventory phase only. It does not mark CORE-07/RUN-03 implemented and does not authorize enabling execution, installing tools, provisioning infrastructure, changing secrets, or deploying services.
+
+## 2026-12-19 current-main security correction — tenant Runner authority
+
+The earlier source map correctly noted that the global Runner Registry had no tenant assignment, but its general statement that the scheduler leases durable jobs did not sufficiently distinguish platform-owned jobs from OIDC tenant-owned jobs. The previous `JobStore.claim()` query selected both owner kinds while `RunnerScheduler` filtered only by registered liveness, host OS and capability. The registered Runner credential identified a worker, not an authorized tenant.
+
+The tenant repository grant store allows `jobs.submit`; that is not a `jobs.execute`/Runner grant. A tenant-owned job must not be treated as executable merely because it is queued and a platform Runner is online.
+
+PR candidate for this correction narrows `JobStore.claim()` to platform-owned work and denies tenant-owned Runner lease mutations and artifact `lease_guard` operations until a distinct tenant-bound execution grant and revocation/lease serialization design are implemented. Tenant jobs remain queued; this is a fail-closed safety boundary, not positive tenant execution acceptance. See `DCP-RCEP-TENANT-EXECUTION-AUTHORITY.md` and Issue #239. The remaining positive execution contract, adversarial tenant tests and race acceptance remain open.
