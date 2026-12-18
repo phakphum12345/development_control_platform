@@ -641,19 +641,31 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.list_calls = []
                 self.status_calls = []
                 self.content_calls = []
+                self.audit_before_calls = []
+
+            def _assert_audited(self):
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_calls.append(bool(
+                    events and events[-1]["action"] == "previews.read"
+                    and events[-1]["decision"] == "allow"
+                ))
 
             def list_for_job(self, job_id):
+                self._assert_audited()
                 self.list_calls.append(job_id)
                 return [{"runtime_id": runtime_id, "job_id": job_id, "state": "running"}]
 
             def status(self, requested_runtime_id, job_id):
+                self._assert_audited()
                 self.status_calls.append((requested_runtime_id, job_id))
                 return {"runtime_id": requested_runtime_id, "job_id": job_id, "state": "running"}
 
             def get_content(self, requested_runtime_id, job_id, relative_path):
+                self._assert_audited()
                 self.content_calls.append((requested_runtime_id, job_id, relative_path))
                 return 200, "text/html", b"owned preview"
 
+        self_outer = self
         fake = FakePreviews()
         self.service.preview_manager = fake
         with self.jobs.db() as db:
@@ -724,6 +736,27 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             fake.content_calls,
             [(runtime_id, self.owned_job["id"], "index.html")],
         )
+        self.assertEqual(fake.audit_before_calls, [True, True, True])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.read"
+        ]
+        self.assertEqual(
+            [event["decision"] for event in preview_events],
+            ["allow", "allow", "allow", "deny", "deny"],
+        )
+        self.assertTrue(all(
+            event["details"]["capability"] == "previews.read"
+            for event in preview_events
+        ))
+        self.assertTrue(all(
+            event["details"]["resource_owner_verified"]
+            for event in preview_events[:3]
+        ))
+        self.assertTrue(all(
+            not event["details"]["resource_owner_verified"]
+            for event in preview_events[3:]
+        ))
 
     def test_oidc_job_reads_emit_audit_before_returning_data(self):
         cases = [
