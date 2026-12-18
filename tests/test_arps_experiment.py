@@ -78,6 +78,22 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         with self.assertRaisesRegex(ExperimentValidationError, "allowed_paths"):
             validate_experiment(item, contract, proposal, history=[])
 
+    def test_history_scope_must_also_be_allowlisted(self):
+        contract = experiment_contract()
+        proposal = valid_proposal(contract)
+        previous = make_experiment(contract, proposal)
+        previous["scope"] = ["../outside"]
+        previous["fingerprint"] = compute_experiment_fingerprint(
+            task_id=previous["task_id"], strategy_id=previous["strategy_id"],
+            hypothesis_id=previous["hypothesis_id"], action=previous["action"],
+            scope=previous["scope"], input_evidence_ids=previous["input_evidence_ids"],
+        )
+        with self.assertRaisesRegex(ExperimentValidationError, "history exceeds"):
+            validate_experiment(
+                make_experiment(contract, proposal), contract, proposal,
+                history=[completed_record(previous)],
+            )
+
     def test_rejects_same_fingerprint_retry(self):
         contract = experiment_contract()
         proposal = valid_proposal(contract)
@@ -182,7 +198,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         proposal = valid_proposal(contract)
         item = make_experiment(contract, proposal)
         with self.assertRaisesRegex(ExperimentValidationError, "invalid strategy proposal"):
-            validate_experiment(item, contract, proposal)
+            validate_experiment(item, contract, proposal, history=[])
 
     def test_fingerprint_tampering_is_rejected(self):
         contract = experiment_contract()
@@ -190,7 +206,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         item = make_experiment(contract, proposal)
         item["fingerprint"] = "0" * 64
         with self.assertRaisesRegex(ExperimentValidationError, "fingerprint"):
-            validate_experiment(item, contract, proposal)
+            validate_experiment(item, contract, proposal, history=[])
 
 
 if __name__ == "__main__":
