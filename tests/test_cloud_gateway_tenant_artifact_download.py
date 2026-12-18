@@ -1,7 +1,6 @@
 """OIDC tenant-owner HTTP acceptance for artifact GET/HEAD/range access."""
 import hashlib
 import hmac
-import io
 import secrets
 import tempfile
 import threading
