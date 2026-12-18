@@ -1218,8 +1218,40 @@ def make_handler(
                     path in ("/api/cloud-runners/status", "/api/cloud-runners")
                     or path.startswith("/api/cloud-runners/")
                 )
-                if cloud_runner_read and identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(403, {"error": "dashboard role required"})
+                if cloud_runner_read:
+                    oidc_identity = identity.get("identity_version") == 2
+                    allowed_dashboard_role = identity.get("role") in ("owner", "operator")
+                    if oidc_identity and not allowed_dashboard_role:
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="cloud_runner", resource_id=None,
+                            decision="deny", reason_code="capability.denied",
+                            route_template="/api/cloud-runners/{resource}",
+                            http_status=403, resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(403, {"error": "dashboard role required"})
+                    if not allowed_dashboard_role:
+                        return self.send_json(403, {"error": "dashboard role required"})
+                    if oidc_identity:
+                        if path == "/api/cloud-runners/status":
+                            resource_kind, resource_id, route = "cloud_runner_status", None, "/api/cloud-runners/status"
+                        elif path == "/api/cloud-runners":
+                            resource_kind, resource_id, route = "cloud_runner_collection", None, "/api/cloud-runners"
+                        else:
+                            resource_kind = "cloud_runner"
+                            resource_id = unquote(path[len("/api/cloud-runners/"):])
+                            route = "/api/cloud-runners/{runner_id}"
+                        # Cloud runner inventory is platform-scoped, not tenant-owned.
+                        # Record the platform capability decision before any service read.
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind=resource_kind, resource_id=resource_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template=route, http_status=None,
+                            resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                 if path == "/api/cloud-runners/status":
                     return self.send_json(200, self.control_status())
                 if path == "/api/cloud-runners":
