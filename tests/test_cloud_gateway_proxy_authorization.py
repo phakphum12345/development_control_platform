@@ -272,6 +272,151 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_infrastructure_gate_toggle_audits_before_store_mutation(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeGateStore:
+            def set_enabled(inner_self, gate, enabled, actor, confirmation, capability_ready):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "infrastructure_gates.update")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append((gate, enabled, actor, confirmation, capability_ready))
+                return {"enabled": enabled, "updated_by": actor}
+
+        self.service.infrastructure_gate_store = FakeGateStore()
+        path = "/api/infrastructure/gates/vm_creation"
+        request = Request(
+            self.base + path, data=b'{"enabled":false,"confirmation":""}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertTrue(json.loads(response.read())["gate"]["updated_by"])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "infrastructure_gate")
+        self.assertEqual(event["resource_id"], "vm_creation")
+        self.assertEqual(event["action"], "infrastructure_gates.update")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 1)
+
+    def test_oidc_infrastructure_gate_toggle_fails_closed_on_audit_outage(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.infrastructure_gate_store = type(
+            "FakeGateStore", (), {"set_enabled": lambda inner_self, *args: calls.append(args) or {}}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/infrastructure/gates/vm_creation"
+        request = Request(
+            self.base + path, data=b'{"enabled":false,"confirmation":""}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_terminal_template_import_audits_before_store_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeTemplateStore:
+            def import_pack(inner_self, pack, actor):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "terminal_templates.import")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append((pack, actor))
+                return {"imported": [], "source_sha256": "a" * 64}
+
+        self.service.terminal_template_store = FakeTemplateStore()
+        path = "/api/terminal/templates/import"
+        request = Request(
+            self.base + path, data=b'{"templates":[]}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 201)
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "terminal_template_pack")
+        self.assertEqual(event["action"], "terminal_templates.import")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 1)
+
+    def test_oidc_terminal_template_review_audits_before_store_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeTemplateStore:
+            def review(inner_self, template_id, decision, actor, confirmation, source_sha256):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "terminal_templates.review")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append((template_id, decision, actor, confirmation, source_sha256))
+                return {"id": template_id, "approval_status": "approved", "execution_enabled": False}
+
+        self.service.terminal_template_store = FakeTemplateStore()
+        template_id = "custom-safe-template"
+        path = "/api/terminal/templates/" + template_id + "/review"
+        body = json.dumps({
+            "decision": "approve",
+            "confirmation": "APPROVE TEMPLATE " + template_id,
+            "source_sha256": "a" * 64,
+        }).encode()
+        request = Request(
+            self.base + path, data=body, method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read())
+            self.assertFalse(payload["template"]["execution_enabled"])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_id"], template_id)
+        self.assertEqual(event["action"], "terminal_templates.review")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 1)
+
+    def test_oidc_terminal_template_write_audits_fail_closed_before_store_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.terminal_template_store = type(
+            "FakeTemplateStore", (),
+            {"import_pack": lambda inner_self, *args: calls.append(("import", args)),
+             "review": lambda inner_self, *args: calls.append(("review", args))}
+        )()
+        self.service.authorization_audit_store.fail_writes = True
+        template_id = "custom-safe-template"
+        cases = (
+            ("/api/terminal/templates/import", b'{"templates":[]}'),
+            ("/api/terminal/templates/" + template_id + "/review",
+             json.dumps({"decision":"approve","confirmation":"APPROVE TEMPLATE " + template_id,
+                         "source_sha256":"a"*64}).encode()),
+        )
+        for path, body in cases:
+            request = Request(
+                self.base + path, data=body, method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
     def test_oidc_infrastructure_mutations_audit_before_manager_calls(self):
         self.edge_sessions.platform_role = "owner"
         resource_id = "99999999-9999-4999-8999-999999999999"
