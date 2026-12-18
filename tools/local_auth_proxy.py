@@ -491,6 +491,7 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
             """Forward authenticated full, HEAD or single-range artifact reads."""
             gateway_headers = app.sign_gateway(method, urlparse(path).path, session)
             range_values = self.headers.get_all("Range", [])
+            range_requested = bool(range_values)
             if len(range_values) == 1:
                 gateway_headers["Range"] = range_values[0]
             elif len(range_values) > 1:
@@ -538,7 +539,8 @@ def make_handler(app: LocalAuthProxy, dashboard_dir: Path):
                 if response.status == 206:
                     match = re.fullmatch(r"bytes ([0-9]+)-([0-9]+)/([0-9]+)", content_range or "")
                     valid_range = bool(
-                        match and int(match.group(2)) >= int(match.group(1))
+                        range_requested and match
+                        and int(match.group(2)) >= int(match.group(1))
                         and int(match.group(2)) < int(match.group(3))
                         and int(match.group(2)) - int(match.group(1)) + 1 == size
                         and int(match.group(3)) <= MAX_ARTIFACT_DOWNLOAD_BYTES
