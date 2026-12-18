@@ -256,18 +256,160 @@ def create_verified_backup(
         raise
 
 
+
+def restore_verified_backup(
+    backup_path: str | os.PathLike,
+    destination_path: str | os.PathLike,
+    manifest_path: str | os.PathLike | None = None,
+) -> dict:
+    """Restore one verified SQLite backup to a new, non-existing destination.
+
+    The manifest checksum is a consistency check, not a digital signature.
+    This operation never overwrites an existing database or modifies the backup.
+    """
+    backup = _require_absolute(Path(backup_path), "backup")
+    destination = _require_absolute(Path(destination_path), "destination")
+    manifest = _require_absolute(
+        Path(manifest_path) if manifest_path is not None
+        else Path(str(backup) + ".manifest.json"),
+        "manifest",
+    )
+
+    if not backup.exists() or not backup.is_file():
+        raise BackupSafetyError("backup must be an existing regular file")
+    if destination.exists():
+        raise BackupSafetyError("restore destination already exists; refusing to overwrite")
+    if not manifest.exists() or not manifest.is_file():
+        raise BackupSafetyError("backup manifest must be an existing regular file")
+    if backup.resolve(strict=True) == destination.resolve(strict=False):
+        raise BackupSafetyError("backup and restore destination must be different files")
+    if manifest.resolve(strict=True) == destination.resolve(strict=False):
+        raise BackupSafetyError("restore destination cannot overwrite the manifest")
+    if backup.resolve(strict=True) == manifest.resolve(strict=True):
+        raise BackupSafetyError("backup and manifest must be different files")
+    if not destination.parent.exists() or not destination.parent.is_dir():
+        raise BackupSafetyError("restore destination parent directory must already exist")
+
+    sidecars = _validate_source_state(backup)
+    if sidecars["-wal"] or sidecars["-shm"]:
+        raise BackupSafetyError("backup must be a self-contained SQLite file without WAL/SHM sidecars")
+
+    try:
+        manifest_payload = json.loads(manifest.read_text(encoding="utf-8"))
+        backup_metadata = manifest_payload["backup"]
+    except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise BackupSafetyError("backup manifest is unreadable or incomplete") from exc
+
+    if not isinstance(manifest_payload, dict) or not isinstance(backup_metadata, dict):
+        raise BackupSafetyError("backup manifest structure is invalid")
+    if manifest_payload.get("schema") != "dcp.sqlite-backup-manifest.v1":
+        raise BackupSafetyError("unsupported backup manifest schema")
+    expected_sha256 = backup_metadata.get("sha256")
+    expected_size = backup_metadata.get("size_bytes")
+    if (
+        not isinstance(expected_sha256, str)
+        or len(expected_sha256) != 64
+        or any(char not in "0123456789abcdef" for char in expected_sha256)
+        or isinstance(expected_size, bool)
+        or not isinstance(expected_size, int)
+        or expected_size < 0
+    ):
+        raise BackupSafetyError("backup manifest digest metadata is invalid")
+    if backup.stat().st_size != expected_size or _sha256(backup) != expected_sha256:
+        raise BackupSafetyError("backup size or SHA-256 does not match its manifest")
+
+    backup_snapshot = _sqlite_snapshot(backup)
+    if backup_snapshot["integrity_check"] != ["ok"]:
+        raise BackupSafetyError("backup integrity_check did not return exactly ok")
+    if backup_snapshot["foreign_key_violations"] != 0:
+        raise BackupSafetyError("backup contains foreign-key violations")
+    for key in (
+        "integrity_check", "foreign_key_violations", "user_version",
+        "schema_version", "table_names", "row_counts",
+    ):
+        if backup_metadata.get(key) != backup_snapshot[key]:
+            raise BackupSafetyError(f"backup manifest metadata mismatch: {key}")
+
+    staging: Path | None = None
+    destination_published = False
+    try:
+        # Build and verify in a private same-directory staging file. Hard-link
+        # publication is atomic and fails rather than overwriting a raced destination.
+        fd, staging_name = tempfile.mkstemp(
+            prefix=".dcp-restore-", suffix=".sqlite3", dir=destination.parent
+        )
+        staging = Path(staging_name)
+        os.close(fd)
+        _online_backup(backup, staging)
+
+        restored_snapshot = _sqlite_snapshot(staging)
+        if restored_snapshot["integrity_check"] != ["ok"]:
+            raise BackupSafetyError("restored database integrity_check did not return exactly ok")
+        if restored_snapshot["foreign_key_violations"] != 0:
+            raise BackupSafetyError("restored database contains foreign-key violations")
+        for key in ("user_version", "schema_version", "table_names", "row_counts"):
+            if restored_snapshot[key] != backup_snapshot[key]:
+                raise BackupSafetyError(f"restored database mismatch: {key}")
+
+        os.link(staging, destination)
+        destination_published = True
+        staging.unlink()
+        staging = None
+
+        return {
+            "status": "RESTORED_VERIFIED",
+            "backup_path": str(backup),
+            "destination_path": str(destination),
+            "sha256": expected_sha256,
+            "integrity_check": restored_snapshot["integrity_check"],
+            "foreign_key_violations": restored_snapshot["foreign_key_violations"],
+            "user_version": restored_snapshot["user_version"],
+            "schema_version": restored_snapshot["schema_version"],
+            "table_names": restored_snapshot["table_names"],
+            "row_counts": restored_snapshot["row_counts"],
+            "safety": {
+                "backup_modified": False,
+                "existing_destination_overwritten": False,
+                "production_or_cloud_changed": False,
+            },
+        }
+    except BaseException:
+        if staging is not None:
+            try:
+                staging.unlink()
+            except OSError:
+                pass
+        if destination_published:
+            try:
+                destination.unlink()
+            except OSError:
+                pass
+        raise
+
 def main(argv: Sequence[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description="Create a verified, non-overwriting SQLite backup.")
-    parser.add_argument("--source", required=True, help="Absolute path to the existing SQLite database.")
-    parser.add_argument("--destination", required=True, help="New absolute backup file path; must not exist.")
-    parser.add_argument("--manifest", help="Optional new absolute manifest path; defaults to DESTINATION.manifest.json.")
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--source", help="Absolute path to the existing SQLite database to back up.")
+    operation.add_argument("--restore-from", help="Absolute path to a verified SQLite backup to restore.")
+    parser.add_argument("--destination", required=True, help="New absolute backup or restore file path; must not exist.")
+    parser.add_argument("--manifest", help="Optional manifest path; defaults to DESTINATION.manifest.json for backup or BACKUP.manifest.json for restore.")
     args = parser.parse_args(argv)
     try:
+        if args.restore_from:
+            result = restore_verified_backup(args.restore_from, args.destination, args.manifest)
+            print(json.dumps({
+                "status": result["status"],
+                "backup_path": result["backup_path"],
+                "destination_path": result["destination_path"],
+                "sha256": result["sha256"],
+                "source_backup_modified": result["safety"]["backup_modified"],
+            }, sort_keys=True))
+            return 0
         result = create_verified_backup(args.source, args.destination, args.manifest)
     except (BackupSafetyError, OSError, sqlite3.Error) as exc:
-        print(json.dumps({"status": "FAILED", "error_type": type(exc).__name__, "message": "Backup operation failed; inspect the protected local diagnostic context."}))
+        print(json.dumps({"status": "FAILED", "error_type": type(exc).__name__, "message": "Backup or restore operation failed; inspect the protected local diagnostic context."}))
         return 1
     print(json.dumps({
         "status": "VERIFIED",

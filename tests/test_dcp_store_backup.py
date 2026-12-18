@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sqlite3
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from tools.dcp_store_backup import BackupSafetyError, create_verified_backup
+from tools.dcp_store_backup import BackupSafetyError, create_verified_backup, restore_verified_backup
 
 
 class DCPStoreBackupTests(unittest.TestCase):
@@ -200,6 +201,221 @@ class DCPStoreBackupTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertNotIn("private-path-marker", output.getvalue())
         self.assertIn('"status": "FAILED"', output.getvalue())
+
+
+    def test_interrupted_online_backup_removes_partial_output_and_preserves_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+
+            def interrupted_backup(_source, partial_destination):
+                partial_destination.write_bytes(b"partial-backup-data")
+                raise OSError("simulated interruption")
+
+            with patch("tools.dcp_store_backup._online_backup",
+                       side_effect=interrupted_backup):
+                with self.assertRaises(OSError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_corrupt_backup_is_rejected_and_exclusive_output_is_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+
+            def corrupt_backup(_source, corrupt_destination):
+                corrupt_destination.write_bytes(b"not-a-sqlite-database")
+
+            with patch("tools.dcp_store_backup._online_backup",
+                       side_effect=corrupt_backup):
+                with self.assertRaises(sqlite3.DatabaseError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+    def test_failed_isolated_restore_rehearsal_discards_verified_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            destination = root / "backup.sqlite3"
+            manifest = root / "backup.manifest.json"
+            self._create_source(source)
+            source_before = source.read_bytes()
+            original_restore = __import__(
+                "tools.dcp_store_backup", fromlist=["_restore_rehearsal"]
+            )._restore_rehearsal
+
+            def failed_restore(backup, destination_parent):
+                result = original_restore(backup, destination_parent)
+                result["integrity_check"] = ["simulated-corruption"]
+                return result
+
+            with patch("tools.dcp_store_backup._restore_rehearsal",
+                       side_effect=failed_restore):
+                with self.assertRaises(BackupSafetyError):
+                    create_verified_backup(source, destination, manifest)
+
+            self.assertEqual(source.read_bytes(), source_before)
+            self.assertFalse(destination.exists())
+            self.assertFalse(manifest.exists())
+
+
+    def test_restore_verified_backup_to_new_location_and_preserves_backup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            restored = root / "restored" / "gateway.sqlite3"
+            restored.parent.mkdir()
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            backup_before = backup.read_bytes()
+            manifest_before = Path(str(backup) + ".manifest.json").read_bytes()
+
+            result = restore_verified_backup(backup, restored)
+
+            self.assertEqual(result["status"], "RESTORED_VERIFIED")
+            self.assertTrue(restored.is_file())
+            self.assertEqual(result["sha256"], hashlib.sha256(backup_before).hexdigest())
+            self.assertEqual(result["row_counts"], {"children": 1, "parents": 1})
+            self.assertEqual(result["integrity_check"], ["ok"])
+            self.assertEqual(result["foreign_key_violations"], 0)
+            self.assertFalse(result["safety"]["backup_modified"])
+            self.assertEqual(backup.read_bytes(), backup_before)
+            self.assertEqual(Path(str(backup) + ".manifest.json").read_bytes(), manifest_before)
+
+            restored_db = sqlite3.connect(restored)
+            try:
+                self.assertEqual(
+                    restored_db.execute("SELECT value FROM parents").fetchall(),
+                    [("sample",)],
+                )
+                self.assertEqual(
+                    restored_db.execute("SELECT parent_id FROM children").fetchall(),
+                    [(1,)],
+                )
+            finally:
+                restored_db.close()
+
+    def test_restore_refuses_existing_destination_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "existing.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            destination.write_bytes(b"preserve-existing")
+
+            with self.assertRaises(BackupSafetyError):
+                restore_verified_backup(backup, destination)
+
+            self.assertEqual(destination.read_bytes(), b"preserve-existing")
+
+    def test_restore_rejects_backup_that_no_longer_matches_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "restored.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            with backup.open("ab") as stream:
+                stream.write(b"tamper")
+
+            backup_after_tamper = backup.read_bytes()
+            with self.assertRaises(BackupSafetyError):
+                restore_verified_backup(backup, destination)
+
+            self.assertEqual(backup.read_bytes(), backup_after_tamper)
+            self.assertFalse(destination.exists())
+
+    def test_interrupted_restore_removes_only_partial_new_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "restored.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            backup_before = backup.read_bytes()
+
+            def interrupted_restore(_source, partial_destination):
+                partial_destination.write_bytes(b"partial-restored-database")
+                raise OSError("simulated restore interruption")
+
+            with patch("tools.dcp_store_backup._online_backup",
+                       side_effect=interrupted_restore):
+                with self.assertRaises(OSError):
+                    restore_verified_backup(backup, destination)
+
+            self.assertEqual(backup.read_bytes(), backup_before)
+            self.assertFalse(destination.exists())
+            self.assertEqual(list(root.glob(".dcp-restore-*.sqlite3")), [])
+
+
+    def test_cli_restores_verified_backup_to_new_location(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from tools.dcp_store_backup import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "restored.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+
+            output = StringIO()
+            with redirect_stdout(output):
+                status = main([
+                    "--restore-from", str(backup),
+                    "--destination", str(destination),
+                ])
+
+            self.assertEqual(status, 0)
+            self.assertTrue(destination.is_file())
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "RESTORED_VERIFIED")
+            self.assertEqual(result["backup_path"], str(backup))
+            self.assertEqual(result["destination_path"], str(destination))
+            self.assertFalse(result["source_backup_modified"])
+
+
+    def test_restore_publication_race_never_overwrites_new_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "raced-destination.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            original_link = os.link
+
+            def race_destination(staging, target):
+                target.write_bytes(b"created-by-concurrent-owner")
+                return original_link(staging, target)
+
+            with patch("tools.dcp_store_backup.os.link", side_effect=race_destination):
+                with self.assertRaises(FileExistsError):
+                    restore_verified_backup(backup, destination)
+
+            self.assertEqual(destination.read_bytes(), b"created-by-concurrent-owner")
+            self.assertEqual(list(root.glob(".dcp-restore-*.sqlite3")), [])
 
 
 if __name__ == "__main__":
