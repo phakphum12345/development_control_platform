@@ -1,6 +1,6 @@
 # Tenant-to-GitHub Repository Grants
 
-**Status:** Foundation merged (#369); Gateway HTTP integration candidate under #370; exact-head validation and security acceptance pending.
+**Status:** Grant foundation merged (#369); Gateway grant-route and OIDC job-submission integration merged (#371) to `main@77019b058d27f44cc849a9e7573b5190f451c675`. Post-merge Validate Control Plane is still running; #235/#236 adversarial and concurrency acceptance remain open.
 **Parent:** #234 WSP-03 Gateway and Local Auth Proxy authorization coverage.
 **Work item:** #368 WSP-03R canonical tenant-to-GitHub repository grants and revocation.
 **Parent program:** #230 DCP Master Delivery Program.
@@ -39,7 +39,7 @@ Live application of this extension is not part of this code change. It requires 
 - Repository submission reservation captures `grant_version`. Revocation is rejected while an unexpired reservation is active. Expired reservations are released under the same SQLite write transaction before revocation.
 - Reservation completion/release is explicit and independently audited as `jobs.submit.reservation_finish` in the same SQLite transaction as the status transition. Audit failure rolls the transition back. The route integration obtains platform repository metadata and immutable commit verification before reserving, performs only the local JobStore operation while the reservation is live, and finishes/releases the reservation on every handled path.
 
-## Gateway integration candidate — Issue #370
+## Gateway integration — PR #371 merged to main (2026-12-18)
 
 The #370 branch now contains the production composition and HTTP integration candidate. It is not yet accepted or merged.
 
@@ -72,3 +72,11 @@ This is still a PR candidate. Exact-head CI, security review and integration wit
 ## Not enabled by this foundation
 
 No production migration, tenant backfill, GitHub secret or credential change, repository grant creation for real tenants, Runner enrollment, command execution, Terminal enablement, Cloud Provisioning, provider activation or deployment is performed.
+
+
+## Post-merge acceptance boundary — 2026-12-19
+
+- PR #371 is merged. Its `Cross-platform Recovery Acceptance`, `Local-first Minimal Emulator` and `DCP CEEP Continuous Audit` post-merge workflows have completed SUCCESS; `Validate Control Plane` remains IN_PROGRESS at the latest recorded observation. Do not mark the workstream fully accepted until that final workflow succeeds.
+- PR #373 adds the remaining tenant-scoped `GET /api/jobs/{job_id}/events` route slice and is undergoing exact-head CI. It does not close the full #234 route matrix.
+- The PR #371 security review explicitly leaves live GitHub App/production identity-database acceptance outside CI. Runner execution must re-check current installation/repository availability and tenant grant/lease generation under #239.
+- #235 remains responsible for the broad adversarial two-tenant route matrix; #236 remains responsible for membership/grant revocation and lease/concurrency races. No production migration, live grant creation, credential change, Runner enrollment or provider activation is performed by these merges.
