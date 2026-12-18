@@ -12,7 +12,9 @@ from tests.test_arps_strategy_evaluation import valid_contract, valid_proposal
 
 def experiment_contract():
     contract = valid_contract()
-    contract["authority"]["allowed_paths"] = ["tools/arps"]
+    contract["authority"]["allowed_paths"] = [
+        "tools/arps", "tools/arps/tests", "tools/arps/alternate",
+    ]
     return contract
 
 
