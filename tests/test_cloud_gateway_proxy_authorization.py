@@ -8,10 +8,12 @@ import hmac
 import io
 import json
 import secrets
+import sqlite3
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -23,6 +25,11 @@ from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
 from tools.cloud_gateway.job_control import JobStore
+from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
+from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore
+from tools.cloud_gateway.identity_migrations import apply_identity_migrations
+from tools.cloud_gateway.tenant_repository_grant_migrations import apply_tenant_repository_grant_migrations
+from tools.cloud_gateway.tenant_repository_grants import TenantRepositoryGrantDenied, TenantRepositoryGrantStore
 
 
 class NeverCalledProvider:
@@ -166,6 +173,63 @@ class FakeAuthorizationAuditStore:
         return dict(event)
 
 
+class FakeTenantRepositoryGrantStore:
+    """Narrow test double for route tests; integration tests use SQLite."""
+
+    def __init__(self, audit_store):
+        self.audit_store = audit_store
+        self.allow = True
+        self.reservations = {}
+
+    def reserve_submission(self, **values):
+        repository_id = values["repository_id"]
+        allowed = self.allow
+        reservation_id = secrets.token_hex(16)
+        event = {
+            "actor_kind": "principal",
+            "actor_principal_id": values["verified_subject"],
+            "issuer": values["verified_issuer"],
+            "audience": values["verified_audience"],
+            "tenant_scope": "tenant",
+            "tenant_id": values["tenant_id"],
+            "resource_kind": "job_submission",
+            "resource_id": str(repository_id),
+            "action": values["action"],
+            "decision": "allow" if allowed else "deny",
+            "reason_code": "capability.granted" if allowed else "grant.not_found",
+            "request_id": secrets.token_hex(16),
+            "correlation_id": secrets.token_hex(16),
+            "route_template": "/api/jobs",
+            "http_method": "POST",
+            "policy_version": "dcp-authz-v1",
+            "details": {
+                "resource_owner_verified": allowed,
+                "capability": values["action"],
+                "http_status": 202 if allowed else 404,
+            },
+        }
+        self.audit_store.append_decision(**event)
+        if not allowed:
+            raise TenantRepositoryGrantDenied("not found")
+        self.reservations[reservation_id] = "reserved"
+        return {
+            "reservation_id": reservation_id,
+            "grant_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "grant_version": 1,
+            "tenant_id": values["tenant_id"],
+            "installation_id": values["installation_id"],
+            "repository_id": repository_id,
+            "action": values["action"],
+            "expires_at": int(time.time()) + 900,
+        }
+
+    def finish_submission(self, *, reservation_id, now, completed):
+        if self.reservations.get(reservation_id) != "reserved":
+            raise TenantRepositoryGrantDenied("reservation is no longer active")
+        self.reservations[reservation_id] = "completed" if completed else "released"
+        return {"reservation_id": reservation_id, "status": self.reservations[reservation_id]}
+
+
 class ProxyReadAuthorizationTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
@@ -195,8 +259,15 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "foreign-job-key-001", tenant_id=self.other_tenant_id, principal_id=self.other_principal_id,
         )
         service.job_store = self.jobs
-        service.tenant_repository_authorizer = (
-            lambda identity, repository: repository == "owner/private"
+        self.fake_grant_store = FakeTenantRepositoryGrantStore(FakeAuthorizationAuditStore())
+        service.tenant_repository_grant_store = self.fake_grant_store
+        service.repository_identity_resolver = (
+            lambda repository, refresh=True: {
+                "installation_id": 12345,
+                "repository_id": 67890,
+                "repository_full_name": repository,
+                "private": True,
+            }
         )
         service.repository_commit_resolver = (
             lambda repository, commit_sha: {"commit_sha": commit_sha}
@@ -219,7 +290,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
         self.edge_sessions = TestEdgeSessionStore()
         service.edge_session_store = self.edge_sessions
-        service.authorization_audit_store = FakeAuthorizationAuditStore()
+        service.authorization_audit_store = self.fake_grant_store.audit_store
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
@@ -2003,7 +2074,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
 
     def test_oidc_job_submission_denial_is_audited_before_no_job_write(self):
-        self.service.tenant_repository_authorizer = lambda identity, repository: False
+        self.service.tenant_repository_grant_store.allow = False
         path = "/api/jobs"
         payload = {
             "repository": "other/private",
@@ -2035,7 +2106,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["resource_kind"], "job_submission")
         self.assertEqual(event["action"], "jobs.submit")
         self.assertEqual(event["decision"], "deny")
-        self.assertEqual(event["reason_code"], "repository.not_authorized")
+        self.assertEqual(event["reason_code"], "grant.not_found")
         self.assertEqual(event["details"]["http_status"], 404)
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(calls, [])
@@ -2102,7 +2173,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(len(self.jobs.list_recent()), 3)
 
     def test_oidc_job_submission_fails_closed_without_tenant_repository_resolver(self):
-        del self.service.tenant_repository_authorizer
+        del self.service.repository_identity_resolver
         path = "/api/jobs"
         payload = {
             "repository": "owner/private",
