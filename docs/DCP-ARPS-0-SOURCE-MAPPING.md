@@ -154,3 +154,24 @@ The infrastructure `ProviderRouter` selects execution infrastructure from an app
 This mapping reviewed the exact source files and tests listed above on main SHA `249560f1b8a63c1c7f50609149898453afe43eb5`. It is not a complete repository-wide search of every AI/provider integration, dashboard surface, plugin or external connector. Before ARPS runtime implementation, complete targeted route/UI/provider mapping and inspect current PRs affecting these same source paths.
 
 No runtime code was changed in ARPS-0. No tests are claimed as newly executed by this source-mapping pass. The next authorized engineering slice is ARPS-1 schema and contract tests on a feature branch, after the mapping review.
+
+
+## 8. Current-main ARPS-2 implementation checkpoint — 2026-12-18
+
+**Current main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
+
+ARPS-1 Task Contract is now present on current main:
+- `schemas/arps-task-contract.schema.json`
+- `tools/arps/task_contract.py`
+- `tests/test_arps_task_contract.py`
+
+ARPS-2 is being added as a separate proposal-only layer:
+- `schemas/arps-strategy-proposal.schema.json`
+- `tools/arps/strategy_proposal.py`
+- `tests/test_arps_strategy_proposal.py`
+
+The validator binds each proposal to the exact task ID and canonical SHA-256 digest of the complete Task Contract, validates evidence references, requires every required acceptance criterion to remain covered, and requires every immutable constraint to be preserved. A proposal cannot be silently revalidated against a changed goal, source identity, evidence set or constraint set while reusing the same task ID. Candidate strategies must have distinct approach types when multiple strategies are proposed. The module validates proposals only; it does not rank, approve, execute, or grant authority.
+
+PR #207 was reconciled onto current main on 2026-12-18 without force-push. The branch was updated with a merge commit whose tree preserves current main and only the three ARPS-2 files not already present. Stale workflow, dashboard and worker-document copies from the old stacked base were intentionally discarded in favor of current main. The PR now targets main directly; exact-head CI and a fresh review are pending.
+
+Remaining ARPS-2/ARPS program gates are unchanged: ARPS-3 evidence-based evaluation, ARPS-4 bounded experiment/anti-loop safeguards, ARPS-5 research provenance and independent criticism, and ARPS-6 AI-01 integration. Integration with tenant authorization, Runner authority and project import/build/test remains governed by #234, #239 and #241. No autonomous execution, approval, merge, deployment, secret access or policy override is enabled.
