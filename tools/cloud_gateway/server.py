@@ -254,7 +254,8 @@ def make_handler(
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Vary", "Origin")
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def authorized(self):
             header = self.headers.get("Authorization", "")
@@ -287,6 +288,120 @@ def make_handler(
 
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
+
+        def serve_artifact_download(self, artifact_id, head_only=False):
+            identity = self.proxy_identity()
+            if not identity:
+                return self.send_json(401, {"error": "authenticated dashboard session required"})
+            artifacts = self.artifact_store()
+            if artifacts is None:
+                return self.send_json(503, {"error": "artifact storage unavailable"})
+            if identity.get("identity_version") == 2:
+                # Resolve the parent job before opening the artifact. The artifact
+                # identifier and any browser-supplied tenant selector are not authority.
+                try:
+                    tenant_context = TenantAuthorizationContext(
+                        principal_id=identity["principal_id"],
+                        principal_status="active",
+                        tenant_id=identity["tenant_id"],
+                        tenant_status="active",
+                        membership_role=identity["tenant_role"],
+                        membership_status="active",
+                    )
+                    authorize_tenant_action(
+                        tenant_context,
+                        action="artifacts.read",
+                        resource_tenant_id=identity["tenant_id"],
+                    )
+                    tenant_owner = JobOwner.tenant(
+                        identity["tenant_id"], identity["principal_id"]
+                    )
+                    metadata, _ = artifacts.get(artifact_id)
+                    jobs = self.job_store()
+                    if jobs is None:
+                        return self.send_json(503, {"error": "job control plane unavailable"})
+                    jobs.get_for_owner(metadata["job_id"], tenant_owner)
+                except ArtifactError:
+                    return self.send_json(404, {"error": "artifact not found"})
+                except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                    return self.send_json(404, {"error": "artifact not found"})
+            elif identity.get("role") not in ("owner", "operator"):
+                return self.send_json(401, {"error": "authenticated dashboard session required"})
+
+            try:
+                metadata, handle = artifacts.open(artifact_id)
+            except ArtifactError:
+                return self.send_json(404, {"error": "artifact not found"})
+
+            size = metadata["size"]
+            etag = chr(34) + metadata["sha256"] + chr(34)
+            range_values = self.headers.get_all("Range", [])
+            range_header = range_values[0].strip() if len(range_values) == 1 else ""
+            if len(range_values) > 1:
+                range_header = "invalid"
+            if range_header and self.headers.get("If-Range") not in (None, "", etag):
+                range_header = ""
+
+            start, end = 0, size - 1
+            partial = bool(range_header)
+            if partial:
+                match = re.fullmatch(r"bytes=(\d*)-(\d*)", range_header)
+                if not match or (not match.group(1) and not match.group(2)):
+                    handle.close()
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Cache-Control", "private, no-store")
+                    self.end_headers()
+                    return
+                first, last = match.groups()
+                if first:
+                    start = int(first)
+                    end = int(last) if last else size - 1
+                else:
+                    suffix = int(last)
+                    if suffix <= 0:
+                        start = size
+                    else:
+                        start = max(0, size - suffix)
+                    end = size - 1
+                if start >= size or end < start:
+                    handle.close()
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Cache-Control", "private, no-store")
+                    self.end_headers()
+                    return
+                end = min(end, size - 1)
+
+            content_length = end - start + 1
+            try:
+                handle.seek(start)
+                self.send_response(206 if partial else 200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(content_length))
+                self.send_header("Content-Disposition", "attachment; filename=" + metadata["name"])
+                self.send_header("ETag", etag)
+                self.send_header("Accept-Ranges", "bytes")
+                if partial:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if not head_only:
+                    remaining = content_length
+                    while remaining:
+                        chunk = handle.read(min(1024 * 1024, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                handle.close()
 
         def runner_registry(self):
             return getattr(service, "runner_registry", None)
@@ -686,6 +801,34 @@ def make_handler(
                             })
                         except PreviewError:
                             return self.send_json(404, {"error": "preview not found"})
+                    artifact_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/artifacts", path)
+                    if artifact_list:
+                        job_id = artifact_list.group(1)
+                        try:
+                            authorize_tenant_action(
+                                TenantAuthorizationContext(
+                                    principal_id=identity["principal_id"],
+                                    principal_status="active",
+                                    tenant_id=identity["tenant_id"],
+                                    tenant_status="active",
+                                    membership_role=identity["tenant_role"],
+                                    membership_status="active",
+                                ),
+                                action="artifacts.read",
+                                resource_tenant_id=identity["tenant_id"],
+                            )
+                            jobs.get_for_owner(job_id, tenant_owner)
+                        except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                            return self.send_json(404, {"error": "artifact not found"})
+                        artifacts = self.artifact_store()
+                        if artifacts is None:
+                            return self.send_json(503, {"error": "artifact storage unavailable"})
+                        try:
+                            return self.send_json(200, {
+                                "artifacts": artifacts.list_for_job(job_id)
+                            })
+                        except ArtifactError:
+                            return self.send_json(404, {"error": "artifact not found"})
                     return self.send_json(404, {"error": "job not found"})
                 preview_list = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews", path)
                 if preview_list:
@@ -800,67 +943,8 @@ def make_handler(
                 except Exception:
                     return self.send_json(503, {"error": "Infrastructure Manager operation failed"})
             if path.startswith("/api/artifacts/") and path.endswith("/download"):
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated dashboard session required"})
                 artifact_id = path[len("/api/artifacts/"):-len("/download")].strip("/")
-                artifacts = self.artifact_store()
-                if artifacts is None:
-                    return self.send_json(503, {"error": "artifact storage unavailable"})
-                tenant_owner = None
-                if identity.get("identity_version") == 2:
-                    # Resolve the artifact's parent job before opening any blob.
-                    # Artifact IDs and request tenant selectors are never authority.
-                    try:
-                        tenant_context = TenantAuthorizationContext(
-                            principal_id=identity["principal_id"],
-                            principal_status="active",
-                            tenant_id=identity["tenant_id"],
-                            tenant_status="active",
-                            membership_role=identity["tenant_role"],
-                            membership_status="active",
-                        )
-                        authorize_tenant_action(
-                            tenant_context,
-                            action="artifacts.read",
-                            resource_tenant_id=identity["tenant_id"],
-                        )
-                        tenant_owner = JobOwner.tenant(
-                            identity["tenant_id"], identity["principal_id"]
-                        )
-                        metadata, _ = artifacts.get(artifact_id)
-                        jobs = self.job_store()
-                        if jobs is None:
-                            return self.send_json(503, {"error": "job control plane unavailable"})
-                        jobs.get_for_owner(metadata["job_id"], tenant_owner)
-                    except ArtifactError:
-                        return self.send_json(404, {"error": "artifact not found"})
-                    except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
-                        return self.send_json(404, {"error": "artifact not found"})
-                elif identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(401, {"error": "authenticated dashboard session required"})
-                try:
-                    metadata, handle = artifacts.open(artifact_id)
-                except ArtifactError:
-                    return self.send_json(404, {"error": "artifact not found"})
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(metadata["size"]))
-                self.send_header("Content-Disposition", "attachment; filename=" + metadata["name"])
-                self.send_header("ETag", chr(34) + metadata["sha256"] + chr(34))
-                self.send_header("Cache-Control", "private, no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.end_headers()
-                try:
-                    with handle:
-                        while True:
-                            chunk = handle.read(1024 * 1024)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
-                return
+                return self.serve_artifact_download(artifact_id)
             if path.startswith("/v1/runner/"):
                 worker = self.runner_identity()
                 if not worker:
@@ -1117,6 +1201,13 @@ def make_handler(
                 "circuit_breaker_tripped": service.settings.circuit_breaker_tripped,
                 "providers": providers,
             }
+
+        def do_HEAD(self):
+            path = urlparse(self.path).path
+            match = re.fullmatch(r"/api/artifacts/([0-9a-f-]{36})/download", path)
+            if match:
+                return self.serve_artifact_download(match.group(1), head_only=True)
+            return self.send_json(404, {"error": "not found"})
 
         def do_POST(self):
             path = urlparse(self.path).path
