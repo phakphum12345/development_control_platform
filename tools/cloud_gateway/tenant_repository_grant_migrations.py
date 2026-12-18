@@ -1,6 +1,6 @@
-"""Explicit additive migration for tenant-to-GitHub repository grants.
+"""Explicit additive migrations for tenant-to-GitHub repository grants.
 
-This extension is applied only to an existing canonical identity database after
+The extension is applied only to an existing canonical identity database after
 its base identity and authorization-audit schemas have been validated. It is
 never applied at Gateway startup.
 """
@@ -9,14 +9,8 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 
-from .authorization_audit_migrations import (
-    AuthorizationAuditMigrationError,
-    validate_authorization_audit_schema,
-)
-from .identity_migrations import (
-    configure_identity_connection,
-    validate_identity_schema,
-)
+from .authorization_audit_migrations import validate_authorization_audit_schema
+from .identity_migrations import configure_identity_connection, validate_identity_schema
 
 
 class TenantRepositoryGrantMigrationError(RuntimeError):
@@ -24,7 +18,7 @@ class TenantRepositoryGrantMigrationError(RuntimeError):
 
 
 MIGRATION_TABLE = "dcp_tenant_repository_grant_schema_migrations"
-LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION = 1
+LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION = 2
 
 _LEDGER_SQL = f"""CREATE TABLE {MIGRATION_TABLE} (
     version INTEGER PRIMARY KEY NOT NULL,
@@ -76,18 +70,41 @@ _RESERVATIONS_SQL = """CREATE TABLE tenant_repository_grant_reservations (
     finished_at INTEGER CHECK(finished_at IS NULL OR finished_at>=created_at)
 )"""
 
+_RESERVATIONS_V2_SQL = """CREATE TABLE tenant_repository_grant_reservations (
+    reservation_id TEXT PRIMARY KEY NOT NULL CHECK(length(reservation_id)=36),
+    grant_id TEXT NOT NULL REFERENCES tenant_repository_grants(grant_id),
+    tenant_id TEXT NOT NULL REFERENCES identity_tenants(tenant_id),
+    installation_id INTEGER NOT NULL CHECK(installation_id>0),
+    repository_id INTEGER NOT NULL CHECK(repository_id>0),
+    action TEXT NOT NULL CHECK(length(action) BETWEEN 1 AND 96),
+    grant_version INTEGER NOT NULL CHECK(grant_version>0),
+    created_at INTEGER NOT NULL CHECK(created_at>=0),
+    expires_at INTEGER NOT NULL CHECK(expires_at>created_at),
+    status TEXT NOT NULL CHECK(status IN ('reserved','completed','released')),
+    finished_at INTEGER CHECK(finished_at IS NULL OR finished_at>=created_at)
+, reserved_by_principal_id TEXT REFERENCES identity_principals(principal_id), reserved_issuer TEXT, reserved_audience TEXT)"""
+
 _ACTIVE_RESERVATION_INDEX_SQL = """CREATE INDEX tenant_repository_grant_reservations_active
     ON tenant_repository_grant_reservations(grant_id, status, expires_at)"""
 
-_MIGRATION_STATEMENTS = (
+_MIGRATION_V1_STATEMENTS = (
     _GRANTS_SQL,
     _ACTIVE_GRANT_INDEX_SQL,
     _TENANT_GRANT_INDEX_SQL,
     _RESERVATIONS_SQL,
     _ACTIVE_RESERVATION_INDEX_SQL,
 )
-_CHECKSUM = hashlib.sha256(
-    "\n-- statement boundary --\n".join(_MIGRATION_STATEMENTS).encode("utf-8")
+_CHECKSUM_V1 = hashlib.sha256(
+    "\n-- statement boundary --\n".join(_MIGRATION_V1_STATEMENTS).encode("utf-8")
+).hexdigest()
+
+_MIGRATION_V2_STATEMENTS = (
+    "ALTER TABLE tenant_repository_grant_reservations ADD COLUMN reserved_by_principal_id TEXT REFERENCES identity_principals(principal_id)",
+    "ALTER TABLE tenant_repository_grant_reservations ADD COLUMN reserved_issuer TEXT",
+    "ALTER TABLE tenant_repository_grant_reservations ADD COLUMN reserved_audience TEXT",
+)
+_CHECKSUM_V2 = hashlib.sha256(
+    "\n-- statement boundary --\n".join(_MIGRATION_V2_STATEMENTS).encode("utf-8")
 ).hexdigest()
 
 _EXPECTED_OBJECTS = {
@@ -110,7 +127,9 @@ def _objects(connection: sqlite3.Connection) -> set[tuple[str, str]]:
     return {(str(row[0]), str(row[1])) for row in rows}
 
 
-def validate_tenant_repository_grant_schema(connection: sqlite3.Connection) -> None:
+def validate_tenant_repository_grant_schema(
+    connection: sqlite3.Connection, *, require_latest: bool = True
+) -> int:
     if not isinstance(connection, sqlite3.Connection):
         raise TypeError("A caller-owned SQLite connection is required")
     try:
@@ -132,11 +151,20 @@ def validate_tenant_repository_grant_schema(connection: sqlite3.Connection) -> N
     ledger = connection.execute(
         f"SELECT version,checksum FROM {MIGRATION_TABLE} ORDER BY version"
     ).fetchall()
-    if [(int(row[0]), str(row[1])) for row in ledger] != [
-        (LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION, _CHECKSUM)
-    ]:
+    applied = [(int(row[0]), str(row[1])) for row in ledger]
+    if applied == [(1, _CHECKSUM_V1)]:
+        version = 1
+        reservation_contract = _RESERVATIONS_SQL
+    elif applied == [(1, _CHECKSUM_V1), (2, _CHECKSUM_V2)]:
+        version = 2
+        reservation_contract = _RESERVATIONS_V2_SQL
+    else:
         raise TenantRepositoryGrantMigrationError(
             "Tenant repository grant migration version or checksum is unsupported"
+        )
+    if require_latest and version != LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION:
+        raise TenantRepositoryGrantMigrationError(
+            "Tenant repository grant schema requires the latest explicit migration"
         )
 
     objects = _objects(connection)
@@ -148,7 +176,7 @@ def validate_tenant_repository_grant_schema(connection: sqlite3.Connection) -> N
         ("table", "tenant_repository_grants", _GRANTS_SQL),
         ("index", "tenant_repository_grants_active_identity", _ACTIVE_GRANT_INDEX_SQL),
         ("index", "tenant_repository_grants_tenant_status", _TENANT_GRANT_INDEX_SQL),
-        ("table", "tenant_repository_grant_reservations", _RESERVATIONS_SQL),
+        ("table", "tenant_repository_grant_reservations", reservation_contract),
         ("index", "tenant_repository_grant_reservations_active", _ACTIVE_RESERVATION_INDEX_SQL),
     ):
         row = connection.execute(
@@ -162,12 +190,13 @@ def validate_tenant_repository_grant_schema(connection: sqlite3.Connection) -> N
         raise TenantRepositoryGrantMigrationError(
             "Tenant repository grant schema has foreign-key violations"
         )
+    return version
 
 
 def apply_tenant_repository_grant_migrations(
     connection: sqlite3.Connection, *, now: int
 ) -> int:
-    """Apply the grant extension to an already-existing identity DB explicitly."""
+    """Apply or upgrade the grant extension explicitly to an existing identity DB."""
     if not isinstance(connection, sqlite3.Connection):
         raise TypeError("A caller-owned SQLite connection is required")
     if isinstance(now, bool) or not isinstance(now, int) or now < 0:
@@ -182,21 +211,36 @@ def apply_tenant_repository_grant_migrations(
     connection.execute("BEGIN IMMEDIATE")
     try:
         objects = _objects(connection)
-        if ("table", MIGRATION_TABLE) in objects:
-            validate_tenant_repository_grant_schema(connection)
-            connection.commit()
-            return LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION
-        if any(item in objects for item in _EXPECTED_OBJECTS):
-            raise TenantRepositoryGrantMigrationError(
-                "Unversioned tenant repository grant objects exist; refusing adoption"
+        if ("table", MIGRATION_TABLE) not in objects:
+            if any(item in objects for item in _EXPECTED_OBJECTS):
+                raise TenantRepositoryGrantMigrationError(
+                    "Unversioned tenant repository grant objects exist; refusing adoption"
+                )
+            connection.execute(_LEDGER_SQL)
+            for statement in _MIGRATION_V1_STATEMENTS:
+                connection.execute(statement)
+            connection.execute(
+                f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(1,?,?)",
+                (_CHECKSUM_V1, now),
             )
-        connection.execute(_LEDGER_SQL)
-        for statement in _MIGRATION_STATEMENTS:
-            connection.execute(statement)
-        connection.execute(
-            f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(1,?,?)",
-            (_CHECKSUM, now),
-        )
+            version = 1
+        else:
+            version = validate_tenant_repository_grant_schema(
+                connection, require_latest=False
+            )
+
+        if version == 1:
+            for statement in _MIGRATION_V2_STATEMENTS:
+                connection.execute(statement)
+            connection.execute(
+                f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(2,?,?)",
+                (_CHECKSUM_V2, now),
+            )
+        elif version != 2:
+            raise TenantRepositoryGrantMigrationError(
+                "Tenant repository grant schema version is unsupported"
+            )
+
         validate_tenant_repository_grant_schema(connection)
         connection.commit()
         return LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION

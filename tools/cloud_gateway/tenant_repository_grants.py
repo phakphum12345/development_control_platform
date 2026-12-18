@@ -632,12 +632,14 @@ class TenantRepositoryGrantStore:
                 db.execute(
                     """INSERT INTO tenant_repository_grant_reservations
                        (reservation_id,grant_id,tenant_id,installation_id,repository_id,
-                        action,grant_version,created_at,expires_at,status)
-                       VALUES(?,?,?,?,?,?,?,?,?,'reserved')""",
+                        action,grant_version,created_at,expires_at,status,
+                        reserved_by_principal_id,reserved_issuer,reserved_audience)
+                       VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?)""",
                     (
                         reservation_id, grant["grant_id"], tenant_id,
                         installation_id, repository_id, action,
                         grant["grant_version"], now, expires_at,
+                        principal_id, verified_issuer, verified_audience,
                     ),
                 )
                 db.commit()
@@ -657,6 +659,11 @@ class TenantRepositoryGrantStore:
                 raise
 
     def finish_submission(self, *, reservation_id: str, now: int, completed: bool) -> dict[str, Any]:
+        """Complete or release a reservation with an actor-bound audit event.
+
+        The verified OIDC actor is captured when the reservation is created;
+        the completion/release audit and state transition commit atomically.
+        """
         reservation_id = _uuid(reservation_id, "reservation_id")
         now = _timestamp(now, "now")
         if not isinstance(completed, bool):
@@ -668,15 +675,85 @@ class TenantRepositoryGrantStore:
                     "SELECT * FROM tenant_repository_grant_reservations WHERE reservation_id=?",
                     (reservation_id,),
                 ).fetchone()
-                if row is None or row["status"] != "reserved" or row["expires_at"] <= now:
+                if row is None:
                     raise TenantRepositoryGrantDenied("reservation is no longer active")
+
+                principal_id = row["reserved_by_principal_id"]
+                issuer = row["reserved_issuer"]
+                audience = row["reserved_audience"]
+                if not principal_id or not issuer or not audience:
+                    raise TenantRepositoryGrantError(
+                        "reservation lacks verified actor provenance; explicit migration is required"
+                    )
+
+                if row["status"] != "reserved" or row["expires_at"] <= now:
+                    self._audit(
+                        db,
+                        principal_id=str(principal_id),
+                        issuer=str(issuer),
+                        audience=str(audience),
+                        tenant_id=str(row["tenant_id"]),
+                        resource_id=str(row["repository_id"]),
+                        action="jobs.submit.reservation_finish",
+                        decision="deny",
+                        reason_code="reservation.expired_or_inactive",
+                        route_template="/api/jobs",
+                        http_method="POST",
+                        capability=str(row["action"]),
+                        occurred_at=now,
+                        owner_verified=False,
+                        http_status=503,
+                    )
+                    db.commit()
+                    raise TenantRepositoryGrantDenied("reservation is no longer active")
+
                 grant = db.execute(
                     "SELECT status,grant_version FROM tenant_repository_grants WHERE grant_id=?",
                     (row["grant_id"],),
                 ).fetchone()
-                if grant is None or grant["status"] != "active" or grant["grant_version"] != row["grant_version"]:
+                if (
+                    grant is None
+                    or grant["status"] != "active"
+                    or grant["grant_version"] != row["grant_version"]
+                ):
+                    self._audit(
+                        db,
+                        principal_id=str(principal_id),
+                        issuer=str(issuer),
+                        audience=str(audience),
+                        tenant_id=str(row["tenant_id"]),
+                        resource_id=str(row["repository_id"]),
+                        action="jobs.submit.reservation_finish",
+                        decision="deny",
+                        reason_code="reservation.grant_fenced",
+                        route_template="/api/jobs",
+                        http_method="POST",
+                        capability=str(row["action"]),
+                        occurred_at=now,
+                        owner_verified=False,
+                        http_status=503,
+                    )
+                    db.commit()
                     raise TenantRepositoryGrantDenied("reservation is no longer active")
+
                 status = "completed" if completed else "released"
+                self._audit(
+                    db,
+                    principal_id=str(principal_id),
+                    issuer=str(issuer),
+                    audience=str(audience),
+                    tenant_id=str(row["tenant_id"]),
+                    resource_id=str(row["repository_id"]),
+                    action="jobs.submit.reservation_finish",
+                    decision="allow" if completed else "deny",
+                    reason_code="reservation.completed" if completed else "reservation.released",
+                    route_template="/api/jobs",
+                    http_method="POST",
+                    capability=str(row["action"]),
+                    occurred_at=now,
+                    owner_verified=completed,
+                    http_status=202 if completed else 503,
+                )
                 db.execute(
                     """UPDATE tenant_repository_grant_reservations
                        SET status=?, finished_at=? WHERE reservation_id=? AND status='reserved'""",

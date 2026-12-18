@@ -216,9 +216,12 @@ class GitHubAppRunnerBootstrap:
                 full_name = item.get("full_name")
                 private = item.get("private")
                 default_branch = item.get("default_branch")
+                repository_id = item.get("id")
                 if (not isinstance(full_name, str)
                         or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", full_name)
                         or not isinstance(private, bool)
+                        or isinstance(repository_id, bool)
+                        or not isinstance(repository_id, int) or repository_id < 1
                         or (default_branch is not None and not isinstance(default_branch, str))):
                     raise GitHubAppError("GitHub installation repository metadata is malformed")
                 canonical = full_name.lower()
@@ -232,6 +235,8 @@ class GitHubAppRunnerBootstrap:
                         if isinstance(permissions.get(key), bool):
                             safe_permissions[key] = permissions[key]
                 catalog.append({
+                    "id": repository_id,
+                    "installation_id": self.installation_id,
                     "full_name": full_name,
                     "private": private,
                     "default_branch": default_branch or "",
@@ -272,6 +277,40 @@ class GitHubAppRunnerBootstrap:
             item["private"] is True and item["full_name"].lower() == repository.lower()
             for item in self.list_installation_repositories(refresh=refresh)
         )
+
+    def resolve_repository_identity(self, repository: str, refresh: bool = True) -> dict:
+        """Resolve one private installed repository to its immutable platform IDs."""
+        if not isinstance(repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository
+        ):
+            raise GitHubAppError("Repository identifier is invalid")
+        owner, name = repository.split("/", 1)
+        if owner in {".", ".."} or name in {".", ".."}:
+            raise GitHubAppError("Repository identifier contains an unsafe path component")
+        catalog = self.list_installation_repositories(refresh=refresh)
+        matches = [
+            item for item in catalog
+            if isinstance(item, dict)
+            and item.get("private") is True
+            and item.get("full_name", "").casefold() == repository.casefold()
+        ]
+        if len(matches) != 1:
+            raise GitHubAppError("Repository is not uniquely accessible to this installation")
+        item = matches[0]
+        repository_id = item.get("id")
+        installation_id = item.get("installation_id")
+        if (
+            isinstance(repository_id, bool) or not isinstance(repository_id, int) or repository_id < 1
+            or isinstance(installation_id, bool) or not isinstance(installation_id, int)
+            or installation_id != self.installation_id
+        ):
+            raise GitHubAppError("GitHub repository immutable identity is malformed")
+        return {
+            "installation_id": installation_id,
+            "repository_id": repository_id,
+            "repository_full_name": item["full_name"],
+            "private": True,
+        }
 
     def _installation_token(self, repository: str, administration: str) -> str:
         if not self.is_repository_accessible(repository, refresh=True):
