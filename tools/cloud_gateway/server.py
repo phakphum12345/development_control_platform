@@ -676,35 +676,137 @@ def make_handler(
                 r"/api/document-workflow/proposals/([0-9a-f-]{36})", path
             )
             if path in ("/api/document-workflow/grants", "/api/document-workflow/target") or proposal_match:
+                query = parse_qs(urlparse(self.path).query)
+                if path == "/api/document-workflow/grants":
+                    project_id = query.get("project_id", [None])[0]
+                    resource_kind = "document_workflow_grant_collection"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "collection"
+                    route_template = "/api/document-workflow/grants"
+                elif path == "/api/document-workflow/target":
+                    project_id = query.get("project_id", [""])[0]
+                    relative_path = query.get("path", [""])[0]
+                    resource_kind = "document_workflow_target"
+                    resource_id = project_id if isinstance(project_id, str) and re.fullmatch(
+                        r"[0-9a-f-]{36}", project_id
+                    ) else "unresolved"
+                    route_template = "/api/document-workflow/target"
+                else:
+                    resource_kind = "document_workflow_proposal"
+                    resource_id = proposal_match.group(1)
+                    route_template = "/api/document-workflow/proposals/{proposal_id}"
+
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "document_workflow.read",
+                    "capability": "document_workflow.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # Document Workflow currently resolves projects from a host-local
+                # registry and has no canonical tenant-to-project ownership binding.
+                # An OIDC platform role is not proof of tenant ownership; deny before
+                # opening the global workflow store until that mapping is implemented.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Document Workflow tenant ownership is not verified"
+                    })
+
                 workflow = self.document_workflow_store()
                 if workflow is None:
                     return self.send_json(503, {"error": "Document Workflow is not configured"})
                 try:
                     if path == "/api/document-workflow/grants":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [None])[0]
                         return self.send_json(200, {"grants": workflow.list_grants(project_id)})
                     if path == "/api/document-workflow/target":
-                        query = parse_qs(urlparse(self.path).query)
-                        project_id = query.get("project_id", [""])[0]
-                        relative_path = query.get("path", [""])[0]
-                        return self.send_json(200, {"target": workflow.inspect_target(project_id, relative_path)})
-                    return self.send_json(200, {"proposal": workflow.get_proposal(proposal_match.group(1))})
+                        return self.send_json(200, {
+                            "target": workflow.inspect_target(project_id, relative_path)
+                        })
+                    return self.send_json(200, {
+                        "proposal": workflow.get_proposal(proposal_match.group(1))
+                    })
                 except DocumentWorkflowError as exc:
                     return self.send_json(exc.status_code, {"error": str(exc)})
                 except Exception:
                     return self.send_json(503, {"error": "Document Workflow read failed"})
-            if path == "/api/local-projects" or path.startswith("/api/local-projects/"):
+            local_project_match = re.fullmatch(
+                r"/api/local-projects/([0-9a-f-]{36})", path
+            )
+            if path in ("/api/local-projects", "/api/local-projects/roots") or local_project_match:
+                if path == "/api/local-projects":
+                    resource_kind = "local_project_collection"
+                    resource_id = "collection"
+                    route_template = "/api/local-projects"
+                elif path == "/api/local-projects/roots":
+                    resource_kind = "local_project_roots"
+                    resource_id = "roots"
+                    route_template = "/api/local-projects/roots"
+                else:
+                    resource_kind = "local_project"
+                    resource_id = local_project_match.group(1)
+                    route_template = "/api/local-projects/{project_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "local_projects.read",
+                    "capability": "local_projects.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
+
+                # The Local Project Registry is host-local and is not currently
+                # bound to a verified tenant owner. A platform OIDC role cannot
+                # authorize reads of host-local project metadata or root paths.
+                if identity.get("identity_version") == 2:
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny",
+                        reason_code="resource.tenant_owner_unverified",
+                        http_status=503, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(503, {
+                        "error": "Local Project tenant ownership is not verified"
+                    })
+
                 registry = self.local_project_registry()
                 if registry is None:
                     return self.send_json(503, {"error": "Local Project Registry unavailable"})
@@ -724,11 +826,8 @@ def make_handler(
                                 for row in registry.list_roots()
                             ]
                         })
-                    parts = path[len("/api/local-projects/"):].split("/")
-                    if len(parts) != 1 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
-                        return self.send_json(404, {"error": "not found"})
                     return self.send_json(
-                        200, self.public_local_project(registry.get_project(parts[0]))
+                        200, self.public_local_project(registry.get_project(local_project_match.group(1)))
                     )
                 except LocalProjectError:
                     return self.send_json(404, {"error": "local project not found or invalid"})
@@ -737,27 +836,51 @@ def make_handler(
             terminal_events_match = re.fullmatch(
                 r"/api/terminal/templates/(custom-[a-z0-9][a-z0-9-]{1,62})/events", path
             )
-            if terminal_events_match:
+            terminal_template_collection = path == "/api/terminal/templates"
+            if terminal_events_match or terminal_template_collection:
+                if terminal_events_match:
+                    resource_kind = "terminal_template"
+                    resource_id = terminal_events_match.group(1)
+                    route_template = "/api/terminal/templates/{template_id}/events"
+                else:
+                    resource_kind = "terminal_template_collection"
+                    resource_id = "collection"
+                    route_template = "/api/terminal/templates"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "terminal_templates.read",
+                    "capability": "terminal_templates.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 template_store = self.terminal_template_store()
                 if template_store is None:
                     return self.send_json(503, {"error": "Terminal Template Store unavailable"})
-                return self.send_json(200, {
-                    "events": template_store.events(terminal_events_match.group(1))
-                })
-            if path == "/api/terminal/templates":
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(403, {"error": "dashboard role required"})
-                template_store = self.terminal_template_store()
-                if template_store is None:
-                    return self.send_json(503, {"error": "Terminal Template Store unavailable"})
+                if terminal_events_match:
+                    return self.send_json(200, {
+                        "events": template_store.events(terminal_events_match.group(1))
+                    })
                 templates = list_terminal_templates() + template_store.list_imported()
                 return self.send_json(200, {
                     "templates": templates,
@@ -1124,18 +1247,64 @@ def make_handler(
                     return self.send_json(503, {"error": "infrastructure gate store unavailable"})
                 return self.send_json(200, {"gates": gate_store.status(self.infrastructure_gate_readiness())})
             if path == "/api/infrastructure" or path.startswith("/api/infrastructure/"):
+                if path == "/api/infrastructure":
+                    query = parse_qs(urlparse(self.path).query)
+                    if query.get("view", [""])[0] == "catalog":
+                        resource_kind = "infrastructure_catalog"
+                        resource_id = "catalog"
+                    else:
+                        resource_kind = "infrastructure_collection"
+                        resource_id = "collection"
+                    route_template = "/api/infrastructure"
+                else:
+                    parts = path[len("/api/infrastructure/"):].split("/")
+                    raw_resource_id = parts[0] if parts else ""
+                    resource_id = raw_resource_id if re.fullmatch(
+                        r"[0-9a-f-]{36}", raw_resource_id
+                    ) else "unresolved"
+                    if len(parts) == 2 and parts[1] == "events":
+                        resource_kind = "infrastructure_resource_events"
+                        route_template = "/api/infrastructure/{resource_id}/events"
+                    else:
+                        resource_kind = "infrastructure_resource"
+                        route_template = "/api/infrastructure/{resource_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "infrastructure.read",
+                    "capability": "infrastructure.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                # Infrastructure is a platform control-plane inventory, not a
+                # tenant-owned resource collection. Record that boundary without
+                # asserting tenant resource ownership.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 manager = self.infrastructure_manager()
                 if manager is None:
                     return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
                     if path == "/api/infrastructure":
-                        query = parse_qs(urlparse(self.path).query)
-                        if query.get("view", [""])[0] == "catalog":
+                        if resource_kind == "infrastructure_catalog":
                             return self.send_json(200, manager.catalog())
                         return self.send_json(200, {"resources": [
                             self.public_infrastructure(row) for row in manager.list_resources()]})
