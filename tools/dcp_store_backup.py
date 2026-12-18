@@ -333,8 +333,8 @@ def restore_verified_backup(
     destination_created = False
     try:
         fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        os.close(fd)
         destination_created = True
+        os.close(fd)
         _online_backup(backup, destination)
 
         restored_snapshot = _sqlite_snapshot(destination)
