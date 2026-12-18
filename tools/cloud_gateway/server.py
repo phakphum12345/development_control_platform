@@ -57,6 +57,10 @@ from .terminal_authorization import TerminalAuthorizationError, issue_terminal_g
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
 from .authorization_audit_store import AuthorizationAuditStore
+from .tenant_repository_grant_store import (
+    TenantRepositoryGrantConflict, TenantRepositoryGrantStore,
+    TenantRepositoryGrantUnavailable,
+)
 
 
 class DisabledProvider:
@@ -289,6 +293,50 @@ def make_handler(
 
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
+
+        def record_tenant_repository_grant_decision(
+            self, identity, *, tenant_id, resource_id, action, decision,
+            reason_code, route_template,
+        ):
+            """Audit platform-owner grant decisions using verified actor context."""
+            audit = getattr(service, "authorization_audit_store", None)
+            if not callable(getattr(audit, "append_decision", None)):
+                return False
+            verified = (
+                isinstance(identity, dict)
+                and identity.get("identity_version") == 2
+                and isinstance(identity.get("principal_id"), str)
+            )
+            if verified:
+                actor = {
+                    "actor_kind": "principal",
+                    "actor_principal_id": identity["principal_id"],
+                    "issuer": identity.get("issuer"),
+                    "audience": identity.get("audience"),
+                    "tenant_scope": "tenant",
+                    "tenant_id": tenant_id,
+                }
+            else:
+                actor = {
+                    "actor_kind": "anonymous", "tenant_scope": "unresolved",
+                    "tenant_id": None, "issuer": None, "audience": None,
+                }
+            details = {"capability": "tenant.repository.manage"}
+            role = identity.get("tenant_role") if verified else None
+            if role in {"member", "viewer", "contributor", "maintainer", "tenant_admin", "owner", "operator"}:
+                details["membership_role"] = role
+            try:
+                audit.append_decision(
+                    **actor, resource_kind="tenant_repository_grant",
+                    resource_id=resource_id, action=action, decision=decision,
+                    reason_code=reason_code, request_id=str(uuid.uuid4()),
+                    correlation_id=str(uuid.uuid4()), route_template=route_template,
+                    http_method=self.command, policy_version="dcp-authz-v1",
+                    details=details,
+                )
+                return True
+            except Exception:
+                return False
 
         def record_artifact_authorization(
             self, identity, *, resource_kind, resource_id, decision, reason_code,
@@ -635,6 +683,47 @@ def make_handler(
 
         def do_GET(self):
             path = urlparse(self.path).path
+            tenant_grant_list = re.fullmatch(
+                r"/api/admin/tenants/([0-9a-f-]{36})/repository-grants", path
+            )
+            if tenant_grant_list:
+                if identity_mode != "oidc":
+                    return self.send_json(404, {"error": "not found"})
+                identity = self.proxy_identity()
+                tenant_id = tenant_grant_list.group(1)
+                if not identity:
+                    if not self.record_tenant_repository_grant_decision(
+                        None, tenant_id=tenant_id, resource_id=tenant_id,
+                        action="tenant.repository.list", decision="deny",
+                        reason_code="session.required",
+                        route_template="/api/admin/tenants/{tenant_id}/repository-grants",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    if not self.record_tenant_repository_grant_decision(
+                        identity, tenant_id=tenant_id, resource_id=tenant_id,
+                        action="tenant.repository.list", decision="deny",
+                        reason_code="platform-owner.required",
+                        route_template="/api/admin/tenants/{tenant_id}/repository-grants",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "platform Owner role required"})
+                grants = getattr(service, "tenant_repository_grant_store", None)
+                if grants is None:
+                    return self.send_json(503, {"error": "tenant repository grants unavailable"})
+                if not self.record_tenant_repository_grant_decision(
+                    identity, tenant_id=tenant_id, resource_id=tenant_id,
+                    action="tenant.repository.list", decision="allow",
+                    reason_code="platform-owner.authorized",
+                    route_template="/api/admin/tenants/{tenant_id}/repository-grants",
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
+                try:
+                    rows = grants.list_active_for_tenant(tenant_id, limit=200)
+                    return self.send_json(200, {"grants": rows})
+                except Exception:
+                    return self.send_json(503, {"error": "tenant repository grants could not be read"})
             if path == "/api/automation/tasks":
                 identity = self.proxy_identity()
                 if not identity:
@@ -1318,6 +1407,126 @@ def make_handler(
 
         def do_POST(self):
             path = urlparse(self.path).path
+            tenant_grant = re.fullmatch(
+                r"/api/admin/tenants/([0-9a-f-]{36})/repository-grants", path
+            )
+            tenant_grant_revoke = re.fullmatch(
+                r"/api/admin/tenants/([0-9a-f-]{36})/repository-grants/([0-9a-f-]{36})/revoke",
+                path,
+            )
+            if tenant_grant or tenant_grant_revoke:
+                if identity_mode != "oidc":
+                    return self.send_json(404, {"error": "not found"})
+                identity = self.proxy_identity()
+                tenant_id = tenant_grant.group(1) if tenant_grant else tenant_grant_revoke.group(1)
+                grant_id = tenant_grant_revoke.group(2) if tenant_grant_revoke else None
+                action = "tenant.repository.revoke" if grant_id else "tenant.repository.grant"
+                route_template = (
+                    "/api/admin/tenants/{tenant_id}/repository-grants/{grant_id}/revoke"
+                    if grant_id else "/api/admin/tenants/{tenant_id}/repository-grants"
+                )
+                resource_id = grant_id or tenant_id
+
+                def audit_decision(decision, reason):
+                    return self.record_tenant_repository_grant_decision(
+                        identity, tenant_id=tenant_id, resource_id=resource_id,
+                        action=action, decision=decision, reason_code=reason,
+                        route_template=route_template,
+                    )
+
+                if not identity:
+                    if not audit_decision("deny", "session.required"):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if identity.get("role") != "owner":
+                    if not audit_decision("deny", "platform-owner.required"):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "platform Owner role required"})
+                if not self.same_origin():
+                    if not audit_decision("deny", "origin.required"):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "same-origin request required"})
+                if not self.csrf_valid(identity):
+                    if not audit_decision("deny", "csrf.invalid"):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "CSRF validation failed"})
+                grants = getattr(service, "tenant_repository_grant_store", None)
+                if grants is None:
+                    return self.send_json(503, {"error": "tenant repository grants unavailable"})
+
+                if grant_id:
+                    try:
+                        body = self.body(max_bytes=1024)
+                        if body != {"confirm": True}:
+                            return self.send_json(400, {"error": "explicit revoke confirmation is required"})
+                        existing = grants.get_active_grant(tenant_id, grant_id)
+                        if existing is None:
+                            if not audit_decision("deny", "grant.not_found"):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(404, {"error": "repository grant not found"})
+                        if not audit_decision("allow", "platform-owner.authorized"):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        event = grants.revoke(
+                            tenant_id=tenant_id, grant_id=grant_id,
+                            installation_id=int(existing["installation_id"]),
+                            actor_principal_id=identity["principal_id"],
+                            actor_platform_role=identity["role"],
+                            now=int(time.time()),
+                        )
+                        return self.send_json(200, {
+                            "grant_id": event["grant_id"], "tenant_id": event["tenant_id"],
+                            "repository": event["repository"], "action": "revoked",
+                        })
+                    except TenantRepositoryGrantConflict:
+                        return self.send_json(409, {"error": "repository grant state changed"})
+                    except (TenantRepositoryGrantUnavailable, KeyError, TypeError, ValueError):
+                        return self.send_json(503, {"error": "repository grant revocation failed"})
+
+                try:
+                    body = self.body(max_bytes=2048)
+                    if set(body) != {"repository"}:
+                        return self.send_json(400, {"error": "request must contain repository only"})
+                    repository = body.get("repository")
+                    if (not isinstance(repository, str)
+                            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository)):
+                        if not audit_decision("deny", "repository.invalid"):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(400, {"error": "repository must be owner/name"})
+                    repository = repository.lower()
+                    github_app = getattr(service, "github_app", None)
+                    installation_id = getattr(service, "github_app_installation_id", None)
+                    if github_app is None or not isinstance(installation_id, int) or installation_id < 1:
+                        if not audit_decision("deny", "github-app.unavailable"):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(503, {"error": "GitHub App installation is unavailable"})
+                    try:
+                        accessible = github_app.is_repository_accessible(repository, refresh=True)
+                    except Exception:
+                        accessible = None
+                    if accessible is not True:
+                        if not audit_decision("deny", "repository.not_in_installation"):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        if accessible is False:
+                            return self.send_json(404, {"error": "repository not found in GitHub App installation"})
+                        return self.send_json(503, {"error": "GitHub App repository access could not be verified"})
+                    if not audit_decision("allow", "platform-owner.authorized"):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    event = grants.grant(
+                        tenant_id=tenant_id, repository=repository,
+                        installation_id=installation_id,
+                        actor_principal_id=identity["principal_id"],
+                        actor_platform_role=identity["role"], now=int(time.time()),
+                    )
+                    return self.send_json(201, {
+                        "grant_id": event["grant_id"], "tenant_id": event["tenant_id"],
+                        "repository": event["repository"],
+                        "installation_id": event["installation_id"],
+                        "action": "granted",
+                    })
+                except TenantRepositoryGrantConflict:
+                    return self.send_json(409, {"error": "repository grant already exists or tenant is unavailable"})
+                except (TenantRepositoryGrantUnavailable, KeyError, TypeError, ValueError):
+                    return self.send_json(503, {"error": "tenant repository grant could not be created"})
             if path == "/api/automation/tasks/plan":
                 identity = self.proxy_identity()
                 if not identity:
@@ -2464,6 +2673,7 @@ def main():
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
     edge_session_store = None
     authorization_audit_store = None
+    tenant_repository_grant_store = None
     if identity_mode == "oidc":
         identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
         environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
@@ -2477,8 +2687,10 @@ def main():
             # Require the explicit offline audit migration; Gateway startup never
             # creates or migrates the configured identity database.
             authorization_audit_store = AuthorizationAuditStore(identity_connection_factory)
+            # This is a separate explicit migration. Startup only validates it.
+            tenant_repository_grant_store = TenantRepositoryGrantStore(identity_connection_factory)
         except Exception as exc:
-            raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session and authorization-audit schemas") from exc
+            raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session, authorization-audit and tenant-repository-grant schemas") from exc
     store = RunnerStore(database_path)
     jobs_store = JobStore(os.getenv("DCP_GATEWAY_JOBS_DATABASE", database_path + ".jobs"))
     try:
@@ -2545,6 +2757,19 @@ def main():
     service.job_store = jobs_store
     service.edge_session_store = edge_session_store
     service.authorization_audit_store = authorization_audit_store
+    service.tenant_repository_grant_store = tenant_repository_grant_store
+    service.github_app = github_app
+    service.github_app_installation_id = getattr(github_app, "installation_id", None)
+
+    def tenant_repository_authorizer(identity, repository):
+        if identity_mode != "oidc" or tenant_repository_grant_store is None or github_app is None:
+            raise RuntimeError("Tenant repository authorization is not configured")
+        installation_id = getattr(github_app, "installation_id", None)
+        if not tenant_repository_grant_store.is_granted(identity, repository, installation_id):
+            return False
+        return github_app.is_repository_accessible(repository, refresh=True) is True
+
+    service.tenant_repository_authorizer = tenant_repository_authorizer
     service.preview_manager = None
     workspace_root = os.getenv("DCP_RUNNER_WORKSPACE_ROOT", "").strip()
     if workspace_root:
