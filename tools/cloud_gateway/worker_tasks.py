@@ -482,7 +482,15 @@ class WorkerTaskStore:
                 state = "CANCELLED"
                 worker = lease_until = None
             elif row["state"] in ("CLAIMED", "PLANNING"):
-                state, worker, lease_until = "CANCEL_REQUESTED", row["worker"], row["lease_until"]
+                active_lease = (
+                    isinstance(row["worker"], str) and bool(row["worker"])
+                    and isinstance(row["lease_until"], str) and row["lease_until"] > now
+                )
+                if active_lease:
+                    state, worker, lease_until = "CANCEL_REQUESTED", row["worker"], row["lease_until"]
+                else:
+                    state = "CANCELLED"
+                    worker = lease_until = None
             else:
                 db.execute("ROLLBACK")
                 raise WorkerTaskPolicyError("task cannot be cancelled from its current state")
