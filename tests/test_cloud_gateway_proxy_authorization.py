@@ -204,6 +204,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         )
         self_outer = self
         class TestEdgeSessionStore:
+            platform_role = "member"
             def get_session(self, session_id, issuer, audience, subject, now):
                 if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
                     return None
@@ -211,11 +212,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     "issuer": issuer, "audience": audience, "subject": subject,
                     "principal_id": principal_id, "tenant_id": tenant_id,
                     "membership_id": "55555555-5555-4555-8555-555555555555",
-                    "platform_role": "member",
+                    "platform_role": self.platform_role,
                     "tenant_role": self_outer.tenant_role,
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
-        service.edge_session_store = TestEdgeSessionStore()
+        self.edge_sessions = TestEdgeSessionStore()
+        service.edge_session_store = self.edge_sessions
         service.authorization_audit_store = FakeAuthorizationAuditStore()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
@@ -285,6 +287,49 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 403)
             finally:
                 caught.exception.close()
+        denied = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "cloud_runners.read" and event["decision"] == "deny"
+        ]
+        self.assertEqual(len(denied), 3)
+        self.assertTrue(all(event["details"]["capability"] == "cloud_runners.read" for event in denied))
+
+    def test_cloud_runner_inventory_audit_precedes_service_read(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        def list_recent(limit):
+            events = self.service.authorization_audit_store.events
+            self.assertTrue(events)
+            self.assertEqual(events[-1]["action"], "cloud_runners.read")
+            self.assertEqual(events[-1]["decision"], "allow")
+            calls.append(limit)
+            return [{"id": "runner-owned"}]
+        self.service.list_recent = list_recent
+        path = "/api/cloud-runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["runners"][0]["id"], "runner-owned")
+        self.assertEqual(calls, [50])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "cloud_runner_collection")
+        self.assertEqual(event["details"]["capability"], "cloud_runners.read")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_cloud_runner_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        called = []
+        self.service.list_recent = lambda limit: called.append(limit) or []
+        path = "/api/cloud-runners"
+        request = Request(self.base + path, headers=self.headers("GET", path, "owner"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(called, [])
 
 
     def test_member_job_list_is_tenant_scoped_and_foreign_resources_are_hidden(self):
