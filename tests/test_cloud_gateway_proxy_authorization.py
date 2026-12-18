@@ -296,6 +296,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(event["decision"], "deny")
             self.assertEqual(event["reason_code"], "role.insufficient")
 
+
     def test_oidc_infrastructure_gate_toggle_audits_before_store_mutation(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
@@ -326,6 +327,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(len(calls), 1)
 
+
     def test_oidc_infrastructure_gate_toggle_fails_closed_on_audit_outage(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
@@ -346,6 +348,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(calls, [])
+
 
     def test_oidc_terminal_template_import_audits_before_store_call(self):
         self.edge_sessions.platform_role = "owner"
@@ -374,6 +377,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["action"], "terminal_templates.import")
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(len(calls), 1)
+
 
     def test_oidc_terminal_template_review_audits_before_store_call(self):
         self.edge_sessions.platform_role = "owner"
@@ -410,6 +414,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["action"], "terminal_templates.review")
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(len(calls), 1)
+
 
     def test_oidc_terminal_template_write_audits_fail_closed_before_store_call(self):
         self.edge_sessions.platform_role = "owner"
@@ -1010,11 +1015,14 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self_outer.assertEqual(event["decision"], "allow")
                 return [{"id": resource_id, "state": "provisioned"}]
 
-            def inspect(inner_self, requested_id):
+            def inspect(inner_self, requested_id, *, audit_detail=None):
                 calls.append(("inspect", requested_id))
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.read")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.read_reconcile")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.read")
+                self_outer.assertEqual(audit_detail["actor"]["platform_role"], "owner")
                 return {"id": requested_id, "state": "provisioned"}
 
         self.service.infrastructure_manager = FakeInfrastructureManager()
@@ -1460,6 +1468,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(calls, [("drain", "worker-123"), ("enable", "worker-123")])
 
+
     def test_oidc_runner_registry_write_denial_and_audit_outage_fail_closed(self):
         self.service.runner_registry = type(
             "FakeRunnerRegistry", (),
@@ -1496,6 +1505,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 503)
         finally:
             caught.exception.close()
+
 
     def test_oidc_cloud_runner_create_audit_precedes_provider_service_call(self):
         self.edge_sessions.platform_role = "owner"
@@ -1534,6 +1544,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["resource_id"], "new")
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(len(calls), 1)
+
 
     def test_oidc_cloud_runner_create_gate_denial_and_audit_outage_prevent_provider_call(self):
         self.edge_sessions.platform_role = "owner"
@@ -1589,6 +1600,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
         self.assertEqual(calls, [])
 
+
     def test_oidc_cloud_runner_termination_audit_precedes_service_call(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
@@ -1613,6 +1625,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["resource_id"], "runner-123")
         self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(calls, ["runner-123"])
+
 
     def test_oidc_cloud_runner_termination_denials_and_audit_outage_fail_closed(self):
         self.edge_sessions.platform_role = "member"
