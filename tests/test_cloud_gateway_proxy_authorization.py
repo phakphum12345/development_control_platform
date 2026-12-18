@@ -792,11 +792,15 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
 
     def test_oidc_artifact_list_is_scoped_to_parent_job(self):
         artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.list_calls = []
+                self.audit_before_list = []
             def list_for_job(self, job_id):
                 self.list_calls.append(job_id)
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_list.append(bool(events and events[-1]["decision"] == "allow"))
                 return [{"id": artifact_id, "job_id": job_id, "name": "owned.zip",
                          "size": 6, "sha256": hashlib.sha256(b"owned!").hexdigest()}]
         fake = FakeArtifacts()
@@ -808,6 +812,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(json.loads(response.read())["artifacts"][0]["id"], artifact_id)
         self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        self.assertEqual(fake.audit_before_list, [True])
         allowed = self.service.authorization_audit_store.events[-1]
         self.assertEqual(allowed["decision"], "allow")
         self.assertEqual(allowed["action"], "artifacts.read")
@@ -834,13 +839,17 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
             "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
         }
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
+                self.audit_before_open = []
             def get(self, requested_id):
                 return metadata, None
             def open(self, requested_id):
                 self.open_calls += 1
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_open.append(bool(events and events[-1]["decision"] == "allow"))
                 return metadata, io.BytesIO(payload)
         fake = FakeArtifacts()
         self.service.artifact_store = fake
@@ -874,6 +883,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 3)
+        self.assertEqual(fake.audit_before_open, [True, True, True])
 
     def test_oidc_foreign_artifact_head_is_denied_before_open(self):
         artifact_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"

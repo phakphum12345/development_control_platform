@@ -20,7 +20,9 @@ apply_authorization_audit_migrations(connection, now=...) is an explicit offline
 
 ## Integration boundary
 
-This PR supplies the durable store and schema contract only. It does not claim Gateway routes are emitting audit events yet. The follow-up WSP-03 route slice must:
+PR #350 integrates the store into the OIDC artifact list/download/HEAD paths. OIDC startup now requires the audit schema to have been migrated explicitly; it does not apply migrations automatically. On the artifact routes, the Gateway appends the authorization decision after current session/capability/parent-owner checks and before the protected list/open call. Anonymous denials are recorded with unresolved tenant scope. A missing or failed audit store causes a 503 before list/open.
+
+The remaining protected route families still need audit integration. Follow-up WSP-03 route slices must:
 1. create the store using the same trusted canonical identity connection factory used by the durable edge-session store;
 2. write allow only after the verified session, current membership, capability and parent-resource ownership checks succeed;
 3. write non-disclosing deny events for authenticated and anonymous denials without taking tenant identity from request headers/body;

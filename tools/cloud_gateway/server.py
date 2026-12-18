@@ -318,9 +318,12 @@ def make_handler(
             else:
                 actor = {"actor_kind": "anonymous", "tenant_scope": "unresolved",
                          "tenant_id": None, "issuer": None, "audience": None}
-            details = {"http_status": http_status,
-                       "resource_owner_verified": bool(resource_owner_verified),
-                       "capability": "artifacts.read"}
+            details = {
+                "resource_owner_verified": bool(resource_owner_verified),
+                "capability": "artifacts.read",
+            }
+            if http_status is not None:
+                details["http_status"] = http_status
             role = identity.get("tenant_role") if verified_oidc else None
             if role in {"member", "viewer", "contributor", "maintainer", "tenant_admin", "owner", "operator"}:
                 details["membership_role"] = role
@@ -397,7 +400,7 @@ def make_handler(
                     identity, resource_kind="artifact", resource_id=artifact_id,
                     decision="allow", reason_code="capability.granted",
                     route_template="/api/artifacts/{artifact_id}/download",
-                    http_status=200, resource_owner_verified=True,
+                    http_status=None, resource_owner_verified=True,
                 ):
                     return self.send_json(503, {"error": "authorization audit unavailable"})
             elif identity.get("role") not in ("owner", "operator"):
@@ -921,7 +924,7 @@ def make_handler(
                             identity, resource_kind="job", resource_id=job_id,
                             decision="allow", reason_code="capability.granted",
                             route_template="/api/jobs/{job_id}/artifacts",
-                            http_status=200, resource_owner_verified=True,
+                            http_status=None, resource_owner_verified=True,
                         ):
                             return self.send_json(503, {"error": "authorization audit unavailable"})
                         artifacts = self.artifact_store()
