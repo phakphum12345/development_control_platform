@@ -613,6 +613,9 @@ class JobStore:
             if row is None:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
+            if row["owner_kind"] != "platform":
+                db.execute("ROLLBACK")
+                raise JobConflict("Tenant-owned jobs require an explicit tenant Runner execution grant")
             if (row["state"] not in ("running", "cancel_requested")
                     or row["worker"] != worker
                     or row["lease_generation"] != lease_generation
@@ -711,7 +714,7 @@ class JobStore:
             db.execute("BEGIN IMMEDIATE")
             if allowed_targets is None:
                 row = db.execute(
-                    "SELECT * FROM jobs WHERE owner_kind IN ('tenant','platform') "
+                    "SELECT * FROM jobs WHERE owner_kind='platform' "
                     "AND state IN ('queued','retry_wait') "
                     "AND (retry_after IS NULL OR retry_after<=?) ORDER BY created_at,id LIMIT 1",
                     (current.isoformat(),),
@@ -719,7 +722,7 @@ class JobStore:
             else:
                 placeholders = ",".join("?" for _ in allowed_targets)
                 row = db.execute(
-                    f"SELECT * FROM jobs WHERE owner_kind IN ('tenant','platform') "
+                    f"SELECT * FROM jobs WHERE owner_kind='platform' "
                     f"AND state IN ('queued','retry_wait') AND target IN ({placeholders}) "
                     "AND (retry_after IS NULL OR retry_after<=?) ORDER BY created_at,id LIMIT 1",
                     (*allowed_targets, current.isoformat()),
@@ -777,11 +780,13 @@ class JobStore:
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT state,worker,lease_until,lease_generation,checkpoint_seq,checkpoint_sha256 FROM jobs WHERE id=?",
+                "SELECT owner_kind,state,worker,lease_until,lease_generation,checkpoint_seq,checkpoint_sha256 FROM jobs WHERE id=?",
                 (job_id,),
             ).fetchone()
             if row is None:
                 raise JobNotFound(job_id)
+            if row["owner_kind"] != "platform":
+                raise JobConflict("Tenant-owned jobs require an explicit tenant Runner execution grant")
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
                     or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= current):
@@ -839,7 +844,7 @@ class JobStore:
         expiry = (current + timedelta(seconds=lease_seconds)).isoformat()
         with self.lock, self.db() as db:
             changed = db.execute(
-                "UPDATE jobs SET lease_until=?,updated_at=? WHERE id=? AND state IN ('running','cancel_requested') AND worker=? AND lease_generation=? AND lease_until>?",
+                "UPDATE jobs SET lease_until=?,updated_at=? WHERE id=? AND owner_kind='platform' AND state IN ('running','cancel_requested') AND worker=? AND lease_generation=? AND lease_until>?",
                 (expiry, current.isoformat(), job_id, worker, lease_generation, current.isoformat()),
             ).rowcount
             if not changed:
@@ -878,6 +883,8 @@ class JobStore:
             row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
             if row is None:
                 raise JobNotFound(job_id)
+            if row["owner_kind"] != "platform":
+                raise JobConflict("Tenant-owned jobs require an explicit tenant Runner execution grant")
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
                     or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= utcnow().isoformat()):
@@ -901,10 +908,13 @@ class JobStore:
             raise ValueError("Log message must be 1..8192 bytes")
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT state,worker,lease_until,lease_generation FROM jobs WHERE id=?", (job_id,)).fetchone()
+            row = db.execute("SELECT owner_kind,state,worker,lease_until,lease_generation FROM jobs WHERE id=?", (job_id,)).fetchone()
             if row is None:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
+            if row["owner_kind"] != "platform":
+                db.execute("ROLLBACK")
+                raise JobConflict("Tenant-owned jobs require an explicit tenant Runner execution grant")
             if (row["state"] not in ("running", "cancel_requested") or row["worker"] != worker
                     or row["lease_generation"] != lease_generation
                     or not row["lease_until"] or row["lease_until"] <= utcnow().isoformat()):
