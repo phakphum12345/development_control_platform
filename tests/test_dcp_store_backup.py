@@ -364,6 +364,7 @@ class DCPStoreBackupTests(unittest.TestCase):
 
             self.assertEqual(backup.read_bytes(), backup_before)
             self.assertFalse(destination.exists())
+            self.assertEqual(list(root.glob(".dcp-restore-*.sqlite3")), [])
 
 
     def test_cli_restores_verified_backup_to_new_location(self):
