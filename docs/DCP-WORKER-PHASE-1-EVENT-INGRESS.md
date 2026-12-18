@@ -76,6 +76,7 @@ tests/test_worker_events.py covers:
 - queue-verification conflicts and transient failures;
 - delivery-ID reuse with different payload content;
 - event hash-chain tamper detection;
+- event-to-task/lease provenance binding and task audit hash-chain tamper detection;
 - reuse of the existing JobStore database.
 
 `tests/test_worker_task_lifecycle.py` covers bounded retry exhaustion/dead-letter, safe-checkpoint recovery, UNKNOWN/manual recovery, cancellation races/acknowledgement, lease-expiry cancellation and restart persistence.
