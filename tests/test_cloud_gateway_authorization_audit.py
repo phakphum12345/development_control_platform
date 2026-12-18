@@ -44,6 +44,7 @@ class AuthorizationAuditTests(unittest.TestCase):
                  "22222222-2222-4222-8222-222222222222",
                  "11111111-1111-4111-8111-111111111111", 1_800_000_000),
             )
+            db.commit()
             apply_authorization_audit_migrations(db, now=1_800_000_001)
         finally:
             db.close()
@@ -151,6 +152,7 @@ class AuthorizationAuditTests(unittest.TestCase):
         self.store.append_decision(**self.event())
         db = self.connect()
         try:
+            db.execute("DROP TRIGGER authorization_audit_no_update")
             db.execute(
                 "UPDATE authorization_audit_events SET reason_code='tampered' WHERE sequence=1"
             )
