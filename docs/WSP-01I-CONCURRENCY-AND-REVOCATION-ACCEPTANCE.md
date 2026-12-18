@@ -15,7 +15,7 @@ For OIDC tenant artifact downloads, the session and canonical membership binding
 - If revocation commits after that revalidation read, the already-authorized stream is treated as in flight and may finish; all subsequent requests must pass a fresh session/membership lookup.
 - If the canonical session store cannot be read or returns malformed data, the request fails closed and the blob is not opened.
 
-The focused regression tests simulate membership revocation during metadata resolution and session-store unavailability. Both cases require that ArtifactStore.open() is never called and that a deny audit is recorded. This does not claim mid-stream cancellation after bytes have been opened; that remains a separate stream-lifecycle policy.
+The focused regression tests simulate membership revocation during metadata resolution, role downgrade during metadata resolution, and session-store unavailability. Each case requires that ArtifactStore.open() is never called and that a deny audit is recorded. This does not claim mid-stream cancellation after bytes have been opened; that remains a separate stream-lifecycle policy.
 
 ### Artifact download revocation boundary
 
