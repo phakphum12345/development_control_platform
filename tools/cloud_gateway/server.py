@@ -1069,6 +1069,12 @@ def make_handler(
                 events_match = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/events", path)
                 if events_match:
                     job_id = events_match.group(1)
+                    if tenant_owner is None:
+                        try:
+                            events = jobs.events(job_id)
+                        except JobNotFound:
+                            return self.send_json(404, {"error": "job not found"})
+                        return self.send_json(200, {"events": events})
                     try:
                         jobs.get_for_owner(job_id, tenant_owner)
                     except JobNotFound:
