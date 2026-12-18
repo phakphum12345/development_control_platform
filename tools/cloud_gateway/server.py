@@ -655,7 +655,7 @@ def make_handler(
             if current is None:
                 return "inactive"
             if not isinstance(current, dict):
-                return "changed"
+                return "unavailable"
             expected = {
                 "issuer": identity.get("issuer"),
                 "audience": identity.get("audience"),
