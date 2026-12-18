@@ -138,7 +138,9 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
     def test_running_cancellation_requires_current_lease_acknowledgement(self):
         claimed = self.tasks.claim("planner-a")
         requested = self.tasks.cancel(self.task["task_id"], "operator")
+        repeated = self.tasks.cancel(self.task["task_id"], "operator")
         self.assertEqual(requested["state"], "CANCEL_REQUESTED")
+        self.assertEqual(repeated["version"], requested["version"])
         with self.assertRaises(JobConflict):
             self.tasks.transition(
                 self.task["task_id"], "planner-a", claimed["lease_generation"],
