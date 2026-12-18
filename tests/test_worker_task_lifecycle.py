@@ -55,6 +55,73 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
                 ("2000-01-01T00:00:00+00:00", self.task["task_id"]),
             )
 
+    def test_idempotency_is_independent_of_delivery_provenance(self):
+        first_delivery = "11111111-1111-4111-8111-111111111111"
+        second_delivery = "22222222-2222-4222-8222-222222222222"
+        first = self.tasks.enqueue(
+            self.queue, repository="acme/dcp", source_sha="b" * 40,
+            policy_version="audit-v1",
+            provenance={"delivery_id": first_delivery, "actor_id": 101, "actor_login": "actor-one"},
+        )[0]
+        duplicate = self.tasks.enqueue(
+            self.queue, repository="acme/dcp", source_sha="b" * 40,
+            policy_version="audit-v1",
+            provenance={"delivery_id": second_delivery, "actor_id": 202, "actor_login": "actor-two"},
+        )[0]
+        self.assertEqual(first["task_id"], duplicate["task_id"])
+        self.assertEqual(duplicate["origin_delivery_id"], first_delivery)
+        self.assertEqual(duplicate["origin_actor_id"], 101)
+
+    def test_additive_migration_preserves_legacy_task_rows(self):
+        legacy_path = str(Path(self.temp.name) / "legacy-jobs.sqlite3")
+        legacy_jobs = JobStore(legacy_path)
+        with legacy_jobs.db() as db:
+            db.execute("DROP TABLE automation_tasks")
+            db.execute("""
+                CREATE TABLE automation_tasks (
+                    task_id TEXT PRIMARY KEY,
+                    idempotency_key TEXT UNIQUE NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    repository TEXT NOT NULL,
+                    issue_number INTEGER NOT NULL,
+                    title TEXT NOT NULL,
+                    issue_url TEXT NOT NULL,
+                    revision TEXT NOT NULL,
+                    source_sha TEXT NOT NULL,
+                    policy_version TEXT NOT NULL,
+                    dependencies_json TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1,
+                    worker TEXT,
+                    lease_until TEXT,
+                    lease_generation INTEGER NOT NULL DEFAULT 0,
+                    checkpoint_json TEXT,
+                    checkpoint_seq INTEGER NOT NULL DEFAULT 0,
+                    checkpoint_sha256 TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            db.execute(
+                """INSERT INTO automation_tasks(
+                    task_id,idempotency_key,fingerprint,repository,issue_number,title,issue_url,
+                    revision,source_sha,policy_version,dependencies_json,state,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    "legacy-task", "legacy-idem", "legacy-fingerprint", "acme/dcp", 77,
+                    "Legacy task", "https://github.com/acme/dcp/issues/77",
+                    "2026-12-01T00:00:00Z", "c" * 40, "legacy-v1", "[]", "ELIGIBLE",
+                    "2026-12-01T00:00:00+00:00", "2026-12-01T00:00:00+00:00",
+                ),
+            )
+        migrated = WorkerTaskStore(legacy_jobs)
+        row = migrated.get("legacy-task")
+        self.assertEqual(row["title"], "Legacy task")
+        self.assertEqual(row["state"], "ELIGIBLE")
+        self.assertEqual(row["attempt_count"], 0)
+        self.assertEqual(row["max_attempts"], 3)
+        self.assertIsNone(row["origin_delivery_id"])
+
     def test_failure_retries_are_bounded_and_end_in_dead_letter(self):
         with self.jobs.db() as db:
             db.execute(
