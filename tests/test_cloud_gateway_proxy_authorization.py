@@ -452,37 +452,54 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.create")
                 self_outer.assertEqual(event["decision"], "allow")
+                detail = kwargs["audit_detail"]
+                self_outer.assertEqual(detail["action"], "infrastructure.create")
+                self_outer.assertEqual(detail["capability"], "infrastructure.create")
+                self_outer.assertEqual(detail["actor"]["platform_role"], "owner")
+                self_outer.assertFalse(detail["resource_owner_verified"])
                 calls.append(("create", kwargs))
                 return ({
                     "id": resource_id, "provider_id": "fake", "state": "provisioned",
                     "target_os": "linux", "image_id": "image", "template_id": "template",
                 }, True)
 
-            def start(inner_self, requested_id):
+            def start(inner_self, requested_id, *, audit_detail=None):
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.start")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.start")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.start")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
                 calls.append(("start", requested_id))
                 return {"id": requested_id, "provider_id": "fake", "state": "running"}
 
-            def stop(inner_self, requested_id):
+            def stop(inner_self, requested_id, *, audit_detail=None):
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.stop")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.stop")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.stop")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
                 calls.append(("stop", requested_id))
                 return {"id": requested_id, "provider_id": "fake", "state": "stopped"}
 
-            def restart(inner_self, requested_id):
+            def restart(inner_self, requested_id, *, audit_detail=None):
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.restart")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.restart")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.restart")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
                 calls.append(("restart", requested_id))
                 return {"id": requested_id, "provider_id": "fake", "state": "running"}
 
-            def delete(inner_self, requested_id):
+            def delete(inner_self, requested_id, *, audit_detail=None):
                 event = self_outer.service.authorization_audit_store.events[-1]
                 self_outer.assertEqual(event["action"], "infrastructure.delete")
                 self_outer.assertEqual(event["decision"], "allow")
+                self_outer.assertEqual(audit_detail["action"], "infrastructure.delete")
+                self_outer.assertEqual(audit_detail["capability"], "infrastructure.delete")
+                self_outer.assertFalse(audit_detail["resource_owner_verified"])
                 calls.append(("delete", requested_id))
                 return {"id": requested_id, "provider_id": "fake", "state": "deleted"}
 
@@ -526,10 +543,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def create(inner_self, **kwargs):
                 calls.append("create")
                 return ({}, True)
-            def start(inner_self, resource_id):
+            def start(inner_self, resource_id, *, audit_detail=None):
                 calls.append("start")
                 return {}
-            def delete(inner_self, resource_id):
+            def delete(inner_self, resource_id, *, audit_detail=None):
                 calls.append("delete")
                 return {}
         self.service.infrastructure_manager = FakeInfrastructureManager()
