@@ -384,6 +384,10 @@ class TenantRepositoryGrantStore:
                 ).fetchone()
                 db.commit()
                 return self._grant_dict(row)
+            except TenantRepositoryGrantDenied:
+                if db.in_transaction:
+                    db.commit()
+                raise
             except Exception:
                 if db.in_transaction:
                     db.rollback()
@@ -485,6 +489,10 @@ class TenantRepositoryGrantStore:
                 ).fetchone()
                 db.commit()
                 return self._grant_dict(result)
+            except TenantRepositoryGrantDenied:
+                if db.in_transaction:
+                    db.commit()
+                raise
             except Exception:
                 if db.in_transaction:
                     db.rollback()
@@ -691,6 +699,10 @@ class TenantRepositoryGrantStore:
                 ).fetchall()
                 db.commit()
                 return [self._grant_dict(row) for row in rows]
+            except TenantRepositoryGrantDenied:
+                if db.in_transaction:
+                    db.commit()
+                raise
             except Exception:
                 if db.in_transaction:
                     db.rollback()
