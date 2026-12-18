@@ -197,3 +197,15 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 - Worker Phase 1 bounded lifecycle work is on clean PR #374, based directly on this main SHA, with all nine intended files preserved. Exact-head CI is running. The independent security review required specifically by #327 has been requested from `phakphumwiri-boop` and remains outstanding; Phase 1 stays dry-run and disabled by default.
 - PR #217 remains Draft/HOLD. Hosted API probe success does not replace PSEC-specific Windows target-host evidence; no Terminal templates or execution are enabled.
 - Open gates remain #234–#236, #239–#241, #243–#246, #250–#252, #298–#304, #315, #327, #330–#343 and the additional product backlog. The dependency graph, not PR count, defines completion.
+
+
+### Post-merge verification correction — PR #371 — 2026-12-19
+
+The earlier observation above recorded Validate Control Plane as IN_PROGRESS while the main push workflows were still running. The final post-merge result for main commit `77019b058d27f44cc849a9e7573b5190f451c675` is now:
+
+- Validate Control Plane — SUCCESS (run `50387632996`).
+- Cross-platform Recovery Acceptance — SUCCESS (run `50387633012`).
+- Local-first Minimal Emulator — SUCCESS (run `50387633059`).
+- DCP CEEP Continuous Audit — SUCCESS (run `50387633273`).
+
+Thus PR #371 post-merge verification is PASS for the four main push workflows. This does not close #234/#235/#236/#239; broader route, adversarial and Runner execution acceptance remains outstanding.
