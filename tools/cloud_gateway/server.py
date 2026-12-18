@@ -1636,7 +1636,6 @@ def make_handler(
                                 owner=tenant_owner,
                                 event_detail={
                                     "actor_principal_id": identity["principal_id"],
-                                    "actor_subject": identity["subject"],
                                     "issuer": identity["issuer"],
                                     "audience": identity["audience"],
                                     "tenant_id": identity["tenant_id"],
