@@ -283,6 +283,36 @@ class InfrastructureApiTests(unittest.TestCase):
         self.assertEqual(events[-1]["detail"]["action"], "infrastructure.delete")
         self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
 
+    def test_inspect_reconciliation_commits_authenticated_actor_detail(self):
+        status, created = self.request(
+            "POST", "/api/infrastructure",
+            payload={"target_os": "linux", "image_id": "dcp-linux-ubuntu-24.04",
+                     "template_id": "flutter-linux-small", "provider_id": "fake"},
+            extra={"Idempotency-Key": "api-infra-inspect-audit-01"},
+        )
+        self.assertEqual(status, 201)
+        resource_id = created["id"]
+        resource = self.infrastructure_store.get(resource_id)
+        provider_id = resource["provider_resource_id"]
+        # Simulate provider-side drift using the deterministic fake provider only.
+        self.infrastructure_provider.resources[provider_id]["state"] = "running"
+
+        status, inspected = self.request("GET", "/api/infrastructure/" + resource_id)
+        self.assertEqual(status, 200)
+        self.assertEqual(inspected["state"], "running")
+        events = self.infrastructure_store.events(resource_id)
+        reconciliation = events[-1]
+        self.assertEqual(reconciliation["event"], "running")
+        self.assertEqual(reconciliation["detail"]["action"], "infrastructure.read_reconcile")
+        self.assertEqual(reconciliation["detail"]["capability"], "infrastructure.read")
+        self.assertEqual(
+            reconciliation["detail"]["transition_step"],
+            "provider_state_reconciliation",
+        )
+        self.assertEqual(reconciliation["detail"]["actor"]["subject"], self.subject)
+        self.assertEqual(reconciliation["detail"]["actor"]["platform_role"], "owner")
+        self.assertFalse(reconciliation["detail"]["resource_owner_verified"])
+
     def test_operator_cannot_delete_resource(self):
         status, created = self.request(
             "POST", "/api/infrastructure",
