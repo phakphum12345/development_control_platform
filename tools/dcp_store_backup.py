@@ -300,6 +300,8 @@ def restore_verified_backup(
     except (OSError, UnicodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
         raise BackupSafetyError("backup manifest is unreadable or incomplete") from exc
 
+    if not isinstance(manifest_payload, dict) or not isinstance(backup_metadata, dict):
+        raise BackupSafetyError("backup manifest structure is invalid")
     if manifest_payload.get("schema") != "dcp.sqlite-backup-manifest.v1":
         raise BackupSafetyError("unsupported backup manifest schema")
     expected_sha256 = backup_metadata.get("sha256")
