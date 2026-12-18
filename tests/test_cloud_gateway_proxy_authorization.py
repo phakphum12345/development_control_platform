@@ -693,7 +693,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
 
     def test_oidc_automation_plan_audits_anonymous_and_role_denials(self):
         path = "/api/automation/tasks/plan"
-        request = Request(self.base + path)
+        request = Request(self.base + path, data=b"{}", method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=5)
         try:
@@ -766,7 +766,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
 
     def test_oidc_terminal_command_preview_audits_anonymous_denial(self):
         path = "/api/terminal/commands/preview"
-        request = Request(self.base + path)
+        request = Request(self.base + path, data=b"{}", method="POST")
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=5)
         try:
