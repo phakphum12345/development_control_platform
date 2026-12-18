@@ -836,27 +836,51 @@ def make_handler(
             terminal_events_match = re.fullmatch(
                 r"/api/terminal/templates/(custom-[a-z0-9][a-z0-9-]{1,62})/events", path
             )
-            if terminal_events_match:
+            terminal_template_collection = path == "/api/terminal/templates"
+            if terminal_events_match or terminal_template_collection:
+                if terminal_events_match:
+                    resource_kind = "terminal_template"
+                    resource_id = terminal_events_match.group(1)
+                    route_template = "/api/terminal/templates/{template_id}/events"
+                else:
+                    resource_kind = "terminal_template_collection"
+                    resource_id = "collection"
+                    route_template = "/api/terminal/templates"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "terminal_templates.read",
+                    "capability": "terminal_templates.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 template_store = self.terminal_template_store()
                 if template_store is None:
                     return self.send_json(503, {"error": "Terminal Template Store unavailable"})
-                return self.send_json(200, {
-                    "events": template_store.events(terminal_events_match.group(1))
-                })
-            if path == "/api/terminal/templates":
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") not in ("owner", "operator"):
-                    return self.send_json(403, {"error": "dashboard role required"})
-                template_store = self.terminal_template_store()
-                if template_store is None:
-                    return self.send_json(503, {"error": "Terminal Template Store unavailable"})
+                if terminal_events_match:
+                    return self.send_json(200, {
+                        "events": template_store.events(terminal_events_match.group(1))
+                    })
                 templates = list_terminal_templates() + template_store.list_imported()
                 return self.send_json(200, {
                     "templates": templates,
