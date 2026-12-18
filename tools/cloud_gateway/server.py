@@ -2394,20 +2394,65 @@ def make_handler(
                 except ValueError as exc:
                     return self.send_json(400, {"error": str(exc)})
             if path == "/api/infrastructure" or path.startswith("/api/infrastructure/"):
+                if path == "/api/infrastructure":
+                    resource_id = "new"
+                    action = "create"
+                    route_template = "/api/infrastructure"
+                else:
+                    parts = path[len("/api/infrastructure/"):].split("/")
+                    if len(parts) != 2 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
+                        return self.send_json(400, {"error": "invalid infrastructure action"})
+                    resource_id, action = parts
+                    if action not in ("start", "stop", "restart"):
+                        return self.send_json(404, {"error": "not found"})
+                    route_template = "/api/infrastructure/{resource_id}/" + action
+                audit_fields = {
+                    "resource_kind": "infrastructure_resource",
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "infrastructure." + action,
+                    "capability": "infrastructure." + action,
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 manager = self.infrastructure_manager()
                 if manager is None:
                     return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
-                    if path == "/api/infrastructure":
+                    if action == "create":
                         payload = self.body()
                         provider_id = payload.get("provider_id", "fake")
                         if provider_id != "fake":
@@ -2424,12 +2469,6 @@ def make_handler(
                             provider_id=payload.get("provider_id"),
                         )
                         return self.send_json(201 if created else 200, self.public_infrastructure(row))
-                    parts = path[len("/api/infrastructure/"):].split("/")
-                    if len(parts) != 2 or not re.fullmatch(r"[0-9a-f-]{36}", parts[0]):
-                        return self.send_json(400, {"error": "invalid infrastructure action"})
-                    resource_id, action = parts
-                    if action not in ("start", "stop", "restart"):
-                        return self.send_json(404, {"error": "not found"})
                     self.body()
                     row = getattr(manager, action)(resource_id)
                     return self.send_json(200, self.public_infrastructure(row))
@@ -2956,21 +2995,54 @@ def make_handler(
                 except PreviewError as exc:
                     return self.send_json(404, {"error": str(exc)})
             if path.startswith("/api/infrastructure/"):
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated dashboard session required"})
-                if identity.get("role") != "owner":
-                    return self.send_json(403, {"error": "owner role required"})
-                if not self.same_origin():
-                    return self.send_json(403, {"error": "same-origin request required"})
-                if not self.csrf_valid(identity):
-                    return self.send_json(403, {"error": "CSRF validation failed"})
-                manager = self.infrastructure_manager()
-                if manager is None:
-                    return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 resource_id = unquote(path[len("/api/infrastructure/"):])
                 if not re.fullmatch(r"[0-9a-f-]{36}", resource_id):
                     return self.send_json(400, {"error": "invalid resource id"})
+                audit_fields = {
+                    "resource_kind": "infrastructure_resource",
+                    "resource_id": resource_id,
+                    "route_template": "/api/infrastructure/{resource_id}",
+                    "resource_owner_verified": False,
+                    "action": "infrastructure.delete",
+                    "capability": "infrastructure.delete",
+                }
+                identity = self.proxy_identity()
+                if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(401, {"error": "authenticated dashboard session required"})
+                if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "owner role required"})
+                if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "same-origin request required"})
+                if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "CSRF validation failed"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
+                manager = self.infrastructure_manager()
+                if manager is None:
+                    return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
                     row = manager.delete(resource_id)
                     return self.send_json(200, self.public_infrastructure(row))
