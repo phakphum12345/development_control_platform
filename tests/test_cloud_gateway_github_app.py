@@ -60,8 +60,10 @@ class GitHubAppBootstrapTests(unittest.TestCase):
             clock=lambda: 1_800_000_000,
         )
         app.list_installation_repositories = lambda refresh=False: [
-            {"id": 111222334,\n                        "full_name": "example/public-app", "private": False},
-            {"id": 111222333,\n                        "full_name": "example/private-app", "private": True},
+            {"id": 111222334,
+                        "full_name": "example/public-app", "private": False},
+            {"id": 111222333,
+                        "full_name": "example/private-app", "private": True},
         ]
         self.assertFalse(app.is_repository_accessible("example/public-app"))
         self.assertFalse(app.is_repository_accessible("example/private-app"))
@@ -332,6 +334,7 @@ class GitHubAppBootstrapTests(unittest.TestCase):
                 "total_count": 2,
                 "repositories": [
                     {
+                        "id": 111222333,
                         "full_name": "example/private-app",
                         "private": True,
                         "default_branch": "main",
@@ -339,6 +342,7 @@ class GitHubAppBootstrapTests(unittest.TestCase):
                         "html_url": "https://github.com/example/private-app",
                     },
                     {
+                        "id": 111222334,
                         "full_name": "example/public-app",
                         "private": False,
                         "default_branch": "trunk",
@@ -367,8 +371,8 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._request = lambda *args, **kwargs: {
             "total_count": 2,
             "repositories": [
-                {"id": 111222335, "full_name": "example/private-a", "private": True, "default_branch": "main"},
-                {"id": 111222336, "full_name": "example/private-b", "private": True, "default_branch": "main"},
+                {"id": 111222335, "id": 111222335, "full_name": "example/private-a", "private": True, "default_branch": "main"},
+                {"id": 111222336, "id": 111222336, "full_name": "example/private-b", "private": True, "default_branch": "main"},
             ],
         }
         catalog = app.list_installation_repositories()
@@ -424,7 +428,7 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._installation_catalog_token = lambda: "catalog-token"
         app._request = lambda *args, **kwargs: {
             "total_count": 1,
-            "repositories": [{"full_name": "invalid-name", "private": True}],
+            "repositories": [{"id": 111222338, "full_name": "invalid-name", "private": True}],
         }
         with self.assertRaisesRegex(GitHubAppError, "malformed"):
             app.list_installation_repositories()
@@ -438,7 +442,8 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         app._request = lambda method, path, token, payload=None: {
             "total_count": 1,
             "repositories": [{
-                "id": 111222337,\n                "full_name": "example/installed",
+                "id": 111222337,
+                "full_name": "example/installed",
                 "private": True,
                 "default_branch": "main",
             }],
@@ -587,7 +592,10 @@ class GitHubAppBootstrapTests(unittest.TestCase):
             if "/commits/" in path:
                 return {"sha": sha, "commit": {"tree": {"sha": tree_sha}}}
             if "/contents/" in path:
-                raw = b"dependencies:\n  flutter:\n    sdk: flutter\n"
+                raw = b"dependencies:
+  flutter:
+    sdk: flutter
+"
                 return {"encoding": "base64", "content": base64.b64encode(raw).decode(), "size": len(raw)}
             return {"truncated": False, "tree": [
                 {"path": "pubspec.yaml", "type": "blob", "mode": "100644"},
@@ -615,7 +623,10 @@ class GitHubAppBootstrapTests(unittest.TestCase):
             if "/commits/" in path:
                 return {"sha": sha, "commit": {"tree": {"sha": "f" * 40}}}
             if "/contents/" in path:
-                raw = b"dependencies:\n  flutter:\n    sdk: flutter\n"
+                raw = b"dependencies:
+  flutter:
+    sdk: flutter
+"
                 return {"encoding": "base64", "content": base64.b64encode(raw).decode(), "size": len(raw)}
             return {"truncated": False, "tree": [
                 {"path": "pubspec.yaml", "type": "blob", "mode": "100644"},
@@ -639,7 +650,8 @@ class GitHubAppBootstrapTests(unittest.TestCase):
             if "/commits/" in path:
                 return {"sha": sha, "commit": {"tree": {"sha": "f" * 40}}}
             if "/contents/" in path:
-                raw = b"name: pure_dart\n"
+                raw = b"name: pure_dart
+"
                 return {"encoding": "base64", "content": base64.b64encode(raw).decode(), "size": len(raw)}
             return {"truncated": False, "tree": [
                 {"path": "pubspec.yaml", "type": "blob", "mode": "100644"},
