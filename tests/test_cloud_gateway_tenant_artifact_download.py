@@ -1,12 +1,13 @@
 """OIDC tenant-owner HTTP acceptance for artifact GET/HEAD/range access."""
 import hashlib
 import hmac
-import io
 import secrets
 import tempfile
 import threading
 import time
 import unittest
+import uuid
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -37,6 +38,33 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
 
+    def seed_artifact_fixture(self, job, name, payload):
+        """Seed immutable bytes/metadata for download-only HTTP acceptance.
+
+        Tenant Runner uploads are intentionally blocked until a tenant execution
+        grant exists. These tests exercise only the read/ownership/download path,
+        so their fixture must not claim a tenant-owned Runner lease.
+        """
+        artifact_id = str(uuid.uuid4())
+        storage_key = artifact_id + ".blob"
+        job_dir = self.artifacts.root / job["id"]
+        job_dir.mkdir(mode=0o700, exist_ok=True)
+        (job_dir / storage_key).write_bytes(payload)
+        created_at = datetime.now(timezone.utc).isoformat()
+        digest = hashlib.sha256(payload).hexdigest()
+        with self.artifacts._db() as db:
+            db.execute(
+                """INSERT INTO artifacts(
+                       id,job_id,worker_id,name,storage_key,size,sha256,created_at
+                   ) VALUES(?,?,?,?,?,?,?,?)""",
+                (artifact_id, job["id"], "fixture-seed", name, storage_key,
+                 len(payload), digest, created_at),
+            )
+        return {
+            "id": artifact_id, "job_id": job["id"], "name": name,
+            "size": len(payload), "sha256": digest, "created_at": created_at,
+        }
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
@@ -58,13 +86,9 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             tenant_id=self.tenant_a,
             principal_id=self.principal_a,
         )
-        claim_a = self.jobs.claim("tenant-artifact-runner-a")
-        self.assertEqual(claim_a["id"], self.job_a["id"])
         payload_a = b"tenant-a-private-build-artifact"
-        self.artifact_a = self.artifacts.store(
-            self.jobs, self.job_a["id"], "tenant-artifact-runner-a",
-            claim_a["lease_generation"], "tenant-a-build.zip",
-            io.BytesIO(payload_a), len(payload_a),
+        self.artifact_a = self.seed_artifact_fixture(
+            self.job_a, "tenant-a-build.zip", payload_a
         )
         self.payload_a = payload_a
 
@@ -74,13 +98,9 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             tenant_id=self.tenant_b,
             principal_id=self.principal_b,
         )
-        claim_b = self.jobs.claim("tenant-artifact-runner-b")
-        self.assertEqual(claim_b["id"], self.job_b["id"])
         payload_b = b"tenant-b-secret-artifact"
-        self.artifact_b = self.artifacts.store(
-            self.jobs, self.job_b["id"], "tenant-artifact-runner-b",
-            claim_b["lease_generation"], "tenant-b-build.zip",
-            io.BytesIO(payload_b), len(payload_b),
+        self.artifact_b = self.seed_artifact_fixture(
+            self.job_b, "tenant-b-build.zip", payload_b
         )
 
         self.sessions = {
