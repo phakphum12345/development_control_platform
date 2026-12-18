@@ -76,7 +76,6 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         legacy_path = str(Path(self.temp.name) / "legacy-jobs.sqlite3")
         legacy_jobs = JobStore(legacy_path)
         with legacy_jobs.db() as db:
-            db.execute("DROP TABLE automation_tasks")
             db.execute("""
                 CREATE TABLE automation_tasks (
                     task_id TEXT PRIMARY KEY,
