@@ -323,6 +323,76 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertFalse(event["details"]["resource_owner_verified"])
         self.assertEqual(calls, [])
 
+    def test_oidc_local_project_reads_fail_closed_without_tenant_owner_binding(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeLocalProjectRegistry:
+            def reload(inner_self):
+                calls.append(("reload",))
+
+            def list_projects(inner_self):
+                calls.append(("list_projects",))
+                return [{"project_id": "must-not-be-read"}]
+
+            def list_roots(inner_self):
+                calls.append(("list_roots",))
+                return [{"root_id": "must-not-be-read"}]
+
+            def get_project(inner_self, project_id):
+                calls.append(("get_project", project_id))
+                return {"project_id": project_id}
+
+        self.service.local_project_registry = FakeLocalProjectRegistry()
+        project_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        cases = (
+            ("/api/local-projects", "local_project_collection"),
+            ("/api/local-projects/roots", "local_project_roots"),
+            ("/api/local-projects/" + project_id, "local_project"),
+        )
+        for path, expected_kind in cases:
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "local_projects.read")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["details"]["capability"], "local_projects.read")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+
+    def test_oidc_local_project_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeLocalProjectRegistry:
+            def reload(inner_self):
+                calls.append(("reload",))
+
+        self.service.local_project_registry = FakeLocalProjectRegistry()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/local-projects"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
     def test_oidc_document_workflow_read_fails_closed_when_audit_store_is_unavailable(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
