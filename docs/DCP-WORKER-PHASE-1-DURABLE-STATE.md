@@ -37,7 +37,7 @@ The artifact is still treated as untrusted input. This validator does not indepe
 - Expired lease recovery: a verified checkpoint explicitly marked `safe_to_resume=true` may enter bounded `RETRY_WAIT`; without a verified safe checkpoint the task enters `UNKNOWN` and requires an auditable operator resume. Exhausted attempts enter `DEAD_LETTER`.
 - Cancellation: unclaimed tasks become `CANCELLED`; active tasks enter `CANCEL_REQUESTED` and require acknowledgement by the current fenced worker, or are finalized on lease expiry. Repeated cancellation requests are idempotent.
 - Release/resume: preserves planning state and rotates lease generation on the next claim.
-- Audit: enqueue, claim, heartbeat, transition, checkpoint, release, retry, recovery, cancellation and dead-letter decisions are persisted in the same JobStore database.
+- Audit: enqueue, claim, heartbeat, transition, checkpoint, release, retry, recovery, cancellation and dead-letter decisions are persisted in the same JobStore database. Event-originated tasks retain the verified delivery ID and actor; every lifecycle audit record binds those values to policy version, source SHA, task ID and lease generation in a hash-chained `automation_task_audit` journal. Reads and appends verify the complete chain.
 
 The lifecycle is fail-closed: expired or ambiguous work is never silently reclaimed unless a verified safe checkpoint permits retry. Every claim consumes one bounded attempt, and stale lease generations cannot commit transitions or checkpoints.
 
