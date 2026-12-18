@@ -179,6 +179,21 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             ["repositories.read", "repositories.grant"],
         )
 
+    def test_grant_creation_is_idempotent_for_the_same_scope(self):
+        first = self.grant()
+        second = self.grant()
+        self.assertEqual(second["grant_id"], first["grant_id"])
+        self.assertEqual(second["grant_version"], first["grant_version"])
+        db = self.connect()
+        try:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grants WHERE status='active'"
+            ).fetchone()[0], 1)
+        finally:
+            db.close()
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["reason_code"], "grant.already_active")
+
     def test_member_cannot_grant_and_denial_is_durable(self):
         db = self.connect()
         db.execute(
@@ -259,6 +274,16 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         self.assertEqual(revoked["grant_version"], 2)
         with self.assertRaises(TenantRepositoryGrantDenied):
             self.reserve(now=NOW + 32)
+
+    def test_revoke_operation_is_idempotent(self):
+        grant = self.grant()
+        first = self.revoke(grant["grant_id"])
+        second = self.revoke(grant["grant_id"], now=NOW + 31)
+        self.assertEqual(first["status"], "revoked")
+        self.assertEqual(second["status"], "revoked")
+        self.assertEqual(first["grant_version"], second["grant_version"])
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["reason_code"], "grant.already_revoked")
 
     def test_expired_grant_and_expired_reservation_fail_closed(self):
         grant = self.grant(expires_at=NOW + 15)
