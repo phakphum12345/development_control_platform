@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from tools.runner_agent.agent import GatewayClient, GatewayError, JobCancelled, RunnerAgent, build_command, package_output
+from tools.runner_agent.agent import (
+    GatewayClient, GatewayError, JobCancelled, RunnerAgent, build_command,
+    package_output, sanitize_preflight_report,
+)
 
 
 class RunnerAgentTests(unittest.TestCase):
@@ -108,9 +111,14 @@ class RunnerAgentTests(unittest.TestCase):
     def test_enroll_only_does_not_require_execution_or_claim_jobs(self, _host, client_type, preflight):
         from tools.runner_agent.agent import main
         preflight.return_value = {
+            "schema_version": 1,
             "host_os": "windows",
+            "tools": {},
             "minimum_agent_prerequisites_met": True,
             "detected_capabilities": ["flutter", "web", "windows"],
+            "missing_required_tools": [],
+            "execution_enabled": False,
+            "gateway_contacted": False,
         }
         client = client_type.return_value
         client.enroll.return_value = {"runner": {
@@ -122,6 +130,7 @@ class RunnerAgentTests(unittest.TestCase):
         client.enroll.assert_called_once_with(
             "windows", ["flutter", "web", "windows"]
         )
+        client.report_preflight.assert_called_once()
         client.register.assert_not_called()
         client.ping.assert_not_called()
         client.claim.assert_not_called()
@@ -282,6 +291,102 @@ class WindowsLegacyRunnerAcceptanceTests(unittest.TestCase):
                 args_file.read_text(encoding="utf-8").strip(),
                 "test --no-pub",
             )
+
+
+    @patch("tools.runner_agent.agent.collect_preflight")
+    @patch("tools.runner_agent.agent.GatewayClient")
+    @patch("tools.runner_agent.agent.host_os", return_value="windows")
+    @patch.dict("os.environ", {
+        "DCP_GATEWAY_URL": "http://127.0.0.1:8789",
+        "DCP_RUNNER_ID": "windows-enroll-test",
+        "DCP_RUNNER_TOKEN": "x" * 40,
+    }, clear=True)
+    def test_enroll_only_reports_gateway_failure_without_traceback(self, _host, client_type, preflight):
+        from tools.runner_agent.agent import main
+        preflight.return_value = {
+            "schema_version": 1, "host_os": "windows", "tools": {},
+            "minimum_agent_prerequisites_met": True,
+            "detected_capabilities": ["flutter", "web", "windows"],
+            "missing_required_tools": [], "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        client = client_type.return_value
+        client.enroll.return_value = {"runner": {"worker_id": "windows-enroll-test"}}
+        client.report_preflight.side_effect = GatewayError("Gateway returned HTTP 503")
+        self.assertEqual(main(["--enroll-only"]), 2)
+        client.enroll.assert_called_once()
+        client.report_preflight.assert_called_once()
+        client.claim.assert_not_called()
+
+    def test_preflight_report_sanitizer_removes_android_sdk_filesystem_path(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "linux",
+            "tools": {
+                "android_sdk": {"installed": True, "version": "/home/alice/Android/Sdk"},
+                "git": {"installed": True, "version": "git version 2.0"},
+                "playwright": {
+                    "installed": True, "version": "1.55.0",
+                    "browser_installed": True, "websocket_routing": True,
+                },
+            },
+            "detected_capabilities": ["flutter", "android", "web", "playwright"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        safe = sanitize_preflight_report(report)
+        self.assertEqual(safe["tools"]["android_sdk"]["version"], "present")
+        self.assertNotIn("/home/alice", str(safe))
+        self.assertTrue(safe["tools"]["playwright"]["browser_installed"])
+        self.assertFalse(safe["execution_enabled"])
+        self.assertFalse(safe["gateway_contacted"])
+
+    def test_preflight_report_sanitizer_redacts_paths_from_every_tool_version(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "windows",
+            "tools": {
+                "python": {"installed": True, "version": "C:\\Users\\Alice\\Python\\python.exe"},
+                "git": {"installed": True, "version": "/home/alice/.local/bin/git"},
+                "java": {"installed": True, "version": "\\\\build-host\\tools\\jdk"},
+                "flutter": {"installed": True, "version": "Flutter 3.50.1"},
+            },
+            "detected_capabilities": ["flutter", "web"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+            "execution_enabled": False,
+            "gateway_contacted": False,
+        }
+        safe = sanitize_preflight_report(report)
+        for name in ("python", "git", "java"):
+            with self.subTest(tool=name):
+                self.assertEqual(safe["tools"][name]["version"], "present")
+        self.assertEqual(safe["tools"]["flutter"]["version"], "Flutter 3.50.1")
+        self.assertNotIn("Alice", str(safe))
+        self.assertNotIn("/home/", str(safe))
+        self.assertNotIn("build-host", str(safe))
+
+    def test_preflight_report_sanitizer_rejects_untrusted_tool_or_missing_tool_names(self):
+        report = {
+            "schema_version": 1,
+            "host_os": "linux",
+            "tools": {"secret_scanner": {"installed": True, "version": "1.0"}},
+            "detected_capabilities": ["web"],
+            "missing_required_tools": [],
+            "minimum_agent_prerequisites_met": True,
+        }
+        with self.assertRaisesRegex(ValueError, "tool entry"):
+            sanitize_preflight_report(report)
+        report["tools"] = {"git": {"installed": True, "version": "2.0"}}
+        report["missing_required_tools"] = ["/home/alice/private"]
+        with self.assertRaisesRegex(ValueError, "capability fields"):
+            sanitize_preflight_report(report)
+
+    def test_preflight_report_sanitizer_rejects_non_object(self):
+        with self.assertRaisesRegex(ValueError, "object"):
+            sanitize_preflight_report(None)
 
 
 if __name__ == "__main__":
