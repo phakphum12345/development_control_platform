@@ -40,7 +40,7 @@ ROLE_ACTIONS: Final[dict[str, frozenset[str]]] = {
         "workspace.read", "workspace.update", "workspace.members.manage",
         "project.read", "project.create", "project.update", "project.delete",
         "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry",
-        "artifacts.read", "artifacts.delete", "audit.read"
+        "artifacts.read", "artifacts.delete", "audit.read", "repositories.manage"
     }),
 }
 
