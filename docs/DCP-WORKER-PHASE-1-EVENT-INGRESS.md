@@ -3,7 +3,7 @@
 **Status:** Implementation slice; exact-head CI, independent security review and acceptance remain required  
 **Parent:** #274  
 **Work item:** #327  
-**Baseline:** current-main snapshot at implementation start c3da7d84ec448ee23d5e72de0836a40ba06e9a4b  
+**Baseline:** current main at implementation start fe53f64149b7d8860035bbfce7fd62ec5a83d37b  
 **Authority:** read-only; no worker runtime or public webhook endpoint is enabled
 
 ## 1. Reuse and boundary
@@ -46,7 +46,7 @@ WorkerEventProcessor is deliberately narrow:
 - Pull request, PR conversation comments, review, check-suite and workflow-run events are durably observed but do not enqueue planning tasks in this slice.
 - Duplicate delivery returns the original decision. A replay with a different delivery ID cannot acknowledge a still-pending original delivery.
 
-The task lifecycle remains planning-only (ELIGIBLE, CLAIMED, PLANNING, and existing blocked/failed/cancelled transitions). No PATCHING, TESTING, branch authoring or repository mutation is introduced.
+The task lifecycle remains planning-only. Claims consume a bounded attempt budget; failed planning transitions enter deterministic RETRY_WAIT and exhaust into DEAD_LETTER. Expired leases resume only from a verified checkpoint marked safe_to_resume; otherwise the task enters UNKNOWN and requires an auditable operator resume. Cancellation of an active lease enters CANCEL_REQUESTED and can be acknowledged only by the current worker/generation, or finalized after lease expiry. No PATCHING, TESTING, branch authoring or repository mutation is introduced.
 
 ## 4. Durable delivery and provenance
 
@@ -54,7 +54,9 @@ The automation_event_deliveries table is added to the existing JobStore database
 
 - Event rows are appended under the existing JobStore lock and SQLite transaction.
 - A hash chain binds each event row to its predecessor.
-- The final decision is separately hashed against the event hash.
+- The final decision is separately hashed against the event hash; the decision includes the created task IDs.
+- Each event-created task stores the verified delivery ID, actor ID/login, policy version and source SHA as origin provenance.
+- Task lifecycle events (including lease generation, retry, recovery, cancellation and dead-letter) are appended to a second hash-chained journal in the same JobStore database. Its chain is verified before audit reads and appends.
 - Integrity is checked before reads and writes; detected tampering fails closed.
 - Transient source-verification failures leave a delivery in RECEIVED so the same delivery can be retried.
 - Permanent policy/source conflicts are recorded as BLOCKED decisions.
@@ -74,9 +76,14 @@ tests/test_worker_events.py covers:
 - queue-verification conflicts and transient failures;
 - delivery-ID reuse with different payload content;
 - event hash-chain tamper detection;
+- event-to-task/lease provenance binding and task audit hash-chain tamper detection;
 - reuse of the existing JobStore database.
 
-The DCP Automation Controller workflow runs this suite alongside the existing queue planner, durable task store, readiness verifier and Work Playlist tests.
+`tests/test_worker_task_lifecycle.py` covers bounded retry exhaustion/dead-letter, safe-checkpoint recovery, UNKNOWN/manual recovery, cancellation races/acknowledgement, lease-expiry cancellation and restart persistence.
+
+The existing task-store suite continues to cover idempotent enqueue, concurrent claims, lease-generation fencing, version fencing and checkpoint integrity.
+
+The DCP Automation Controller workflow runs these suites alongside the existing queue planner, readiness verifier and Work Playlist tests.
 
 ## 6. Explicitly not enabled
 
