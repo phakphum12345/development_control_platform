@@ -1247,18 +1247,64 @@ def make_handler(
                     return self.send_json(503, {"error": "infrastructure gate store unavailable"})
                 return self.send_json(200, {"gates": gate_store.status(self.infrastructure_gate_readiness())})
             if path == "/api/infrastructure" or path.startswith("/api/infrastructure/"):
+                if path == "/api/infrastructure":
+                    query = parse_qs(urlparse(self.path).query)
+                    if query.get("view", [""])[0] == "catalog":
+                        resource_kind = "infrastructure_catalog"
+                        resource_id = "catalog"
+                    else:
+                        resource_kind = "infrastructure_collection"
+                        resource_id = "collection"
+                    route_template = "/api/infrastructure"
+                else:
+                    parts = path[len("/api/infrastructure/"):].split("/")
+                    raw_resource_id = parts[0] if parts else ""
+                    resource_id = raw_resource_id if re.fullmatch(
+                        r"[0-9a-f-]{36}", raw_resource_id
+                    ) else "unresolved"
+                    if len(parts) == 2 and parts[1] == "events":
+                        resource_kind = "infrastructure_resource_events"
+                        route_template = "/api/infrastructure/{resource_id}/events"
+                    else:
+                        resource_kind = "infrastructure_resource"
+                        route_template = "/api/infrastructure/{resource_id}"
+                audit_fields = {
+                    "resource_kind": resource_kind,
+                    "resource_id": resource_id,
+                    "route_template": route_template,
+                    "resource_owner_verified": False,
+                    "action": "infrastructure.read",
+                    "capability": "infrastructure.read",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 if identity.get("role") not in ("owner", "operator"):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "dashboard role required"})
+                # Infrastructure is a platform control-plane inventory, not a
+                # tenant-owned resource collection. Record that boundary without
+                # asserting tenant resource ownership.
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="role.allowed",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 manager = self.infrastructure_manager()
                 if manager is None:
                     return self.send_json(503, {"error": "Infrastructure Manager unavailable"})
                 try:
                     if path == "/api/infrastructure":
-                        query = parse_qs(urlparse(self.path).query)
-                        if query.get("view", [""])[0] == "catalog":
+                        if resource_kind == "infrastructure_catalog":
                             return self.send_json(200, manager.catalog())
                         return self.send_json(200, {"resources": [
                             self.public_infrastructure(row) for row in manager.list_resources()]})
