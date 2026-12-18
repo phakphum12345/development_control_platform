@@ -272,6 +272,85 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_document_workflow_mutations_fail_closed_without_tenant_project_ownership(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.document_workflow_store = None
+        grant_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        proposal_id = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+        cases = (
+            ("/api/document-workflow/grants", "document_workflow.grant"),
+            ("/api/document-workflow/grants/" + grant_id + "/revoke", "document_workflow.revoke"),
+            ("/api/document-workflow/proposals", "document_workflow.propose"),
+            ("/api/document-workflow/proposals/" + proposal_id + "/approve", "document_workflow.approve"),
+        )
+        for path, expected_action in cases:
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], expected_action)
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_terminal_authorization_and_grant_revocation_fail_closed(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.terminal_grant_store = None
+        self.service.local_project_registry = None
+        grant_id = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+        cases = (
+            ("/api/terminal/authorize", "terminal_authorization.issue",
+             "resource.tenant_owner_unverified", 503),
+            ("/api/terminal/grants/" + grant_id + "/revoke", "terminal_grants.revoke",
+             "resource.tenant_owner_unverified", 503),
+        )
+        for path, expected_action, expected_reason, expected_status in cases:
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, expected_status)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], expected_action)
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], expected_reason)
+
+    def test_oidc_terminal_job_submission_remains_disabled_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        self.service.job_store = None
+        self.service.terminal_grant_store = None
+        self.service.local_project_registry = None
+        path = "/api/terminal/jobs"
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "terminal-safe-key-123"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 409)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "terminal_jobs.submit")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "terminal.os_isolation_unverified")
+
     def test_oidc_automation_plan_audits_before_verification_and_enqueue(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
