@@ -1,6 +1,6 @@
 # DCP Worker Phase 1 — Durable Read-Only Task State
 
-**Status:** Draft implementation; exact-head validation and independent review required  
+**Status:** Bounded dry-run lifecycle implementation; exact-head validation and the Issue #327 security review/acceptance remain required  
 **Depends on:** #283 JobStore lease fencing; #267 read-only queue planner  
 **Parent:** #274 Autonomous Repository Worker
 
@@ -30,14 +30,16 @@ The artifact is still treated as untrusted input. This validator does not indepe
 ## Durable lifecycle
 
 - Enqueue: `ELIGIBLE`, idempotent on repository + Issue + revision + source SHA + policy version.
-- Claim: atomic SQLite `BEGIN IMMEDIATE`, worker identity, expiry, incremented task lease generation and version.
-- Transition: current lease generation plus expected version required; only `CLAIMED → PLANNING` is allowed for the dry-run path.
+- Claim: atomic SQLite `BEGIN IMMEDIATE`, worker identity, expiry, incremented task lease generation/version, and a bounded attempt counter (default maximum: 3).
+- Transition: current lease generation plus expected version required. A failed planning attempt enters deterministic bounded `RETRY_WAIT`; exhaustion enters `DEAD_LETTER`.
 - Heartbeat: extends only the current, unexpired lease.
 - Checkpoint: 32 KiB cap, SHA-256 integrity, monotonic sequence, sensitive-key rejection.
-- Release/resume: preserves task state and rotates lease generation on the next claim.
-- Audit: enqueue, claim, heartbeat, transition, checkpoint and release events.
+- Expired lease recovery: a verified checkpoint explicitly marked `safe_to_resume=true` may enter bounded `RETRY_WAIT`; without a verified safe checkpoint the task enters `UNKNOWN` and requires an auditable operator resume. Exhausted attempts enter `DEAD_LETTER`.
+- Cancellation: unclaimed tasks become `CANCELLED`; active tasks enter `CANCEL_REQUESTED` and require acknowledgement by the current fenced worker, or are finalized on lease expiry. Repeated cancellation requests are idempotent.
+- Release/resume: preserves planning state and rotates lease generation on the next claim.
+- Audit: enqueue, claim, heartbeat, transition, checkpoint, release, retry, recovery, cancellation and dead-letter decisions are persisted in the same JobStore database.
 
-Expired claims can be reclaimed atomically; old generations are rejected. The implementation never treats an expired or ambiguous task as completed.
+The lifecycle is fail-closed: expired or ambiguous work is never silently reclaimed unless a verified safe checkpoint permits retry. Every claim consumes one bounded attempt, and stale lease generations cannot commit transitions or checkpoints.
 
 ## Authority boundary
 
@@ -64,3 +66,18 @@ The exact-head #267 workflow artifact from run `47770383234` reports 38 open Iss
 4. Add Dashboard read/status and explicit dry-run controls with auditable state.
 5. Keep Play visibly in dry-run/planning mode until the server dispatch endpoint and negative authorization tests pass.
 6. Separate explicit Owner authorization for any write-capable branch authoring. Merge follows the repository's effective branch-protection rules and the central DCP-CEEP Merge Safety Gate; do not impose a universal Fresh Independent Review or H3 approval requirement. A reviewer approval is required only when the effective repository rules or a specific, documented Work Package policy requires it.
+
+
+## Retry, recovery and cancellation runbook
+
+1. Inspect the task state, attempt counter, maximum attempts, lease generation, checkpoint integrity and ordered task events before taking action.
+2. A task in `RETRY_WAIT` is eligible only after its persisted `retry_after` timestamp. The claim operation checks that timestamp and increments the attempt counter atomically.
+3. A task in `UNKNOWN` has no verified safe-to-resume checkpoint. An operator must inspect the evidence and explicitly call the owner-authorized `resume_unknown(task_id, actor)` operation. This records the actor and checkpoint sequence; it does not increase the maximum attempt budget.
+4. A task in `DEAD_LETTER` is terminal for this Phase 1 implementation. Do not silently reset its attempt budget or requeue it. Create a separately reviewed recovery decision if policy later permits one.
+5. To cancel an unclaimed task, call `cancel(task_id, actor)`; it becomes `CANCELLED`. For an active lease it becomes `CANCEL_REQUESTED`; only the same current worker and lease generation may acknowledge cancellation. If the lease expires first, recovery finalizes it as `CANCELLED`.
+6. If checkpoint integrity is invalid, do not resume from it. The task remains `UNKNOWN` after lease expiry and requires explicit operator disposition.
+7. Preserve the JobStore database and task event history during restart. Schema changes are additive only; the existing task rows and shared JobStore file remain authoritative.
+
+## Disabled ingress / execution boundary
+
+This lifecycle is a local durable planning primitive only. It does not expose an HTTP endpoint, start a listener/daemon, fetch webhook secrets, invoke GitHub write APIs, execute repository content, run subprocesses, create branches/commits/PRs, enroll Runners, invoke Terminal, provision cloud resources or merge. Any future ingress must remain disabled by default until a separate security/operational acceptance establishes secret custody, request authentication, trusted queue provenance, rate limits, network exposure, kill switch and observability.
