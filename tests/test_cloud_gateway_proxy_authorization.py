@@ -278,8 +278,15 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self_outer = self
         class TestEdgeSessionStore:
             platform_role = "member"
+            active = True
+            get_calls = 0
+            fail_on_second_read = False
             def get_session(self, session_id, issuer, audience, subject, now):
-                if issuer != self_issuer or audience != self_audience or subject != "verified-member@example.test":
+                self.get_calls += 1
+                if self.fail_on_second_read and self.get_calls > 1:
+                    raise RuntimeError("simulated canonical session store outage")
+                if (not self.active or issuer != self_issuer or audience != self_audience
+                        or subject != "verified-member@example.test"):
                     return None
                 return {
                     "issuer": issuer, "audience": audience, "subject": subject,
@@ -2532,6 +2539,119 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
+
+
+    def test_oidc_artifact_download_rechecks_membership_after_metadata_before_open(self):
+        artifact_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        payload = b"membership-revoked-before-open"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        self_outer = self
+
+        class RevokingArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+                self.get_calls = 0
+
+            def get(self, requested_id):
+                self.get_calls += 1
+                self_outer.edge_sessions.active = False
+                return metadata, None
+
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+
+        fake = RevokingArtifacts()
+        self.service.artifact_store = fake
+        original_state = self.jobs.get(self.owned_job["id"])["state"]
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"],
+                "authenticated dashboard session required",
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.get_calls, 1)
+        self.assertEqual(fake.open_calls, 0)
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], original_state)
+        denied = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(denied["actor_kind"], "principal")
+        self.assertEqual(denied["actor_principal_id"], self.principal_id)
+        self.assertEqual(denied["tenant_id"], self.tenant_id)
+        self.assertEqual(denied["resource_kind"], "artifact")
+        self.assertEqual(denied["resource_id"], artifact_id)
+        self.assertEqual(denied["action"], "artifacts.read")
+        self.assertEqual(denied["decision"], "deny")
+        self.assertEqual(
+            denied["reason_code"],
+            "session.revoked_or_membership_changed",
+        )
+        self.assertEqual(denied["details"]["http_status"], 401)
+        self.assertFalse(denied["details"]["resource_owner_verified"])
+
+
+
+    def test_oidc_artifact_download_fails_closed_when_revalidation_store_unavailable(self):
+        artifact_id = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+        payload = b"must-not-open-without-fresh-membership"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        self.edge_sessions.fail_on_second_read = True
+
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+
+            def get(self, requested_id):
+                return metadata, None
+
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"],
+                "authorization unavailable",
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(self.edge_sessions.get_calls, 2)
+        self.assertEqual(fake.open_calls, 0)
+        denied = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(denied["actor_principal_id"], self.principal_id)
+        self.assertEqual(denied["tenant_id"], self.tenant_id)
+        self.assertEqual(denied["resource_kind"], "artifact")
+        self.assertEqual(denied["resource_id"], artifact_id)
+        self.assertEqual(denied["action"], "artifacts.read")
+        self.assertEqual(denied["decision"], "deny")
+        self.assertEqual(
+            denied["reason_code"],
+            "authorization.session_store_unavailable",
+        )
+        self.assertFalse(denied["details"]["resource_owner_verified"])
+
 
     def test_oidc_artifact_download_allows_owned_parent_job(self):
         artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
