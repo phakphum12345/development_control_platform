@@ -174,3 +174,12 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 - Current-main validation evidence: post-merge `Validate Control Plane` run `50372597096` completed SUCCESS on `cfda97f413deab9309460e801d462f8403fa078e`; all four post-merge workflows for that commit completed SUCCESS.
 - The historical 2026-12-04 source finding and 2026-12-08 route inventory snapshot are preserved; the route inventory now carries an append-only current-main correction.
 - Issue #266 is ready to close as its stated runtime test acceptance is met. This is not acceptance of all Runner lifecycle methods or tenant-scoped RCEP authority.
+
+
+### WSP-03 follow-up — tenant job-submission audit and remaining grant blocker (2026-12-19)
+
+- PR #365 now adds durable OIDC `jobs.submit` allow/deny decisions for `POST /api/jobs`, with the decision appended before `JobStore.create`. Denials include insufficient tenant capability, unsupported source, repository-authorizer failure/denial and immutable-commit verification failure. If audit persistence fails, the route returns 503 before the JobStore write.
+- Tests added for audit-before-create allow, repository-scope denial/no-write, and audit-outage/no-write.
+- This closes the missing audit-event slice, not the tenant repository authorization implementation. A fresh current-main code search shows `tenant_repository_authorizer` exists only at the fail-closed route injection point and in test fixtures; `server.main` does not assign a production callback. Thus OIDC `POST /api/jobs` currently remains fail-closed with 503 when no authoritative tenant repository resolver is injected.
+- Next #234 implementation must deliver an explicit canonical tenant→repository grant store and grant/revoke lifecycle, re-resolve membership and grant at request time, serialize revocation with submission, and preserve the separate GitHub App installation/platform allowlist. Do not infer tenant grants from installation visibility.
+- The production callback must remain absent/fail-closed until that authority and migration path pass their dedicated tests. No identity DB migration or production data change is part of this PR.
