@@ -135,6 +135,7 @@ class AuthorizationAuditStore:
         correlation_id: str | None = None,
         occurred_at: int | None = None,
         details: dict[str, Any] | None = None,
+        connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         """Append one server-authorized decision with no client-controlled extras."""
         if actor_kind not in _ACTOR_KINDS:
@@ -198,41 +199,87 @@ class AuthorizationAuditStore:
         details_json = _canonical(details)
         event_id = str(uuid.uuid4())
 
+        if connection is not None:
+            if not isinstance(connection, sqlite3.Connection) or not connection.in_transaction:
+                raise ValueError("a caller-owned SQLite connection inside a transaction is required")
+            return self._append_decision_to_connection(
+                connection, material_event={
+                    "event_id": event_id, "occurred_at": occurred_at,
+                    "actor_kind": actor_kind, "actor_principal_id": actor_principal_id,
+                    "actor_id": actor_id, "issuer": issuer, "audience": audience,
+                    "tenant_scope": tenant_scope, "tenant_id": tenant_id,
+                    "resource_kind": resource_kind, "resource_id": resource_id,
+                    "action": action, "decision": decision, "reason_code": reason_code,
+                    "request_id": request_id, "correlation_id": correlation_id,
+                    "route_template": route_template, "http_method": http_method,
+                    "policy_version": policy_version, "details_json": details_json,
+                    "details": details,
+                },
+                commit=False,
+            )
         with closing(self._connect()) as db:
+            return self._append_decision_to_connection(
+                db, material_event={
+                    "event_id": event_id, "occurred_at": occurred_at,
+                    "actor_kind": actor_kind, "actor_principal_id": actor_principal_id,
+                    "actor_id": actor_id, "issuer": issuer, "audience": audience,
+                    "tenant_scope": tenant_scope, "tenant_id": tenant_id,
+                    "resource_kind": resource_kind, "resource_id": resource_id,
+                    "action": action, "decision": decision, "reason_code": reason_code,
+                    "request_id": request_id, "correlation_id": correlation_id,
+                    "route_template": route_template, "http_method": http_method,
+                    "policy_version": policy_version, "details_json": details_json,
+                    "details": details,
+                },
+                commit=True,
+            )
+
+    def _append_decision_to_connection(self, db, *, material_event, commit):
+        """Append to a validated connection; optionally join its caller transaction."""
+        if not isinstance(db, sqlite3.Connection):
+            raise TypeError("SQLite connection is required")
+        if commit:
             try:
                 db.execute("BEGIN IMMEDIATE")
-                previous = self.verify_chain(db)
-                last = db.execute(
-                    "SELECT COALESCE(MAX(sequence),0) FROM authorization_audit_events"
-                ).fetchone()[0]
-                sequence = int(last) + 1
-                material = {
-                    "sequence": sequence, "event_id": event_id, "schema_version": 1,
-                    "occurred_at": occurred_at, "actor_kind": actor_kind,
-                    "actor_principal_id": actor_principal_id, "actor_id": actor_id,
-                    "issuer": issuer, "audience": audience, "tenant_scope": tenant_scope,
-                    "tenant_id": tenant_id, "resource_kind": resource_kind,
-                    "resource_id": resource_id, "action": action, "decision": decision,
-                    "reason_code": reason_code, "request_id": request_id,
-                    "correlation_id": correlation_id, "route_template": route_template,
-                    "http_method": http_method, "policy_version": policy_version,
-                    "details_json": details_json, "prev_hash": previous,
-                }
-                event_hash = hashlib.sha256(_canonical(material).encode("ascii")).hexdigest()
-                names = tuple(material) + ("event_hash",)
-                db.execute(
-                    f"INSERT INTO authorization_audit_events({','.join(names)}) "
-                    f"VALUES({','.join('?' for _ in names)})",
-                    tuple(material.values()) + (event_hash,),
-                )
-                db.commit()
-                return {**material, "event_hash": event_hash, "details": details}
             except Exception as exc:
-                if db.in_transaction:
-                    db.rollback()
-                if isinstance(exc, (ValueError, TypeError)):
-                    raise
-                raise AuthorizationAuditUnavailable("Authorization decision could not be durably audited") from exc
+                raise AuthorizationAuditUnavailable("Authorization audit transaction could not start") from exc
+        elif not db.in_transaction:
+            raise ValueError("caller-owned authorization audit transaction is not active")
+        try:
+            previous = self.verify_chain(db)
+            last = db.execute(
+                "SELECT COALESCE(MAX(sequence),0) FROM authorization_audit_events"
+            ).fetchone()[0]
+            sequence = int(last) + 1
+            material = {
+                "sequence": sequence, "event_id": material_event["event_id"], "schema_version": 1,
+                "occurred_at": material_event["occurred_at"], "actor_kind": material_event["actor_kind"],
+                "actor_principal_id": material_event["actor_principal_id"], "actor_id": material_event["actor_id"],
+                "issuer": material_event["issuer"], "audience": material_event["audience"],
+                "tenant_scope": material_event["tenant_scope"], "tenant_id": material_event["tenant_id"],
+                "resource_kind": material_event["resource_kind"], "resource_id": material_event["resource_id"],
+                "action": material_event["action"], "decision": material_event["decision"],
+                "reason_code": material_event["reason_code"], "request_id": material_event["request_id"],
+                "correlation_id": material_event["correlation_id"], "route_template": material_event["route_template"],
+                "http_method": material_event["http_method"], "policy_version": material_event["policy_version"],
+                "details_json": material_event["details_json"], "prev_hash": previous,
+            }
+            event_hash = hashlib.sha256(_canonical(material).encode("ascii")).hexdigest()
+            names = tuple(material) + ("event_hash",)
+            db.execute(
+                f"INSERT INTO authorization_audit_events({','.join(names)}) "
+                f"VALUES({','.join('?' for _ in names)})",
+                tuple(material.values()) + (event_hash,),
+            )
+            if commit:
+                db.commit()
+            return {**material, "event_hash": event_hash, "details": material_event["details"]}
+        except Exception as exc:
+            if commit and db.in_transaction:
+                db.rollback()
+            if isinstance(exc, (ValueError, TypeError, AuthorizationAuditUnavailable)):
+                raise
+            raise AuthorizationAuditUnavailable("Authorization decision could not be durably audited") from exc
 
     def list_for_tenant(
         self, tenant_id: str, *, limit: int = 100, before_sequence: int | None = None
