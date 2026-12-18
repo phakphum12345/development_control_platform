@@ -1243,6 +1243,14 @@ def make_handler(
             if path == "/api/runners":
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="runner_registry", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/runners", http_status=401,
+                        resource_owner_verified=False,
+                        action="runners.read", capability="runners.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 oidc_identity = identity.get("identity_version") == 2
                 allowed = identity.get("role") in ("owner", "operator")
@@ -1273,6 +1281,14 @@ def make_handler(
             if path == "/api/infrastructure/gates":
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, resource_kind="infrastructure_gates", resource_id=None,
+                        decision="deny", reason_code="session.required",
+                        route_template="/api/infrastructure/gates", http_status=401,
+                        resource_owner_verified=False,
+                        action="infrastructure_gates.read", capability="infrastructure_gates.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated dashboard session required"})
                 oidc_identity = identity.get("identity_version") == 2
                 allowed = identity.get("role") in ("owner", "operator")
@@ -1433,6 +1449,21 @@ def make_handler(
                             http_status=401, resource_owner_verified=False,
                             action="github_repositories.read",
                             capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                    elif (path in ("/api/cloud-runners/status", "/api/cloud-runners")
+                            or path.startswith("/api/cloud-runners/")):
+                        route = (
+                            "/api/cloud-runners/status" if path == "/api/cloud-runners/status"
+                            else "/api/cloud-runners" if path == "/api/cloud-runners"
+                            else "/api/cloud-runners/{runner_id}"
+                        )
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="cloud_runner_request", resource_id=None,
+                            decision="deny", reason_code="session.required",
+                            route_template=route, http_status=401,
+                            resource_owner_verified=False,
+                            action="cloud_runners.read", capability="cloud_runners.read",
                         ):
                             return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
