@@ -71,9 +71,10 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
     def test_foreign_job_logs_ignore_forged_owner_and_scope_selectors(self):
         path = (
             "/api/jobs/" + self.foreign_job["id"] + "/logs"
-            + "?tenant_id=" + self.tenant_id
-            + "&principal_id=" + self.principal_id
-            + "&worker_id=owned-worker"
+            + "?tenant_id=" + self.other_tenant_id
+            + "&principal_id=" + self.other_principal_id
+            + "&owner_tenant_id=" + self.other_tenant_id
+            + "&worker_id=attacker-controlled-worker"
         )
         child_reads = []
         original = self.jobs.logs_for_owner
@@ -154,6 +155,43 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
         self.assertEqual(event["decision"], "deny")
         self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
         self.assertFalse(event["details"]["resource_owner_verified"])
+
+
+    def test_foreign_job_detail_ignores_forged_owner_and_scope_selectors(self):
+        path = (
+            "/api/jobs/" + self.foreign_job["id"]
+            + "?tenant_id=" + self.other_tenant_id
+            + "&principal_id=" + self.other_principal_id
+            + "&owner_tenant_id=" + self.other_tenant_id
+            + "&worker_id=attacker-controlled-worker"
+        )
+        request = Request(
+            self.base + path,
+            headers=self._forged_scope_headers("GET", path),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"],
+                "job not found",
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "queued")
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "principal")
+        self.assertEqual(event["actor_principal_id"], self.principal_id)
+        self.assertEqual(event["tenant_id"], self.tenant_id)
+        self.assertEqual(event["resource_kind"], "job")
+        self.assertEqual(event["resource_id"], self.foreign_job["id"])
+        self.assertEqual(event["action"], "jobs.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
 
 
 if __name__ == "__main__":
