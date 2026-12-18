@@ -2458,6 +2458,54 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
 
+
+    def test_member_job_events_require_tenant_owned_parent_job(self):
+        path = "/api/jobs/" + self.foreign_job["id"] + "/events"
+        before = len(self.service.authorization_audit_store.events)
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(json.loads(caught.exception.read())["error"], "job not found")
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.service.authorization_audit_store.events), before + 1)
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "jobs.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_member_can_read_events_for_owned_job_with_audit(self):
+        path = "/api/jobs/" + self.owned_job["id"] + "/events"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            payload = json.loads(response.read())
+        self.assertTrue(payload["events"])
+        self.assertTrue(all("event" in row for row in payload["events"]))
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "jobs.read")
+        self.assertEqual(event["decision"], "allow")
+        self.assertEqual(event["route_template"], "/api/jobs/{job_id}/events")
+        self.assertTrue(event["details"]["resource_owner_verified"])
+
+    def test_member_job_event_read_fails_closed_when_authorization_audit_is_unavailable(self):
+        path = "/api/jobs/" + self.owned_job["id"] + "/events"
+        original = self.jobs.events_for_owner
+        reads = []
+        self.jobs.events_for_owner = lambda *args: reads.append(args) or original(*args)
+        self.service.authorization_audit_store.fail_writes = True
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(reads, [])
+
     def test_oidc_artifact_download_denies_foreign_parent_before_open(self):
         artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         class FakeArtifacts:
