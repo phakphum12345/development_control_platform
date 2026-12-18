@@ -12,7 +12,8 @@ class GatewayService:
         self, settings, store, provider, budget_guard=None, runner_cleanup=None,
         provider_budget_guards=None, repository_catalog=None, repository_authorizer=None,
         repository_ref_catalog=None, repository_commit_resolver=None,
-        repository_project_inspector=None,
+        repository_project_inspector=None, tenant_repository_grant_store=None,
+        repository_identity_resolver=None,
     ):
         self.settings = settings
         self.store = store
@@ -29,6 +30,8 @@ class GatewayService:
         self.repository_ref_catalog = repository_ref_catalog
         self.repository_commit_resolver = repository_commit_resolver
         self.repository_project_inspector = repository_project_inspector
+        self.tenant_repository_grant_store = tenant_repository_grant_store
+        self.repository_identity_resolver = repository_identity_resolver
         self.create_lock = threading.Lock()
 
     def budget_provider_for_os(self, os_name):
