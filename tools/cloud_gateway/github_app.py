@@ -273,6 +273,55 @@ class GitHubAppRunnerBootstrap:
             for item in self.list_installation_repositories(refresh=refresh)
         )
 
+    def resolve_installed_repository(
+        self, repository: str, *, refresh: bool = True
+    ) -> dict:
+        """Resolve immutable repository identity through this App installation.
+
+        The repository name is only a lookup input. The returned repository ID
+        and installation ID are derived from the configured installation and
+        GitHub's live repository metadata; callers must never accept either ID
+        from the browser/request body.
+        """
+        if not isinstance(repository, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository
+        ):
+            raise GitHubAppError("Repository identifier is malformed")
+        if self.is_repository_accessible(repository, refresh=refresh) is not True:
+            raise GitHubAppError("Repository is not installed for this GitHub App")
+
+        owner, name = repository.split("/", 1)
+        token = self._installation_catalog_token()
+        metadata = self._request(
+            "GET",
+            "/repos/{}/{}".format(quote(owner, safe=""), quote(name, safe="")),
+            token,
+        )
+        if not isinstance(metadata, dict):
+            raise GitHubAppError("GitHub repository metadata is malformed")
+        repository_id = metadata.get("id")
+        full_name = metadata.get("full_name")
+        private = metadata.get("private")
+        owner_metadata = metadata.get("owner")
+        owner_login = owner_metadata.get("login") if isinstance(owner_metadata, dict) else None
+        if (
+            isinstance(repository_id, bool)
+            or not isinstance(repository_id, int)
+            or repository_id < 1
+            or not isinstance(full_name, str)
+            or full_name.lower() != repository.lower()
+            or not isinstance(owner_login, str)
+            or owner_login.lower() != owner.lower()
+            or private is not True
+        ):
+            raise GitHubAppError("GitHub repository identity does not match the installed repository")
+        return {
+            "installation_id": self.installation_id,
+            "repository_id": repository_id,
+            "full_name": full_name,
+            "private": True,
+        }
+
     def _installation_token(self, repository: str, administration: str) -> str:
         if not self.is_repository_accessible(repository, refresh=True):
             raise GitHubAppError("Repository is not accessible to the DCP GitHub App installation")
