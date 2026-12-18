@@ -89,12 +89,13 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
 
     def test_two_claimers_cannot_claim_the_same_task(self):
         self.enqueue_one()
-        other_jobs = JobStore(self.path)
-        other_tasks = WorkerTaskStore(other_jobs)
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        claimers = [("worker-0", self.tasks)]
+        for index in range(1, 12):
+            claimers.append((f"worker-{index}", WorkerTaskStore(JobStore(self.path))))
+        with ThreadPoolExecutor(max_workers=12) as pool:
             results = list(pool.map(
                 lambda pair: pair[1].claim(pair[0]),
-                [("worker-a", self.tasks), ("worker-b", other_tasks)],
+                claimers,
             ))
         self.assertEqual(sum(result is not None for result in results), 1)
         claimed = next(result for result in results if result is not None)
