@@ -233,3 +233,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
 
 - [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
+
+- [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
