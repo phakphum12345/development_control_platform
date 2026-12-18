@@ -216,3 +216,14 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [VRAM integration boundary](automation-center/VRAM_INTEGRATION.md)
 - [Provider and standards reference](automation-center/PROVIDER_REFERENCE.md)
 - [Roadmap and traceability](automation-center/ROADMAP_TRACEABILITY.md)
+
+- [WSP-01B Store Inventory and Migration Gates](WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md) — source inventory and safe migration prerequisites; design evidence only, no live store migration.
+
+- [Application Control typed contract](../schemas/application-control.schema.json) — typed domain schema and validation tests; not runtime authorization or execution authority.
+
+## Master product specification
+- [DCP-CAPABILITY-CATALOG](DCP-CAPABILITY-CATALOG.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+- [DCP-MASTER-PRODUCT-SPECIFICATION](DCP-MASTER-PRODUCT-SPECIFICATION.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+- [DCP-PRODUCT-REQUIREMENTS-TRACEABILITY](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+- [DCP-REPOSITORY-AUDIT-2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+- [DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
