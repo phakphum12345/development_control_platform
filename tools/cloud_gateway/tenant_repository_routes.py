@@ -10,6 +10,7 @@ import re
 import time
 from typing import Any
 
+from .policy import PolicyDenied
 from .tenant_repository_grants import (
     TenantRepositoryGrantConflict,
     TenantRepositoryGrantDenied,
@@ -262,6 +263,13 @@ def handle_tenant_repository_grant_request(handler, path: str, service) -> bool:
         return True
     except TenantRepositoryGrantConflict:
         handler.send_json(409, {"error": "repository grant has an active submission"})
+        return True
+    except PolicyDenied as exc:
+        _send_invalid(
+            handler, identity, tenant_id=tenant_id, resource_id=grant_id,
+            action=action, route_template=route_template,
+            status=exc.status_code,
+        )
         return True
     except ValueError:
         _send_invalid(
