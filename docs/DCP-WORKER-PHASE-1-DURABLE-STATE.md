@@ -60,24 +60,9 @@ The exact-head #267 workflow artifact from run `47770383234` reports 38 open Iss
 
 ## Next gates
 
-1. Review #283 lease fencing independently and merge it only after its own acceptance.
-2. Validate this PR on its exact head across all required workflows and review all test output.
-3. Add authenticated Owner-only, same-origin/CSRF-protected server dispatch that fetches trusted planner artifacts itself; never accept queue JSON from the browser.
-4. Add Dashboard read/status and explicit dry-run controls with auditable state.
-5. Keep Play visibly in dry-run/planning mode until the server dispatch endpoint and negative authorization tests pass.
-6. Separate explicit Owner authorization for any write-capable branch authoring. Merge follows the repository's effective branch-protection rules and the central DCP-CEEP Merge Safety Gate; do not impose a universal Fresh Independent Review or H3 approval requirement. A reviewer approval is required only when the effective repository rules or a specific, documented Work Package policy requires it.
-
-
-## Retry, recovery and cancellation runbook
-
-1. Inspect the task state, attempt counter, maximum attempts, lease generation, checkpoint integrity and ordered task events before taking action.
-2. A task in `RETRY_WAIT` is eligible only after its persisted `retry_after` timestamp. The claim operation checks that timestamp and increments the attempt counter atomically.
-3. A task in `UNKNOWN` has no verified safe-to-resume checkpoint. An operator must inspect the evidence and explicitly call the owner-authorized `resume_unknown(task_id, actor)` operation. This records the actor and checkpoint sequence; it does not increase the maximum attempt budget.
-4. A task in `DEAD_LETTER` is terminal for this Phase 1 implementation. Do not silently reset its attempt budget or requeue it. Create a separately reviewed recovery decision if policy later permits one.
-5. To cancel an unclaimed task, call `cancel(task_id, actor)`; it becomes `CANCELLED`. For an active lease it becomes `CANCEL_REQUESTED`; only the same current worker and lease generation may acknowledge cancellation. If the lease expires first, recovery finalizes it as `CANCELLED`.
-6. If checkpoint integrity is invalid, do not resume from it. The task remains `UNKNOWN` after lease expiry and requires explicit operator disposition.
-7. Preserve the JobStore database and task event history during restart. Schema changes are additive only; the existing task rows and shared JobStore file remain authoritative.
-
-## Disabled ingress / execution boundary
-
-This lifecycle is a local durable planning primitive only. It does not expose an HTTP endpoint, start a listener/daemon, fetch webhook secrets, invoke GitHub write APIs, execute repository content, run subprocesses, create branches/commits/PRs, enroll Runners, invoke Terminal, provision cloud resources or merge. Any future ingress must remain disabled by default until a separate security/operational acceptance establishes secret custody, request authentication, trusted queue provenance, rate limits, network exposure, kill switch and observability.
+1. Validate PR #346 on its latest exact head across all required workflows; remediate any failure before review/merge.
+2. Complete the Issue #327 adversarial, property/concurrency, restart/recovery and negative-authority evidence. The new tests are part of the required DCP Automation Controller workflow.
+3. Obtain the independent security review explicitly required by Issue #327 and resolve every actionable review thread. This is a work-package-specific security acceptance, not a universal merge gate.
+4. Keep event ingress disabled by default. The design/runbook must document secret custody, request authentication, trusted queue provenance, rate limits, network exposure, observability and a kill switch before a separately authorized implementation can expose any listener or endpoint.
+5. Keep Dashboard/Play controls in read-only/dry-run mode until the separately reviewed server-side integration exists; do not accept browser-supplied queue artifacts as authoritative.
+6. Any future branch-authoring or execution phase requires its own security review and explicit Owner authorization. Routine PR merge follows effective repository protection and the standing delivery protocol; the worker itself has no approval or merge authority.
