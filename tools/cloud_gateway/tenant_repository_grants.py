@@ -313,6 +313,23 @@ class TenantRepositoryGrantStore:
                     (tenant_id, installation_id, repository_id),
                 ).fetchone()
                 if existing is not None:
+                    if (
+                        existing["repository_full_name"] == repository_full_name
+                        and json.loads(existing["actions_json"]) == list(action_list)
+                        and existing["expires_at"] == expires_at
+                    ):
+                        self._audit(
+                            db, principal_id=principal_id, issuer=verified_issuer,
+                            audience=verified_audience, tenant_id=tenant_id,
+                            resource_id=str(repository_id), action="repositories.grant",
+                            decision="allow", reason_code="grant.already_active",
+                            route_template="/api/tenants/{tenant_id}/repository-grants",
+                            http_method="POST", capability="repositories.manage",
+                            occurred_at=now, owner_verified=True,
+                            membership_role="tenant_admin", http_status=200,
+                        )
+                        db.commit()
+                        return self._grant_dict(existing)
                     active_reservations = db.execute(
                         """SELECT 1 FROM tenant_repository_grant_reservations
                            WHERE grant_id=? AND status='reserved' AND expires_at>?
@@ -421,9 +438,22 @@ class TenantRepositoryGrantStore:
                     http_method="DELETE", capability="repositories.manage", now=now,
                 )
                 row = db.execute(
-                    "SELECT * FROM tenant_repository_grants WHERE grant_id=? AND tenant_id=? AND status='active'",
+                    "SELECT * FROM tenant_repository_grants WHERE grant_id=? AND tenant_id=?",
                     (grant_id, tenant_id),
                 ).fetchone()
+                if row is not None and row["status"] == "revoked":
+                    self._audit(
+                        db, principal_id=principal_id, issuer=verified_issuer,
+                        audience=verified_audience, tenant_id=tenant_id,
+                        resource_id=str(row["repository_id"]), action="repositories.revoke",
+                        decision="allow", reason_code="grant.already_revoked",
+                        route_template="/api/tenants/{tenant_id}/repository-grants/{grant_id}",
+                        http_method="DELETE", capability="repositories.manage",
+                        occurred_at=now, owner_verified=True,
+                        membership_role="tenant_admin", http_status=200,
+                    )
+                    db.commit()
+                    return self._grant_dict(row)
                 if row is None:
                     actor_id, role = self._actor_context(
                         db, verified_issuer=verified_issuer,
