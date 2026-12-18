@@ -271,6 +271,115 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_document_workflow_reads_fail_closed_without_tenant_owner_binding(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeDocumentWorkflow:
+            def list_grants(inner_self, project_id=None):
+                calls.append(("list_grants", project_id))
+                return [{"grant_id": "must-not-be-read"}]
+
+            def inspect_target(inner_self, project_id, relative_path):
+                calls.append(("inspect_target", project_id, relative_path))
+                return {"path": relative_path}
+
+            def get_proposal(inner_self, proposal_id):
+                calls.append(("get_proposal", proposal_id))
+                return {"proposal_id": proposal_id}
+
+        self.service.document_workflow_store = FakeDocumentWorkflow()
+        project_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        proposal_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        cases = (
+            ("/api/document-workflow/grants?project_id=" + project_id,
+             "/api/document-workflow/grants", "document_workflow_grant_collection"),
+            ("/api/document-workflow/target?project_id=" + project_id + "&path=docs%2FREADME.md",
+             "/api/document-workflow/target", "document_workflow_target"),
+            ("/api/document-workflow/proposals/" + proposal_id,
+             "/api/document-workflow/proposals/" + proposal_id, "document_workflow_proposal"),
+        )
+        for url_path, signed_path, expected_kind in cases:
+            request = Request(
+                self.base + url_path,
+                headers=self.headers("GET", signed_path, "owner"),
+            )
+            with self.subTest(path=signed_path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "document_workflow.read")
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "resource.tenant_owner_unverified")
+            self.assertEqual(event["resource_kind"], expected_kind)
+            self.assertEqual(event["route_template"], (
+                "/api/document-workflow/proposals/{proposal_id}"
+                if expected_kind == "document_workflow_proposal" else signed_path
+            ))
+            self.assertEqual(event["details"]["capability"], "document_workflow.read")
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+
+    def test_oidc_document_workflow_read_fails_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeDocumentWorkflow:
+            def list_grants(inner_self, project_id=None):
+                calls.append(project_id)
+                return []
+
+        self.service.document_workflow_store = FakeDocumentWorkflow()
+        self.service.authorization_audit_store.fail_writes = True
+        path = "/api/document-workflow/grants"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_document_workflow_read_denial_is_audited_for_non_owner(self):
+        path = "/api/document-workflow/grants"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "document_workflow.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_oidc_document_workflow_anonymous_read_denial_is_audited(self):
+        path = "/api/document-workflow/grants"
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+        self.assertEqual(event["action"], "document_workflow.read")
+
     def test_member_cannot_read_cloud_runner_status_inventory_or_details(self):
         for path in (
             "/api/cloud-runners/status",
