@@ -156,6 +156,11 @@ class AuthorizationAuditTests(unittest.TestCase):
             db.execute(
                 "UPDATE authorization_audit_events SET reason_code='tampered' WHERE sequence=1"
             )
+            db.execute("""
+                CREATE TRIGGER authorization_audit_no_update
+                BEFORE UPDATE ON authorization_audit_events
+                BEGIN SELECT RAISE(ABORT, 'authorization audit events are append-only'); END
+            """)
         finally:
             db.close()
         with self.assertRaises(AuthorizationAuditUnavailable):
