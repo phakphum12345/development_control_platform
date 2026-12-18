@@ -24,7 +24,7 @@ from tools.cloud_gateway.policy import GatewaySettings
 from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
-from tools.cloud_gateway.job_control import JobConflict, JobStore
+from tools.cloud_gateway.job_control import JobConflict, JobOwner, JobStore
 from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
 from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
