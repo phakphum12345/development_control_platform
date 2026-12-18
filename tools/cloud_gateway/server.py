@@ -2687,13 +2687,14 @@ def make_handler(
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(exc.status_code, {"error": str(exc)})
 
-                        if (
-                            payload.get("source_type", "github") != "github"
-                            or not set(payload).issubset({"source_type", "repository", "commit_sha", "target"})
-                        ):
+                        if payload.get("source_type", "github") != "github":
                             if not record_job_submission("deny", "source_type.unsupported", 404):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "not found"})
+                        if not set(payload).issubset({"source_type", "repository", "commit_sha", "target"}):
+                            if not record_job_submission("deny", "request.invalid", 400):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(400, {"error": "invalid GitHub job request"})
 
                         repository = payload.get("repository")
                         commit_sha = payload.get("commit_sha")
