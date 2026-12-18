@@ -279,6 +279,15 @@ class InfrastructureApiTests(unittest.TestCase):
         self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
         self.assertFalse(events[-1]["detail"]["resource_owner_verified"])
 
+        # Restart's two-step transition is exercised from a running state.
+        # The preceding explicit stop leaves the resource stopped, where restart
+        # correctly performs only the start step.
+        status, running_again = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/start", payload={}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(running_again["state"], "running")
+
         status, restarted = self.request(
             "POST", "/api/infrastructure/" + resource_id + "/restart", payload={}
         )
