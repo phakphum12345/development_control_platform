@@ -27,11 +27,11 @@
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
-## Current-main idempotency race test slice — 2026-12-19
+### Cross-tenant idempotency race — PR #384 candidate
 
-The current implementation uses a tenant-scoped idempotency namespace in JobStore. The concurrent regression test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenants at the same barrier with the same caller-supplied idempotency key but different repository/source payloads. Both tenants must create distinct jobs; each owner-scoped lookup must return only its own request payload and job ID. A second same-tenant two-thread replay proves exactly one create and one idempotent replay return the same job ID without an additional row.
+The candidate test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenant owners at the same barrier with the same caller-supplied Idempotency-Key but different source/repository payloads. Both creates must succeed with distinct job IDs; each owner-scoped lookup must return only its own payload and job ID. A second same-tenant two-thread replay proves exactly one create and one idempotent replay return the same job ID without another row.
 
-This test proves the JobStore namespace/transaction behavior in a disposable SQLite database. It does not by itself prove all Gateway/API idempotency paths, revocation interaction, or cross-store idempotency.
+This proves the JobStore SQLite namespace/transaction behavior against disposable data only. It does not prove every Gateway/API idempotency path, idempotency-vs-membership-revocation, or cross-store idempotency.
 
 ## 3. Test method
 
@@ -51,3 +51,11 @@ Use deterministic barriers/latches and independent database connections/processe
 ## 5. Acceptance evidence
 
 Record database engine/isolation level, transaction boundaries, barriers/interleavings, test repetitions, race seeds, exact SHA and all failures. If the storage engine cannot provide the required serialization, redesign before enabling the affected operation.
+## 2026-12-19 current-main race test slice — PR candidate
+
+Baseline for this slice: `main@53a98001303142e10a4e2f66326956e631273907`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
+
+- **In-flight artifact upload vs lease expiry/reassignment:** the stream blocks after the initial lease guard; the test expires the lease, recovers the job from a verified `ready-to-finish` checkpoint, makes the retry due, and claims a higher generation with a second worker. Releasing the stream must cause the old generation's final `lease_guard` to reject publication. Assert no artifact metadata, `.tmp` or `.blob` remains.
+- **Cancellation vs successful completion:** two workers race `cancel()` and `finish(..., 'succeeded')` from the same active generation behind a barrier. Exactly one terminal outcome wins: `succeeded` without a `cancel_requested` event, or `cancel_requested` with successful completion rejected. The state/event log must never contain both outcomes.
+
+These are bounded JobStore/ArtifactStore race slices. They do not close membership revocation vs protected write/download, role change vs mutation, cross-tenant idempotency, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
