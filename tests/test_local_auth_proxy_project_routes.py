@@ -33,7 +33,10 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
                 if self.path.endswith("/download"):
                     full_body = b"proxy-artifact\x00bytes"
                     range_header = self.headers.get("Range")
+                    etag = '"' + hashlib.sha256(full_body).hexdigest() + '"'
                     if range_header is None:
+                        status, body, content_range = 200, full_body, None
+                    elif range_header == "bytes=1-3" and self.headers.get("If-Range") not in (None, etag):
                         status, body, content_range = 200, full_body, None
                     elif range_header == "bytes=1-3":
                         status, body, content_range = 206, full_body[1:4], f"bytes 1-3/{len(full_body)}"
@@ -64,7 +67,10 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
                 parent.gateway_ranges.append(self.headers.get("Range"))
                 full_body = b"proxy-artifact\x00bytes"
                 range_header = self.headers.get("Range")
+                etag = '"' + hashlib.sha256(full_body).hexdigest() + '"'
                 if range_header is None:
+                    status, size, content_range = 200, len(full_body), None
+                elif range_header == "bytes=1-3" and self.headers.get("If-Range") not in (None, etag):
                     status, size, content_range = 200, len(full_body), None
                 elif range_header == "bytes=1-3":
                     status, size, content_range = 206, 3, f"bytes 1-3/{len(full_body)}"
@@ -298,6 +304,19 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
             self.assertEqual(response.read(), b"")
         self.assertEqual(self.gateway_methods[-1], "HEAD")
 
+        range_head_request = Request(
+            self.base + path,
+            method="HEAD",
+            headers={"Cookie": "DCP_LOCAL_SESSION=" + self.sid, "Range": "bytes=1-3"},
+        )
+        with urlopen(range_head_request, timeout=5) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers.get("Content-Length"), "3")
+            self.assertEqual(response.headers.get("Content-Range"), "bytes 1-3/20")
+            self.assertEqual(response.read(), b"")
+        self.assertEqual(self.gateway_methods[-1], "HEAD")
+        self.assertEqual(self.gateway_ranges[-1], "bytes=1-3")
+
         range_request = Request(
             self.base + path,
             headers={"Cookie": "DCP_LOCAL_SESSION=" + self.sid, "Range": "bytes=1-3"},
@@ -306,6 +325,22 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
             self.assertEqual(response.status, 206)
             self.assertEqual(response.headers.get("Content-Range"), "bytes 1-3/20")
             self.assertEqual(response.read(), b"rox")
+        self.assertEqual(self.gateway_methods[-1], "GET")
+        self.assertEqual(self.gateway_ranges[-1], "bytes=1-3")
+
+        if_range_fallback = Request(
+            self.base + path,
+            headers={
+                "Cookie": "DCP_LOCAL_SESSION=" + self.sid,
+                "Range": "bytes=1-3",
+                "If-Range": '"stale-etag"',
+            },
+        )
+        with urlopen(if_range_fallback, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Length"), "20")
+            self.assertIsNone(response.headers.get("Content-Range"))
+            self.assertEqual(response.read(), b"proxy-artifact\x00bytes")
         self.assertEqual(self.gateway_methods[-1], "GET")
         self.assertEqual(self.gateway_ranges[-1], "bytes=1-3")
 
