@@ -191,7 +191,7 @@ class JobStore:
             (job_id, event, json.dumps(detail or {}, sort_keys=True), utcnow().isoformat()),
         )
 
-    def create(self, payload, idempotency_key, *, owner: JobOwner, job_id=None):
+    def create(self, payload, idempotency_key, *, owner: JobOwner, job_id=None, event_detail=None):
         if not isinstance(owner, JobOwner):
             raise ValueError("Explicit JobOwner is required")
         owner.validate()
@@ -201,6 +201,17 @@ class JobStore:
             raise ValueError("Invalid Idempotency-Key")
         if not isinstance(payload, dict):
             raise ValueError("Job payload must be an object")
+        if event_detail is not None:
+            if not isinstance(event_detail, dict) or len(event_detail) > 16:
+                raise ValueError("Job event detail must be a bounded object")
+            try:
+                encoded_event_detail = json.dumps(
+                    event_detail, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8")
+            except (TypeError, ValueError):
+                raise ValueError("Job event detail must be JSON serializable") from None
+            if len(encoded_event_detail) > 4096:
+                raise ValueError("Job event detail exceeds the allowed size")
         source_type = payload.get("source_type", "github")
         target = payload.get("target", "test")
         if target not in ("test", "build", "package", "build_android", "build_web", "build_windows",
@@ -338,7 +349,9 @@ class JobStore:
                  json.dumps(normalized), timestamp, timestamp, max_attempts,
                  owner.owner_kind, owner.tenant_id, owner.principal_id),
             )
-            self._event(db, job_id, "queued", {"source_type": normalized["source_type"]})
+            queued_detail = dict(event_detail or {})
+            queued_detail["source_type"] = normalized["source_type"]
+            self._event(db, job_id, "queued", queued_detail)
             db.execute("COMMIT")
         return self.get_for_owner(job_id, owner), True
 
