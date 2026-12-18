@@ -2,6 +2,7 @@
 import unittest
 from datetime import datetime, timezone
 
+from tools.arps.strategy_proposal import task_contract_sha256
 from tools.arps.strategy_evaluation import (
     StrategyEvaluationError,
     WEIGHTS,
@@ -46,6 +47,7 @@ def valid_proposal(contract):
     now = datetime.now(timezone.utc).isoformat()
     return {
         "schema_version": 1, "task_id": contract["task_id"],
+        "task_contract_sha256": task_contract_sha256(contract),
         "diagnosis": {
             "problem_statement": "The requested workflow is blocked by an implementation incompatibility.",
             "facts": [{
