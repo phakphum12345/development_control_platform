@@ -138,20 +138,26 @@ class WorkerTaskStore:
                 "CREATE INDEX IF NOT EXISTS automation_tasks_retry_idx "
                 "ON automation_tasks(state,retry_after,created_at)"
             )
-            if db.execute("SELECT COUNT(*) FROM automation_task_audit").fetchone()[0] == 0:
-                legacy_events = db.execute(
-                    "SELECT * FROM automation_task_events ORDER BY id"
-                ).fetchall()
-                for legacy in legacy_events:
-                    detail = json.loads(legacy["detail"])
-                    generation = detail.get("lease_generation", 0) if isinstance(detail, dict) else 0
-                    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
-                        generation = 0
-                    WorkerTaskStore._append_audit(
-                        db, legacy["task_id"], legacy["event"], legacy["detail"],
-                        legacy["created_at"], lease_generation=generation,
-                    )
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                if db.execute("SELECT COUNT(*) FROM automation_task_audit").fetchone()[0] == 0:
+                    legacy_events = db.execute(
+                        "SELECT * FROM automation_task_events ORDER BY id"
+                    ).fetchall()
+                    for legacy in legacy_events:
+                        detail = json.loads(legacy["detail"])
+                        generation = detail.get("lease_generation", 0) if isinstance(detail, dict) else 0
+                        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+                            generation = 0
+                        WorkerTaskStore._append_audit(
+                            db, legacy["task_id"], legacy["event"], legacy["detail"],
+                            legacy["created_at"], lease_generation=generation,
+                        )
                 WorkerTaskStore._verify_audit_chain(db)
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
 
     @staticmethod
     def _decode(row):
