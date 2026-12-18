@@ -178,6 +178,8 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 
 ### WSP-03 follow-up — tenant job-submission audit and remaining grant blocker (2026-12-19)
 
+**Historical checkpoint only — superseded by PR #369 (grant foundation) and PR #371 (Gateway/job-submission integration), both merged to main on 2026-12-18.** The following paragraphs record the state before those merges; use the later `Current-main reconciliation` section below for current status.
+
 - PR #365 now adds durable OIDC `jobs.submit` allow/deny decisions for `POST /api/jobs`, with the decision appended before `JobStore.create`. Denials include insufficient tenant capability, unsupported source, repository-authorizer failure/denial and immutable-commit verification failure. If audit persistence fails, the route returns 503 before the JobStore write.
 - Tests added for audit-before-create allow, repository-scope denial/no-write, and audit-outage/no-write.
 - This closes the missing audit-event slice, not the tenant repository authorization implementation. A fresh current-main code search shows `tenant_repository_authorizer` exists only at the fail-closed route injection point and in test fixtures; `server.main` does not assign a production callback. Thus OIDC `POST /api/jobs` currently remains fail-closed with 503 when no authoritative tenant repository resolver is injected.
