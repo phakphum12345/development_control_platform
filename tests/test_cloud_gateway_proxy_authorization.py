@@ -271,6 +271,117 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             ).hexdigest()
         return result
 
+    def test_oidc_terminal_template_reads_audit_before_store_access(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.terminal_template_store = None
+        self_outer = self
+
+        class FakeTerminalTemplateStore:
+            def list_imported(inner_self):
+                events = self_outer.service.authorization_audit_store.events
+                calls.append("list_imported")
+                self_outer.assertTrue(events)
+                self_outer.assertEqual(events[-1]["action"], "terminal_templates.read")
+                self_outer.assertEqual(events[-1]["decision"], "allow")
+                return []
+
+            def events(inner_self, template_id):
+                events = self_outer.service.authorization_audit_store.events
+                calls.append(("events", template_id))
+                self_outer.assertTrue(events)
+                self_outer.assertEqual(events[-1]["action"], "terminal_templates.read")
+                self_outer.assertEqual(events[-1]["decision"], "allow")
+                return [{"event": "reviewed"}]
+
+        self.service.terminal_template_store = FakeTerminalTemplateStore()
+        path = "/api/terminal/templates"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "owner"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("templates", json.loads(response.read()))
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "terminal_template_collection")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+        event_path = "/api/terminal/templates/custom-safe-template/events"
+        request = Request(
+            self.base + event_path,
+            headers=self.headers("GET", event_path, "owner"),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read())["events"], [{"event": "reviewed"}])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "terminal_template")
+        self.assertEqual(event["resource_id"], "custom-safe-template")
+        self.assertEqual(event["decision"], "allow")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, ["list_imported", ("events", "custom-safe-template")])
+
+    def test_oidc_terminal_template_reads_fail_closed_when_audit_store_is_unavailable(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+
+        class FakeTerminalTemplateStore:
+            def list_imported(inner_self):
+                calls.append("list_imported")
+                return []
+
+            def events(inner_self, template_id):
+                calls.append(("events", template_id))
+                return []
+
+        self.service.terminal_template_store = FakeTerminalTemplateStore()
+        self.service.authorization_audit_store.fail_writes = True
+        for path in (
+            "/api/terminal/templates",
+            "/api/terminal/templates/custom-safe-template/events",
+        ):
+            request = Request(
+                self.base + path,
+                headers=self.headers("GET", path, "owner"),
+            )
+            with self.subTest(path=path), self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 503)
+            finally:
+                caught.exception.close()
+        self.assertEqual(calls, [])
+
+    def test_oidc_terminal_template_read_denials_are_audited(self):
+        path = "/api/terminal/templates"
+        request = Request(
+            self.base + path,
+            headers=self.headers("GET", path, "member"),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "terminal_templates.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+        request = Request(self.base + path)
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "anonymous")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.required")
+
     def test_oidc_document_workflow_reads_fail_closed_without_tenant_owner_binding(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
