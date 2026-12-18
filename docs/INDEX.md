@@ -1,10 +1,14 @@
 # DCP Documentation Index
-
-- [WP-PSEC Trusted Windows Runtime Acceptance](WP-PSEC-TRUSTED-RUNTIME-ACCEPTANCE.md) — trusted Python base runtime and PSEC target-host evidence boundary.
+- [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
+- [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
+- [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
+- [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
+- [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
+- [IMPLEMENTATION STATUS](DCP-IMPLEMENTATION-STATUS.md) — current-main inventory and acceptance evidence.
+- [REPOSITORY INVENTORY](DCP-REPOSITORY-INVENTORY.md) — current-main inventory and acceptance evidence.
 - [UB-00 Current-Main Source Audit](UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md) — historical 2026-11-23 audit with explicit 2026-11-30 reconciliation and evidence boundaries.
 - [Unified Backend — All-Account and Multi-Tenant Architecture](UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md) — architecture decision record; design guidance, not implementation proof.
-- [WP-02 Checkpoint Integrity Acceptance](DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md) — checkpoint digest verification and fail-closed replay boundary.
-- [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and acceptance criteria; WP-06 Issue #165 completed 2026-12-03.
+- [WP-06 Windows NTFS Target-host Acceptance](DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md) — real-host evidence harness and HOLD criteria for PR #179.
 
 - [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
 
@@ -143,6 +147,7 @@
 - [Terminal OS Isolation](DCP-TERMINAL-OS-ISOLATION.md)
 - [Linux Host Acceptance](DCP-LINUX-HOST-ACCEPTANCE.md) — target-host evidence harness and acceptance criteria.
 - [Windows PSEC Isolation](DCP-WINDOWS-PSEC-ISOLATION.md) — PSEC v1.1 policy probe, CreateProcessW/Job Object launcher, and target-host acceptance steps.
+- [WP-PSEC Trusted Runtime Acceptance](WP-PSEC-TRUSTED-RUNTIME-ACCEPTANCE.md) — trusted Python runtime, workspace/process isolation and supported Windows target-host evidence; acceptance remains blocked until a real host passes.
 - [Windows PSEC Filesystem Authorization](DCP-WINDOWS-PSEC-FILESYSTEM-AUTHORIZATION.md) — WP-18B.1 per-job projection, Package SID authorization, lifecycle and adversarial acceptance design.
 - [Terminal Runner Setup](DCP-TERMINAL-RUNNER-SETUP.md)
 - [Command Library](DCP-COMMAND-LIBRARY.md)
@@ -227,3 +232,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP-PRODUCT-REQUIREMENTS-TRACEABILITY](DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
 - [DCP-REPOSITORY-AUDIT-2026-11-30](DCP-REPOSITORY-AUDIT-2026-11-30.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
 - [DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES](DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md) — master product, capability, requirements, audit and workspace work-package documentation; design and source-audit evidence only.
+
+- [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
+
+- [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
