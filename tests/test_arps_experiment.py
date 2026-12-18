@@ -123,7 +123,10 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
         proposal["strategies"][0]["evidence_ids"].append("EV-02")
         retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
-        result = validate_experiment(retry, contract, proposal, history=[completed_record(first)])
+        result = validate_experiment(
+            retry, contract, proposal,
+            history=[completed_record(first, result_evidence_ids=["EV-02"])],
+        )
         self.assertTrue(result["valid"])
 
     def test_retry_evidence_must_be_a_recorded_prior_result(self):
