@@ -725,6 +725,29 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             [(runtime_id, self.owned_job["id"], "index.html")],
         )
 
+    def test_oidc_job_reads_emit_audit_before_returning_data(self):
+        cases = [
+            ("/api/jobs", "GET", "job_collection"),
+            ("/api/jobs/" + self.owned_job["id"], "GET", "job"),
+            ("/api/jobs/" + self.owned_job["id"] + "/logs", "GET", "job"),
+        ]
+        for path, method, resource_kind in cases:
+            before = len(self.service.authorization_audit_store.events)
+            request = Request(
+                self.base + path,
+                headers=self.headers(method, path, "member"),
+            )
+            with self.subTest(path=path), urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                response.read()
+            self.assertEqual(len(self.service.authorization_audit_store.events), before + 1)
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["action"], "jobs.read")
+            self.assertEqual(event["decision"], "allow")
+            self.assertEqual(event["resource_kind"], resource_kind)
+            self.assertEqual(event["details"]["capability"], "jobs.read")
+            self.assertTrue(event["details"]["resource_owner_verified"])
+
     def test_member_job_logs_require_tenant_owned_parent_job(self):
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/logs"
         request = Request(
