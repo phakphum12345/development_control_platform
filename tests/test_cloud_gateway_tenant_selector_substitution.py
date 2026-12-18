@@ -194,5 +194,78 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
 
 
 
+    def test_foreign_job_previews_ignore_forged_owner_and_scope_selectors(self):
+        runtime_id = "abababab-abab-4bab-8bab-abababababab"
+
+        class FakePreviews:
+            def __init__(self):
+                self.list_calls = []
+                self.status_calls = []
+                self.content_calls = []
+
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return [{"runtime_id": runtime_id, "job_id": job_id}]
+
+            def status(self, requested_runtime_id, job_id):
+                self.status_calls.append((requested_runtime_id, job_id))
+                return {"runtime_id": requested_runtime_id, "job_id": job_id}
+
+            def get_content(self, requested_runtime_id, job_id, relative_path):
+                self.content_calls.append((requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"foreign preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        original_state = self.jobs.get(self.foreign_job["id"])["state"]
+        base = "/api/jobs/" + self.foreign_job["id"] + "/previews"
+        forged_query = (
+            "?tenant_id=" + self.other_tenant_id
+            + "&principal_id=" + self.other_principal_id
+            + "&owner_tenant_id=" + self.other_tenant_id
+            + "&worker_id=attacker-controlled-worker"
+        )
+        paths = [
+            base + forged_query,
+            base + "/" + runtime_id + forged_query,
+            base + "/" + runtime_id + "/content/index.html" + forged_query,
+        ]
+
+        for path in paths:
+            request = Request(
+                self.base + path,
+                headers=self._forged_scope_headers("GET", path),
+            )
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 404)
+                self.assertEqual(
+                    json.loads(caught.exception.read())["error"],
+                    "preview not found",
+                )
+            finally:
+                caught.exception.close()
+
+        self.assertEqual(fake.list_calls, [])
+        self.assertEqual(fake.status_calls, [])
+        self.assertEqual(fake.content_calls, [])
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], original_state)
+        denies = self.service.authorization_audit_store.events[-3:]
+        self.assertEqual([e["action"] for e in denies], ["previews.read"] * 3)
+        self.assertEqual([e["decision"] for e in denies], ["deny"] * 3)
+        self.assertEqual([e["reason_code"] for e in denies], [
+            "resource.not_found_or_denied",
+            "resource.not_found_or_denied",
+            "resource.not_found_or_denied",
+        ])
+        self.assertTrue(all(e["actor_principal_id"] == self.principal_id for e in denies))
+        self.assertTrue(all(e["tenant_id"] == self.tenant_id for e in denies))
+        self.assertTrue(all(e["resource_kind"] == "job" for e in denies))
+        self.assertTrue(all(e["resource_id"] == self.foreign_job["id"] for e in denies))
+        self.assertTrue(all(not e["details"]["resource_owner_verified"] for e in denies))
+
+
+
 if __name__ == "__main__":
     unittest.main()
