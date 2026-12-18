@@ -130,19 +130,22 @@ class ArtifactStore:
                     remaining -= len(chunk)
                 output.flush()
                 os.fsync(output.fileno())
-            with job_store.lease_guard(job_id, worker_id, lease_generation):
-                os.replace(temp_path, final_path)
-                metadata = {
-                    "id": artifact_id, "job_id": job_id, "worker_id": worker_id,
-                    "name": name, "size": size, "sha256": digest.hexdigest(),
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                }
-                with self.lock, self._db() as db:
-                    db.execute(
-                        "INSERT INTO artifacts(id,job_id,worker_id,name,storage_key,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
-                        (artifact_id, job_id, worker_id, name, storage_key, size,
-                         metadata["sha256"], metadata["created_at"]),
-                    )
+            try:
+                with job_store.lease_guard(job_id, worker_id, lease_generation):
+                    os.replace(temp_path, final_path)
+                    metadata = {
+                        "id": artifact_id, "job_id": job_id, "worker_id": worker_id,
+                        "name": name, "size": size, "sha256": digest.hexdigest(),
+                        "created_at": datetime.now(timezone.utc).isoformat(),
+                    }
+                    with self.lock, self._db() as db:
+                        db.execute(
+                            "INSERT INTO artifacts(id,job_id,worker_id,name,storage_key,size,sha256,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                            (artifact_id, job_id, worker_id, name, storage_key, size,
+                             metadata["sha256"], metadata["created_at"]),
+                        )
+            except (ValueError, RuntimeError) as exc:
+                raise ArtifactError("Runner does not own the current fenced Job lease") from exc
             return {key: value for key, value in metadata.items() if key != "worker_id"}
         except Exception:
             for path in (temp_path, final_path):
