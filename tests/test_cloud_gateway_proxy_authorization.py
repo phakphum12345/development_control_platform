@@ -3417,5 +3417,54 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.jobs.list_recent()), before)
 
 
+
+    def test_tenant_b_cannot_submit_using_tenant_a_repository_grant(self):
+        grant = self.grant("owner/private")
+        tenant_b = self.other_tenant_id
+        membership_b = "55555555-5555-4555-8555-555555555555"
+        db = self._connect_identity()
+        try:
+            db.execute(
+                """INSERT INTO identity_tenants
+                   (tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at)
+                   VALUES(?,'personal','Tenant B','active',?,?)""",
+                (tenant_b, self.principal_id, int(time.time())),
+            )
+            db.execute(
+                """INSERT INTO identity_memberships
+                   (membership_id,tenant_id,principal_id,role,status,created_at)
+                   VALUES(?,?,?,'tenant_admin','active',?)""",
+                (membership_b, tenant_b, self.principal_id, int(time.time())),
+            )
+        finally:
+            db.close()
+
+        tenant_a = self.tenant_id
+        self.tenant_id = tenant_b
+        self.membership_id = membership_b
+        try:
+            before = len(self.jobs.list_recent())
+            path = "/api/jobs"
+            request = Request(
+                self.base + path,
+                data=json.dumps(self.job_payload("6" * 40, "owner/private")).encode(),
+                method="POST",
+                headers={**self.headers("POST", path, include_csrf=True),
+                         "Content-Type": "application/json", "Idempotency-Key": "grant-tenant-b-denied-01"},
+            )
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 404)
+            finally:
+                caught.exception.close()
+            self.assertEqual(len(self.jobs.list_recent()), before)
+        finally:
+            self.tenant_id = tenant_a
+            self.membership_id = "33333333-3333-4333-8333-333333333333"
+
+        self.assertEqual(grant["tenant_id"], tenant_a)
+
+
 if __name__ == "__main__":
     unittest.main()
