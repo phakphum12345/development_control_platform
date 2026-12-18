@@ -1386,7 +1386,24 @@ def make_handler(
                         return self.send_json(200, {"events": manager.store.events(resource_id)})
                     if len(parts) != 1:
                         return self.send_json(404, {"error": "not found"})
-                    row = manager.inspect(resource_id)
+                    reconciliation_audit_detail = {
+                        "actor": {
+                            "subject": identity.get("subject"),
+                            "principal_id": identity.get("principal_id"),
+                            "tenant_id": identity.get("tenant_id"),
+                            "issuer": identity.get("issuer"),
+                            "audience": identity.get("audience"),
+                            "platform_role": identity.get("role"),
+                            "tenant_role": identity.get("tenant_role"),
+                            "identity_version": identity.get("identity_version"),
+                        },
+                        "action": "infrastructure.read_reconcile",
+                        "capability": "infrastructure.read",
+                        "resource_owner_verified": False,
+                    }
+                    row = manager.inspect(
+                        resource_id, audit_detail=reconciliation_audit_detail
+                    )
                     return self.send_json(200, self.public_infrastructure(row))
                 except ResourceNotFound:
                     return self.send_json(404, {"error": "resource not found"})
