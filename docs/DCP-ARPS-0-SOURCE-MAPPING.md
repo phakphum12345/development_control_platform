@@ -158,7 +158,7 @@ No runtime code was changed in ARPS-0. No tests are claimed as newly executed by
 
 ## 8. Current-main ARPS-2 implementation checkpoint — 2026-12-18
 
-**Current main baseline:** `fe53f64149b7d8860035bbfce7fd62ec5a83d37b`.
+**Current main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
 
 ARPS-1 Task Contract is now present on current main:
 - `schemas/arps-task-contract.schema.json`
