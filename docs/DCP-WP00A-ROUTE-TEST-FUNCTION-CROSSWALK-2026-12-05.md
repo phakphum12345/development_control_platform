@@ -168,3 +168,17 @@ Additional Proxy session/auth tests in `tests/test_local_auth_proxy.py`, blob `b
 5. Reconcile OpenAPI operations with actual handlers and runtime HTTP tests, including the existing GET `/v1/runners/{id}` route (#266).
 
 **Gate:** Issue #231 remains IN_PROGRESS. No runtime code, schema, database, credentials, secrets, cloud, deployment, runner enrollment, Terminal execution or production data was changed.
+
+
+## Current-main correction — 2026-12-19 (historical baseline retained)
+
+This document remains a function-name crosswalk for its recorded 2026-12-05 baseline; the earlier “next acceptance work” and source gaps below must not be read as current-main findings without rechecking current source. The following WSP-03 changes have since merged:
+
+- PR #350/#351 added tenant-scoped artifact and job read audit; PR #359/#362/#365 expanded audit-before-mutation coverage for Infrastructure, gates/templates, Runner and Cloud Runner, plus OIDC job submission.
+- PR #369 added the canonical tenant repository grant store and transactional submission reservations. PR #371 integrated tenant-admin grant routes and OIDC job submission against a verified GitHub App repository identity plus an action-specific tenant grant.
+- PR #373 adds the missing OIDC tenant-scoped `GET /api/jobs/{job_id}/events` route with parent-owner lookup, non-disclosing denial, audit-before-read and audit-outage protection. It remains an open PR until exact-head CI and post-merge verification pass.
+- `tests/test_cloud_gateway_proxy_authorization.py` now contains current tenant/job/artifact/grant HTTP cases; `tests/test_cloud_gateway_tenant_repository_grants.py` contains grant-store migration, role, audit, reservation and revocation-race tests. These slices reduce earlier gaps but do not represent the complete #235 route-to-test acceptance matrix.
+
+Remaining acceptance belongs to existing Issues #234–#236 and #239: enumerate every protected route/method and early-return path; add two-tenant substitution/no-side-effect assertions where absent; serialize membership/grant revocation with job/worker/artifact operations; verify Runner-side current grant and lease-generation enforcement. Do not close #234/#235/#236 based only on merged PRs or green CI. OIDC Document Workflow and Local Project routes remain fail-closed until canonical tenant/project ownership is implemented; platform-scoped infrastructure/cloud/runner controls are not evidence of tenant-owned resource access.
+
+Safety remains unchanged: no live identity DB migration, production grant creation, credential change, Runner enrollment, Terminal execution, cloud provisioning or deployment is enabled by these code changes.
