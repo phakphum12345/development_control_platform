@@ -1066,34 +1066,35 @@ def make_handler(
                         return self.send_json(404, {"error": "job not found"})
                     except (ValueError, TypeError):
                         return self.send_json(400, {"error": "invalid log cursor or limit"})
-                    events_match = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/events", path)
-                    if events_match:
-                        job_id = events_match.group(1)
-                        try:
-                            jobs.get_for_owner(job_id, tenant_owner)
-                        except JobNotFound:
-                            if not self.record_artifact_authorization(
-                                identity, resource_kind="job", resource_id=job_id,
-                                decision="deny", reason_code="resource.not_found_or_denied",
-                                route_template="/api/jobs/{job_id}/events",
-                                http_status=404, resource_owner_verified=False,
-                                action="jobs.read", capability="jobs.read",
-                            ):
-                                return self.send_json(503, {"error": "authorization audit unavailable"})
-                            return self.send_json(404, {"error": "job not found"})
+                events_match = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/events", path)
+                if events_match:
+                    job_id = events_match.group(1)
+                    try:
+                        jobs.get_for_owner(job_id, tenant_owner)
+                    except JobNotFound:
                         if not self.record_artifact_authorization(
                             identity, resource_kind="job", resource_id=job_id,
-                            decision="allow", reason_code="capability.granted",
+                            decision="deny", reason_code="resource.not_found_or_denied",
                             route_template="/api/jobs/{job_id}/events",
-                            http_status=None, resource_owner_verified=True,
+                            http_status=404, resource_owner_verified=False,
                             action="jobs.read", capability="jobs.read",
                         ):
                             return self.send_json(503, {"error": "authorization audit unavailable"})
-                        try:
-                            events = jobs.events_for_owner(job_id, tenant_owner)
-                        except JobNotFound:
-                            return self.send_json(404, {"error": "job not found"})
-                        return self.send_json(200, {"events": events})
+                        return self.send_json(404, {"error": "job not found"})
+                    if not self.record_artifact_authorization(
+                        identity, resource_kind="job", resource_id=job_id,
+                        decision="allow", reason_code="capability.granted",
+                        route_template="/api/jobs/{job_id}/events",
+                        http_status=None, resource_owner_verified=True,
+                        action="jobs.read", capability="jobs.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    try:
+                        events = jobs.events_for_owner(job_id, tenant_owner)
+                    except JobNotFound:
+                        return self.send_json(404, {"error": "job not found"})
+                    return self.send_json(200, {"events": events})
+
                 # OIDC tenant sessions may read previews only through the
                 # tenant-scoped parent job. Never fall through to the legacy
                 # global JobStore lookup for preview metadata or content.
