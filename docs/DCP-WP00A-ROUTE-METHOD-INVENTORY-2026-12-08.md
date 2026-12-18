@@ -112,3 +112,15 @@ Source: tools/local_auth_proxy.py (1,003 lines). Proxy routes are a separate bro
 ## 8. Safety and acceptance boundary
 
 Read-only source inventory only. No live HTTP service, database mutation, Runner enrollment, cloud provisioning, Terminal execution or production readiness is implied. UNKNOWN/GAP remains non-PASS until implementation and adversarial evidence exist. #231 remains IN_PROGRESS; #232 remains gated.
+
+
+---
+
+## Current-main correction — GET /v1/runners/{id} runtime acceptance (2026-12-19)
+
+The historical 2026-12-08 row above is superseded for runtime-test status by the current-main evidence below. The original finding correctly identified a handler but its test-gap statement is no longer current.
+
+- Handler: `tools/cloud_gateway/server.py::do_GET` handles the `/v1/runners/{id}` Gateway-Bearer route and returns the allowlisted `GatewayService.public` projection.
+- Runtime HTTP tests: `tests/test_cloud_gateway.py::HTTPTests` now covers unauthenticated 401; an existing runner 200 with the exact public field set; exclusion of provider IDs, registration/API tokens and secret fields; unknown ID 404; malformed extra path segment 400; and no create/terminate/state/audit mutation on GET (provider status read is distinguished).
+- Validation: this test file is present on `main@cfda97f413deab9309460e801d462f8403fa078e`. The post-merge `Validate Control Plane` workflow run `50372597096` completed SUCCESS; its validation job completed all steps successfully. The four post-merge workflows for that main commit completed 4/4 SUCCESS.
+- Classification: **IMPLEMENTED / TESTED on hosted CI**. This does not imply local Windows target-host acceptance or per-tenant authorization of the separate Dashboard/Proxy surfaces.
