@@ -109,3 +109,46 @@ This status is a current-main snapshot, not a release-readiness or full-project 
 - #188 head 9900304f20c6ad46cf5f78038f93e58526487a21: 5/5 SUCCESS (CEEP #47985380913, Local-first #47985380665, Validate #47985380740, Recovery #47985380697, Controller #47985380677); both review threads resolved; prior review dismissed, fresh review requested, no approval.
 - Main remains b908f35daec496a6ed40d80fffcce1a35bbcee17; its four post-merge push workflows #47886825066, #47886825110, #47886825109, #47886825189 SUCCESS.
 - No PR is merged solely on CI; all candidates without current independent approval remain open.
+
+
+---
+
+## Current-main delivery checkpoint — 2026-12-19
+
+This append-only checkpoint supersedes older time-bounded register counts above for the date of this observation. Historical audit records are retained unchanged.
+
+### Repository baseline
+
+- Repository: `phakphum12345/development_control_platform`.
+- Current main at checkpoint start: `cfda97f413deab9309460e801d462f8403fa078e`.
+- Recursive Git tree: 600 entries, not truncated.
+- Live GitHub issue search: 42 open Issues.
+- Live GitHub PR search at checkpoint: #217, #364 and #365 open. Superseded stacked candidates #346, #361 and #363 are closed; #360 was previously closed as superseded. Closed does not mean merged.
+
+### Merged and verified slices
+
+- PR #359 — Infrastructure lifecycle actor/capability audit — merged at `7de0fdd1b7bc102202d195c066bd0ba6cfc0fef2`. The merge was followed by current-main verification; all four workflows on that main checkpoint completed SUCCESS.
+- PR #362 — Infrastructure gate and Terminal Template write audit — exact head `789044472d9d01a939e2b473d6fe03b296101500`; all five exact-head workflows completed SUCCESS; no review submissions or unresolved review threads were returned. Merged at `cfda97f413deab9309460e801d462f8403fa078e`.
+- Post-merge workflows on `cfda97f413deab9309460e801d462f8403fa078e` were started as runs #50372596932 (Cross-platform Recovery), #50372597096 (Validate Control Plane), #50372596836 (DCP CEEP Continuous Audit) and #50372596846 (Local-first Minimal Emulator). At the time of this checkpoint these runs were IN_PROGRESS; do not record post-merge PASS until each completes successfully.
+
+### Open implementation candidates
+
+- PR #365 — Runner registry and Cloud Runner write audit — clean branch based directly on `cfda97f413deab9309460e801d462f8403fa078e`, two files changed, two commits ahead and zero behind main at creation. Exact head: `11ecacb7dece90268693c506465f4b7680b5a3d4`. Exact-head workflows were queued/in progress at this checkpoint; no CI pass or merge is claimed. Cloud provisioning remains disabled; tests use fake service/provider calls only.
+- PR #364 — Worker Phase 1 bounded lifecycle — clean nine-file current-main branch created from `7de0fdd1b7bc102202d195c066bd0ba6cfc0fef2`, replacing stale-base PR #346. Exact head: `ea90f425698be404237759e29ea6e7260e122112`. Its five exact-head workflows were still running at this checkpoint. After PR #362 advanced main to `cfda97f...`, this branch became one commit behind and must be reconciled to current main before merge. The Issue #327-specific independent security review remains required; reviewer `phakphumwiri-boop` was requested on PR #364. No approval has been received yet.
+- PR #217 — Windows PSEC trusted runtime — remains Draft/HOLD. Its head `94a185abae3cb67f7205c4da56a566c82d6f6d69` is 13 commits ahead and 13 behind current main at the time of comparison. Hosted workflow success, including the Windows PSEC API availability probe, is not supported Windows target-host acceptance. Do not merge or enable Terminal execution until the PSEC-specific target-host artifact passes.
+
+### Workstream boundaries and next dependencies
+
+- Issue #234 remains WSP-03 Gateway/Local Auth Proxy authorization coverage; Issue #239 is the separate RCEP Runner enrollment/execution-authority workstream. Keep the GitHub issue numbers and titles authoritative; do not conflate the two.
+- #359 and #362 are bounded WSP-03 audit slices, not completion of all protected Gateway routes, tenant ownership, or #234. PR #365 continues the Runner/Cloud Runner audit slice.
+- #232/#233/#248 identity and tenant-scoped storage prerequisites, #235 adversarial cross-tenant HTTP tests, and #236 revocation/lease-fencing concurrency acceptance remain separate gates. Audit-event coverage alone does not prove resource ownership or cross-tenant isolation.
+- #327 remains open until its bounded lifecycle PR has exact-head CI, independent security review, resolved actionable threads, and disabled-ingress/no-authority evidence.
+- #330/#332 collector trust lifecycle remains gated by canonical identity, protected route authorization, operations/recovery and external-client dependencies; the in-memory trust anchor and process-local replay cache are foundation-only.
+- WP-PSEC #166/#238 and WP-06 #165/#237 still require their own target-host evidence. Hosted or skipped jobs are not substitutes.
+
+### Safety and status semantics
+
+- No direct main edits, force-push, branch-protection bypass, production database migration, production secret provisioning, paid cloud provisioning/deployment, live Runner enrollment, host memory changes, or Terminal execution were performed in this checkpoint.
+- Cloud provisioning remains OFF and Terminal templates/execution remain disabled until their dedicated platform isolation and host acceptance gates pass.
+- PASS, FAIL, SKIPPED, UNKNOWN and IN_PROGRESS remain distinct. A green hosted CI workflow is not target-host acceptance.
+
