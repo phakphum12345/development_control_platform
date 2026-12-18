@@ -24,7 +24,7 @@ from tools.cloud_gateway.policy import GatewaySettings
 from tools.cloud_gateway.server import make_handler, validate_server_host
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
-from tools.cloud_gateway.job_control import JobStore
+from tools.cloud_gateway.job_control import JobConflict, JobStore
 from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
 from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
@@ -3370,6 +3370,51 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(revoked["grant"]["status"], "revoked")
         self.assertEqual(revoked["grant"]["grant_version"], grant["grant_version"] + 1)
+
+
+
+    def test_post_jobs_releases_and_audits_reservation_when_job_store_rejects_submission(self):
+        grant = self.grant()
+        original_create = self.jobs.create
+        self.jobs.create = lambda *args, **kwargs: (_ for _ in ()).throw(
+            JobConflict("simulated idempotency conflict")
+        )
+        before = len(self.jobs.list_recent())
+        path = "/api/jobs"
+        request = Request(
+            self.base + path,
+            data=json.dumps(self.job_payload("5" * 40)).encode(),
+            method="POST",
+            headers={**self.headers("POST", path, include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "grant-submit-release-01"},
+        )
+        try:
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 409)
+            finally:
+                caught.exception.close()
+        finally:
+            self.jobs.create = original_create
+
+        db = self._connect_identity()
+        try:
+            row = db.execute(
+                "SELECT status,finished_at,reserved_by_principal_id FROM tenant_repository_grant_reservations "
+                "WHERE grant_id=? ORDER BY created_at DESC LIMIT 1",
+                (grant["grant_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "released")
+        self.assertIsNotNone(row["finished_at"])
+        self.assertEqual(row["reserved_by_principal_id"], self.principal_id)
+        event = self.audit_store.list_for_tenant(self.tenant_id, limit=1)[0]
+        self.assertEqual(event["action"], "jobs.submit.reservation_finish")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "reservation.released")
+        self.assertEqual(len(self.jobs.list_recent()), before)
 
 
 if __name__ == "__main__":
