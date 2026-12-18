@@ -880,6 +880,18 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
 
+        # The GET path is equally non-disclosing and must be denied before
+        # ArtifactStore.open can return or stream any bytes.
+        request = Request(self.base + path,
+                          headers=self.headers("GET", path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):
             with self.subTest(host=host), self.assertRaisesRegex(ValueError, "IPv6"):
