@@ -41,10 +41,10 @@ def make_experiment(contract, proposal, evidence_ids=None):
     }
 
 
-def completed_record(item, *, duration=10, cost=1):
+def completed_record(item, *, duration=10, cost=1, result_evidence_ids=None):
     record = dict(item)
     record["status"] = "failure"
-    record["result_evidence_ids"] = ["EV-01"]
+    record["result_evidence_ids"] = result_evidence_ids or ["EV-01"]
     record["actual_duration_seconds"] = duration
     record["actual_cost_units"] = cost
     return record
@@ -118,13 +118,28 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             scope=retry["scope"], input_evidence_ids=retry["input_evidence_ids"],
         )
         with self.assertRaisesRegex(ExperimentValidationError, "new evidence ID"):
-            validate_experiment(retry, contract, proposal, history=[completed_record(first)])
+            validate_experiment(retry, contract, proposal, history=[completed_record(first, result_evidence_ids=["EV-02"])])
 
         proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
         proposal["strategies"][0]["evidence_ids"].append("EV-02")
         retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
         result = validate_experiment(retry, contract, proposal, history=[completed_record(first)])
         self.assertTrue(result["valid"])
+
+    def test_retry_evidence_must_be_a_recorded_prior_result(self):
+        contract = experiment_contract()
+        contract["evidence"].append({
+            "id": "EV-02", "kind": "test_result",
+            "claim": "Pre-existing but previously unused evidence.",
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+        })
+        proposal = valid_proposal(contract)
+        proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
+        proposal["strategies"][0]["evidence_ids"].append("EV-02")
+        first = make_experiment(contract, proposal)
+        retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
+        with self.assertRaisesRegex(ExperimentValidationError, "result of a prior experiment"):
+            validate_experiment(retry, contract, proposal, history=[completed_record(first)])
 
     def test_attempt_budget_is_enforced(self):
         contract = experiment_contract()
@@ -174,7 +189,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
         first = make_experiment(contract, proposal)
         retry = make_experiment(contract, proposal, ["EV-01", "EV-02"])
         with self.assertRaisesRegex(ExperimentValidationError, "duration budget would be exceeded"):
-            validate_experiment(retry, contract, proposal, history=[completed_record(first, duration=550, cost=1)])
+            validate_experiment(retry, contract, proposal, history=[completed_record(first, duration=550, cost=1, result_evidence_ids=["EV-02"])])
 
     def test_privileged_action_cannot_run_under_propose_only(self):
         contract = experiment_contract()

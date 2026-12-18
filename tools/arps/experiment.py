@@ -217,6 +217,13 @@ def validate_experiment(
             raise ExperimentValidationError(
                 "retry requires at least one new evidence ID; changed labels or scope alone are insufficient"
             )
+        prior_result_evidence = {
+            evidence_id for item in related for evidence_id in item["result_evidence_ids"]
+        }
+        if not new_evidence.issubset(prior_result_evidence):
+            raise ExperimentValidationError(
+                "retry evidence must be recorded as a result of a prior experiment"
+            )
 
     return {
         "valid": True,
