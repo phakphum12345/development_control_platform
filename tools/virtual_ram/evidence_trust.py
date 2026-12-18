@@ -67,10 +67,41 @@ class VerifiedCapabilityEvidence:
     nonce: str
     verified_at_utc: str
     envelope_digest: str
+    _evidence_digest: str = field(default="",repr=False,compare=False)
     _verification_tag: object = field(default=None,repr=False,compare=False)
 
+
+def _capability_evidence_payload(evidence: CapabilityEvidence) -> dict[str, Any]:
+    if not isinstance(evidence, CapabilityEvidence):
+        raise EvidenceTrustError("verified capability evidence type is invalid")
+    return {
+        "capability_id": evidence.capability_id,
+        "availability": evidence.availability,
+        "source": evidence.source,
+        "observed_at_utc": evidence.observed_at_utc,
+        "platform": evidence.platform,
+        "platform_version": evidence.platform_version,
+        "confidence": evidence.confidence,
+        "value": copy.deepcopy(evidence.value),
+    }
+
+
 def is_verified_evidence(value: Any) -> bool:
-    return isinstance(value,VerifiedCapabilityEvidence) and value._verification_tag is _VERIFICATION_TAG
+    """Check verifier provenance and detect mutation of nested evidence payloads.
+
+    CapabilityEvidence is a frozen dataclass, but its nested value dictionary is
+    mutable. Bind the in-memory object to the exact canonical payload digest
+    verified at ingress so a caller cannot edit a nested value after verification.
+    """
+    if not isinstance(value, VerifiedCapabilityEvidence) or value._verification_tag is not _VERIFICATION_TAG:
+        return False
+    try:
+        current = hashlib.sha256(_canonical(_capability_evidence_payload(value.evidence))).hexdigest()
+    except (EvidenceTrustError, TypeError, ValueError, AttributeError):
+        return False
+    return isinstance(value._evidence_digest, str) and hmac.compare_digest(
+        current, value._evidence_digest
+    )
 
 def sign_evidence(evidence: CapabilityEvidence, *, key_id: str, signing_key: bytes, issuer: str,
                   collector_id: str, collector_version: str, tenant_id: str, device_id: str, nonce: str) -> dict[str,Any]:
@@ -150,9 +181,14 @@ class EvidenceVerifier:
             if replay in self._seen: raise EvidenceTrustError("replayed evidence nonce")
             if len(self._seen)>=self._max_replay: raise EvidenceTrustError("replay registry capacity reached; blocked")
             self._seen[replay]=observed.timestamp()+self._max_age+1
-        return VerifiedCapabilityEvidence(evidence,key_id,anchor.issuer,anchor.collector_id,
-            anchor.collector_version,anchor.tenant_id,anchor.device_id,nonce,now.isoformat(timespec="seconds").replace("+00:00","Z"),
-            hashlib.sha256(_canonical(envelope)).hexdigest(),_VERIFICATION_TAG)
+        evidence_digest = hashlib.sha256(_canonical(_capability_evidence_payload(evidence))).hexdigest()
+        return VerifiedCapabilityEvidence(
+            evidence, key_id, anchor.issuer, anchor.collector_id,
+            anchor.collector_version, anchor.tenant_id, anchor.device_id, nonce,
+            now.isoformat(timespec="seconds").replace("+00:00","Z"),
+            hashlib.sha256(_canonical(envelope)).hexdigest(),
+            evidence_digest, _VERIFICATION_TAG,
+        )
 
     def verify_many(self,envelopes,*,expected_tenant_id,expected_device_id,expected_platform,now_utc):
         if not isinstance(envelopes,(list,tuple)) or len(envelopes)>64: raise EvidenceTrustError("envelopes must be a list or tuple of at most 64 items")
