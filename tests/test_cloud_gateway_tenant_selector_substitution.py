@@ -111,6 +111,50 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
         self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
         self.assertFalse(event["details"]["resource_owner_verified"])
 
+    def test_foreign_job_events_ignore_forged_owner_and_scope_selectors(self):
+        path = (
+            "/api/jobs/" + self.foreign_job["id"] + "/events"
+            + "?tenant_id=" + self.other_tenant_id
+            + "&principal_id=" + self.other_principal_id
+            + "&owner_tenant_id=" + self.other_tenant_id
+            + "&worker_id=owned-worker"
+        )
+        child_reads = []
+        original = self.jobs.events_for_owner
+
+        def observe_child_read(*args, **kwargs):
+            child_reads.append((args, kwargs))
+            return original(*args, **kwargs)
+
+        self.jobs.events_for_owner = observe_child_read
+        request = Request(
+            self.base + path,
+            headers=self._forged_scope_headers("GET", path),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"],
+                "job not found",
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(child_reads, [])
+        self.assertEqual(self.jobs.get(self.foreign_job["id"])["state"], "queued")
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["actor_kind"], "principal")
+        self.assertEqual(event["actor_principal_id"], self.principal_id)
+        self.assertEqual(event["tenant_id"], self.tenant_id)
+        self.assertEqual(event["resource_kind"], "job")
+        self.assertEqual(event["resource_id"], self.foreign_job["id"])
+        self.assertEqual(event["action"], "jobs.read")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
 
 if __name__ == "__main__":
     unittest.main()
