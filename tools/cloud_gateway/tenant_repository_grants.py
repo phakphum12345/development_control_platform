@@ -65,6 +65,9 @@ def _timestamp(value: int, field: str) -> int:
 def _repository_name(value: str) -> str:
     if not isinstance(value, str) or not _REPOSITORY_RE.fullmatch(value):
         raise ValueError("repository must be a canonical owner/name identifier")
+    owner, name = value.split("/", 1)
+    if owner in {".", ".."} or name in {".", ".."}:
+        raise ValueError("repository owner and name cannot be path components")
     return value
 
 
