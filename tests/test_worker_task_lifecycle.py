@@ -321,5 +321,86 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertEqual(restored["cancel_requested_at"], self.tasks.get(self.task["task_id"])["cancel_requested_at"])
 
 
+    def test_all_task_mutations_fail_closed_when_audit_chain_is_tampered(self):
+        actions = (
+            "claim", "heartbeat", "transition", "checkpoint", "release",
+            "cancel", "acknowledge_cancel", "resume_unknown",
+        )
+        for action in actions:
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as temp:
+                jobs = JobStore(str(Path(temp) / "jobs.sqlite3"))
+                tasks = WorkerTaskStore(jobs)
+                task = tasks.enqueue(
+                    self.queue, repository="acme/dcp", source_sha="a" * 40
+                )[0]
+                task_id = task["task_id"]
+                claimed = None
+
+                if action in {
+                    "heartbeat", "transition", "checkpoint", "release",
+                    "acknowledge_cancel",
+                }:
+                    claimed = tasks.claim("planner-a")
+                if action == "acknowledge_cancel":
+                    requested = tasks.cancel(task_id, "operator")
+                    self.assertEqual(requested["state"], "CANCEL_REQUESTED")
+                if action == "resume_unknown":
+                    tasks.claim("planner-a")
+                    with jobs.db() as db:
+                        db.execute(
+                            "UPDATE automation_tasks SET lease_until=? WHERE task_id=?",
+                            ("2000-01-01T00:00:00+00:00", task_id),
+                        )
+                    recovered = tasks.recover_expired_leases()
+                    self.assertEqual(recovered[0]["state"], "UNKNOWN")
+
+                with jobs.db() as db:
+                    db.execute(
+                        "UPDATE automation_task_audit SET detail=? "
+                        "WHERE id=(SELECT MAX(id) FROM automation_task_audit)",
+                        ('{"tampered":true}',),
+                    )
+                    before = db.execute(
+                        "SELECT state,version FROM automation_tasks WHERE task_id=?",
+                        (task_id,),
+                    ).fetchone()
+
+                with self.assertRaises(WorkerTaskIntegrityError):
+                    if action == "claim":
+                        tasks.claim("planner-a")
+                    elif action == "heartbeat":
+                        tasks.heartbeat(task_id, "planner-a", claimed["lease_generation"])
+                    elif action == "transition":
+                        tasks.transition(
+                            task_id, "planner-a", claimed["lease_generation"],
+                            "PLANNING", expected_version=claimed["version"],
+                        )
+                    elif action == "checkpoint":
+                        tasks.checkpoint(
+                            task_id, "planner-a", claimed["lease_generation"], 1,
+                            {
+                                "version": 1, "step": "plan",
+                                "safe_to_resume": True, "data": {"issue": 42},
+                            },
+                        )
+                    elif action == "release":
+                        tasks.release(task_id, "planner-a", claimed["lease_generation"])
+                    elif action == "cancel":
+                        tasks.cancel(task_id, "operator")
+                    elif action == "acknowledge_cancel":
+                        tasks.acknowledge_cancel(
+                            task_id, "planner-a", claimed["lease_generation"]
+                        )
+                    elif action == "resume_unknown":
+                        tasks.resume_unknown(task_id, "operator")
+
+                with jobs.db() as db:
+                    after = db.execute(
+                        "SELECT state,version FROM automation_tasks WHERE task_id=?",
+                        (task_id,),
+                    ).fetchone()
+                self.assertEqual(tuple(after), tuple(before))
+
+
 if __name__ == "__main__":
     unittest.main()
