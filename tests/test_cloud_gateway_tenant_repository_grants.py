@@ -126,11 +126,11 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
     def test_explicit_grant_migration_is_validated_and_idempotent(self):
         db = self.connect()
         try:
-            self.assertIsNone(validate_tenant_repository_grant_schema(db))
+            self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
             self.assertEqual(
-                apply_tenant_repository_grant_migrations(db, now=NOW + 3), 1
+                apply_tenant_repository_grant_migrations(db, now=NOW + 3), 2
             )
-            self.assertIsNone(validate_tenant_repository_grant_schema(db))
+            self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
         finally:
             db.close()
 
@@ -402,6 +402,114 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             self.grant(repository_full_name="../repo")
         with self.assertRaises(ValueError):
             self.grant(actions=["jobs.submit", "terminal.execute"])
+
+
+
+    def test_reservation_completion_and_release_are_audited_with_the_verified_actor(self):
+        self.grant()
+        completed = self.reserve()
+        completed_row = self.store.finish_submission(
+            reservation_id=completed["reservation_id"],
+            now=NOW + 21,
+            completed=True,
+        )
+        self.assertEqual(completed_row["status"], "completed")
+        self.assertEqual(completed_row["reserved_by_principal_id"], PRINCIPAL)
+        self.assertEqual(completed_row["reserved_issuer"], ISSUER)
+        self.assertEqual(completed_row["reserved_audience"], AUDIENCE)
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["action"], "jobs.submit.reservation_finish")
+        self.assertEqual(event["decision"], "allow")
+        self.assertEqual(event["reason_code"], "reservation.completed")
+        self.assertEqual(event["actor_principal_id"], PRINCIPAL)
+
+        # A separately reserved request that is abandoned records a durable release.
+        released = self.reserve(now=NOW + 22)
+        released_row = self.store.finish_submission(
+            reservation_id=released["reservation_id"],
+            now=NOW + 23,
+            completed=False,
+        )
+        self.assertEqual(released_row["status"], "released")
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["action"], "jobs.submit.reservation_finish")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "reservation.released")
+        self.assertEqual(event["actor_principal_id"], PRINCIPAL)
+
+    def test_reservation_finish_audit_outage_rolls_back_completion_and_release(self):
+        self.grant()
+        reservation = self.reserve()
+        original = self.audit.append_decision
+        self.audit.append_decision = lambda **kwargs: (_ for _ in ()).throw(
+            AuthorizationAuditUnavailable("simulated reservation audit outage")
+        )
+        try:
+            with self.assertRaises(AuthorizationAuditUnavailable):
+                self.store.finish_submission(
+                    reservation_id=reservation["reservation_id"],
+                    now=NOW + 21,
+                    completed=True,
+                )
+        finally:
+            self.audit.append_decision = original
+
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT status,finished_at FROM tenant_repository_grant_reservations WHERE reservation_id=?",
+                (reservation["reservation_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "reserved")
+        self.assertIsNone(row["finished_at"])
+
+    def test_reservation_actor_provenance_and_version_fencing_survive_store_reconstruction(self):
+        grant = self.grant()
+        reservation = self.reserve()
+        reopened = TenantRepositoryGrantStore(self.connect, self.audit)
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT reserved_by_principal_id,reserved_issuer,reserved_audience,grant_version "
+                "FROM tenant_repository_grant_reservations WHERE reservation_id=?",
+                (reservation["reservation_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["reserved_by_principal_id"], PRINCIPAL)
+        self.assertEqual(row["reserved_issuer"], ISSUER)
+        self.assertEqual(row["reserved_audience"], AUDIENCE)
+        self.assertEqual(row["grant_version"], grant["grant_version"])
+
+        with self.assertRaises(TenantRepositoryGrantConflict):
+            reopened.revoke_repository(
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+                verified_audience=AUDIENCE,
+                tenant_id=TENANT,
+                grant_id=grant["grant_id"],
+                reason="tenant_admin_requested",
+                now=NOW + 22,
+            )
+        completed = reopened.finish_submission(
+            reservation_id=reservation["reservation_id"],
+            now=NOW + 23,
+            completed=True,
+        )
+        self.assertEqual(completed["status"], "completed")
+        revoked = reopened.revoke_repository(
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+            verified_audience=AUDIENCE,
+            tenant_id=TENANT,
+            grant_id=grant["grant_id"],
+            reason="tenant_admin_requested",
+            now=NOW + 24,
+        )
+        self.assertEqual(revoked["status"], "revoked")
+        self.assertEqual(revoked["grant_version"], grant["grant_version"] + 1)
 
 
 if __name__ == "__main__":
