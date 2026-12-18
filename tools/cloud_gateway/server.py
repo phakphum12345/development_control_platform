@@ -1423,6 +1423,18 @@ def make_handler(
             if path.startswith("/api/"):
                 identity = self.proxy_identity()
                 if not identity:
+                    if (path == "/api/github/repositories"
+                            or path.startswith("/api/github/repositories/")):
+                        if not self.record_artifact_authorization(
+                            None, resource_kind="github_repository_request",
+                            resource_id=None, decision="deny",
+                            reason_code="session.required",
+                            route_template="/api/github/repositories/{resource}",
+                            http_status=401, resource_owner_verified=False,
+                            action="github_repositories.read",
+                            capability="github_repositories.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if path == "/api/auth/session":
                     return self.send_json(200, {
