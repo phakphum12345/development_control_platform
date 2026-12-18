@@ -152,3 +152,10 @@ This append-only checkpoint supersedes older time-bounded register counts above 
 - Cloud provisioning remains OFF and Terminal templates/execution remain disabled until their dedicated platform isolation and host acceptance gates pass.
 - PASS, FAIL, SKIPPED, UNKNOWN and IN_PROGRESS remain distinct. A green hosted CI workflow is not target-host acceptance.
 
+
+
+### Follow-up correction — 2026-12-19, subsequent PR reconciliation
+
+- PR #364 was also superseded after main advanced to the #362 merge commit. Its full nine-file content was carried into clean PR #367, based directly on `cfda97f413deab9309460e801d462f8403fa078e`, one commit ahead and zero behind main. New exact-head CI is queued/running; the Issue #327-specific independent reviewer was requested on #367.
+- PR #365 remains the clean main-based continuation for Runner/Cloud Runner authorization audit; exact-head CI is still running.
+- The open documentation checkpoint is PR #366 itself. No PR #364 or #363 should be treated as active candidates.
