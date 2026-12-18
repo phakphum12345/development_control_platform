@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
-from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore
+from tools.cloud_gateway.authorization_audit_store import AuthorizationAuditStore, AuthorizationAuditUnavailable
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
 from tools.cloud_gateway.tenant_repository_grant_migrations import (
     TenantRepositoryGrantMigrationError,
