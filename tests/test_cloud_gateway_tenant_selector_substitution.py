@@ -13,6 +13,8 @@ from tests.test_cloud_gateway_proxy_authorization import ProxyReadAuthorizationT
 
 class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
     # Reuse only the existing test fixture methods, not its inherited test cases.
+    ISSUER = ProxyReadAuthorizationTests.ISSUER
+    AUDIENCE = ProxyReadAuthorizationTests.AUDIENCE
     setUp = ProxyReadAuthorizationTests.setUp
     tearDown = ProxyReadAuthorizationTests.tearDown
     headers = ProxyReadAuthorizationTests.headers
