@@ -124,3 +124,15 @@ The historical 2026-12-08 row above is superseded for runtime-test status by the
 - Runtime HTTP tests: `tests/test_cloud_gateway.py::HTTPTests` now covers unauthenticated 401; an existing runner 200 with the exact public field set; exclusion of provider IDs, registration/API tokens and secret fields; unknown ID 404; malformed extra path segment 400; and no create/terminate/state/audit mutation on GET (provider status read is distinguished).
 - Validation: this test file is present on `main@cfda97f413deab9309460e801d462f8403fa078e`. The post-merge `Validate Control Plane` workflow run `50372597096` completed SUCCESS; its validation job completed all steps successfully. The four post-merge workflows for that main commit completed 4/4 SUCCESS.
 - Classification: **IMPLEMENTED / TESTED on hosted CI**. This does not imply local Windows target-host acceptance or per-tenant authorization of the separate Dashboard/Proxy surfaces.
+
+
+## Current-main correction — OIDC POST /api/jobs authorization audit (2026-12-19)
+
+The earlier POST row is supplemented by the current implementation evidence in PR #365:
+
+- OIDC tenant submissions resolve the verified session tenant and apply the `jobs.submit` action check.
+- The route now appends a durable `jobs.submit` allow/deny authorization decision before calling `JobStore.create`.
+- Repository access and immutable commit verification are required; audit append failure returns 503 with no JobStore create.
+- The resulting job is created with `JobOwner.tenant(tenant_id, principal_id)` and actor/issuer/audience provenance in the JobStore event.
+
+**Not accepted yet:** `service.tenant_repository_authorizer` is not wired by `server.main`; it exists only as a guarded injection point and in tests. Consequently production OIDC job submission remains fail-closed until the canonical tenant-to-repository grant resolver and revocation/transaction acceptance are implemented. The platform GitHub App installation allowlist is not a tenant grant.
