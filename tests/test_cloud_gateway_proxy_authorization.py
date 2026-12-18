@@ -2653,6 +2653,60 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertFalse(denied["details"]["resource_owner_verified"])
 
 
+
+    def test_oidc_artifact_download_denies_when_membership_role_changes_before_open(self):
+        artifact_id = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+        payload = b"stale-role-must-not-open"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        self_outer = self
+
+        class RoleChangingArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+
+            def get(self, requested_id):
+                # The ingress assertion was issued under tenant_admin, then the
+                # canonical membership role is downgraded before the open boundary.
+                self_outer.tenant_role = "viewer"
+                return metadata, None
+
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+
+        fake = RoleChangingArtifacts()
+        self.service.artifact_store = fake
+        original_state = self.jobs.get(self.owned_job["id"])["state"]
+        path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + path, headers=self.headers("GET", path, "member"))
+
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"],
+                "authenticated dashboard session required",
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.open_calls, 0)
+        self.assertEqual(self.jobs.get(self.owned_job["id"])["state"], original_state)
+        denied = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(denied["actor_principal_id"], self.principal_id)
+        self.assertEqual(denied["tenant_id"], self.tenant_id)
+        self.assertEqual(denied["decision"], "deny")
+        self.assertEqual(
+            denied["reason_code"],
+            "session.revoked_or_membership_changed",
+        )
+        self.assertFalse(denied["details"]["resource_owner_verified"])
+
+
     def test_oidc_artifact_download_allows_owned_parent_job(self):
         artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
         class FakeArtifacts:
