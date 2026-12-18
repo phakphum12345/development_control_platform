@@ -676,6 +676,59 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.logs(job["id"]), [])
 
 
+    def test_runner_claim_is_platform_only_without_tenant_execution_grant(self):
+        tenant_owner = JobOwner.tenant(
+            "11111111-1111-4111-8111-111111111111",
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        )
+        tenant_job, _ = self.store.create(
+            self.payload, "tenant-runner-ungranted-01", owner=tenant_owner
+        )
+        platform_job, _ = self.create("platform-runner-job-0001")
+
+        claimed = self.store.claim("shared-runner")
+
+        self.assertEqual(claimed["id"], platform_job["id"])
+        self.assertEqual(self.store.get(platform_job["id"])["state"], "running")
+        self.assertEqual(self.store.get_for_owner(tenant_job["id"], tenant_owner)["state"], "queued")
+
+    def test_tenant_job_lease_mutations_fail_closed_without_execution_grant(self):
+        tenant_owner = JobOwner.tenant(
+            "22222222-2222-4222-8222-222222222222",
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        )
+        job, _ = self.store.create(
+            self.payload, "tenant-runner-write-deny-01", owner=tenant_owner
+        )
+        worker = "ungranted-runner"
+        generation = 1
+        with self.store.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='running',worker=?,lease_until=?,lease_generation=? WHERE id=?",
+                (worker, "2999-01-01T00:00:00+00:00", generation, job["id"]),
+            )
+
+        with self.assertRaises(JobConflict):
+            self.store.heartbeat(job["id"], worker, generation)
+        with self.assertRaises(JobConflict):
+            self.store.checkpoint(
+                job["id"], worker, generation, 1,
+                {"version": 1, "step": "test", "safe_to_resume": False, "data": {}},
+            )
+        with self.assertRaises(JobConflict):
+            self.store.append_log(job["id"], worker, generation, "must not be persisted")
+        with self.assertRaises(JobConflict):
+            self.store.finish(job["id"], worker, generation, "succeeded", {"unexpected": True})
+        with self.assertRaises(JobConflict):
+            with self.store.lease_guard(job["id"], worker, generation):
+                self.fail("tenant Runner lease guard must fail closed")
+
+        current = self.store.get_for_owner(job["id"], tenant_owner)
+        self.assertEqual(current["state"], "running")
+        self.assertEqual(current["worker"], worker)
+        self.assertEqual(current["lease_generation"], generation)
+        self.assertEqual(self.store.logs(job["id"]), [])
+
     def test_tenant_job_ownership_scopes_get_list_count_and_idempotency(self):
         tenant_a = "11111111-1111-4111-8111-111111111111"
         tenant_b = "22222222-2222-4222-8222-222222222222"
