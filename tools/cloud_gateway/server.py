@@ -57,6 +57,9 @@ from .terminal_authorization import TerminalAuthorizationError, issue_terminal_g
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
 from .authorization_audit_store import AuthorizationAuditStore
+from .tenant_repository_grants import TenantRepositoryGrantDenied
+from .tenant_repository_routes import handle_tenant_repository_grant_request
+
 
 
 class DisabledProvider:
@@ -636,6 +639,8 @@ def make_handler(
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if handle_tenant_repository_grant_request(self, path, service):
+                return
             if path == "/api/automation/tasks":
                 audit_fields = {
                     "resource_kind": "automation_task_collection",
@@ -1791,6 +1796,8 @@ def make_handler(
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if handle_tenant_repository_grant_request(self, path, service):
+                return
             if path == "/api/automation/tasks/plan":
                 audit_fields = {
                     "resource_kind": "automation_task_collection",
@@ -3216,6 +3223,8 @@ def make_handler(
 
         def do_DELETE(self):
             path = urlparse(self.path).path
+            if handle_tenant_repository_grant_request(self, path, service):
+                return
             preview_stop = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews/([0-9a-f-]{36})", path)
             if preview_stop:
                 identity = self.proxy_identity()
@@ -3513,6 +3522,8 @@ def main():
     database_path = os.getenv("DCP_GATEWAY_DATABASE", "dcp-gateway.sqlite3")
     edge_session_store = None
     authorization_audit_store = None
+    identity_connection_factory = None
+    tenant_repository_grant_store = None
     if identity_mode == "oidc":
         identity_database = os.getenv("DCP_IDENTITY_DATABASE", "").strip()
         environment_id = os.getenv("DCP_ENVIRONMENT_ID", "").strip()
@@ -3526,6 +3537,16 @@ def main():
             # Require the explicit offline audit migration; Gateway startup never
             # creates or migrates the configured identity database.
             authorization_audit_store = AuthorizationAuditStore(identity_connection_factory)
+            # The repository-grant extension is an explicit offline migration.
+            # An absent or invalid extension disables tenant repository grant
+            # routes and OIDC GitHub job submission; startup never migrates it.
+            try:
+                from .tenant_repository_grants import TenantRepositoryGrantStore
+                tenant_repository_grant_store = TenantRepositoryGrantStore(
+                    identity_connection_factory, authorization_audit_store
+                )
+            except Exception:
+                tenant_repository_grant_store = None
         except Exception as exc:
             raise SystemExit("OIDC Gateway requires an existing canonical identity database with migrated edge-session and authorization-audit schemas") from exc
     store = RunnerStore(database_path)
@@ -3537,9 +3558,11 @@ def main():
     if not isinstance(runner_tokens, dict):
         raise SystemExit("DCP_RUNNER_TOKENS must be a JSON object")
     github_app, runner_online_checker, runner_cleanup = build_github_app_runtime(settings)
+    repository_identity_resolver = None
     if github_app:
         repository_catalog = github_app.list_installation_repositories
         repository_authorizer = lambda repository: github_app.is_repository_accessible(repository, refresh=True)
+        repository_identity_resolver = github_app.resolve_repository_identity
         repository_ref_catalog = github_app.list_repository_refs
         repository_commit_resolver = github_app.resolve_repository_commit
         repository_project_inspector = github_app.inspect_repository_project
@@ -3594,6 +3617,8 @@ def main():
     service.job_store = jobs_store
     service.edge_session_store = edge_session_store
     service.authorization_audit_store = authorization_audit_store
+    service.tenant_repository_grant_store = tenant_repository_grant_store
+    service.repository_identity_resolver = repository_identity_resolver
     service.preview_manager = None
     workspace_root = os.getenv("DCP_RUNNER_WORKSPACE_ROOT", "").strip()
     if workspace_root:
