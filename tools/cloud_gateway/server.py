@@ -894,7 +894,23 @@ def make_handler(
                         try:
                             jobs.get_for_owner(job_id, tenant_owner)
                         except JobNotFound:
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/previews",
+                                http_status=404, resource_owner_verified=False,
+                                action="previews.read", capability="previews.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "preview not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/previews",
+                            http_status=None, resource_owner_verified=True,
+                            action="previews.read", capability="previews.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         previews = getattr(service, "preview_manager", None)
                         if not previews:
                             return self.send_json(404, {"error": "preview not found"})
@@ -912,7 +928,23 @@ def make_handler(
                         worker_id = (job.get("last_worker") or job.get("worker")) if job else None
                         previews = getattr(service, "preview_manager", None)
                         if not job or not previews or not worker_id:
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code="resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/previews/{runtime_id}",
+                                http_status=404, resource_owner_verified=False,
+                                action="previews.read", capability="previews.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "preview not found"})
+                        if not self.record_artifact_authorization(
+                            identity, resource_kind="job", resource_id=job_id,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs/{job_id}/previews/{runtime_id}",
+                            http_status=None, resource_owner_verified=True,
+                            action="previews.read", capability="previews.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         try:
                             if relative_path is None:
                                 return self.send_json(200, previews.status(runtime_id, job_id))
