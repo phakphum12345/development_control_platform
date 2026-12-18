@@ -104,8 +104,17 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
     def test_stale_lease_generation_is_fenced_after_reclaim(self):
         task = self.enqueue_one()
         first = self.tasks.claim("worker-old")
+        self.tasks.checkpoint(task["task_id"], "worker-old", first["lease_generation"], 1, {
+            "version": 1, "step": "queue-inspected", "safe_to_resume": True,
+            "data": {"issue": 42, "source_sha": self.source_sha},
+        })
         with self.jobs.db() as db:
             db.execute("UPDATE automation_tasks SET lease_until=? WHERE task_id=?",
+                       ("2000-01-01T00:00:00+00:00", task["task_id"]))
+        recovered = self.tasks.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "RETRY_WAIT")
+        with self.jobs.db() as db:
+            db.execute("UPDATE automation_tasks SET retry_after=? WHERE task_id=?",
                        ("2000-01-01T00:00:00+00:00", task["task_id"]))
         second = self.tasks.claim("worker-new")
         self.assertEqual(second["lease_generation"], first["lease_generation"] + 1)
