@@ -6,6 +6,16 @@
 ## 1. Required serialization guarantees
 
 - Membership revocation and protected tenant operations have a defined transaction/serialization point.
+
+### Artifact download revocation boundary
+
+For OIDC tenant artifact downloads, the session and canonical membership binding is re-read after artifact metadata and parent-job ownership have been resolved and immediately before the allow audit plus ArtifactStore.open(). This second read is the download authorization linearization point:
+
+- If the session is revoked, the membership/principal/tenant is inactive, or the canonical principal/tenant/membership/role binding changed before that read, the request is denied and the blob is not opened.
+- If revocation commits after that revalidation read, the already-authorized stream is treated as in flight and may finish; all subsequent requests must pass a fresh session/membership lookup.
+- If the canonical session store cannot be read or returns malformed data, the request fails closed and the blob is not opened.
+
+This boundary prevents a request whose authorization snapshot was valid at ingress but whose membership was revoked during metadata resolution from opening the artifact. It does not claim mid-stream cancellation after bytes have been opened; that remains an explicit separate stream-lifecycle policy.
 - Lease expiry/reassignment fences every write from older generations.
 - Idempotency records are tenant- and operation-scoped and bind to canonical request digest.
 - Job state transitions use atomic compare-and-set or equivalent transactional guards.
