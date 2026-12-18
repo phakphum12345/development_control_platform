@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/arps-strategy-evaluation.schema.json",
+  "title": "DCP ARPS Evidence-Based Strategy Evaluation",
+  "description": "Evidence-linked assessments for deterministic comparison. Evaluation is advisory and never grants approval or execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "task_id", "proposal_task_id", "assessor_type", "assessor_id", "assessments", "created_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
+    "proposal_task_id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
+    "assessor_type": { "enum": ["human_reviewer", "automated_check", "independent_model"] },
+    "assessor_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "assessments": {
+      "type": "array", "minItems": 1, "maxItems": 7,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["strategy_id", "dimensions", "blocking_findings"],
+        "properties": {
+          "strategy_id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_-]{1,31}$" },
+          "dimensions": {
+            "type": "object", "additionalProperties": false,
+            "required": ["goal_fit", "evidence_strength", "feasibility", "risk_control", "reversibility", "cost_efficiency", "compatibility", "security", "maintainability", "uncertainty_handling"],
+            "properties": {
+              "goal_fit": { "$ref": "#/$defs/score" },
+              "evidence_strength": { "$ref": "#/$defs/score" },
+              "feasibility": { "$ref": "#/$defs/score" },
+              "risk_control": { "$ref": "#/$defs/score" },
+              "reversibility": { "$ref": "#/$defs/score" },
+              "cost_efficiency": { "$ref": "#/$defs/score" },
+              "compatibility": { "$ref": "#/$defs/score" },
+              "security": { "$ref": "#/$defs/score" },
+              "maintainability": { "$ref": "#/$defs/score" },
+              "uncertainty_handling": { "$ref": "#/$defs/score" }
+            }
+          },
+          "blocking_findings": { "type": "array", "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }
+        }
+      }
+    },
+    "created_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "score": {
+      "type": "object", "additionalProperties": false,
+      "required": ["value", "rationale", "evidence_ids"],
+      "properties": {
+        "value": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "rationale": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "evidence_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "maxItems": 30, "items": { "type": "string" } }
+      }
+    }
+  }
+}
