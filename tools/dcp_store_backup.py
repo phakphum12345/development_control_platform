@@ -330,14 +330,19 @@ def restore_verified_backup(
         if backup_metadata.get(key) != backup_snapshot[key]:
             raise BackupSafetyError(f"backup manifest metadata mismatch: {key}")
 
-    destination_created = False
+    staging: Path | None = None
+    destination_published = False
     try:
-        fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        destination_created = True
+        # Build and verify in a private same-directory staging file. Hard-link
+        # publication is atomic and fails rather than overwriting a raced destination.
+        fd, staging_name = tempfile.mkstemp(
+            prefix=".dcp-restore-", suffix=".sqlite3", dir=destination.parent
+        )
+        staging = Path(staging_name)
         os.close(fd)
-        _online_backup(backup, destination)
+        _online_backup(backup, staging)
 
-        restored_snapshot = _sqlite_snapshot(destination)
+        restored_snapshot = _sqlite_snapshot(staging)
         if restored_snapshot["integrity_check"] != ["ok"]:
             raise BackupSafetyError("restored database integrity_check did not return exactly ok")
         if restored_snapshot["foreign_key_violations"] != 0:
@@ -345,6 +350,11 @@ def restore_verified_backup(
         for key in ("user_version", "schema_version", "table_names", "row_counts"):
             if restored_snapshot[key] != backup_snapshot[key]:
                 raise BackupSafetyError(f"restored database mismatch: {key}")
+
+        os.link(staging, destination)
+        destination_published = True
+        staging.unlink()
+        staging = None
 
         return {
             "status": "RESTORED_VERIFIED",
@@ -364,7 +374,12 @@ def restore_verified_backup(
             },
         }
     except BaseException:
-        if destination_created:
+        if staging is not None:
+            try:
+                staging.unlink()
+            except OSError:
+                pass
+        if destination_published:
             try:
                 destination.unlink()
             except OSError:
