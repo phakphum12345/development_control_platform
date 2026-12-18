@@ -396,5 +396,27 @@ class DCPStoreBackupTests(unittest.TestCase):
             self.assertFalse(result["source_backup_modified"])
 
 
+    def test_restore_publication_race_never_overwrites_new_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "raced-destination.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+            original_link = os.link
+
+            def race_destination(staging, target):
+                target.write_bytes(b"created-by-concurrent-owner")
+                return original_link(staging, target)
+
+            with patch("tools.dcp_store_backup.os.link", side_effect=race_destination):
+                with self.assertRaises(FileExistsError):
+                    restore_verified_backup(backup, destination)
+
+            self.assertEqual(destination.read_bytes(), b"created-by-concurrent-owner")
+            self.assertEqual(list(root.glob(".dcp-restore-*.sqlite3")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
