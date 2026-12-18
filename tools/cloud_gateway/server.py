@@ -648,6 +648,10 @@ def make_handler(
             )
             if not collection and not item:
                 return False
+
+            def respond(status, payload):
+                self.send_json(status, payload)
+                return True
             if self.command not in {"GET", "POST", "DELETE"}:
                 self.send_response(405)
                 self.send_header("Allow", "GET, POST, DELETE")
@@ -755,7 +759,7 @@ def make_handler(
                         tenant_id=identity["tenant_id"],
                         now=now,
                     )
-                    return self.send_json(200, {"grants": grants})
+                    return respond(200, {"grants": grants})
 
                 if self.command == "POST":
                     payload = self.body()
@@ -814,7 +818,7 @@ def make_handler(
                         now=now,
                         expires_at=payload.get("expires_at"),
                     )
-                    return self.send_json(201, {"grant": grant})
+                    return respond(201, {"grant": grant})
 
                 revoked = grant_store.revoke_repository(
                     verified_issuer=identity["issuer"],
@@ -825,17 +829,17 @@ def make_handler(
                     reason="tenant_admin_requested",
                     now=now,
                 )
-                return self.send_json(200, {"grant": revoked})
+                return respond(200, {"grant": revoked})
             except TenantRepositoryGrantDenied:
-                return self.send_json(404, {"error": "not found"})
+                return respond(404, {"error": "not found"})
             except TenantRepositoryGrantConflict:
-                return self.send_json(409, {"error": "repository grant is in use"})
+                return respond(409, {"error": "repository grant is in use"})
             except TenantRepositoryGrantError:
-                return self.send_json(503, {"error": "tenant repository authorization unavailable"})
+                return respond(503, {"error": "tenant repository authorization unavailable"})
             except (TypeError, ValueError, KeyError):
-                return self.send_json(400, {"error": "invalid repository grant request"})
+                return respond(400, {"error": "invalid repository grant request"})
             except Exception:
-                return self.send_json(503, {"error": "tenant repository grant operation unavailable"})
+                return respond(503, {"error": "tenant repository grant operation unavailable"})
 
         def do_GET(self):
             path = urlparse(self.path).path
