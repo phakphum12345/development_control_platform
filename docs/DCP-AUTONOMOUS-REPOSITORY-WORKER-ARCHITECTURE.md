@@ -298,6 +298,7 @@ The current implementation extends only the durable planning-task state machine 
 - Expired leases are reconciled before a new claim. A verified checkpoint explicitly marked `safe_to_resume=true` may be retried after a deterministic bounded delay. If checkpoint evidence is absent or invalid, the task enters `UNKNOWN`; it is not automatically replayed. An operator must explicitly record `resume_unknown(task_id, actor)`, subject to remaining attempt budget.
 - Cancellation of an unclaimed/retry-wait/unknown task is terminal `CANCELLED`. Cancellation of an active task becomes `CANCEL_REQUESTED`; only the current worker and fencing generation may acknowledge it. Expiry of that lease finalizes cancellation. Repeated cancellation requests are idempotent.
 - All state and event records remain in the existing JobStore database. Additive migrations preserve existing rows. The new retry/recovery tests cover bounded exhaustion, safe and unsafe checkpoint recovery, cancellation races, stale fencing tokens and restart persistence.
+- Event-created tasks retain the verified origin delivery ID and actor. A hash-chained task audit journal binds each task/lease generation and lifecycle event to origin actor, policy version and source SHA; chain verification fails closed on tampering.
 
 Threat controls retained:
 - Issue text, comments, artifacts and repository files remain untrusted data and cannot change the attempt budget, retry policy, tool permissions or execution authority.
