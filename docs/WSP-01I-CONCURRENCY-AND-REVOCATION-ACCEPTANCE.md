@@ -27,6 +27,12 @@
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
+## Current-main idempotency race test slice — 2026-12-19
+
+The current implementation uses a tenant-scoped idempotency namespace in JobStore. The concurrent regression test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenants at the same barrier with the same caller-supplied idempotency key but different repository/source payloads. Both tenants must create distinct jobs; each owner-scoped lookup must return only its own request payload and job ID. A second same-tenant two-thread replay proves exactly one create and one idempotent replay return the same job ID without an additional row.
+
+This test proves the JobStore namespace/transaction behavior in a disposable SQLite database. It does not by itself prove all Gateway/API idempotency paths, revocation interaction, or cross-store idempotency.
+
 ## 3. Test method
 
 Use deterministic barriers/latches and independent database connections/processes where practical. Avoid sleep-only tests. Force interleavings around membership lookup, resource read, transaction begin/commit, lease compare-and-set, artifact finalization and audit write. Repeat high-contention tests and preserve failing seeds.
