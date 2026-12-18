@@ -170,7 +170,7 @@ ARPS-2 is being added as a separate proposal-only layer:
 - `tools/arps/strategy_proposal.py`
 - `tests/test_arps_strategy_proposal.py`
 
-The validator binds each proposal to the exact task ID, validates evidence references, requires every required acceptance criterion to remain covered, and requires every immutable constraint to be preserved. Candidate strategies must have distinct approach types when multiple strategies are proposed. The module validates proposals only; it does not rank, approve, execute, or grant authority.
+The validator binds each proposal to the exact task ID and canonical SHA-256 digest of the complete Task Contract, validates evidence references, requires every required acceptance criterion to remain covered, and requires every immutable constraint to be preserved. A proposal cannot be silently revalidated against a changed goal, source identity, evidence set or constraint set while reusing the same task ID. Candidate strategies must have distinct approach types when multiple strategies are proposed. The module validates proposals only; it does not rank, approve, execute, or grant authority.
 
 PR #207 was reconciled onto current main on 2026-12-18 without force-push. The branch was updated with a merge commit whose tree preserves current main and only the three ARPS-2 files not already present. Stale workflow, dashboard and worker-document copies from the old stacked base were intentionally discarded in favor of current main. The PR now targets main directly; exact-head CI and a fresh review are pending.
 
