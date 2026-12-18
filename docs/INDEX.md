@@ -77,8 +77,8 @@
 - [Security Readiness Audit 2026-11-08](security-readiness-audit-2026-11-08.md)
 
 ## Gateway, identity and cloud runners
-- [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC header/query selector attempts against tenant job list and foreign-job logs.
 - [WSP-03 Tenant-Scoped Job Event Reads](DCP-WSP03-TENANT-JOB-EVENT-READS.md) — scoped parent lookup, actor audit and non-disclosing denial for OIDC job event history.
+- [WSP-04 Tenant-Scoped Artifact Download Acceptance](DCP-WSP04-TENANT-ARTIFACT-DOWNLOAD-ACCEPTANCE.md) — OIDC parent-job ownership for artifact GET/HEAD/Range and audit-before-open tests.
 - [WSP-01C.5 Database-Backed Tenant Authorization](DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md) — fresh membership checks in the caller's protected-resource transaction; no routes wired.
 - [WSP-01D Resource Ownership Inventory and Tenant-Scoped Storage Migration](WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md) — source-backed inventory, staged fail-closed migration plan and cross-tenant acceptance matrix; design only, not runtime enforcement.
 - [WSP-01E Tenant-Scoped Storage Migration Runbook](WSP-01E-TENANT-STORAGE-MIGRATION-RUNBOOK.md) — additive migration, quarantine, integrity and restore plan; no live migration authorized.
@@ -237,3 +237,4 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
 
 - [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
+- [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC header/query selector attempts against tenant job list and foreign-job logs.
