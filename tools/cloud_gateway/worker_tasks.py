@@ -521,11 +521,15 @@ class WorkerTaskStore:
                     )).isoformat()
                 else:
                     next_state, dead_lettered_at = "DEAD_LETTER", now
+            clear_lease = next_state != "PLANNING"
             db.execute(
                 """UPDATE automation_tasks SET state=?,retry_after=?,last_error_code=?,
-                       dead_lettered_at=?,worker=NULL,lease_until=NULL,
+                       dead_lettered_at=?,
+                       worker=CASE WHEN ? THEN NULL ELSE worker END,
+                       lease_until=CASE WHEN ? THEN NULL ELSE lease_until END,
                        version=version+1,updated_at=? WHERE task_id=? AND version=?""",
-                (next_state, retry_after, error_code, dead_lettered_at, now, task_id, expected_version),
+                (next_state, retry_after, error_code, dead_lettered_at,
+                 clear_lease, clear_lease, now, task_id, expected_version),
             )
             self._event(db, task_id, next_state.lower(), {
                 "worker": worker, "lease_generation": lease_generation,
