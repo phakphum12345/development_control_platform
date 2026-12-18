@@ -114,9 +114,9 @@ class OIDCTenantSelectorSubstitutionTests(unittest.TestCase):
     def test_foreign_job_events_ignore_forged_owner_and_scope_selectors(self):
         path = (
             "/api/jobs/" + self.foreign_job["id"] + "/events"
-            + "?tenant_id=" + self.tenant_id
-            + "&principal_id=" + self.principal_id
-            + "&owner_tenant_id=" + self.tenant_id
+            + "?tenant_id=" + self.other_tenant_id
+            + "&principal_id=" + self.other_principal_id
+            + "&owner_tenant_id=" + self.other_tenant_id
             + "&worker_id=owned-worker"
         )
         child_reads = []
