@@ -46,3 +46,15 @@ The remaining protected route families still need audit integration. Follow-up W
 6. keep business writes and audit in one transaction where they share a database; otherwise use a documented outbox/reconciliation contract before accepting high-risk mutations.
 
 This slice does not complete WSP-03 and does not prove atomicity across JobStore, ArtifactStore, RunnerStore, or other independent databases. #235/#236 still own adversarial and revocation/concurrency acceptance.
+
+
+## OIDC tenant job-submission decision audit (PR #365)
+
+The OIDC `POST /api/jobs` tenant path now records a durable `jobs.submit` authorization decision before the JobStore mutation:
+
+- Denials are audited for insufficient tenant capability, unsupported source type, unavailable/negative tenant repository authorization, unavailable/failed immutable-commit verification and unresolved repository revision.
+- A successful authorization decision is appended after membership/capability, tenant repository callback and immutable commit checks, but before `JobStore.create`.
+- If the authorization audit ledger cannot append, the route returns 503 and does not call `JobStore.create`.
+- The audit uses the verified issuer/audience/principal/tenant context; the event is a `job_submission` decision and does not claim a persisted resource owner before the JobStore write. The JobStore event separately records the verified tenant owner and actor provenance.
+
+**Important remaining blocker:** the production `server.main` composition currently does not assign `service.tenant_repository_authorizer`; repository search finds the callback only at the guarded route and in tests. Therefore production OIDC job submission remains fail-closed with 503 until a canonical tenant-to-repository grant resolver and its explicit grant/revoke lifecycle are implemented and verified. The GitHub App installation allowlist is a platform grant and must not be treated as tenant repository ownership. Do not activate or bypass this gate.

@@ -1430,6 +1430,238 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(len(denied), 3)
         self.assertTrue(all(event["details"]["capability"] == "cloud_runners.read" for event in denied))
 
+    def test_oidc_runner_drain_and_enable_audit_before_registry_mutation(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+
+        class FakeRunnerRegistry:
+            def drain(inner_self, worker_id):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "runner_registry.drain")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append(("drain", worker_id))
+                return {"worker_id": worker_id, "state": "draining"}
+
+            def enable(inner_self, worker_id):
+                event = self_outer.service.authorization_audit_store.events[-1]
+                self_outer.assertEqual(event["action"], "runner_registry.enable")
+                self_outer.assertEqual(event["decision"], "allow")
+                calls.append(("enable", worker_id))
+                return {"worker_id": worker_id, "state": "enabled"}
+
+        self.service.runner_registry = FakeRunnerRegistry()
+        for operation in ("drain", "enable"):
+            path = "/api/runners/worker-123/" + operation
+            request = Request(
+                self.base + path, data=b"{}", method="POST",
+                headers={**self.headers("POST", path, "owner", include_csrf=True),
+                         "Content-Type": "application/json"},
+            )
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read())["runner"]["worker_id"], "worker-123")
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["resource_kind"], "runner_registry_entry")
+            self.assertEqual(event["resource_id"], "worker-123")
+            self.assertEqual(event["action"], "runner_registry." + operation)
+            self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [("drain", "worker-123"), ("enable", "worker-123")])
+
+
+    def test_oidc_runner_registry_write_denial_and_audit_outage_fail_closed(self):
+        self.service.runner_registry = type(
+            "FakeRunnerRegistry", (),
+            {"drain": lambda inner_self, worker_id: self.fail("runner registry mutated without audit")}
+        )()
+        path = "/api/runners/worker-123/drain"
+        self.edge_sessions.platform_role = "member"
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "member", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "runner_registry.drain")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        request = Request(
+            self.base + path, data=b"{}", method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+
+
+    def test_oidc_cloud_runner_create_audit_precedes_provider_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+        class FakeGateStore:
+            def status(inner_self, readiness):
+                return {"cloud_provisioning": {"effective_enabled": True}}
+        self.service.infrastructure_gate_store = FakeGateStore()
+        handler = self.server.RequestHandlerClass
+        handler.control_status = lambda inner_self: {
+            "provisioning_enabled": True,
+            "owner_approved": True,
+            "providers": {"linux": {"ready": True}},
+            "provider_budget_gates": {"linux": "PASS"},
+            "circuit_breaker_tripped": False,
+        }
+        def create(payload, idempotency_key):
+            event = self_outer.service.authorization_audit_store.events[-1]
+            self_outer.assertEqual(event["action"], "cloud_runners.create")
+            self_outer.assertEqual(event["decision"], "allow")
+            calls.append((payload, idempotency_key))
+            return {"id": "runner-created"}, True
+        self.service.create = create
+        path = "/api/cloud-runners"
+        request = Request(
+            self.base + path, data=b'{"target_os":"linux"}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json", "Idempotency-Key": "cloud-runner-audit-01"},
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 202)
+            self.assertEqual(json.loads(response.read())["id"], "runner-created")
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "cloud_runner_collection")
+        self.assertEqual(event["resource_id"], "new")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(len(calls), 1)
+
+
+    def test_oidc_cloud_runner_create_gate_denial_and_audit_outage_prevent_provider_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self.service.create = lambda *args: calls.append(args) or ({"id": "unexpected"}, True)
+        handler = self.server.RequestHandlerClass
+        handler.control_status = lambda inner_self: {
+            "provisioning_enabled": False,
+            "owner_approved": False,
+            "providers": {"linux": {"ready": False}},
+            "provider_budget_gates": {"linux": "UNKNOWN"},
+            "circuit_breaker_tripped": False,
+        }
+        path = "/api/cloud-runners"
+        request = Request(
+            self.base + path, data=b'{"target_os":"linux"}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "cloud_runners.create")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "provisioning.gate_not_ready")
+        self.assertEqual(calls, [])
+
+        self.service.authorization_audit_store.fail_writes = True
+        handler.control_status = lambda inner_self: {
+            "provisioning_enabled": True,
+            "owner_approved": True,
+            "providers": {"linux": {"ready": True}},
+            "provider_budget_gates": {"linux": "PASS"},
+            "circuit_breaker_tripped": False,
+        }
+        self.service.infrastructure_gate_store = type(
+            "GateStore", (), {"status": lambda inner_self, readiness: {"cloud_provisioning": {"effective_enabled": True}}}
+        )()
+        request = Request(
+            self.base + path, data=b'{"target_os":"linux"}', method="POST",
+            headers={**self.headers("POST", path, "owner", include_csrf=True),
+                     "Content-Type": "application/json"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
+
+    def test_oidc_cloud_runner_termination_audit_precedes_service_call(self):
+        self.edge_sessions.platform_role = "owner"
+        calls = []
+        self_outer = self
+        def terminate(runner_id):
+            event = self_outer.service.authorization_audit_store.events[-1]
+            self_outer.assertEqual(event["action"], "cloud_runners.terminate")
+            self_outer.assertEqual(event["decision"], "allow")
+            calls.append(runner_id)
+            return {"id": runner_id, "terminated": True}
+        self.service.terminate = terminate
+        path = "/api/cloud-runners/runner-123"
+        request = Request(
+            self.base + path, method="DELETE",
+            headers=self.headers("DELETE", path, "owner", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertTrue(json.loads(response.read())["terminated"])
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "cloud_runner")
+        self.assertEqual(event["resource_id"], "runner-123")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, ["runner-123"])
+
+
+    def test_oidc_cloud_runner_termination_denials_and_audit_outage_fail_closed(self):
+        self.edge_sessions.platform_role = "member"
+        calls = []
+        self.service.terminate = lambda runner_id: calls.append(runner_id) or {}
+        path = "/api/cloud-runners/runner-123"
+        request = Request(
+            self.base + path, method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 403)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["action"], "cloud_runners.terminate")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "role.insufficient")
+        self.assertEqual(calls, [])
+
+        self.edge_sessions.platform_role = "owner"
+        self.service.authorization_audit_store.fail_writes = True
+        request = Request(
+            self.base + path, method="DELETE",
+            headers=self.headers("DELETE", path, "owner", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+
     def test_cloud_runner_inventory_audit_precedes_service_read(self):
         self.edge_sessions.platform_role = "owner"
         calls = []
@@ -1731,6 +1963,115 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(detail["audience"], self.AUDIENCE)
         self.assertEqual(detail["action"], "jobs.submit")
         self.assertRegex(detail["correlation_id"], r"^[0-9a-f-]{36}$")
+
+    def test_oidc_job_submission_audits_allow_before_job_store_mutation(self):
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "a" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def audited_create(*args, **kwargs):
+            events = self.service.authorization_audit_store.events
+            self.assertTrue(events)
+            event = events[-1]
+            self.assertEqual(event["resource_kind"], "job_submission")
+            self.assertEqual(event["action"], "jobs.submit")
+            self.assertEqual(event["details"]["capability"], "jobs.submit")
+            self.assertEqual(event["decision"], "allow")
+            self.assertEqual(event["reason_code"], "capability.granted")
+            self.assertEqual(event["route_template"], "/api/jobs")
+            self.assertEqual(event["tenant_id"], self.tenant_id)
+            self.assertFalse(event["details"]["resource_owner_verified"])
+            calls.append(event)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = audited_create
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-allow-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 202)
+            result = json.loads(response.read())
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.jobs.get(result["id"])["tenant_id"], self.tenant_id)
+
+    def test_oidc_job_submission_denial_is_audited_before_no_job_write(self):
+        self.service.tenant_repository_authorizer = lambda identity, repository: False
+        path = "/api/jobs"
+        payload = {
+            "repository": "other/private",
+            "commit_sha": "b" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def counted_create(*args, **kwargs):
+            calls.append(True)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = counted_create
+        before = len(self.jobs.list_recent())
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-deny-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        event = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(event["resource_kind"], "job_submission")
+        self.assertEqual(event["action"], "jobs.submit")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "repository.not_authorized")
+        self.assertEqual(event["details"]["http_status"], 404)
+        self.assertFalse(event["details"]["resource_owner_verified"])
+        self.assertEqual(calls, [])
+        self.assertEqual(len(self.jobs.list_recent()), before)
+
+    def test_oidc_job_submission_audit_outage_fails_closed_before_job_write(self):
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "c" * 40,
+            "target": "test",
+        }
+        original_create = self.jobs.create
+        calls = []
+
+        def counted_create(*args, **kwargs):
+            calls.append(True)
+            return original_create(*args, **kwargs)
+
+        self.jobs.create = counted_create
+        self.service.authorization_audit_store.fail_writes = True
+        before = len(self.jobs.list_recent())
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-audit-outage-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(calls, [])
+        self.assertEqual(len(self.jobs.list_recent()), before)
 
     def test_oidc_job_submission_replay_is_idempotent_within_tenant(self):
         path = "/api/jobs"
