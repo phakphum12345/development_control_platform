@@ -366,5 +366,34 @@ class DCPStoreBackupTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
+    def test_cli_restores_verified_backup_to_new_location(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from tools.dcp_store_backup import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.sqlite3"
+            backup = root / "backup.sqlite3"
+            destination = root / "restored.sqlite3"
+            self._create_source(source)
+            create_verified_backup(source, backup)
+
+            output = StringIO()
+            with redirect_stdout(output):
+                status = main([
+                    "--restore-from", str(backup),
+                    "--destination", str(destination),
+                ])
+
+            self.assertEqual(status, 0)
+            self.assertTrue(destination.is_file())
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["status"], "RESTORED_VERIFIED")
+            self.assertEqual(result["backup_path"], str(backup))
+            self.assertEqual(result["destination_path"], str(destination))
+            self.assertFalse(result["source_backup_modified"])
+
+
 if __name__ == "__main__":
     unittest.main()
