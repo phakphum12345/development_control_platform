@@ -435,3 +435,15 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - Preserved the RCEP checkpoint now present on current main and appended the 2026-11-30 master product specification checkpoint from its original work branch.
 - The master specification audit baseline remains historically pinned to `911ce6147e7c08a6e782bbb85ee8a90e91a99051`; current main subsequently advanced to `249560f1b8a63c1c7f50609149898453afe43eb5` through the RCEP documentation merge.
 - This reconciliation updates documentation ancestry only. It does not claim the product specification or capability catalog has been independently reviewed or accepted.
+
+
+## 2026-12-18 — Governance correction: remove unrequested independent-approval gate
+
+- **Correction:** Fresh Independent Review / H3 approval was introduced into the execution guidance by the assistant; the user did not request this additional merge gate. It must not be treated as a universal DCP merge prerequisite.
+- The historical statements above that say every PR needs an independent approval, a fresh review, or an H3 reviewer gate are superseded by this correction. They remain in the dated history only as records of what was previously reported; they are not active policy.
+- The effective GitHub ruleset observed for this repository, `protect-main-required-ci`, has `required_approving_review_count: 0`. Therefore, absence of an independent reviewer/approval is not by itself a merge blocker under that ruleset.
+- Merge checks remain: exact base/head SHA and dependency ancestry; mergeability; all effective required checks successful on the exact head; actionable review threads resolved; scope/security audit complete; and no applicable explicit policy/branch-protection approval requirement.
+- User has granted standing authorization to merge routine PRs once these actual gates pass and continue to the next dependency-ordered task. Do not ask for a separate merge confirmation each time.
+- AI must never self-approve or fabricate a human review. If an actual repository rule requires approval and no authorized reviewer can provide it, report that specific blocker; do not invent a new approval gate.
+- This correction changes process documentation only. It does not weaken required CI, branch protection, security checks, target-host acceptance, production safety boundaries, or explicit authorization requirements for sensitive operations.
+- Corrective documentation branch: `docs/remove-unrequested-independent-merge-gate-20261218`. The policy update must merge through the normal PR/CI path; no direct main edit was made.

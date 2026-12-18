@@ -63,4 +63,4 @@ The exact-head #267 workflow artifact from run `47770383234` reports 38 open Iss
 3. Add authenticated Owner-only, same-origin/CSRF-protected server dispatch that fetches trusted planner artifacts itself; never accept queue JSON from the browser.
 4. Add Dashboard read/status and explicit dry-run controls with auditable state.
 5. Keep Play visibly in dry-run/planning mode until the server dispatch endpoint and negative authorization tests pass.
-6. Separate approval for any write-capable branch authoring; human review and H3 remain mandatory for merge.
+6. Separate explicit Owner authorization for any write-capable branch authoring. Merge follows the repository's effective branch-protection rules and the central DCP-CEEP Merge Safety Gate; do not impose a universal Fresh Independent Review or H3 approval requirement. A reviewer approval is required only when the effective repository rules or a specific, documented Work Package policy requires it.
