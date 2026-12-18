@@ -19,6 +19,10 @@ class WorkerTaskPolicyError(ValueError):
     """Raised when an automation task violates its fail-closed policy."""
 
 
+class WorkerTaskIntegrityError(RuntimeError):
+    """Raised when the durable task audit hash chain fails verification."""
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -83,6 +87,9 @@ class WorkerTaskStore:
                     cancel_requested_at TEXT,
                     last_error_code TEXT,
                     dead_lettered_at TEXT,
+                    origin_delivery_id TEXT,
+                    origin_actor_id INTEGER,
+                    origin_actor_login TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -95,6 +102,21 @@ class WorkerTaskStore:
                     detail TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS automation_task_audit (
+                    id INTEGER PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    detail TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    origin_delivery_id TEXT,
+                    origin_actor_id INTEGER,
+                    origin_actor_login TEXT,
+                    policy_version TEXT NOT NULL,
+                    source_sha TEXT NOT NULL,
+                    lease_generation INTEGER NOT NULL,
+                    prev_hash TEXT NOT NULL,
+                    event_hash TEXT NOT NULL
+                );
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
             migrations = {
@@ -105,6 +127,9 @@ class WorkerTaskStore:
                 "cancel_requested_at": "TEXT",
                 "last_error_code": "TEXT",
                 "dead_lettered_at": "TEXT",
+                "origin_delivery_id": "TEXT",
+                "origin_actor_id": "INTEGER",
+                "origin_actor_login": "TEXT",
             }
             for name, definition in migrations.items():
                 if name not in columns:
@@ -137,10 +162,63 @@ class WorkerTaskStore:
         return item
 
     @staticmethod
+    def _verify_audit_chain(db):
+        previous = "0" * 64
+        rows = db.execute("SELECT * FROM automation_task_audit ORDER BY id").fetchall()
+        for row in rows:
+            material = {
+                "id": row["id"], "task_id": row["task_id"], "event": row["event"],
+                "detail": row["detail"], "created_at": row["created_at"],
+                "origin_delivery_id": row["origin_delivery_id"],
+                "origin_actor_id": row["origin_actor_id"],
+                "origin_actor_login": row["origin_actor_login"],
+                "policy_version": row["policy_version"], "source_sha": row["source_sha"],
+                "lease_generation": row["lease_generation"], "prev_hash": row["prev_hash"],
+            }
+            expected = hashlib.sha256(_canonical(material).encode("utf-8")).hexdigest()
+            if row["prev_hash"] != previous or row["event_hash"] != expected:
+                raise WorkerTaskIntegrityError("worker task audit hash chain is invalid")
+            previous = row["event_hash"]
+
+    @staticmethod
     def _event(db, task_id, event, detail=None):
+        encoded = _canonical(detail or {})
+        created = _now().isoformat()
         db.execute(
             "INSERT INTO automation_task_events(task_id,event,detail,created_at) VALUES(?,?,?,?)",
-            (task_id, event, _canonical(detail or {}), _now().isoformat()),
+            (task_id, event, encoded, created),
+        )
+        WorkerTaskStore._verify_audit_chain(db)
+        task = db.execute(
+            """SELECT origin_delivery_id,origin_actor_id,origin_actor_login,
+                      policy_version,source_sha,lease_generation
+               FROM automation_tasks WHERE task_id=?""",
+            (task_id,),
+        ).fetchone()
+        if task is None:
+            raise WorkerTaskIntegrityError("task provenance is missing for audit append")
+        last = db.execute(
+            "SELECT event_hash FROM automation_task_audit ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        previous = last["event_hash"] if last else "0" * 64
+        audit_id = db.execute("SELECT COALESCE(MAX(id),0)+1 FROM automation_task_audit").fetchone()[0]
+        material = {
+            "id": audit_id, "task_id": task_id, "event": event, "detail": encoded,
+            "created_at": created, "origin_delivery_id": task["origin_delivery_id"],
+            "origin_actor_id": task["origin_actor_id"],
+            "origin_actor_login": task["origin_actor_login"],
+            "policy_version": task["policy_version"], "source_sha": task["source_sha"],
+            "lease_generation": task["lease_generation"], "prev_hash": previous,
+        }
+        digest = hashlib.sha256(_canonical(material).encode("utf-8")).hexdigest()
+        db.execute(
+            """INSERT INTO automation_task_audit(
+                id,task_id,event,detail,created_at,origin_delivery_id,origin_actor_id,
+                origin_actor_login,policy_version,source_sha,lease_generation,prev_hash,event_hash
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (audit_id, task_id, event, encoded, created, task["origin_delivery_id"],
+             task["origin_actor_id"], task["origin_actor_login"], task["policy_version"],
+             task["source_sha"], task["lease_generation"], previous, digest),
         )
 
     def enqueue(self, queue: dict[str, Any], *, repository: str,
