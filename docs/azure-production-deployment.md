@@ -87,6 +87,12 @@ Gateway configuration must be injected from the deployment secret integration, n
 
 Do not set provisioning to true simply because the service starts. The Azure runtime composition is opt-in and the Orka provider remains disabled. Provider readiness still depends on live ARM/Firewall verification, the current GitHub Actions FQDN catalog, live budget data, GitHub App identity and runner-online checks. No VM is created by provider composition or by the read-only preflight.
 
+### OIDC authorization-audit schema prerequisite
+
+OIDC Gateway builds that include authorization-audit enforcement require the canonical identity database referenced by `DCP_IDENTITY_DATABASE` to have the explicit `authorization_audit_events` schema migration applied before startup. Gateway startup verifies the schema and hash chain but never applies a migration automatically; it fails closed if the schema is missing or invalid.
+
+This is an explicit additive operational change, not a deployment-time convenience. Before enabling the OIDC build, an operator must verify the target database, take a tested backup, obtain normal change authorization, and call `apply_authorization_audit_migrations(connection, now=...)` with a caller-owned connection returned by `open_identity_database(DCP_IDENTITY_DATABASE)`. CI uses disposable databases only. Never bypass the startup gate or run the migration without the approved backup/change process.
+
 ## 5. Deployment sequence and release gates
 
 ### Gate A — account and cost preflight

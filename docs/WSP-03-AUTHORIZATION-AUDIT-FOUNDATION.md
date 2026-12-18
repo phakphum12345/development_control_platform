@@ -16,7 +16,9 @@ Events are sequential and SHA-256 hash chained. SQLite triggers reject applicati
 
 ## Migration and activation boundary
 
-apply_authorization_audit_migrations(connection, now=...) is an explicit offline operation over a caller-owned connection to an already-existing, validated canonical identity DB. It does not open a path, create a database, run at startup, or mutate any configured host database. Gateway integration must require an already-migrated audit schema and fail startup closed when missing. Do not run the migration against a production or user database as part of CI.
+apply_authorization_audit_migrations(connection, now=...) is an explicit offline operation over a caller-owned connection to an already-existing, validated canonical identity DB. It does not open a path, create a database, run at startup, or mutate any configured host database. OIDC Gateway startup validates the already-migrated audit schema and fails closed when it is missing.
+
+Before enabling or restarting an OIDC Gateway build that includes PR #350, an operator must verify the configured identity DB target, take a tested backup, obtain the normal operational change authorization, and explicitly apply the additive migration to that existing database. The operator uses a caller-owned connection from `open_identity_database(DCP_IDENTITY_DATABASE)` and calls `apply_authorization_audit_migrations(connection, now=...)`, then closes the connection. The migration must never run in CI or implicitly at service startup. This repository work has not applied it to any configured user or production database. A missing migration intentionally prevents OIDC Gateway startup; do not bypass this gate.
 
 ## Integration boundary
 

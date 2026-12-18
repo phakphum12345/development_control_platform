@@ -816,6 +816,11 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         allowed = self.service.authorization_audit_store.events[-1]
         self.assertEqual(allowed["decision"], "allow")
         self.assertEqual(allowed["action"], "artifacts.read")
+        self.assertEqual(allowed["actor_kind"], "principal")
+        self.assertEqual(allowed["actor_principal_id"], self.principal_id)
+        self.assertEqual(allowed["tenant_id"], self.tenant_id)
+        self.assertEqual(allowed["issuer"], self.ISSUER)
+        self.assertEqual(allowed["audience"], self.AUDIENCE)
         self.assertTrue(allowed["details"]["resource_owner_verified"])
 
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/artifacts"
@@ -913,6 +918,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
         self.assertEqual(self.service.authorization_audit_store.events[-1]["decision"], "deny")
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["http_method"], "HEAD")
         self.assertFalse(self.service.authorization_audit_store.events[-1]["details"]["resource_owner_verified"])
 
         # The GET path is equally non-disclosing and must be denied before
@@ -931,6 +937,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         paths = [
             ("/api/artifacts/" + artifact_id + "/download", "GET"),
+            ("/api/artifacts/" + artifact_id + "/download", "HEAD"),
             ("/api/jobs/" + self.owned_job["id"] + "/artifacts", "GET"),
         ]
         for path, method in paths:
@@ -947,6 +954,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertIsNone(event["tenant_id"])
             self.assertEqual(event["decision"], "deny")
             self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["http_method"], method)
 
     def test_oidc_artifact_read_fails_closed_when_audit_write_fails(self):
         self.service.authorization_audit_store.fail_writes = True
