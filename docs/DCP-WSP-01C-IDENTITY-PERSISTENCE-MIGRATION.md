@@ -184,3 +184,29 @@ This document remains a design specification, not evidence that its full logical
 - The current migration v1 quarantine enum intentionally excludes `verified_owner`; only `legacy_unassigned`, `conflict` and `unsupported_store` are accepted until a separate evidence-backed owner-mapping contract exists.
 - No live configured Gateway/OIDC database has been selected, migrated or modified. Backup/restore and target-host acceptance remain prerequisites; CI uses synthetic databases only.
 - Issuer/subject resolution, fresh membership authorization, resource ownership migration, route enforcement and revocation races remain separate dependent slices in #222–#224 and follow-on work. Design text here must not be interpreted as implementation proof or permission to migrate production stores.
+
+
+## 12. Current-main reconciliation — 2026-12-18
+
+The sections above preserve the original 2026-12-01 design baseline as historical evidence. They must not be read as the current implementation inventory.
+
+**Current main:** fe53f64149b7d8860035bbfce7fd62ec5a83d37b.
+
+Subsequent accepted implementation has changed the identity/session boundary:
+- tools/cloud_gateway/identity_store.py owns connections to the canonical identity database and its validated schema boundary.
+- tools/cloud_gateway/identity_resolver.py resolves the verified issuer + subject into the canonical principal, personal tenant and membership.
+- tools/cloud_gateway/oidc_session_store.py persists OIDC session lifecycle with issuer/audience binding.
+- tools/cloud_gateway/edge_session_store.py provides the Gateway's durable edge-session lookup using the existing identity database; it validates the edge-session schema, enables and verifies SQLite foreign-key enforcement on every connection, and joins principal, tenant and membership state on every session lookup. Inactive or revoked identity state therefore fails closed at the request boundary.
+- Identity contract integration #232 and OIDC issuer/session integration #248 are closed on GitHub. Their closure does not prove that every legacy store has tenant ownership or that a live migration has occurred.
+
+The design invariants in this document remain applicable:
+1. Keep (issuer, subject) as the canonical external identity key; email/display name/group claims are not ownership keys.
+2. Keep platform role separate from tenant membership role.
+3. Resolve tenant/principal authority only from the verified server-side session; never trust browser tenant/principal/role selectors.
+4. Preserve additive, checksum-validated migrations and quarantine ambiguous legacy ownership.
+5. Keep every store's configured path, transaction boundary, backup and restore behavior independently verified. Do not infer a single atomic transaction across JobStore, ArtifactStore, RunnerStore or other databases.
+6. Do not run a live migration or mutate a configured production database from CI or this design PR. A live migration still requires read-only target-host path inventory, a verified isolated backup/restore rehearsal for each affected store, explicit maintenance authorization and rollback evidence.
+
+WSP-03 route authorization remains active under #234. The current Gateway uses the durable session and tenant-scoped JobStore APIs for selected job/artifact routes, but route-family coverage, durable authorization-denial audit records, and membership/revocation serialization remain tracked by #234/#235/#236. Do not claim complete cross-tenant isolation from the identity/session implementation alone.
+
+This document remains a design/runbook reference. It does not perform or authorize a runtime migration, tenant backfill, secret change, provider change, deployment or production database operation.
