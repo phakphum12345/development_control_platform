@@ -365,7 +365,7 @@ class InfrastructureManager:
         event_detail.setdefault("transition_step", action)
         return self.store.transition(resource_id, state, audit_detail=event_detail)
 
-    def inspect(self, resource_id: str):
+    def inspect(self, resource_id: str, *, audit_detail: dict | None = None):
         row = self.store.get(resource_id)
         if row is None:
             raise ResourceNotFound(resource_id)
@@ -374,7 +374,13 @@ class InfrastructureManager:
             raise ProviderUnavailable("Recorded provider is not configured")
         observed = provider.inspect(row["provider_resource_id"])
         if observed.get("state") != row["state"]:
-            row = self.store.transition(resource_id, observed["state"])
+            event_detail = dict(audit_detail or {})
+            event_detail.setdefault("action", "infrastructure.read_reconcile")
+            event_detail.setdefault("capability", "infrastructure.read")
+            event_detail.setdefault("transition_step", "provider_state_reconciliation")
+            row = self.store.transition(
+                resource_id, observed["state"], audit_detail=event_detail
+            )
         return row
 
     def start(self, resource_id: str, *, audit_detail: dict | None = None):
