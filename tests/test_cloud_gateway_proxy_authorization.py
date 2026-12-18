@@ -153,6 +153,18 @@ class ProxyMutationAuthorizationTests(unittest.TestCase):
                     caught.exception.close()
 
 
+class FakeAuthorizationAuditStore:
+    def __init__(self):
+        self.events = []
+        self.fail_writes = False
+
+    def append_decision(self, **event):
+        if self.fail_writes:
+            raise RuntimeError("simulated audit outage")
+        self.events.append(dict(event))
+        return dict(event)
+
+
 class ProxyReadAuthorizationTests(unittest.TestCase):
     ISSUER = "https://identity.example.test/"
     AUDIENCE = "dcp-dashboard"
@@ -204,6 +216,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 }
         self_issuer, self_audience = self.ISSUER, self.AUDIENCE
         service.edge_session_store = TestEdgeSessionStore()
+        service.authorization_audit_store = FakeAuthorizationAuditStore()
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
@@ -774,14 +787,20 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b"owned!")
         self.assertEqual(fake.open_calls, 1)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["decision"], "allow")
+        self.assertTrue(self.service.authorization_audit_store.events[-1]["details"]["resource_owner_verified"])
 
     def test_oidc_artifact_list_is_scoped_to_parent_job(self):
         artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.list_calls = []
+                self.audit_before_list = []
             def list_for_job(self, job_id):
                 self.list_calls.append(job_id)
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_list.append(bool(events and events[-1]["decision"] == "allow"))
                 return [{"id": artifact_id, "job_id": job_id, "name": "owned.zip",
                          "size": 6, "sha256": hashlib.sha256(b"owned!").hexdigest()}]
         fake = FakeArtifacts()
@@ -793,6 +812,16 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(json.loads(response.read())["artifacts"][0]["id"], artifact_id)
         self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        self.assertEqual(fake.audit_before_list, [True])
+        allowed = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(allowed["decision"], "allow")
+        self.assertEqual(allowed["action"], "artifacts.read")
+        self.assertEqual(allowed["actor_kind"], "principal")
+        self.assertEqual(allowed["actor_principal_id"], self.principal_id)
+        self.assertEqual(allowed["tenant_id"], self.tenant_id)
+        self.assertEqual(allowed["issuer"], self.ISSUER)
+        self.assertEqual(allowed["audience"], self.AUDIENCE)
+        self.assertTrue(allowed["details"]["resource_owner_verified"])
 
         foreign_path = "/api/jobs/" + self.foreign_job["id"] + "/artifacts"
         request = Request(self.base + foreign_path, headers=self.headers("GET", foreign_path, "member"))
@@ -803,6 +832,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.list_calls, [self.owned_job["id"]])
+        denied = self.service.authorization_audit_store.events[-1]
+        self.assertEqual(denied["decision"], "deny")
+        self.assertEqual(denied["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(denied["details"]["resource_owner_verified"])
 
     def test_oidc_artifact_head_and_single_range_download(self):
         artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
@@ -811,13 +844,17 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
             "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
         }
+        self_outer = self
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
+                self.audit_before_open = []
             def get(self, requested_id):
                 return metadata, None
             def open(self, requested_id):
                 self.open_calls += 1
+                events = self_outer.service.authorization_audit_store.events
+                self.audit_before_open.append(bool(events and events[-1]["decision"] == "allow"))
                 return metadata, io.BytesIO(payload)
         fake = FakeArtifacts()
         self.service.artifact_store = fake
@@ -851,6 +888,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 3)
+        self.assertEqual(fake.audit_before_open, [True, True, True])
 
     def test_oidc_foreign_artifact_head_is_denied_before_open(self):
         artifact_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
@@ -879,6 +917,9 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["decision"], "deny")
+        self.assertEqual(self.service.authorization_audit_store.events[-1]["http_method"], "HEAD")
+        self.assertFalse(self.service.authorization_audit_store.events[-1]["details"]["resource_owner_verified"])
 
         # The GET path is equally non-disclosing and must be denied before
         # ArtifactStore.open can return or stream any bytes.
@@ -891,6 +932,74 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         finally:
             caught.exception.close()
         self.assertEqual(fake.open_calls, 0)
+
+    def test_oidc_artifact_routes_audit_anonymous_denials(self):
+        artifact_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        paths = [
+            ("/api/artifacts/" + artifact_id + "/download", "GET"),
+            ("/api/artifacts/" + artifact_id + "/download", "HEAD"),
+            ("/api/jobs/" + self.owned_job["id"] + "/artifacts", "GET"),
+        ]
+        for path, method in paths:
+            request = Request(self.base + path, method=method)
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(request, timeout=5)
+            try:
+                self.assertEqual(caught.exception.code, 401)
+            finally:
+                caught.exception.close()
+            event = self.service.authorization_audit_store.events[-1]
+            self.assertEqual(event["actor_kind"], "anonymous")
+            self.assertEqual(event["tenant_scope"], "unresolved")
+            self.assertIsNone(event["tenant_id"])
+            self.assertEqual(event["decision"], "deny")
+            self.assertEqual(event["reason_code"], "session.required")
+            self.assertEqual(event["http_method"], method)
+
+    def test_oidc_artifact_read_fails_closed_when_audit_write_fails(self):
+        self.service.authorization_audit_store.fail_writes = True
+        artifact_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        payload = b"owned!"
+        metadata = {
+            "id": artifact_id, "job_id": self.owned_job["id"], "name": "owned.zip",
+            "size": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+        class FakeArtifacts:
+            def __init__(self):
+                self.open_calls = 0
+                self.list_calls = []
+            def get(self, requested_id):
+                return metadata, None
+            def open(self, requested_id):
+                self.open_calls += 1
+                return metadata, io.BytesIO(payload)
+            def list_for_job(self, job_id):
+                self.list_calls.append(job_id)
+                return []
+        fake = FakeArtifacts()
+        self.service.artifact_store = fake
+
+        download_path = "/api/artifacts/" + artifact_id + "/download"
+        request = Request(self.base + download_path,
+                          headers=self.headers("GET", download_path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.open_calls, 0)
+
+        list_path = "/api/jobs/" + self.owned_job["id"] + "/artifacts"
+        request = Request(self.base + list_path,
+                          headers=self.headers("GET", list_path, "member"))
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(fake.list_calls, [])
 
     def test_ipv6_bind_hosts_are_rejected_before_server_startup(self):
         for host in ("::1", "2001:db8::1"):
