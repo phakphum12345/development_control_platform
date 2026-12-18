@@ -23,8 +23,11 @@ class RunnerCollaborationUiContractTests(unittest.TestCase):
                 self.assertIn(expected, HTML)
 
     def test_registry_rows_do_not_infer_install_enrollment_connection_or_authority(self):
-        self.assertIn('<th>Installed</th><th>Enrollment</th><th>Connection</th><th>Authorization</th>', HTML)
-        self.assertIn('<td>UNKNOWN</td><td>UNKNOWN</td><td>UNKNOWN</td><td>NO GRANT</td>', HTML)
+        self.assertIn('<th>Host preflight (agent-reported)</th><th>Registry record</th><th>Connection</th><th>Authorization</th>', HTML)
+        self.assertIn('const installed=report?"REPORTED ("', HTML)
+        self.assertIn('const connection=worker.connection_state==="connected"?"CONNECTED":"DISCONNECTED"', HTML)
+        self.assertIn('<td>RECORDED</td>', HTML)
+        self.assertIn('<td>NO GRANT</td>', HTML)
         self.assertIn('Registry state</th>', HTML)
         self.assertIn('Scheduler admission</th>', HTML)
 
