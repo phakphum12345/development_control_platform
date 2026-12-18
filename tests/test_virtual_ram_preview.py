@@ -97,6 +97,14 @@ class VirtualRAMPreviewTests(unittest.TestCase):
             build_preview(CONFIG, [ev("linux_zram"), ev("linux_zram")],
                           current_revision=3, evaluated_at_utc=NOW)
 
+    def test_nested_verified_evidence_mutation_is_rejected_before_preview(self):
+        verified = ev("physical_ram_monitor")
+        verified.evidence.value["fixture"] = "caller-forged"
+        with self.assertRaisesRegex(VirtualRAMPreviewError, "unverified"):
+            build_preview(
+                CONFIG, [verified], current_revision=3, evaluated_at_utc=NOW
+            )
+
     def test_envelope_preview_requires_verifier_and_records_provenance(self):
         raw = raw_ev("physical_ram_monitor")
         nonce = "preview-envelope-nonce-0001"
