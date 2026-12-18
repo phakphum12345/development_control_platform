@@ -268,6 +268,17 @@ class InfrastructureApiTests(unittest.TestCase):
         self.assertEqual(events[-1]["detail"]["transition_step"], "start")
         self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
 
+        status, stopped = self.request(
+            "POST", "/api/infrastructure/" + resource_id + "/stop", payload={}
+        )
+        self.assertEqual(status, 200)
+        events = self.infrastructure_store.events(resource_id)
+        self.assertEqual(events[-1]["detail"]["action"], "infrastructure.stop")
+        self.assertEqual(events[-1]["detail"]["capability"], "infrastructure.stop")
+        self.assertEqual(events[-1]["detail"]["transition_step"], "stop")
+        self.assertEqual(events[-1]["detail"]["actor"]["subject"], self.subject)
+        self.assertFalse(events[-1]["detail"]["resource_owner_verified"])
+
         status, restarted = self.request(
             "POST", "/api/infrastructure/" + resource_id + "/restart", payload={}
         )
