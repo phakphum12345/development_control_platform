@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sqlite3
@@ -288,7 +289,7 @@ class DCPStoreBackupTests(unittest.TestCase):
 
             self.assertEqual(result["status"], "RESTORED_VERIFIED")
             self.assertTrue(restored.is_file())
-            self.assertEqual(result["sha256"], result["sha256"])
+            self.assertEqual(result["sha256"], hashlib.sha256(backup_before).hexdigest())
             self.assertEqual(result["row_counts"], {"children": 1, "parents": 1})
             self.assertEqual(result["integrity_check"], ["ok"])
             self.assertEqual(result["foreign_key_violations"], 0)
