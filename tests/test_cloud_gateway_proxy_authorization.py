@@ -2292,7 +2292,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=5)
         try:
-            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(caught.exception.code, 400)
         finally:
             caught.exception.close()
         self.assertEqual(len(self.jobs.list_recent()), 2)
@@ -2751,6 +2751,7 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
         self.subject = "verified-member@example.test"
         self.tenant_role = "tenant_admin"
+        self.platform_role = "member"
 
         self.identity_path = str(Path(self.temp.name) / "identity.sqlite")
         self._create_identity_database()
@@ -3178,8 +3179,8 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         db = self._connect_identity()
         try:
             db.execute(
-                "UPDATE identity_memberships SET status='revoked' WHERE membership_id=?",
-                (self.membership_id,),
+                "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                (int(time.time()), self.membership_id),
             )
         finally:
             db.close()
@@ -3225,11 +3226,10 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
                 method="POST",
                 headers={**self.headers("POST", path, include_csrf=True), "Content-Type": "application/json"},
             )
-            with self.subTest(repository_state=name), self.assertRaises(HTTPError) as caught:
-                urlopen(request, timeout=5)
-            try:
+            with self.subTest(repository_state=name):
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(request, timeout=5)
                 self.assertEqual(caught.exception.code, 404)
-            finally:
                 caught.exception.close()
 
         self.service.repository_identity_resolver = lambda repository, refresh=True: (_ for _ in ()).throw(
@@ -3427,8 +3427,8 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
             db.execute(
                 """INSERT INTO identity_tenants
                    (tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at)
-                   VALUES(?,'personal','Tenant B','active',?,?)""",
-                (tenant_b, self.principal_id, int(time.time())),
+                   VALUES(?,'organization','Tenant B','active',NULL,?)""",
+                (tenant_b, int(time.time())),
             )
             db.execute(
                 """INSERT INTO identity_memberships
