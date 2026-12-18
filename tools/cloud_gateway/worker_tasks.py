@@ -707,9 +707,17 @@ class WorkerTaskStore:
             if not db.execute("SELECT 1 FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone():
                 raise JobNotFound(task_id)
             return [
-                {"id": row["id"], "event": row["event"], "detail": json.loads(row["detail"]),
-                 "created_at": row["created_at"]}
+                {
+                    "id": row["id"], "event": row["event"], "detail": json.loads(row["detail"]),
+                    "created_at": row["created_at"],
+                    "origin_delivery_id": row["origin_delivery_id"],
+                    "origin_actor_id": row["origin_actor_id"],
+                    "origin_actor_login": row["origin_actor_login"],
+                    "policy_version": row["policy_version"], "source_sha": row["source_sha"],
+                    "lease_generation": row["lease_generation"],
+                    "prev_hash": row["prev_hash"], "event_hash": row["event_hash"],
+                }
                 for row in db.execute(
-                    "SELECT * FROM automation_task_events WHERE task_id=? ORDER BY id", (task_id,)
+                    "SELECT * FROM automation_task_audit WHERE task_id=? ORDER BY id", (task_id,)
                 )
             ]
