@@ -17,6 +17,7 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
     def setUp(self):
         self.gateway_requests = []
         self.gateway_methods = []
+        self.gateway_ranges = []
         self.gateway_bodies = []
         self.gateway_idempotency_keys = []
         parent = self
@@ -27,15 +28,28 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
 
             def do_GET(self):
                 parent.gateway_requests.append(self.path)
+                parent.gateway_methods.append("GET")
+                parent.gateway_ranges.append(self.headers.get("Range"))
                 if self.path.endswith("/download"):
-                    body = b"proxy-artifact\x00bytes"
-                    self.send_response(200)
+                    full_body = b"proxy-artifact\x00bytes"
+                    range_header = self.headers.get("Range")
+                    if range_header is None:
+                        status, body, content_range = 200, full_body, None
+                    elif range_header == "bytes=1-3":
+                        status, body, content_range = 206, full_body[1:4], f"bytes 1-3/{len(full_body)}"
+                    else:
+                        status, body, content_range = 416, b"", f"bytes */{len(full_body)}"
+                    self.send_response(status)
                     self.send_header("Content-Type", "application/octet-stream")
                     self.send_header("Content-Length", str(len(body)))
                     self.send_header("Content-Disposition", "attachment; filename=web-build.zip")
-                    self.send_header("ETag", '"' + hashlib.sha256(body).hexdigest() + '"')
+                    self.send_header("ETag", '"' + hashlib.sha256(full_body).hexdigest() + '"')
+                    self.send_header("Accept-Ranges", "bytes")
+                    if content_range:
+                        self.send_header("Content-Range", content_range)
                     self.end_headers()
-                    self.wfile.write(body)
+                    if body:
+                        self.wfile.write(body)
                     return
                 body = json.dumps({"projects": []}).encode()
                 self.send_response(200)
@@ -43,6 +57,28 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            def do_HEAD(self):
+                parent.gateway_requests.append(self.path)
+                parent.gateway_methods.append("HEAD")
+                parent.gateway_ranges.append(self.headers.get("Range"))
+                full_body = b"proxy-artifact\x00bytes"
+                range_header = self.headers.get("Range")
+                if range_header is None:
+                    status, size, content_range = 200, len(full_body), None
+                elif range_header == "bytes=1-3":
+                    status, size, content_range = 206, 3, f"bytes 1-3/{len(full_body)}"
+                else:
+                    status, size, content_range = 416, 0, f"bytes */{len(full_body)}"
+                self.send_response(status)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(size))
+                self.send_header("Content-Disposition", "attachment; filename=web-build.zip")
+                self.send_header("ETag", '"' + hashlib.sha256(full_body).hexdigest() + '"')
+                self.send_header("Accept-Ranges", "bytes")
+                if content_range:
+                    self.send_header("Content-Range", content_range)
+                self.end_headers()
 
             def do_POST(self):
                 parent.gateway_requests.append(self.path)
@@ -245,6 +281,46 @@ class LocalProjectProxyRouteTests(unittest.TestCase):
             "attachment; filename=web-build.zip",
         )
         self.assertEqual(self.gateway_requests[-1], path)
+
+    def test_artifact_head_and_range_are_forwarded_through_authenticated_proxy(self):
+        artifact_id = "223e4567-e89b-42d3-a456-426614174000"
+        path = "/api/artifacts/" + artifact_id + "/download"
+
+        head_request = Request(
+            self.base + path,
+            method="HEAD",
+            headers={"Cookie": "DCP_LOCAL_SESSION=" + self.sid},
+        )
+        with urlopen(head_request, timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers.get("Content-Length"), "20")
+            self.assertEqual(response.headers.get("Accept-Ranges"), "bytes")
+            self.assertEqual(response.read(), b"")
+        self.assertEqual(self.gateway_methods[-1], "HEAD")
+
+        range_request = Request(
+            self.base + path,
+            headers={"Cookie": "DCP_LOCAL_SESSION=" + self.sid, "Range": "bytes=1-3"},
+        )
+        with urlopen(range_request, timeout=5) as response:
+            self.assertEqual(response.status, 206)
+            self.assertEqual(response.headers.get("Content-Range"), "bytes 1-3/20")
+            self.assertEqual(response.read(), b"rox")
+        self.assertEqual(self.gateway_methods[-1], "GET")
+        self.assertEqual(self.gateway_ranges[-1], "bytes=1-3")
+
+        invalid_range = Request(
+            self.base + path,
+            headers={"Cookie": "DCP_LOCAL_SESSION=" + self.sid, "Range": "bytes=0-1,3-4"},
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(invalid_range, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 416)
+            self.assertEqual(caught.exception.headers.get("Content-Range"), "bytes */20")
+        finally:
+            caught.exception.close()
+        self.assertEqual(self.gateway_ranges[-1], "bytes=0-1,3-4")
 
     def test_artifact_download_requires_authenticated_session(self):
         artifact_id = "223e4567-e89b-42d3-a456-426614174000"
