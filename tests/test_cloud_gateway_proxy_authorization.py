@@ -248,6 +248,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.other_principal_id = "33333333-3333-4333-8333-333333333333"
         self.other_tenant_id = "44444444-4444-4444-8444-444444444444"
         self.tenant_role = "tenant_admin"
+        self.platform_role = "member"
         principal_id, tenant_id = self.principal_id, self.tenant_id
         self.jobs = JobStore(str(Path(self.temp.name) / "jobs.sqlite"))
         self.owned_job, _ = self.jobs.create_for_tenant(
@@ -2790,7 +2791,7 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
                     "principal_id": outer.principal_id,
                     "tenant_id": outer.tenant_id,
                     "membership_id": outer.membership_id,
-                    "platform_role": "member",
+                    "platform_role": outer.platform_role,
                     "tenant_role": outer.tenant_role,
                 }
 
@@ -2987,6 +2988,15 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
 
     def test_http_grant_requires_tenant_admin_not_platform_owner_role(self):
         self.tenant_role = "member"
+        self.platform_role = "owner"
+        db = self._connect_identity()
+        try:
+            db.execute(
+                "UPDATE identity_memberships SET role='member' WHERE membership_id=?",
+                (self.membership_id,),
+            )
+        finally:
+            db.close()
         path = "/api/tenants/" + self.tenant_id + "/repository-grants"
         request = Request(
             self.base + path,
