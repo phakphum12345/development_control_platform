@@ -17,6 +17,16 @@ from tools.cloud_gateway.infrastructure_gates import InfrastructureGateStore
 from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
 from tools.cloud_gateway.oidc_assertion import sign_verified_oidc_assertion
+
+
+class FakeAuthorizationAuditStore:
+    def __init__(self):
+        self.events = []
+
+    def append_decision(self, **event):
+        self.events.append(event)
+        return {"sequence": len(self.events)}
+
 from tools.runner_backend.provider import RunnerInstance
 
 
@@ -161,6 +171,9 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
                 }
         self_session_id = self.session_id
         self.service.edge_session_store = TestEdgeSessionStore()
+        # The OIDC dashboard read contract requires a durable audit dependency;
+        # this mock-only E2E fixture supplies an isolated in-memory test ledger.
+        self.service.authorization_audit_store = FakeAuthorizationAuditStore()
         handler = make_handler(
             self.service,
             token="internal-api-token-for-test-only",
