@@ -3032,20 +3032,68 @@ def make_handler(
                 except Exception:
                     return self.send_json(503, {"error": "runner job operation unavailable"})
             if path.startswith("/api/"):
+                write_audit_fields = None
+                if path == "/api/cloud-runners":
+                    write_audit_fields = {
+                        "resource_kind": "cloud_runner_collection",
+                        "resource_id": "new",
+                        "route_template": "/api/cloud-runners",
+                        "resource_owner_verified": False,
+                        "action": "cloud_runners.create",
+                        "capability": "cloud_runners.create",
+                    }
+                elif path.startswith("/api/runners/"):
+                    route_parts = path[len("/api/runners/"):].split("/")
+                    audit_worker_id = unquote(route_parts[0]) if route_parts else "unresolved"
+                    audit_operation = route_parts[1] if len(route_parts) == 2 else "update"
+                    audit_action = (
+                        "runner_registry.drain" if audit_operation == "drain"
+                        else "runner_registry.enable" if audit_operation == "enable"
+                        else "runner_registry.update"
+                    )
+                    write_audit_fields = {
+                        "resource_kind": "runner_registry_entry",
+                        "resource_id": audit_worker_id,
+                        "route_template": "/api/runners/{runner_id}/" + audit_operation,
+                        "resource_owner_verified": False,
+                        "action": audit_action,
+                        "capability": audit_action,
+                    }
+
+                def audit_write_decision(actor, decision, reason_code, http_status):
+                    if write_audit_fields is None:
+                        return True
+                    return self.record_artifact_authorization(
+                        actor, decision=decision, reason_code=reason_code,
+                        http_status=http_status, **write_audit_fields,
+                    )
+
                 identity = self.proxy_identity()
                 if not identity:
+                    if not audit_write_decision(None, "deny", "session.required", 401):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if not self.same_origin():
+                    if not audit_write_decision(identity, "deny", "origin.mismatch", 403):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not audit_write_decision(identity, "deny", "csrf.invalid", 403):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
                 if identity.get("role") != "owner":
+                    if not audit_write_decision(identity, "deny", "role.insufficient", 403):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
                 if path.startswith("/api/runners/"):
                     parts = path[len("/api/runners/"):].split("/")
                     worker_id = unquote(parts[0]) if parts else ""
                     if len(parts) != 2 or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", worker_id):
                         return self.send_json(404, {"error": "not found"})
+                    if parts[1] not in ("drain", "enable"):
+                        return self.send_json(404, {"error": "not found"})
+                    if not audit_write_decision(identity, "allow", "capability.granted", 200):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     registry = self.runner_registry()
                     if registry is None:
                         return self.send_json(503, {"error": "local Runner registry unavailable"})
@@ -3055,8 +3103,6 @@ def make_handler(
                             row = registry.drain(worker_id)
                         elif parts[1] == "enable":
                             row = registry.enable(worker_id)
-                        else:
-                            return self.send_json(404, {"error": "not found"})
                         return self.send_json(200, {"runner": row})
                     except WorkerNotFound:
                         return self.send_json(404, {"error": "Runner not found"})
@@ -3070,17 +3116,25 @@ def make_handler(
                     gate_store = getattr(service, "infrastructure_gate_store", None)
                     gates = gate_store.status(self.infrastructure_gate_readiness()) if gate_store else {}
                     if not status["provisioning_enabled"] or not status["owner_approved"] or not gates.get("cloud_provisioning", {}).get("effective_enabled", False):
+                        if not audit_write_decision(identity, "deny", "provisioning.gate_not_ready", 503):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(503, {"error": "owner approval or Cloud Provisioning gate is not ready"})
                     provider_budget_gate = status["provider_budget_gates"].get(
                         platform, "UNKNOWN"
                     )
                     if provider_budget_gate != "PASS":
+                        if not audit_write_decision(identity, "deny", "provider.budget_gate_not_pass", 503):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(
                             503,
                             {"error": "selected provider budget gate is not PASS"},
                         )
                     if status["circuit_breaker_tripped"] or not provider_state.get("ready"):
+                        if not audit_write_decision(identity, "deny", "provider.not_ready", 503):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         return self.send_json(503, {"error": "provider bootstrap is not ready"})
+                    if not audit_write_decision(identity, "allow", "capability.granted", 200):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     result, created = service.create(
                         payload, self.headers.get("Idempotency-Key", "")
                     )
@@ -3185,18 +3239,51 @@ def make_handler(
                 except Exception:
                     return self.send_json(409, {"error": "infrastructure state conflict"})
             if path.startswith("/api/cloud-runners/"):
+                rid = unquote(path[len("/api/cloud-runners/"):])
+                audit_fields = {
+                    "resource_kind": "cloud_runner",
+                    "resource_id": rid if rid and "/" not in rid else "unresolved",
+                    "route_template": "/api/cloud-runners/{runner_id}",
+                    "resource_owner_verified": False,
+                    "action": "cloud_runners.terminate",
+                    "capability": "cloud_runners.terminate",
+                }
                 identity = self.proxy_identity()
                 if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(401, {"error": "authenticated session required"})
                 if not self.same_origin():
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="origin.mismatch",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "same-origin request required"})
                 if not self.csrf_valid(identity):
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="csrf.invalid",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "CSRF validation failed"})
                 if identity.get("role") != "owner":
+                    if not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="role.insufficient",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     return self.send_json(403, {"error": "owner role required"})
-                rid = unquote(path[len("/api/cloud-runners/"):])
                 if not rid or "/" in rid:
                     return self.send_json(400, {"error": "invalid runner id"})
+                if not self.record_artifact_authorization(
+                    identity, decision="allow", reason_code="capability.granted",
+                    http_status=200, **audit_fields,
+                ):
+                    return self.send_json(503, {"error": "authorization audit unavailable"})
                 try:
                     result = service.terminate(rid)
                 except Exception:
