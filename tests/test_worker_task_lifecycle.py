@@ -114,6 +114,16 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
                     "2026-12-01T00:00:00+00:00", "2026-12-01T00:00:00+00:00",
                 ),
             )
+            db.execute("""
+                CREATE TABLE automation_task_events (
+                    id INTEGER PRIMARY KEY, task_id TEXT NOT NULL, event TEXT NOT NULL,
+                    detail TEXT NOT NULL, created_at TEXT NOT NULL
+                )
+            """)
+            db.execute(
+                "INSERT INTO automation_task_events(task_id,event,detail,created_at) VALUES(?,?,?,?)",
+                ("legacy-task", "eligible", '{"issue":77}', "2026-12-01T00:00:00+00:00"),
+            )
         migrated = WorkerTaskStore(legacy_jobs)
         row = migrated.get("legacy-task")
         self.assertEqual(row["title"], "Legacy task")
@@ -121,6 +131,11 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertEqual(row["attempt_count"], 0)
         self.assertEqual(row["max_attempts"], 3)
         self.assertIsNone(row["origin_delivery_id"])
+        migrated_events = migrated.events("legacy-task")
+        self.assertEqual(len(migrated_events), 1)
+        self.assertEqual(migrated_events[0]["event"], "eligible")
+        self.assertEqual(migrated_events[0]["source_sha"], "c" * 40)
+        self.assertEqual(migrated_events[0]["lease_generation"], 0)
 
     def test_failure_retries_are_bounded_and_end_in_dead_letter(self):
         with self.jobs.db() as db:
