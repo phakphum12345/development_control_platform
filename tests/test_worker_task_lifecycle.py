@@ -115,6 +115,33 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
                 self.task["task_id"], "planner-a", first["lease_generation"], 2, checkpoint
             )
 
+    def test_malformed_but_digest_consistent_checkpoint_is_not_auto_resumed(self):
+        import hashlib
+        import json
+
+        first = self.tasks.claim("planner-a")
+        self.tasks.checkpoint(
+            self.task["task_id"], "planner-a", first["lease_generation"], 1,
+            {
+                "version": 1, "step": "verified-plan", "safe_to_resume": True,
+                "data": {"issue": 42},
+            },
+        )
+        malformed = json.dumps(
+            {"version": 2, "step": "verified-plan", "safe_to_resume": True, "data": {}},
+            sort_keys=True, separators=(",", ":"),
+        )
+        digest = hashlib.sha256(malformed.encode("utf-8")).hexdigest()
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE automation_tasks SET checkpoint_json=?,checkpoint_sha256=? WHERE task_id=?",
+                (malformed, digest, self.task["task_id"]),
+            )
+        self.expire()
+        recovered = self.tasks.recover_expired_leases()
+        self.assertEqual(recovered[0]["state"], "UNKNOWN")
+        self.assertIsNone(self.tasks.claim("planner-b"))
+
     def test_expired_lease_at_attempt_limit_goes_to_dead_letter(self):
         with self.jobs.db() as db:
             db.execute(
