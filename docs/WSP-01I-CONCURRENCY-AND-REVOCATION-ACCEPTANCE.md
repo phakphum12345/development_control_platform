@@ -45,3 +45,11 @@ Use deterministic barriers/latches and independent database connections/processe
 ## 5. Acceptance evidence
 
 Record database engine/isolation level, transaction boundaries, barriers/interleavings, test repetitions, race seeds, exact SHA and all failures. If the storage engine cannot provide the required serialization, redesign before enabling the affected operation.
+## 2026-12-19 current-main race test slice — PR candidate
+
+Baseline for this slice: `main@53a98001303142e10a4e2f66326956e631273907`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
+
+- **In-flight artifact upload vs lease expiry/reassignment:** the stream blocks after the initial lease guard; the test expires the lease, recovers the job from a verified `ready-to-finish` checkpoint, makes the retry due, and claims a higher generation with a second worker. Releasing the stream must cause the old generation's final `lease_guard` to reject publication. Assert no artifact metadata, `.tmp` or `.blob` remains.
+- **Cancellation vs successful completion:** two workers race `cancel()` and `finish(..., 'succeeded')` from the same active generation behind a barrier. Exactly one terminal outcome wins: `succeeded` without a `cancel_requested` event, or `cancel_requested` with successful completion rejected. The state/event log must never contain both outcomes.
+
+These are bounded JobStore/ArtifactStore race slices. They do not close membership revocation vs protected write/download, role change vs mutation, cross-tenant idempotency, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
