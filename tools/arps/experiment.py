@@ -163,6 +163,10 @@ def validate_experiment(
             raise ExperimentValidationError("experiment history references unknown input evidence")
         if not set(item["input_evidence_ids"]).issubset(historical_linked_evidence):
             raise ExperimentValidationError("experiment history input evidence is not linked to its strategy and hypothesis")
+        if not set(item["result_evidence_ids"]).issubset(evidence_ids):
+            raise ExperimentValidationError("experiment history references unknown result evidence")
+        if not set(item["result_evidence_ids"]).issubset(historical_linked_evidence):
+            raise ExperimentValidationError("experiment history result evidence is not linked to its strategy and hypothesis")
         historical_criteria = set(item["expected_acceptance_criteria_ids"])
         if not historical_criteria.issubset(criteria) or not historical_criteria.issubset(
             set(historical_strategy["acceptance_criteria_ids"])

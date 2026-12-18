@@ -118,7 +118,7 @@ class ARPSBoundedExperimentTests(unittest.TestCase):
             scope=retry["scope"], input_evidence_ids=retry["input_evidence_ids"],
         )
         with self.assertRaisesRegex(ExperimentValidationError, "new evidence ID"):
-            validate_experiment(retry, contract, proposal, history=[completed_record(first, result_evidence_ids=["EV-02"])])
+            validate_experiment(retry, contract, proposal, history=[completed_record(first)])
 
         proposal["diagnosis"]["hypotheses"][0]["evidence_ids"].append("EV-02")
         proposal["strategies"][0]["evidence_ids"].append("EV-02")
