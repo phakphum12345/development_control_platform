@@ -11,7 +11,7 @@ from tests.test_arps_strategy_evaluation import valid_contract, valid_proposal
 
 
 def experiment_contract():
-    contract = experiment_contract()
+    contract = valid_contract()
     contract["authority"]["allowed_paths"] = ["tools/arps"]
     return contract
 
