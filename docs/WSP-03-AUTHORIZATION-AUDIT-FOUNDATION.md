@@ -1,0 +1,31 @@
+# WSP-03 Authorization Audit Foundation
+
+**Status:** implementation slice pending exact-head validation; not Gateway route integration or production deployment evidence.
+
+## Scope
+
+This slice introduces an explicit, additive authorization-decision ledger on the canonical identity SQLite database. It is deliberately separate from operational job events, RunnerStore audit rows, and the existing identity_audit_events table (which is limited to personal-tenant provisioning).
+
+The ledger records only bounded security decision metadata:
+- stable actor class and canonical principal ID where available;
+- issuer, audience, tenant scope, resource class/ID, action, allow/deny/challenge decision and reason code;
+- server-generated request/correlation UUIDs, route template, method, policy version and trusted server time;
+- allowlisted, bounded details only; no request bodies, authorization headers, cookies, tokens or free-form exception strings.
+
+Events are sequential and SHA-256 hash chained. SQLite triggers reject application-level update/delete. Tenant reads require a canonical tenant UUID and are filtered in SQL. Every read and append verifies the complete chain and fails closed on mismatch.
+
+## Migration and activation boundary
+
+apply_authorization_audit_migrations(connection, now=...) is an explicit offline operation over a caller-owned connection to an already-existing, validated canonical identity DB. It does not open a path, create a database, run at startup, or mutate any configured host database. Gateway integration must require an already-migrated audit schema and fail startup closed when missing. Do not run the migration against a production or user database as part of CI.
+
+## Integration boundary
+
+This PR supplies the durable store and schema contract only. It does not claim Gateway routes are emitting audit events yet. The follow-up WSP-03 route slice must:
+1. create the store using the same trusted canonical identity connection factory used by the durable edge-session store;
+2. write allow only after the verified session, current membership, capability and parent-resource ownership checks succeed;
+3. write non-disclosing deny events for authenticated and anonymous denials without taking tenant identity from request headers/body;
+4. do not read/open/stream the protected resource unless the mandatory audit decision has been durably appended;
+5. surface an unavailable/corrupt audit ledger as fail-closed 503, never silently skip audit;
+6. keep business writes and audit in one transaction where they share a database; otherwise use a documented outbox/reconciliation contract before accepting high-risk mutations.
+
+This slice does not complete WSP-03 and does not prove atomicity across JobStore, ArtifactStore, RunnerStore, or other independent databases. #235/#236 still own adversarial and revocation/concurrency acceptance.
