@@ -231,7 +231,7 @@ class TenantRepositoryGrantStore:
                 principal_id=actor_id,
                 issuer=verified_issuer if actor_id else None,
                 audience=None,
-                tenant_id=tenant_id if actor_id else None,
+                tenant_id=tenant_id if role is not None else None,
                 resource_id=resource_id,
                 action=audit_action,
                 decision="deny",
@@ -541,7 +541,7 @@ class TenantRepositoryGrantStore:
                     self._audit(
                         db, principal_id=actor_id, issuer=verified_issuer if actor_id else None,
                         audience=verified_audience if actor_id else None,
-                        tenant_id=tenant_id if actor_id else None,
+                        tenant_id=tenant_id if role is not None else None,
                         resource_id=str(repository_id), action=action,
                         decision="deny", reason_code="capability.denied",
                         route_template="/api/jobs", http_method="POST",
