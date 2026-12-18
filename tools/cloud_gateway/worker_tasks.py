@@ -255,7 +255,8 @@ class WorkerTaskStore:
                 raise WorkerTaskPolicyError("invalid event delivery provenance") from None
             if isinstance(actor_id, bool) or not isinstance(actor_id, int) or actor_id < 1:
                 raise WorkerTaskPolicyError("invalid event actor provenance")
-            if not isinstance(actor_login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", actor_login):
+            if (not isinstance(actor_login, str) or not actor_login or len(actor_login) > 100
+                    or any(ord(char) < 32 for char in actor_login)):
                 raise WorkerTaskPolicyError("invalid event actor login provenance")
             provenance_values = {
                 "origin_delivery_id": delivery_id,
