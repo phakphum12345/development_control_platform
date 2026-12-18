@@ -293,8 +293,9 @@ def make_handler(
         def record_artifact_authorization(
             self, identity, *, resource_kind, resource_id, decision, reason_code,
             route_template, http_status, resource_owner_verified,
+            action="artifacts.read", capability="artifacts.read",
         ):
-            """Persist an OIDC artifact decision before protected store access."""
+            """Persist an OIDC protected-read decision before returning resource data."""
             if identity_mode != "oidc":
                 return True
             audit = getattr(service, "authorization_audit_store", None)
@@ -320,7 +321,7 @@ def make_handler(
                          "tenant_id": None, "issuer": None, "audience": None}
             details = {
                 "resource_owner_verified": bool(resource_owner_verified),
-                "capability": "artifacts.read",
+                "capability": capability,
             }
             if http_status is not None:
                 details["http_status"] = http_status
@@ -330,7 +331,7 @@ def make_handler(
             try:
                 audit.append_decision(
                     **actor, resource_kind=resource_kind, resource_id=resource_id,
-                    action="artifacts.read", decision=decision, reason_code=reason_code,
+                    action=action, decision=decision, reason_code=reason_code,
                     request_id=str(uuid.uuid4()), correlation_id=str(uuid.uuid4()),
                     route_template=route_template, http_method=self.command,
                     policy_version="dcp-authz-v1", details=details,
@@ -817,6 +818,13 @@ def make_handler(
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         limit = int(query.get("limit", ["50"])[0])
+                        if tenant_owner is not None and not self.record_artifact_authorization(
+                            identity, resource_kind="job_collection", resource_id=None,
+                            decision="allow", reason_code="capability.granted",
+                            route_template="/api/jobs", http_status=None,
+                            resource_owner_verified=True, action="jobs.read", capability="jobs.read",
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
                         rows = (
                             jobs.list_for_owner(tenant_owner, limit)
                             if tenant_owner is not None else jobs.list_recent(limit)
@@ -833,6 +841,14 @@ def make_handler(
                         )
                     except JobNotFound:
                         job = None
+                    if tenant_owner is not None and not self.record_artifact_authorization(
+                        identity, resource_kind="job", resource_id=job_match.group(1),
+                        decision="allow" if job else "deny",
+                        reason_code="capability.granted" if job else "resource.not_found_or_denied",
+                        route_template="/api/jobs/{job_id}", http_status=None if job else 404,
+                        resource_owner_verified=bool(job), action="jobs.read", capability="jobs.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
                     if not job:
                         return self.send_json(404, {"error": "job not found"})
                     return self.send_json(200, self.public_job(job))
@@ -842,6 +858,22 @@ def make_handler(
                     try:
                         after_id = int(query.get("after_id", ["0"])[0])
                         limit = int(query.get("limit", ["500"])[0])
+                        if tenant_owner is not None:
+                            try:
+                                jobs.get_for_owner(logs_match.group(1), tenant_owner)
+                                owned = True
+                            except JobNotFound:
+                                owned = False
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=logs_match.group(1),
+                                decision="allow" if owned else "deny",
+                                reason_code="capability.granted" if owned else "resource.not_found_or_denied",
+                                route_template="/api/jobs/{job_id}/logs", http_status=None if owned else 404,
+                                resource_owner_verified=owned, action="jobs.read", capability="jobs.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if not owned:
+                                return self.send_json(404, {"error": "job not found"})
                         logs = (
                             jobs.logs_for_owner(logs_match.group(1), tenant_owner, after_id, limit)
                             if tenant_owner is not None
