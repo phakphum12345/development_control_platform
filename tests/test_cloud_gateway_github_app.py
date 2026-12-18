@@ -66,6 +66,93 @@ class GitHubAppBootstrapTests(unittest.TestCase):
         self.assertFalse(app.is_repository_accessible("example/public-app"))
         self.assertFalse(app.is_repository_accessible("example/private-app"))
 
+    def test_resolve_installed_repository_returns_trusted_installation_and_immutable_id(self):
+        app = self.make()
+        seen = []
+        app._installation_catalog_token = lambda: "catalog-token"
+
+        def request(method, path, token, payload=None):
+            seen.append((method, path, token, payload))
+            return {
+                "id": 987654321,
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": True,
+                "owner": {"login": "phakphum12345"},
+            }
+
+        app._request = request
+        result = app.resolve_installed_repository(
+            "phakphum12345/generated-A4-pdf", refresh=True
+        )
+        self.assertEqual(
+            result,
+            {
+                "installation_id": 987654,
+                "repository_id": 987654321,
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": True,
+            },
+        )
+        self.assertEqual(
+            seen,
+            [("GET", "/repos/phakphum12345/generated-A4-pdf", "catalog-token", None)],
+        )
+
+    def test_resolve_installed_repository_rejects_public_uninstalled_or_allowlist_mismatch(self):
+        app = self.make()
+        app.list_installation_repositories = lambda refresh=False: []
+        app._request = lambda *args, **kwargs: self.fail("repository lookup must not run")
+        with self.assertRaisesRegex(GitHubAppError, "not installed"):
+            app.resolve_installed_repository("phakphum12345/generated-A4-pdf")
+
+        app = self.make()
+        app._request = lambda *args, **kwargs: self.fail("repository lookup must not run")
+        with self.assertRaisesRegex(GitHubAppError, "not installed"):
+            app.resolve_installed_repository("example/public-app")
+
+    def test_resolve_installed_repository_rejects_mismatched_or_malformed_metadata(self):
+        invalid_metadata = (
+            {
+                "id": True,
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": True,
+                "owner": {"login": "phakphum12345"},
+            },
+            {
+                "id": "987654321",
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": True,
+                "owner": {"login": "phakphum12345"},
+            },
+            {
+                "id": 987654321,
+                "full_name": "phakphum12345/renamed-repository",
+                "private": True,
+                "owner": {"login": "phakphum12345"},
+            },
+            {
+                "id": 987654321,
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": False,
+                "owner": {"login": "phakphum12345"},
+            },
+            {
+                "id": 987654321,
+                "full_name": "phakphum12345/generated-A4-pdf",
+                "private": True,
+                "owner": {"login": "attacker"},
+            },
+        )
+        for metadata in invalid_metadata:
+            with self.subTest(metadata=metadata):
+                app = self.make()
+                app._installation_catalog_token = lambda: "catalog-token"
+                app._request = lambda *args, _metadata=metadata, **kwargs: _metadata
+                with self.assertRaisesRegex(GitHubAppError, "identity does not match"):
+                    app.resolve_installed_repository(
+                        "phakphum12345/generated-A4-pdf", refresh=True
+                    )
+
     def test_static_allowlist_fails_closed_without_installation_catalog_evidence(self):
         app = self.make()
         app.list_installation_repositories = lambda refresh=False: []
