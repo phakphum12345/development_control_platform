@@ -468,6 +468,78 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(detail["action"], "jobs.submit")
         self.assertRegex(detail["correlation_id"], r"^[0-9a-f-]{36}$")
 
+    def test_oidc_job_submission_replay_is_idempotent_within_tenant(self):
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "9" * 40,
+            "target": "test",
+        }
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-replay-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with urlopen(request, timeout=5) as response:
+            first = json.loads(response.read())
+            self.assertEqual(response.status, 202)
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-replay-01"
+        replay = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with urlopen(replay, timeout=5) as response:
+            second = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(len(self.jobs.list_recent()), 3)
+
+    def test_oidc_job_submission_fails_closed_without_tenant_repository_resolver(self):
+        del self.service.tenant_repository_authorizer
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "8" * 40,
+            "target": "test",
+        }
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-no-map-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), 2)
+
+    def test_oidc_job_submission_rejects_unresolved_commit(self):
+        self.service.repository_commit_resolver = lambda repository, commit_sha: None
+        path = "/api/jobs"
+        payload = {
+            "repository": "owner/private",
+            "commit_sha": "7" * 40,
+            "target": "test",
+        }
+        headers = self.headers("POST", path, "member", include_csrf=True)
+        headers["Idempotency-Key"] = "tenant-submit-bad-sha-01"
+        request = Request(
+            self.base + path, data=json.dumps(payload).encode(),
+            method="POST", headers=headers,
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+        self.assertEqual(len(self.jobs.list_recent()), 2)
+
     def test_oidc_viewer_cannot_submit_job(self):
         self.tenant_role = "viewer"
         path = "/api/jobs"
