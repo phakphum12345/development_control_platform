@@ -466,3 +466,25 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - PR #395 was synchronized with the new main by a non-force-forward merge commit `0dcb4f0f29da5070fc9efd36ae09b3a06803c99b` (parents: prior PR head `bbe2e1433e94810e5df51b289c8fae4d9985096e` and merged main `4f140c681c18c99710e45a93b53363d0941a8582`). Exact-head CI must be re-established after this sync before merge.
 - PR #396 WSP-05 first CI run identified a fixture defect: unsupported action `project.write` and missing `threading` import. Corrected on the same branch in `e7d109d591a5c844935412ddc95d35b1bf283d99`; five exact-head workflows are running. The test remains one SQLite revocation serialization slice; broader race coverage remains open.
 - Current operating rule: no merge based on historical CI. Use exact current PR head, all required contexts, resolved review threads and dependency gates. Continue independent lanes during CI waits.
+
+
+## 2026-12-20 — DCP-CEEP v2.0 current-main reconciliation
+
+- **Exact repository baseline:** `main@f519deb4fe1b80b9a80f540fe7a672520f208963` (verified from `refs/heads/main`).
+- **Active protocol:** DCP-CEEP v2.0, adopted 2026-12-19. The 2026-11-14 header and earlier v1.0 entries remain historical; they must not be read as the current operating protocol.
+- **Current live inventory snapshot:** GitHub search returned 20 open PRs and a first page of 100 open Issues (the issue search is capped at 100 in this query; this is not the total open-Issue count).
+- **PR ancestry finding:** PR #526 is based on the current main SHA above. Multiple other open PRs in the observed set are based on older main snapshots (including base SHA `501693dbea995ef22628609585f291cd656a2d79`); they require diff/dependency reconciliation and fresh exact-head CI after synchronization. Older branches are not merge-ready merely because their previous checks were green.
+- **Work Playlist:** Issue #288 remains OPEN. Current-main `docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md` describes the merged #283 → #286 → #287 planning-only stack and records the remaining #288 acceptance boundary. Play remains planning-only; no worker execution, repository writes, Runner/Terminal authority, deployment or autonomous merge is enabled by this flow.
+- **Workflow catalog:** PR #526 implements the FLOW-02 server-owned operation catalog on current main; all candidate operations remain DISABLED/UNKNOWN. Its checks are green on the observed head, while the Windows self-hosted acceptance matrix is SKIPPED (not PASS). Review/merge gates must be reconciled against the active repository rules and exact current head before merge.
+- **Next actions:** (1) reconcile each open PR against current main and dependency order; (2) resolve review findings and rerun exact-head checks after any branch update; (3) advance independent ready implementation/security/documentation lanes without waiting idly; (4) keep target-host, production, secrets, Terminal and cloud boundaries unchanged; (5) append a new exact-SHA checkpoint after subsequent merges.
+- This is an append-only evidence checkpoint. No main branch, production service, secret, host, database or cloud resource was modified by this checkpoint.
+
+
+## 2026-12-20 — Post-merge continuity correction
+
+- The prior 2026-12-20 inventory snapshot above is historical, not the current baseline: PR #526 merged as `12cc9c884ff4ce1e470be5a37efda8289e74e9ad`, then PR #528 merged as `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- Current `main` at this checkpoint: `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- PR #526 post-merge checks: 8 successful checks; Windows runner acceptance was SKIPPED, not target-host acceptance.
+- PR #528 merged after 10 successful exact-head checks; Windows runner acceptance was SKIPPED. The Codex advisory review could not complete because the review usage limit was reached; it did not produce code findings. No required approval was imposed by the effective ruleset at the time checked, and no unresolved inline review threads were present.
+- PR #528 is a bounded Work Playlist #288 UI clarity/reload-recovery slice only. Issue #288 remains OPEN; server-side lifecycle, retry/quarantine, adversarial E2E and remaining acceptance evidence are still required.
+- This correction supersedes the earlier statement that PR #526 was merely pending merge. It does not convert any skipped host-acceptance check into PASS.
