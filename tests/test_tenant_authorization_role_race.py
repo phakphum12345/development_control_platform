@@ -55,8 +55,10 @@ class TenantRoleChangeRaceTests(unittest.TestCase):
 
         role_change_attempting = threading.Event()
 
-        def downgrade_membership():
-            connection = sqlite3.connect(self.path, timeout=5)
+        def attempt_downgrade_while_write_is_open():
+            # A short SQLite busy timeout makes lock contention observable rather
+            # than treating a merely-unscheduled worker as proof of serialization.
+            connection = sqlite3.connect(self.path, timeout=0.2)
             try:
                 role_change_attempting.set()
                 connection.execute("BEGIN IMMEDIATE")
@@ -70,14 +72,22 @@ class TenantRoleChangeRaceTests(unittest.TestCase):
                 connection.close()
 
         with ThreadPoolExecutor(max_workers=1) as pool:
-            change_future = pool.submit(downgrade_membership)
+            change_future = pool.submit(attempt_downgrade_while_write_is_open)
             self.assertTrue(role_change_attempting.wait(timeout=5))
-            # The role change cannot overtake the already-authorized protected write.
-            with self.assertRaises(FutureTimeoutError):
-                change_future.result(timeout=0.1)
+            # The worker must actually hit SQLite's lock timeout while the
+            # authorized protected write still owns the writer transaction.
+            with self.assertRaisesRegex(sqlite3.OperationalError, "locked"):
+                change_future.result(timeout=3)
 
-            self.db.commit()
-            self.assertEqual(change_future.result(timeout=5), 1)
+        self.db.commit()
+        # Once the protected write commits, the same role change can proceed.
+        with sqlite3.connect(self.path, timeout=5) as connection:
+            cursor = connection.execute(
+                "UPDATE identity_memberships SET role='viewer' WHERE membership_id=? AND status='active' AND role='tenant_admin'",
+                (self.identity.membership_id,),
+            )
+            connection.commit()
+        self.assertEqual(cursor.rowcount, 1)
 
         role = self.db.execute(
             "SELECT role FROM identity_memberships WHERE membership_id=?",
