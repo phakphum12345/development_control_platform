@@ -1,9 +1,12 @@
 """Tests for the local-first DCP job queue; no repository code is executed."""
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event, current_thread
 import json
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timedelta
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
@@ -313,6 +316,65 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(reclaimed["worker"], "local-worker-2")
         with self.assertRaises(JobConflict):
             self.store.finish(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"], "succeeded")
+
+    def test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry(self):
+        job, _ = self.create("heartbeat-expiry-race-01")
+        heartbeat_store = JobStore(self.store.path)
+        recovery_store = JobStore(self.store.path)
+        claimed = heartbeat_store.claim("heartbeat-worker", lease_seconds=5)
+        self.assertEqual(claimed["id"], job["id"])
+        generation = claimed["lease_generation"]
+        original_expiry = datetime.fromisoformat(claimed["lease_until"])
+        before_expiry = original_expiry - timedelta(microseconds=1)
+        after_expiry = original_expiry + timedelta(seconds=1)
+
+        heartbeat_time_captured = Event()
+        release_heartbeat = Event()
+
+        def controlled_utcnow():
+            if current_thread().name.startswith("heartbeat-racer"):
+                heartbeat_time_captured.set()
+                if not release_heartbeat.wait(timeout=5):
+                    raise TimeoutError("test did not release the in-flight heartbeat")
+                return before_expiry
+            return after_expiry
+
+        # The heartbeat captures a pre-expiry timestamp but pauses before its
+        # SQL UPDATE. A separate JobStore connection then recovers the lease
+        # after expiry. Releasing the stale heartbeat must not revive the job.
+        with patch("tools.cloud_gateway.job_control.utcnow", side_effect=controlled_utcnow):
+            with ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="heartbeat-racer"
+            ) as pool:
+                heartbeat = pool.submit(
+                    heartbeat_store.heartbeat,
+                    job["id"], "heartbeat-worker", generation, 30,
+                )
+                self.assertTrue(
+                    heartbeat_time_captured.wait(timeout=5),
+                    "heartbeat did not reach the controlled pre-update interleaving",
+                )
+                recovered = recovery_store.recover_expired_leases()
+                self.assertEqual(
+                    recovered,
+                    [{"id": job["id"], "state": "unknown", "retry_after": None}],
+                )
+                release_heartbeat.set()
+                with self.assertRaises(JobConflict):
+                    heartbeat.result(timeout=5)
+
+        final = recovery_store.get(job["id"])
+        self.assertEqual(final["state"], "unknown")
+        self.assertIsNone(final["worker"])
+        self.assertIsNone(final["lease_until"])
+        self.assertEqual(final["lease_generation"], generation)
+        self.assertEqual(final["last_worker"], "heartbeat-worker")
+        events = recovery_store.events(job["id"])
+        self.assertEqual(
+            [event["event"] for event in events],
+            ["queued", "running", "lease_expired_unknown"],
+        )
+        self.assertIsNone(heartbeat_store.claim("heartbeat-worker-2"))
 
     def test_expired_worker_lease_retries_are_bounded(self):
         job, _ = self.create("job-retry-limit-01")
@@ -752,6 +814,85 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in self.store.list_for_owner(owner_a)], [job_a["id"]])
         with self.assertRaises(JobNotFound):
             self.store.get_for_owner(job_b["id"], owner_a)
+
+
+    def test_concurrent_cross_tenant_idempotency_keys_are_isolated(self):
+        tenant_a = "51515151-5151-4515-8515-515151515151"
+        tenant_b = "62626262-6262-4626-8626-626262626262"
+        principal_a = "73737373-7373-4737-8737-737373737373"
+        principal_b = "84848484-8484-4848-8484-848484848484"
+        owner_a = JobOwner.tenant(tenant_a, principal_a)
+        owner_b = JobOwner.tenant(tenant_b, principal_b)
+        shared_key = "cross-tenant-race-key-01"
+        payload_a = {
+            "repository": "tenant-a/private",
+            "commit_sha": "a" * 40,
+            "target": "test",
+        }
+        payload_b = {
+            "repository": "tenant-b/private",
+            "commit_sha": "b" * 40,
+            "target": "test",
+        }
+        # Separate JobStore instances have independent process-local locks.
+        # Both contenders therefore arbitrate through SQLite's transaction boundary.
+        store_a = JobStore(self.store.path)
+        store_b = JobStore(self.store.path)
+        start = Barrier(2)
+
+        def submit(store, owner, payload):
+            start.wait(timeout=5)
+            return store.create(payload, shared_key, owner=owner)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            future_a = pool.submit(submit, store_a, owner_a, payload_a)
+            future_b = pool.submit(submit, store_b, owner_b, payload_b)
+            job_a, created_a = future_a.result(timeout=10)
+            job_b, created_b = future_b.result(timeout=10)
+
+        self.assertTrue(created_a)
+        self.assertTrue(created_b)
+        self.assertNotEqual(job_a["id"], job_b["id"])
+        self.assertEqual(job_a["owner_kind"], "tenant")
+        self.assertEqual(job_a["tenant_id"], tenant_a)
+        self.assertEqual(job_a["principal_id"], principal_a)
+        self.assertEqual(job_b["owner_kind"], "tenant")
+        self.assertEqual(job_b["tenant_id"], tenant_b)
+        self.assertEqual(job_b["principal_id"], principal_b)
+
+        lookup_a = self.store.get_by_idempotency_key_for_owner(shared_key, owner_a)
+        lookup_b = self.store.get_by_idempotency_key_for_owner(shared_key, owner_b)
+        self.assertEqual(lookup_a["id"], job_a["id"])
+        self.assertEqual(lookup_b["id"], job_b["id"])
+        self.assertEqual(lookup_a["payload"]["repository"], "tenant-a/private")
+        self.assertEqual(lookup_b["payload"]["repository"], "tenant-b/private")
+        self.assertEqual(self.store.count_for_owner(owner_a), 1)
+        self.assertEqual(self.store.count_for_owner(owner_b), 1)
+
+        same_tenant_key = "same-tenant-race-key-01"
+        replay_store_one = JobStore(self.store.path)
+        replay_store_two = JobStore(self.store.path)
+        same_tenant_start = Barrier(2)
+
+        def replay_same_tenant(store):
+            same_tenant_start.wait(timeout=5)
+            return store.create(payload_a, same_tenant_key, owner=owner_a)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            future_one = pool.submit(replay_same_tenant, replay_store_one)
+            future_two = pool.submit(replay_same_tenant, replay_store_two)
+            row_one, created_one = future_one.result(timeout=10)
+            row_two, created_two = future_two.result(timeout=10)
+
+        self.assertEqual(sorted([created_one, created_two]), [False, True])
+        self.assertEqual(row_one["id"], row_two["id"])
+        self.assertEqual(
+            self.store.get_by_idempotency_key_for_owner(same_tenant_key, owner_a)["id"],
+            row_one["id"],
+        )
+        self.assertEqual(self.store.count_for_owner(owner_a), 2)
+        self.assertEqual(self.store.count_for_owner(owner_b), 1)
+
 
     def test_tenant_child_events_logs_and_orphans_fail_closed(self):
         tenant_a = "33333333-3333-4333-8333-333333333333"

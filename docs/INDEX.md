@@ -208,6 +208,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [DCP Document Ingestion and Requirement Crosswalk (2026-12-08)](DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md) — ingests the 29 design/governance docs from PRs #225–#229, maps requirements to WBS, dependencies and explicit non-implementation boundaries.
 
 ## Universal Automation Center
+- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@9e3c77c`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
 - [Universal Automation Center hub](automation-center/README.md) — Local/GitHub/Hybrid runtime selection, external website plugins, account authorization, orchestration, UI, security and delivery plan.
 - [Product requirements](automation-center/PRODUCT_REQUIREMENTS.md)
 - [Architecture and ownership](automation-center/ARCHITECTURE.md)
@@ -237,4 +238,4 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [RCEP-1 UI Acceptance](DCP-RCEP-1-UI-ACCEPTANCE.md) — runner collaboration mode and connection-status UX contract; CI evidence is not target-host acceptance.
 
 - [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
-- [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC header/query selector attempts against tenant job list and foreign-job logs.
+- [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.

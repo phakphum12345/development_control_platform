@@ -3,7 +3,7 @@
 Callers must construct the context from a verified server-side identity and a
 fresh database membership lookup. Request-supplied tenant IDs, roles, owner
 IDs, and capability lists are selectors/data only and are never authority.
-This module is deliberately not wired into Gateway routes in this work package.
+Selected Gateway routes use these primitives with contexts built from verified server-side identities and live membership/session state.
 """
 from __future__ import annotations
 
@@ -34,13 +34,14 @@ ROLE_ACTIONS: Final[dict[str, frozenset[str]]] = {
         "workspace.read", "workspace.update",
         "project.read", "project.create", "project.update", "project.delete",
         "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry",
-        "artifacts.read", "artifacts.delete"
+        "artifacts.read", "artifacts.delete", "previews.stop"
     }),
     "tenant_admin": frozenset({
         "workspace.read", "workspace.update", "workspace.members.manage",
         "project.read", "project.create", "project.update", "project.delete",
         "jobs.read", "jobs.submit", "jobs.cancel", "jobs.retry",
-        "artifacts.read", "artifacts.delete", "audit.read", "repositories.manage"
+        "artifacts.read", "artifacts.delete", "audit.read", "repositories.manage",
+        "previews.stop"
     }),
 }
 
