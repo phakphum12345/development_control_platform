@@ -182,3 +182,87 @@ This document remains a function-name crosswalk for its recorded 2026-12-05 base
 Remaining acceptance belongs to existing Issues #234–#236 and #239: enumerate every protected route/method and early-return path; add two-tenant substitution/no-side-effect assertions where absent; serialize membership/grant revocation with job/worker/artifact operations; verify Runner-side current grant and lease-generation enforcement. Do not close #234/#235/#236 based only on merged PRs or green CI. OIDC Document Workflow and Local Project routes remain fail-closed until canonical tenant/project ownership is implemented; platform-scoped infrastructure/cloud/runner controls are not evidence of tenant-owned resource access.
 
 Safety remains unchanged: no live identity DB migration, production grant creation, credential change, Runner enrollment, Terminal execution, cloud provisioning or deployment is enabled by these code changes.
+
+
+## Current-main test-function crosswalk — 2026-12-19
+
+**Verified current main:** `main@75aec2c5aac9fe5aff898896c0d1ee04816e586b`  
+**Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
+
+The crosswalk above remains an historical 2026-12-05 snapshot. This section adds concrete test anchors from files present on the current-main tree; it does not retroactively validate older line numbers or expand test assertions beyond what the named functions perform.
+
+### Merged test anchors
+
+**Tenant artifact HTTP download — PR #376**
+
+File: `tests/test_cloud_gateway_tenant_artifact_download.py` (blob `54df18a2a07cf7e5a0af0ad4260b7d92db1de4f5`):
+- `test_tenant_owner_downloads_own_artifact_with_audited_parent_ownership`
+- `test_foreign_tenant_artifact_get_is_hidden_before_blob_open_even_with_forged_selectors`
+- `test_foreign_tenant_head_and_range_download_are_denied_before_blob_open`
+- `test_range_request_for_owned_artifact_returns_only_requested_bytes`
+- `test_authorization_audit_outage_fails_before_opening_owned_artifact`
+
+These prove the listed download paths only. Upload authorization, preview-cookie substitution, stream cancellation after open and other protected route families remain separate.
+
+**OIDC tenant selector substitution — PR #377**
+
+File: `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `a3ad350174f428612bac49eab65cf52e7fc0036d`):
+- `test_job_collection_ignores_forged_scope_headers_and_query_selectors`
+- `test_foreign_job_logs_ignore_forged_owner_and_scope_selectors`
+
+The follow-up detail/logs/events test expansion is PR #380 and is not part of this current-main baseline.
+
+**Runner execution authority denial — PR #378**
+
+File: `tests/test_cloud_gateway_job_control.py` (blob `f26283b947165195b13da21cd6767165fb45cc61`):
+- `test_runner_claim_is_platform_only_without_tenant_execution_grant`
+- `test_tenant_job_lease_mutations_fail_closed_without_execution_grant`
+- `test_tenant_job_ownership_scopes_get_list_count_and_idempotency`
+- `test_tenant_child_events_logs_and_orphans_fail_closed`
+- `test_tenant_scoped_search_pagination_and_cancel`
+
+File: `tests/test_runner_agent_gateway_e2e.py` (blob `807363e6c5c26e7a68f9ea62f3baf6f42f61b8c4`):
+- `test_tenant_job_requires_execution_grant_before_runner_claim_or_writes`
+
+These demonstrate fail-closed denial without a separate execution grant. They are not positive tenant Runner execution acceptance.
+
+**WSP-05 concurrency and terminal-state races — PR #379**
+
+File: `tests/test_cloud_gateway_job_concurrency.py` (blob `6e6a54333cd9f6e9a34ff5a2c2fedf8e71122f48`):
+- `test_inflight_artifact_upload_cannot_publish_after_lease_reclaim`
+- `test_cancel_vs_success_race_has_one_terminal_authority`
+
+The first test forces a lease expiration/reclaim while an artifact stream is in flight and asserts the stale generation cannot publish; the second races cancellation against success and asserts one terminal authority/event. These are two bounded #236 race cases, not full revocation/role/heartbeat/document-grant/migration acceptance.
+
+**Single-database SQLite recovery — PR #381**
+
+File: `tests/test_dcp_store_backup.py` (blob `485a3471dc7794c2b9971dcd4c0f3201fc1f8f9b`):
+- `test_backup_is_verified_and_restore_rehearsal_passes`
+- `test_backup_api_captures_uncheckpointed_wal_data`
+- `test_existing_destination_is_never_overwritten`
+- `test_interrupted_online_backup_removes_partial_output_and_preserves_source`
+- `test_corrupt_backup_is_rejected_and_exclusive_output_is_removed`
+- `test_failed_isolated_restore_rehearsal_discards_verified_backup`
+- `test_restore_verified_backup_to_new_location_and_preserves_backup`
+- `test_restore_refuses_existing_destination_without_overwriting`
+- `test_restore_rejects_backup_that_no_longer_matches_manifest`
+- `test_interrupted_restore_removes_only_partial_new_destination`
+- `test_cli_restores_verified_backup_to_new_location`
+- `test_restore_publication_race_never_overwrites_new_destination`
+
+This proves local single-database backup/restore behavior against disposable SQLite files. It is not multi-store disaster-recovery acceptance.
+
+### Open, not-yet-merged candidate coverage
+
+- PR #374 adds bounded Worker Phase 1 retry/recovery/cancellation/audit-chain tests. It remains dry-run only and still requires the Issue #327-specific security review.
+- PR #380 adds foreign-job detail/logs/events and preview list/status/content selector tests with forged values equal to the foreign owner. It must not be counted until merged.
+- PR #382 adds artifact-download session/membership/role revalidation before blob open, including revoked, changed-role, unavailable and malformed session-store cases. It must not be counted until merged.
+- PR #384 (`c5c90038e00991d3200d65516d0f080422db4bb0`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests in JobStore. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance.
+
+### Evidence interpretation
+
+1. Exact test names are traceability anchors, not a substitute for reading assertions or running them on the current exact SHA.
+2. PR CI is not post-merge evidence; post-merge workflows must be checked against the resulting main SHA.
+3. Skipped optional self-hosted Windows checks are UNKNOWN, not PASS; hosted Windows CI does not replace supported target-host evidence.
+4. Any route without matching two-principal/resource-owner negative tests, non-disclosing response, no-side-effect assertion and expected audit remains UNKNOWN.
+5. Issues #234–#236, #239, #243 and final acceptance #246 remain open; this crosswalk does not close them.
