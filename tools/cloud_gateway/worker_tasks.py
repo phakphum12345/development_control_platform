@@ -274,7 +274,7 @@ class WorkerTaskStore:
                        WHERE repository=? AND issue_number=? AND task_id<>?
                          AND state IN (
                            'ELIGIBLE','BLOCKED','FAILED','RETRY_WAIT',
-                           'NEEDS_REVIEW'
+                           'QUARANTINED','NEEDS_REVIEW'
                          )
                          AND (
                            revision<>? OR source_sha<>? OR policy_version<>?
