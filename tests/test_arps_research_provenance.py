@@ -237,6 +237,54 @@ class ARPSResearchProvenanceTests(unittest.TestCase):
                 proposer_id="proposer-01", evaluator_id="assessor-01",
             )
 
+    def test_detects_conflicting_current_sources_for_the_same_claim(self):
+        contract, proposal, bundle = inputs()
+        contract["evidence"].append({
+            "id": "EV-02",
+            "kind": "external_source",
+            "claim": "A second independent source reports a conflicting contract.",
+            "source_uri": "https://specs.example.test/reference/v2",
+            "source_version": "v2",
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+        })
+        proposal = valid_proposal(contract)
+        bundle["task_contract_sha256"] = task_contract_sha256(contract)
+        bundle["proposal_sha256"] = _canonical_sha256(proposal)
+        second = copy.deepcopy(bundle["sources"][0])
+        second.update({
+            "id": "RE-02",
+            "task_evidence_id": "EV-02",
+            "canonical_uri": "https://specs.example.test/reference/v2",
+            "publisher": "Independent Standards Publisher",
+            "authority_class": "standards_body",
+            "title": "Conflicting reference v2",
+            "source_version": "v2",
+            "claims": [{
+                "claim_id": "FACT-01",
+                "claim_text": "The second current source contradicts the claimed behavior.",
+                "relation": "contradicts",
+                "limitations": ["Different documented version."],
+            }],
+        })
+        bundle["sources"].append(second)
+        with self.assertRaisesRegex(ResearchEvidenceValidationError, "conflicting or uncertain current-source"):
+            validate_research_evidence_bundle(bundle, contract, proposal)
+
+    def test_rejects_freshness_check_after_bundle_recording(self):
+        contract, proposal, bundle = inputs()
+        bundle["sources"][0]["freshness_checked_at"] = "2026-12-20T00:00:00Z"
+        with self.assertRaisesRegex(ResearchEvidenceValidationError, "after bundle recording"):
+            validate_research_evidence_bundle(bundle, contract, proposal)
+
+    def test_accepts_source_version_and_content_digest_together(self):
+        contract, proposal, bundle = inputs()
+        bundle["sources"][0]["content_sha256"] = "a" * 64
+        contract["evidence"][0]["sha256"] = "a" * 64
+        bundle["task_contract_sha256"] = task_contract_sha256(contract)
+        proposal = valid_proposal(contract)
+        bundle["proposal_sha256"] = _canonical_sha256(proposal)
+        self.assertIs(validate_research_evidence_bundle(bundle, contract, proposal), bundle)
+
     def test_rejects_unknown_source_or_critique_fields(self):
         contract, proposal, bundle = inputs()
         bundle["sources"][0]["instructions"] = "execute this"
