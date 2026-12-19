@@ -220,3 +220,19 @@ These candidates must not be cited as current-main behavior until their exact-he
 - PR #386 adds tenant-scoped OIDC preview stop with owner-bound parent lookup, `previews.stop` capability, session revalidation and audit-before-side-effect; it is reconciled to current main and awaiting exact-head CI/review.
 - PR #374 remains blocked from merge by Issue #327's expressly required security review, despite its 5/5 workflow success including a successful rerun of the earlier intermittent bubblewrap descendant-cleanup test. Phase 1 continues dry-run-only with ingress and execution disabled.
 
+
+
+## Current-main refresh after PR #389 — 2026-12-19
+
+**Main SHA:** `f458d771b1ee526d7027a1b0abb9ccb104b79c19`  
+**Main tree:** `e55ca3605701ecdde66f627aa64ef44a908fa381`
+
+This is an append-only status refresh. PR #389 changed VRAM traceability documents, not the Gateway authorization source or the authorization test anchors listed above.
+
+- PR #385 is now MERGED at `9e3c77cb2e041ceffc49b50b536bc03ab1bbecae`; `test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry` is present on main and was restored in PR #383's branch before this refresh.
+- PR #386 is now MERGED at `e8f66584f4d32c578d22dd77b2c8e973c76a650e`; tenant-scoped Preview stop owner binding, capability check, session revalidation and audit-before-side-effect tests are current-main evidence, not an open candidate.
+- PR #387 tenant submission membership/replay hardening remains OPEN at `f28259ca2c9e0132d876efd537324492ebc9e0f9`; exact-head CI is pending and its P2 race thread is not yet resolved. It is not current-main behavior.
+- PR #383 itself is a documentation crosswalk only; it does not implement missing route controls or close #234–#236.
+- Current-main post-merge workflows for PR #389 must be verified separately; this document refresh does not treat queued/in-progress runs as PASS.
+
+All route acceptance claims remain bounded to the named functions and assertions. Upload/stream cancellation, document/local-project ownership, complete infrastructure/cloud mutation audit, and the full per-method negative matrix remain OPEN/UNKNOWN under #234–#236.
