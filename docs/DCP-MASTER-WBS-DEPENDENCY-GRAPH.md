@@ -266,3 +266,34 @@ The parent column records program ownership only; a child issue must not list it
 - #426 is an input to #459/#468/#469 rather than waiting on those downstream work packages.
 
 This removes parent/child and upstream/downstream cycles; all exact child descriptions remain the authoritative acceptance source.
+
+## 2026-12-19 — UAC-00 child work-package registration
+
+UAC-00 (#315) already contains 15 design documents and source/reuse inventory. This register turns its remaining UAC-01 through UAC-12 implementation/acceptance gaps into independently reviewable child Issues. UAC-00 source route-collision work package 1 is already represented by PR #383 and is not duplicated here.
+
+| Parent | Child | Work package | Dependency / exit evidence |
+|---|---|---|---|
+| #315 UAC | #470 | Source-backed architecture, API ownership and threat-model contract closeout | PR #383 route/method map; #232–#234; docs distinguish implemented/proposed/blocked |
+| #315 UAC | #471 | Canonical plugin manifest, registry and quarantined OpenAPI validation | #470; #232–#234; #428–#430; no code execution in Gateway |
+| #315 UAC | #472 | Provider account consent, encrypted credential reference and revocation | #470/#471; #232/#234/#243/#423; synthetic vault only until approval |
+| #315 UAC | #473 | Local runtime registry and read-only capability discovery | #470; #232/#234/#239/#240; #237/#238 for host acceptance |
+| #315 UAC | #474 | Least-privilege GitHub Actions dispatch and workflow evidence adapter | #470/#472; #232/#234/#236/#368/#370/#243/#428 |
+| #315 UAC | #475 | Pure cross-runtime planner and deterministic job preview | #470–#473; FLOW graph/catalog #444/#445; no Job or provider side effect |
+| #315 UAC | #476 | Dashboard Automation Center runtime/plugin/account/evidence views | #470–#475 as applicable; #242/#252; server-authoritative API |
+| #315 UAC | #477 | Guarded dispatch, approval binding and evidence verification | #474/#475; #232–#236/#368/#370/#239/#243/#428–#430 |
+| #315 UAC | #478 | Hybrid runtime DAG and tenant-safe artifact transfer | #475/#477; #233–#236/#422/#243/#428–#430; verified artifact edges |
+| #315 UAC | #479 | Additional provider adapter catalog and custom OpenAPI contract tests | #471/#472/#474; #428–#430; named Research OS/VCCC/Calendar work stays #432–#434 |
+| #315 UAC | #480 | VRAM read-only status and preview integration adapter | #298/#301–#304; #232/#234/#243/#245; no host apply |
+| #315 UAC | #481 | UAC security, resilience, accessibility and release evidence gate | #470–#480; #232–#245/#252/#428–#430; report feeds #246 |
+
+### UAC decomposition boundaries
+
+- #315 is the tracking parent, not a blocking prerequisite for its child work. Upstream children do not wait on downstream parent closure.
+- #383 remains the source of truth for UAC-00 route collision/method authorization crosswalk; #470 consumes that evidence and closes the remaining cross-document/API ownership decisions.
+- #253/#254/#241/#245/#257 remain canonical owners for DEVX, generic visual workflows, import/build, named-domain integration and extension product scope. UAC reuses them rather than building parallel stores, schedulers, DAG engines, domain adapters or plugin trust systems.
+- #368 owns tenant-to-repository grants; #370 owns pending-intent expiry/reconciliation; #236 owns revocation/lease concurrency. UAC must consume these authorities.
+- #428–#430 own shared dependency/provenance/signing controls. UAC plugin packages and GitHub workflows do not invent a second supply-chain authority.
+- #480 consumes VRAM #298/#301–#304 through the VRAM Core contract. It cannot apply ZRAM, swap, pagefile, cache, kernel or service settings.
+- #481 is a UAC-specific evidence roll-up. #246 remains the repository-wide final integration gate and consumes the UAC report; #246 is not a prerequisite for #481.
+- UAC implementation issues start with mocks, contracts and read-only/preview behavior. Real account connections, third-party execution, Runner enrollment, host mutation, Terminal enablement, cloud provisioning and deployment remain separately gated.
+- Registration does not claim implementation. Every child requires exact-SHA tests, security review where applicable, independent review, required checks and post-merge verification.
