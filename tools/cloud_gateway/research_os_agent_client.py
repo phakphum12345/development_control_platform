@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import math
 import re
 from collections import deque
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
@@ -146,8 +149,11 @@ class ResearchOSAgentClient:
             raise ResearchOSClientDisabled()
         try:
             value = self.token_provider() if self.token_provider else None
-        except Exception as exc:
-            raise ResearchOSClientError("research_os_credential_unavailable", status_code=503) from exc
+        except Exception:
+            # Do not retain provider/secret-manager exception text in chained tracebacks.
+            raise ResearchOSClientError(
+                "research_os_credential_unavailable", status_code=503
+            ) from None
         if (
             not isinstance(value, str)
             or not value
@@ -186,10 +192,18 @@ class ResearchOSAgentClient:
             pass
         try:
             raw_retry = exc.headers.get("Retry-After", "") if exc.headers else ""
-            parsed_retry = int(raw_retry)
+            try:
+                parsed_retry = int(raw_retry)
+            except (TypeError, ValueError):
+                retry_at = parsedate_to_datetime(raw_retry)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                parsed_retry = math.ceil(
+                    (retry_at - datetime.now(timezone.utc)).total_seconds()
+                )
             if 1 <= parsed_retry <= 300:
                 retry_after = parsed_retry
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             retry_after = None
         return ResearchOSClientError(
             code,
