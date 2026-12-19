@@ -548,7 +548,7 @@ class ResearchOSAgentClient:
         return value
 
     def get_timeline(self, mission_id: str, *, cursor: str | None = None) -> dict[str, Any]:
-        if not isinstance(mission_id, str) or not _MISSION_ID.fullmatch(mission_id):
+        if not isinstance(mission_id, str) or mission_id in {".", ".."} or not _MISSION_ID.fullmatch(mission_id):
             raise ResearchOSClientError("invalid_mission_id", status_code=400)
         path = "/service/v1/analysis/missions/" + quote(mission_id, safe="") + "/timeline"
         if cursor is not None:
