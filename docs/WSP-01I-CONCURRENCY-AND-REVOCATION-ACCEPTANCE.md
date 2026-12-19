@@ -86,3 +86,10 @@ PR #387 is an in-flight implementation, not merged acceptance. Its current candi
 The latest PR branch restores the merged #385 heartbeat-vs-expired-lease test and excludes stale VRAM document snapshots. Exact-head CI is being rerun after those corrections. The P2 review thread remains open until current-head evidence passes.
 
 Bounded, restart-safe expiry/reconciliation for orphan `authorization_pending` rows remains a separate implementation under #370; PR #387 alone does not close it. #234–#236 remain open for the broader route/revocation matrix.
+
+
+## WSP-03R2 durable pending-submission recovery — 2026-12-19
+
+The stacked recovery candidate defines an explicit V3 intent/tombstone contract and cross-store recovery. A tenant-scoped digest and deterministic JobStore ID bind each idempotency key to one durable intent. The first completed reservation is the immutable winner; its actor/reservation provenance is retained and sibling reservations are released/audited. Expiry is serialized in the canonical identity DB before a conditional JobStore transition. Only `authorization_pending` jobs can expire; queued/running/later jobs are preserved. An accepted intent without its JobStore row fails closed and remains unmarked for operator restore/retry.
+
+The Gateway currently reconciles bounded batches before an authorised tenant submission (25 rows per call; API limit 500); it does not start a background timer or daemon. If no later submission occurs, an expired row remains inert until the next authorised submission. V3 is an explicit offline migration; no live identity DB was migrated. See [WSP-03R2 Pending Submission Recovery](WSP-03R2-PENDING-SUBMISSION-RECOVERY.md).
