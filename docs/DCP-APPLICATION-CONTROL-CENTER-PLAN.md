@@ -354,3 +354,40 @@ Add templates in small independently tested groups, all remaining disabled until
 - **Mutation/network tasks:** dependency installation, format/write operations, package publishing, deploy and destructive cleanup are separate risk tiers and remain disabled pending dedicated policy, approval, isolation and rollback acceptance.
 
 This interaction contract supersedes any mockup or UI proposal that relies on command copying, generic text-entry controls or non-functional action buttons.
+
+
+## Current-main source reconciliation — 2026-12-19
+
+**Observed source baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`. This addendum supersedes stale candidate-PR status statements for the current implementation inventory; the dated 2026-11-30 design baseline above remains historical.
+
+### Merged contract foundation
+
+- PR #180 (this implementation plan) merged on 2026-12-05; merge commit `3e4b325ef6588e89d3a438ae6bff81e78a6c9ad2`.
+- PR #181 (typed Application Control domain schema and tests) merged on 2026-12-14; merge commit `9f6d062b8a3fc50c83bebb6ce8e175cc5de4d4b9`.
+- `schemas/application-control.schema.json` is present on main. Draft 2020-12 v1 currently defines six closed record types: application, device, installation, application grant, typed application operation and application event. The schema constrains identity, source references, platform/capability enums, grant state, typed action/operation state and event attribution. It explicitly describes data contracts only; it does not authorize or execute operations.
+- `tests/test_application_control_schema.py` is present on main with schema validity, DCP-managed and installed-app records, typed operation acceptance, rejection of shell/argv and unknown fields, unsupported capabilities and invalid operation/identity coverage. The test suite is contract validation, not runtime acceptance.
+
+### Current runtime inventory and non-claims
+
+Targeted source searches on the observed main SHA found:
+- no `ApplicationRegistry` symbol;
+- no `/api/applications` route;
+- no runtime occurrence of the planned `application_adoptions` or `application_operations` stores (those names remain in this design plan);
+- schema and test references for `application_id`, but no dedicated registry/operations service surfaced.
+
+The existing Local Project Registry is for explicitly enrolled project sources; it is not installed-application discovery/adoption. RuntimeManager supervises bounded project preview/runtime sessions; it is not a general Windows installed-app process/service controller. Job Control Plane is for jobs and leases; its lifecycle must not be confused with application lifecycle. These components are reuse boundaries, not proof that app adoption, per-app grants, device enrollment, process control, remote agent operations or reconciliation are implemented.
+
+### Delivery status after reconciliation
+
+| Slice | Current evidence | Remaining gate |
+|---|---|---|
+| APPCTRL-00 plan | PR #180 merged; this plan is current design reference | Keep design claims distinct from implementation |
+| APPCTRL-01 domain contract | PR #181 merged; schema and contract tests exist on main | Keep one canonical schema; add source-to-API traceability and close inventory gaps |
+| APPCTRL-02 registry API | No dedicated registry/read API found in targeted source search | #484: tenant-owned store/API, current membership and resource authorization, audit |
+| APPCTRL-03 Windows agent | Schema can represent devices/installations; no agent implementation was found in this audit | Separate enrollment/attestation/revocation and read-only inventory gates |
+| APPCTRL-04 adoption/grants | Grant record schema exists; runtime enforcement/adoption not evidenced | Explicit adoption and per-app grants with revocation and isolation tests |
+| APPCTRL-05 observe/open/lifecycle | Typed operation record exists; no app operation handler/agent execution was found | Reviewed typed adapters, state reconciliation, audit and Windows host acceptance |
+| APPCTRL-06 remote operations | Architecture only | Outbound device trust, short-lived lease, revocation and browser/mobile acceptance |
+| APPCTRL-07 build/release and UI | Reuse #241/#242/#244; no full application lifecycle E2E is claimed | Exact-SHA artifact provenance, Dashboard flows, UXQA and release gates |
+
+The atomic delivery issues #483–#487 now track source reconciliation, registry/authz, import/version/revocation, preview/provenance and Dashboard E2E respectively. They do not authorize production deployment, external publication, cloud provisioning, arbitrary shell, process termination or host mutation. Device discovery begins read-only; control requires explicit adoption, scoped grants, independently reviewed adapters and target-host evidence.

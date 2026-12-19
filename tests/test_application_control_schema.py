@@ -121,5 +121,27 @@ class ApplicationControlSchemaTests(unittest.TestCase):
         self.assertGreater(len(list(VALIDATOR.iter_errors(candidate))), 0)
 
 
+
+    def test_domain_schema_is_exhaustive_and_all_record_objects_are_closed(self):
+        expected_records = {
+            "application",
+            "device",
+            "installation",
+            "grant",
+            "operation",
+            "event",
+        }
+        root_records = {
+            item["$ref"].rsplit("/", 1)[-1] for item in SCHEMA["oneOf"]
+        }
+        self.assertEqual(root_records, expected_records)
+        for record_name in sorted(expected_records):
+            with self.subTest(record=record_name):
+                self.assertIs(
+                    SCHEMA["$defs"][record_name].get("additionalProperties"),
+                    False,
+                    f"{record_name} records must reject undeclared authority fields",
+                )
+
 if __name__ == "__main__":
     unittest.main()
