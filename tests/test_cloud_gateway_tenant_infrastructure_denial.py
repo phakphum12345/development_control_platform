@@ -220,27 +220,28 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
 
     def test_tenant_admin_cannot_read_platform_infrastructure_inventory_or_details(self):
         cases = (
-            ("/api/infrastructure", "infrastructure.read", "/api/infrastructure"),
-            ("/api/infrastructure?view=catalog", "infrastructure.read", "/api/infrastructure"),
+            ("/api/infrastructure", "infrastructure.read", "/api/infrastructure",
+             "infrastructure_collection", "role.insufficient"),
+            ("/api/infrastructure?view=catalog", "infrastructure.read", "/api/infrastructure",
+             "infrastructure_catalog", "role.insufficient"),
             ("/api/infrastructure/" + self.resource_id,
-             "infrastructure.read", "/api/infrastructure/{resource_id}"),
+             "infrastructure.read", "/api/infrastructure/{resource_id}",
+             "infrastructure_resource", "role.insufficient"),
             ("/api/infrastructure/" + self.resource_id + "/events",
-             "infrastructure.read", "/api/infrastructure/{resource_id}/events"),
-            ("/api/infrastructure/gates", "infrastructure_gates.read", "/api/infrastructure/gates"),
+             "infrastructure.read", "/api/infrastructure/{resource_id}/events",
+             "infrastructure_resource_events", "role.insufficient"),
+            ("/api/infrastructure/gates", "infrastructure_gates.read", "/api/infrastructure/gates",
+             "infrastructure_gates", "capability.denied"),
         )
-        for path, action, route in cases:
+        for path, action, route, resource_kind, reason_code in cases:
             with self.subTest(path=path):
                 audit_count_before = len(self.audit.events)
                 status, body = self.request("GET", path)
                 self.assertEqual(status, 403)
                 self.assertEqual(body["error"], "dashboard role required")
                 self.assertEqual(len(self.audit.events), audit_count_before + 1)
-                is_gate_route = action == "infrastructure_gates.read"
                 self.assert_denial_audit(
-                    action,
-                    route,
-                    reason_code="capability.denied" if is_gate_route else "role.insufficient",
-                    resource_kind="infrastructure_gates" if is_gate_route else "infrastructure",
+                    action, route, reason_code=reason_code, resource_kind=resource_kind,
                 )
 
         self.assertEqual(self.manager_calls, [])
@@ -256,16 +257,20 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
             "provider_id": "fake",
         }
         cases = (
-            ("/api/infrastructure", create_payload, "infrastructure.create", "/api/infrastructure"),
+            ("/api/infrastructure", create_payload, "infrastructure.create",
+             "/api/infrastructure", "infrastructure_resource"),
             ("/api/infrastructure/" + self.resource_id + "/start",
-             {}, "infrastructure.start", "/api/infrastructure/{resource_id}/start"),
+             {}, "infrastructure.start", "/api/infrastructure/{resource_id}/start",
+             "infrastructure_resource"),
         )
-        for path, payload, action, route in cases:
+        for path, payload, action, route, resource_kind in cases:
             with self.subTest(path=path):
+                audit_count_before = len(self.audit.events)
                 status, body = self.request("POST", path, payload)
                 self.assertEqual(status, 403)
                 self.assertEqual(body["error"], "dashboard role required")
-                self.assert_denial_audit(action, route)
+                self.assertEqual(len(self.audit.events), audit_count_before + 1)
+                self.assert_denial_audit(action, route, resource_kind=resource_kind)
 
         self.assertEqual(self.manager_calls, [])
         self.assertEqual(self.infrastructure_store.get(self.resource_id), self.row_before)
@@ -275,11 +280,15 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
 
     def test_tenant_admin_cannot_delete_platform_infrastructure(self):
         path = "/api/infrastructure/" + self.resource_id
+        audit_count_before = len(self.audit.events)
         status, body = self.request("DELETE", path)
         self.assertEqual(status, 403)
         self.assertEqual(body["error"], "owner role required")
+        self.assertEqual(len(self.audit.events), audit_count_before + 1)
         self.assert_denial_audit(
-            "infrastructure.delete", "/api/infrastructure/{resource_id}"
+            "infrastructure.delete",
+            "/api/infrastructure/{resource_id}",
+            resource_kind="infrastructure_resource",
         )
         self.assertEqual(self.manager_calls, [])
         self.assertEqual(self.infrastructure_store.get(self.resource_id), self.row_before)
