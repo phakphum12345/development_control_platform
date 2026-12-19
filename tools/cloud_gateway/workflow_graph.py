@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from typing import Any
 
@@ -34,8 +35,12 @@ _ROOT_KEYS = {
 
 
 def _is_int(value: Any) -> bool:
-    """JSON integer semantics: bool must not be accepted as an integer."""
-    return isinstance(value, int) and not isinstance(value, bool)
+    """Match JSON Schema integer semantics while rejecting booleans."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    return isinstance(value, float) and math.isfinite(value) and value.is_integer()
 
 
 def _object_errors(
@@ -73,8 +78,10 @@ def _bounded_int(
     return True
 
 
-def _validate_ports(value: Any, *, path: str, errors: list[str]) -> dict[str, str]:
-    result: dict[str, str] = {}
+def _validate_ports(
+    value: Any, *, path: str, errors: list[str]
+) -> dict[str, tuple[str, bool]]:
+    result: dict[str, tuple[str, bool]] = {}
     if not isinstance(value, list) or len(value) > 50:
         errors.append(f"{path} must be an array with at most 50 ports")
         return result
@@ -94,12 +101,13 @@ def _validate_ports(value: Any, *, path: str, errors: list[str]) -> dict[str, st
             errors.append(f"{item_path}.type is unsupported")
         if not isinstance(port.get("required"), bool):
             errors.append(f"{item_path}.required must be a boolean")
-        if name_ok and port_type in _PORT_TYPES:
+        required_flag = port.get("required")
+        if name_ok and isinstance(port_type, str) and port_type in _PORT_TYPES:
             name = port["name"]
             if name in result:
                 errors.append(f"{path} contains duplicate port {name!r}")
-            else:
-                result[name] = port_type
+            elif isinstance(required_flag, bool):
+                result[name] = (port_type, required_flag)
     return result
 
 
@@ -344,13 +352,14 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
             errors.append(f"{path} cannot connect a node to itself")
         if from_step not in dependency_map.get(to_step, []):
             errors.append(f"{path} target must directly depend on its source step")
-        source_type = output_ports.get(from_step, {}).get(from_output)
-        target_type = input_ports.get(to_step, {}).get(to_input)
-        if source_type is None:
+        source_port = output_ports.get(from_step, {}).get(from_output)
+        target_port = input_ports.get(to_step, {}).get(to_input)
+        if source_port is None:
             errors.append(f"{path} references an unknown source output")
-        if target_type is None:
+        if target_port is None:
             errors.append(f"{path} references an unknown target input")
-        if source_type is not None and target_type is not None and source_type != target_type:
+        if (source_port is not None and target_port is not None
+                and source_port[0] != target_port[0]):
             errors.append(f"{path} connects incompatible port types")
         input_key = (to_step, to_input)
         if input_key in incoming_inputs:
@@ -361,6 +370,15 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
         source_limit = nodes[from_step].get("max_output_bytes")
         if max_bytes_ok and _is_int(source_limit) and edge["max_bytes"] > source_limit:
             errors.append(f"{path}.max_bytes exceeds source output limit")
+
+    # Version 1 has no external/workflow-input declaration. Every required
+    # operation input must therefore be satisfied by one typed artifact edge.
+    for node_id, ports in input_ports.items():
+        for port_name, (_, required_flag) in ports.items():
+            if required_flag and (node_id, port_name) not in incoming_inputs:
+                errors.append(
+                    f"required input {node_id!r}.{port_name!r} has no artifact edge"
+                )
 
     if errors:
         # Stable ordering makes diagnostics reproducible for identical input.
