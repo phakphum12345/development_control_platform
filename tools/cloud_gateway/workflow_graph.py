@@ -254,6 +254,8 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
 
     for node_id, deps in dependency_map.items():
         for dependency in deps:
+            if not isinstance(dependency, str):
+                continue
             if dependency == node_id:
                 errors.append(f"node {node_id!r} cannot depend on itself")
             elif dependency not in nodes:
