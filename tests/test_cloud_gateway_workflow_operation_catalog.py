@@ -111,7 +111,7 @@ class WorkflowOperationCatalogTests(unittest.TestCase):
     def test_disabled_operation_cannot_be_bound_into_a_workflow_graph(self):
         catalog = load_workflow_operation_catalog()
         operation = next(item for item in catalog["operations"] if item["operation_id"] == "project.intelligence.discover")
-        candidate = graph(operation["operation_id"], operation["inputs"], operation["outputs"])
+        candidate = graph(operation["operation_id"], [], operation["outputs"])
         with self.assertRaisesRegex(WorkflowOperationCatalogError, "is disabled"):
             validate_workflow_graph_operations(candidate, catalog)
 
