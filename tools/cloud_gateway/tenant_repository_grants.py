@@ -1071,6 +1071,15 @@ class TenantRepositoryGrantStore:
                     )
                     if state == "active":
                         continue
+                    if state == "accepted":
+                        intent = db.execute(
+                            "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                            (intent["intent_id"],),
+                        ).fetchone()
+                        if intent is None:
+                            raise TenantRepositoryGrantError(
+                                "accepted submission intent disappeared during reconciliation"
+                            )
                     item = {
                         "intent_id": str(intent["intent_id"]),
                         "tenant_id": str(intent["tenant_id"]),
