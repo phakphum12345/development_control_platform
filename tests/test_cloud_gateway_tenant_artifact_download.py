@@ -430,7 +430,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         handle = TrackingHandle()
 
         class TrackingArtifactStore:
-            def open(self, artifact_id):
+            def open_for_owner(self, artifact_id, owner):
                 return (
                     {"id": artifact_id, "name": "tiny.bin", "size": 3,
                      "sha256": hashlib.sha256(b"abc").hexdigest()},
