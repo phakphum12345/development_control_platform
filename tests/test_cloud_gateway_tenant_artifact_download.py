@@ -310,9 +310,16 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             def write(self, payload):
                 raise BrokenPipeError("simulated client disconnect")
 
+        class EmptyHeaders:
+            def get_all(self, name, default=None):
+                return [] if default is None else default
+
+            def get(self, name, default=None):
+                return default
+
         class FakeHandler:
             command = "GET"
-            headers = {}
+            headers = EmptyHeaders()
 
             def __init__(self, artifact_store):
                 self._artifact_store = artifact_store
