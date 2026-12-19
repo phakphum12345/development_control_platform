@@ -19,7 +19,7 @@ The previous schemas did not persist authoritative owner scope. Migration never 
 - Every existing Runner Registry row becomes `owner_kind='quarantined'`. It is hidden from list/get/heartbeat/preflight/drain/enable until a fresh authenticated credentialed registration removes the quarantined row and inserts a new platform-owned row.
 - Every existing Infrastructure resource becomes `owner_kind='quarantined'`. It is hidden from get/list/transition/events. Its old idempotency key raises a conflict so a request cannot accidentally create a duplicate provider resource. Recovery or re-enrollment requires a separate evidence-backed operator process.
 
-Both explicit migration functions create a verified pre-migration SQLite backup, add an owner column, add an integrity checksum ledger and immutable owner triggers, and use one `BEGIN IMMEDIATE` schema transaction. A mismatched backup is never overwritten. An interrupted pre-commit migration rolls back and can be retried from the verified backup. Partial schema and checksum mismatch fail closed. No automatic constructor migration is performed.
+Both explicit migration functions create a verified pre-migration SQLite backup, add an owner column, add an integrity checksum ledger and immutable owner triggers, and use one `BEGIN IMMEDIATE` schema transaction. A mismatched backup is never overwritten. On POSIX, an existing backup must have owner-only permission bits (no group/other access); a permissive backup is rejected without modification. Newly created backups use mode `0600`. Windows relies on the ACL inherited from the user-controlled parent directory. An interrupted pre-commit migration rolls back and can be retried from the verified backup. Partial schema and checksum mismatch fail closed. No automatic constructor migration is performed.
 
 ## Offline migration
 
@@ -37,7 +37,7 @@ InfrastructureStore:
 python -c "from tools.cloud_gateway.infrastructure import migrate_infrastructure_store_ownership; import sys; print('changed=' + str(migrate_infrastructure_store_ownership(sys.argv[1])))" /absolute/path/to/dcp-infrastructure.sqlite3
 ```
 
-Each function writes `.pre-platform-owner.bak` next to the database file. Verify that the backup is a regular file, SQLite `integrity_check` returns `ok`, and the backup matches the pre-migration database snapshot. Confirm all legacy rows are quarantined and not visible through normal APIs. Do not delete quarantined rows or rewrite them to platform without independent ownership evidence and a separate approved recovery procedure.
+Each function writes `.pre-platform-owner.bak` next to the database file. Verify that the backup is a regular file with private permissions (owner-only on POSIX), SQLite `integrity_check` returns `ok`, and the backup matches the pre-migration database snapshot. Confirm all legacy rows are quarantined and not visible through normal APIs. Do not delete quarantined rows or rewrite them to platform without independent ownership evidence and a separate approved recovery procedure.
 
 ## Validation boundary
 
