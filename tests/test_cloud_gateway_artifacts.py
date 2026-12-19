@@ -51,11 +51,23 @@ class ArtifactStoreTests(unittest.TestCase):
             self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
                                  "huge.bin", io.BytesIO(b"x" * 2049), 2049)
 
-    def test_rejects_truncated_upload_and_does_not_leave_blob(self):
+    def test_rejects_truncated_upload_and_removes_all_partial_files_and_empty_directory(self):
+        job_dir = self.artifacts.root / self.job["id"]
         with self.assertRaises(ArtifactError):
-            self.artifacts.store(self.jobs, self.job["id"], "runner-artifact", self.claimed["lease_generation"],
-                                 "partial.zip", io.BytesIO(b"x"), 10)
+            self.artifacts.store(
+                self.jobs,
+                self.job["id"],
+                "runner-artifact",
+                self.claimed["lease_generation"],
+                "partial.zip",
+                io.BytesIO(b"x"),
+                10,
+            )
+
         self.assertEqual(self.artifacts.list_for_job(self.job["id"]), [])
+        self.assertFalse(list(self.artifacts.root.rglob("*.tmp")))
+        self.assertFalse(list(self.artifacts.root.rglob("*.blob")))
+        self.assertFalse(job_dir.exists())
 
     def test_rejects_invalid_artifact_id(self):
         with self.assertRaises(ArtifactError):
