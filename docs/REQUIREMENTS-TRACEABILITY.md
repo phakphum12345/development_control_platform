@@ -1,7 +1,7 @@
 # DCP Requirements Traceability
 
 **Repository:** `phakphum12345/development_control_platform`  
-**Protocol:** DCP-CEEP v1.0 — Adopted  
+**Protocol:** DCP-CEEP v2.0 — Active (adopted 2026-12-19); v1.0 retained as historical record  
 **Baseline:** `main` at `62d72bddd028399d0b96cd9c2f6e3b16a704b758`  
 **Status:** IN_PROGRESS — first-pass source/test mapping; atomic acceptance criteria remain open
 

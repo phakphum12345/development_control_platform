@@ -1,6 +1,6 @@
 # Windows Process Security Environment (PSEC) Isolation
 
-**Protocol:** DCP-CEEP v1.0  
+**Protocol:** DCP-CEEP v2.0 — active from 2026-12-19; v1.0 retained as historical guidance  
 **Workstream:** WP-18B  
 **Status:** PSEC v1.1 probe/spec builder and Windows launcher integrated; target-host adversarial acceptance remains BLOCKED
 
