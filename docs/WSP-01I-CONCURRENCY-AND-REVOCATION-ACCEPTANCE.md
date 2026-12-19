@@ -39,7 +39,7 @@ Merged tests in `tests/test_cloud_gateway_proxy_authorization.py` cover revocati
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
-### Cross-tenant idempotency race — PR #384 candidate (`16450e029fd7e33d477f147f61e1a9683468f2ce`)
+### Cross-tenant idempotency race — merged PR #384 (`d99a0f4a9dca1a2dbdd011794a2a563ebb956468`)
 
 The candidate test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenant owners at the same barrier with the same caller-supplied Idempotency-Key but different source/repository payloads. Both creates must succeed with distinct job IDs; each owner-scoped lookup must return only its own payload and job ID. The two contenders use distinct `JobStore` instances sharing the same SQLite file, so independent process-local locks cannot serialize them before SQLite. A second same-tenant replay also uses two distinct instances and proves exactly one create and one idempotent replay return the same job ID without another row.
 
@@ -65,9 +65,18 @@ Use deterministic barriers/latches and independent database connections/processe
 Record database engine/isolation level, transaction boundaries, barriers/interleavings, test repetitions, race seeds, exact SHA and all failures. If the storage engine cannot provide the required serialization, redesign before enabling the affected operation.
 ## 2026-12-19 current-main race test slice — PR candidate
 
-Verified current-main baseline for the merged race slices: `main@2a0952fa6f0d3ad81baf099c70e0ee6c301541be`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
+Verified current-main baseline for the merged race slices: `main@d99a0f4a9dca1a2dbdd011794a2a563ebb956468`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
 
 - **In-flight artifact upload vs lease expiry/reassignment:** the stream blocks after the initial lease guard; the test expires the lease, recovers the job from a verified `ready-to-finish` checkpoint, makes the retry due, and claims a higher generation with a second worker. Releasing the stream must cause the old generation's final `lease_guard` to reject publication. Assert no artifact metadata, `.tmp` or `.blob` remains.
 - **Cancellation vs successful completion:** two workers race `cancel()` and `finish(..., 'succeeded')` from the same active generation behind a barrier. Exactly one terminal outcome wins: `succeeded` without a `cancel_requested` event, or `cancel_requested` with successful completion rejected. The state/event log must never contain both outcomes.
 
-These are bounded JobStore/ArtifactStore race slices. PR #384 is still awaiting exact-head CI and merge; its review finding about shared instance locks is addressed and resolved. They do not close membership revocation vs protected write, heartbeat/expiry interleavings, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
+These are bounded JobStore/ArtifactStore race slices. PR #384 is merged after all seven required checks passed. PR #385 adds the separate heartbeat/expiry interleaving; PR #387 adds membership-revocation-at-submission-finish serialization; PR #386 adds a separate tenant Preview-stop session-revalidation boundary. These remain narrow slices and do not close the entire #236 matrix. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
+
+## Current-main follow-up slices — 2026-12-19
+
+- **Merged #384 — idempotency across independent JobStore instances:** same-key requests from two tenants remain isolated, and same-tenant replay produces one job row. This is a store-level test, not full HTTP/API idempotency acceptance.
+- **PR #385 — heartbeat vs expiry recovery:** `test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry` blocks a heartbeat after capturing a pre-expiry clock value, commits expiry recovery from a separate JobStore connection, then proves the stale heartbeat cannot restore the lease. Exact-head CI and merge remain required.
+- **Merged #386 (`e8f66584f4d32c578d22dd77b2c8e973c76a650e`) — tenant Preview stop:** OIDC DELETE resolves parent-job ownership from the signed identity, checks `previews.stop`, revalidates the durable session before stop, and audits allow/deny before side effects. Required checks passed 7/7 and the current-head Codex review found no major issues.
+- **PR #387 — membership revocation vs job submission completion:** `TenantRepositoryGrantStore.finish_submission` now re-authorizes the verified issuer/subject against current principal, tenant and membership inside the same SQLite `BEGIN IMMEDIATE` transaction that marks the reservation completed. If revocation or a role downgrade commits first, completion is denied, the reservation is released with a denial audit, and Gateway compensates by cancelling the pending tenant job. Tests cover revoked membership and a deterministic two-connection revocation-vs-finish ordering, plus a loopback HTTP test that revokes membership after job-row insertion but before reservation completion and asserts the new job is cancelled. Exact-head CI/security review/merge remain required.
+
+The submission boundary is explicit: whichever transaction obtains the canonical identity database write lock and commits first defines the order. A reservation alone is not final acceptance. The separate JobStore job row remains non-runnable for tenant Runner execution under the current fail-closed #378 boundary; the Gateway cancellation is a compensating terminal transition if final reservation authorization is denied.
