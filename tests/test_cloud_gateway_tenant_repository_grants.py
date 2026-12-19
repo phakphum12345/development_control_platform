@@ -239,7 +239,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         db = self.connect()
         db.execute(
             "UPDATE identity_memberships SET role='member' WHERE membership_id=?",
-            (NOW + 20, MEMBERSHIP,),
+            (MEMBERSHIP,),
         )
         db.close()
         with self.assertRaises(TenantRepositoryGrantDenied):
@@ -460,7 +460,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         try:
             db.execute(
                 "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
-                (MEMBERSHIP,),
+                (NOW + 20, MEMBERSHIP,),
             )
         finally:
             db.close()
@@ -514,7 +514,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                 db.execute("BEGIN IMMEDIATE")
                 db.execute(
                     "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
-                    (MEMBERSHIP,),
+                    (NOW + 20, MEMBERSHIP,),
                 )
                 revocation_locked.set()
                 if not finish_attempting.wait(timeout=5):
