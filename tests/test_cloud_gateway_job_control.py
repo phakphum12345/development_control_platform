@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timezone
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
@@ -1055,7 +1056,7 @@ class JobStoreTests(unittest.TestCase):
         with self.store.db() as db:
             db.execute(
                 "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
-                (malformed["id"], "authorization_reservation", "[]", utcnow().isoformat()),
+                (malformed["id"], "authorization_reservation", "[]", datetime.now(timezone.utc).isoformat()),
             )
         with self.assertRaises(JobConflict):
             self.store.record_authorization_reservation(malformed["id"], owner, detail)
