@@ -3,7 +3,7 @@
 Callers must construct the context from a verified server-side identity and a
 fresh database membership lookup. Request-supplied tenant IDs, roles, owner
 IDs, and capability lists are selectors/data only and are never authority.
-This module is deliberately not wired into Gateway routes in this work package.
+Selected Gateway routes use these primitives with contexts built from verified server-side identities and live membership/session state.
 """
 from __future__ import annotations
 
