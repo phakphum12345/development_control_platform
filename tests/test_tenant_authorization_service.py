@@ -175,7 +175,7 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_membership_revoke_waits_for_inflight_authorized_write_then_denies_next_write(self):
-        from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+        from concurrent.futures import ThreadPoolExecutor
 
         # The protected operation and authorization share one write transaction.
         self.db.execute("BEGIN IMMEDIATE")
@@ -195,7 +195,7 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
         revoke_attempting = threading.Event()
 
         def revoke_membership():
-            connection = sqlite3.connect(self.path, timeout=5)
+            connection = sqlite3.connect(self.path, timeout=0.2)
             try:
                 revoke_attempting.set()
                 connection.execute("BEGIN IMMEDIATE")
@@ -211,13 +211,14 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             revoke_future = pool.submit(revoke_membership)
             self.assertTrue(revoke_attempting.wait(timeout=5))
-            # The second connection cannot cross the serialization boundary
-            # while the protected write transaction still owns the DB writer lock.
-            with self.assertRaises(FutureTimeoutError):
-                revoke_future.result(timeout=0.1)
+            # Observe SQLite's actual writer-lock failure. A Future timeout alone
+            # could pass merely because the worker had not yet been scheduled.
+            with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+                revoke_future.result(timeout=5)
 
-            self.db.commit()
-            self.assertEqual(revoke_future.result(timeout=5), 1)
+        # Once the authorized write commits, the revoke must complete.
+        self.db.commit()
+        self.assertEqual(revoke_membership(), 1)
 
         # A fresh protected transaction after revoke must observe the new state.
         self.db.execute("BEGIN")
