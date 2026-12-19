@@ -7,7 +7,7 @@
 
 - Membership revocation and protected tenant operations have a defined transaction/serialization point.
 
-### Artifact download revocation boundary — PR #382 candidate
+### Artifact download revocation boundary — merged PR #382
 
 For OIDC tenant artifact downloads, the session and canonical principal/tenant/membership/role binding is re-read after artifact metadata and parent-job ownership are resolved and immediately before the allow audit plus ArtifactStore.open(). This second read is the download authorization linearization point:
 
@@ -15,7 +15,7 @@ For OIDC tenant artifact downloads, the session and canonical principal/tenant/m
 - If revocation commits after that revalidation read, the already-authorized stream is treated as in flight and may finish; subsequent requests must pass a fresh session/membership lookup.
 - If the session store is unavailable or returns malformed data, the request fails closed (503) and the blob is not opened.
 
-The candidate tests cover revocation during metadata resolution, tenant-role downgrade, session-store exception and malformed session response. Each requires no ArtifactStore.open(), no job-state mutation, and a deny audit. This does not claim mid-stream cancellation after bytes have been opened; that remains a separate stream-lifecycle policy.
+Merged tests in `tests/test_cloud_gateway_proxy_authorization.py` cover revocation during metadata resolution, tenant-role downgrade, session-store exception and malformed session response. Each requires no `ArtifactStore.open()`, no job-state mutation, and a deny audit. This is the authorization linearization point before opening the blob; it does not claim mid-stream cancellation after bytes have been opened.
 
 - Lease expiry/reassignment fences every write from older generations.
 - Idempotency records are tenant- and operation-scoped and bind to canonical request digest.
@@ -38,9 +38,9 @@ The candidate tests cover revocation during metadata resolution, tenant-role dow
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
-### Cross-tenant idempotency race — PR #384 candidate
+### Cross-tenant idempotency race — PR #384 candidate (`16450e029fd7e33d477f147f61e1a9683468f2ce`)
 
-The candidate test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenant owners at the same barrier with the same caller-supplied Idempotency-Key but different source/repository payloads. Both creates must succeed with distinct job IDs; each owner-scoped lookup must return only its own payload and job ID. A second same-tenant two-thread replay proves exactly one create and one idempotent replay return the same job ID without another row.
+The candidate test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenant owners at the same barrier with the same caller-supplied Idempotency-Key but different source/repository payloads. Both creates must succeed with distinct job IDs; each owner-scoped lookup must return only its own payload and job ID. The two contenders use distinct `JobStore` instances sharing the same SQLite file, so independent process-local locks cannot serialize them before SQLite. A second same-tenant replay also uses two distinct instances and proves exactly one create and one idempotent replay return the same job ID without another row.
 
 This proves the JobStore SQLite namespace/transaction behavior against disposable data only. It does not prove every Gateway/API idempotency path, idempotency-vs-membership-revocation, or cross-store idempotency.
 
@@ -64,9 +64,9 @@ Use deterministic barriers/latches and independent database connections/processe
 Record database engine/isolation level, transaction boundaries, barriers/interleavings, test repetitions, race seeds, exact SHA and all failures. If the storage engine cannot provide the required serialization, redesign before enabling the affected operation.
 ## 2026-12-19 current-main race test slice — PR candidate
 
-Baseline for this slice: `main@53a98001303142e10a4e2f66326956e631273907`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
+Verified current-main baseline for the merged race slices: `main@2a0952fa6f0d3ad81baf099c70e0ee6c301541be`. The new `tests/test_cloud_gateway_job_concurrency.py` adds two deterministic barrier/latch tests:
 
 - **In-flight artifact upload vs lease expiry/reassignment:** the stream blocks after the initial lease guard; the test expires the lease, recovers the job from a verified `ready-to-finish` checkpoint, makes the retry due, and claims a higher generation with a second worker. Releasing the stream must cause the old generation's final `lease_guard` to reject publication. Assert no artifact metadata, `.tmp` or `.blob` remains.
 - **Cancellation vs successful completion:** two workers race `cancel()` and `finish(..., 'succeeded')` from the same active generation behind a barrier. Exactly one terminal outcome wins: `succeeded` without a `cancel_requested` event, or `cancel_requested` with successful completion rejected. The state/event log must never contain both outcomes.
 
-These are bounded JobStore/ArtifactStore race slices. They do not close membership revocation vs protected write/download, role change vs mutation, cross-tenant idempotency, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
+These are bounded JobStore/ArtifactStore race slices. PR #384 is still awaiting exact-head CI and merge; its review finding about shared instance locks is addressed and resolved. They do not close membership revocation vs protected write, heartbeat/expiry interleavings, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
