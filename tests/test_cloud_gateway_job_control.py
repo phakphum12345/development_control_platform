@@ -1207,6 +1207,28 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_for_owner(pending["id"], owner)["state"], "authorization_pending")
         self.assertEqual(grants.marked, [])
 
+    def test_pending_submission_recovery_keeps_accepted_missing_job_unreconciled(self):
+        class GrantRecovery:
+            marked = []
+
+            def reconcile_pending_submission_intents(inner, *, now, limit):
+                return [{
+                    "intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "tenant_id": "12121212-1212-4212-8212-121212121212",
+                    "job_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "state": "accepted",
+                    "reservation_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+                }]
+
+            def mark_submission_intent_reconciled(inner, *, intent_id, now):
+                inner.marked.append(intent_id)
+
+        grants = GrantRecovery()
+        with self.assertRaisesRegex(JobConflict, "no matching JobStore row"):
+            self.store.reconcile_authorization_pending(grants, now=1893457000, limit=3)
+        self.assertEqual(grants.marked, [])
+
+
     def test_pending_submission_recovery_marks_missing_job_without_recreating_it(self):
         class GrantRecovery:
             def __init__(self):
