@@ -344,3 +344,42 @@ The live open-Issue audit found four broad acceptance workstreams without regist
 ### ARPS current-main reconciliation correction — 2026-12-19
 
 PRs #205–#209 are already merged and their exact original heads passed the relevant CI/review gates. Therefore #489 and #490 are closed as complete/covered by #207–#209; they must not be reimplemented. #488 is narrowed to current-main source-map reconciliation. Residual ARPS work is sequenced as #503 research provenance/independent criticism, #491 scoped approval/apply adapter and #504 AI-01 E2E integration. This sequence preserves existing Job Control/Runner/Gateway authorities and adds no parallel scheduler or executor.
+
+## 2026-12-19 — Remaining documented product packages #249–#252 and #343
+
+A second pass over the full WBS/document register found product work packages from the original plan that also need explicit child tracking. Existing children and implementation PRs were reused; no duplicate APPCTRL, ARPS or UXQA issues were created. RCEP-UI had no child issues, so #506/#507 were added.
+
+| Parent | Child | Work package | Source/implementation boundary and exit evidence |
+|---|---|---|---|
+| #249 APPCTRL | #483 | Current-main inventory and canonical application manifest contract | Reconcile merged #180/#181 and current source; PR #501. |
+| #249 APPCTRL | #484 | Tenant-owned application registry, lifecycle persistence and authorization | Reuse #233/#234 owner and audit boundaries; no duplicate project store. |
+| #249 APPCTRL | #485 | Application import, validation, configuration and version history | Immutable source SHA/fingerprint; static validation before any execution. |
+| #249 APPCTRL | #486 | Application preview, test evidence and publish-eligibility gates | Reuse #241 jobs/Runner/artifacts and #244 provenance, no second build/release engine. |
+| #249 APPCTRL | #487 | Application Control Center Dashboard journeys and E2E acceptance | Reuse #242 route/action mapping and #252 UXQA evidence. |
+| #250 ARPS | #488 | Reconcile merged ARPS foundation and current-main source map | Existing component PRs #205–#209 already merged; PR #505 reconciles source map. |
+| #250 ARPS | #489 | Evidence-bound diagnosis and strategy proposal evaluation | CLOSED as completed; retain as delivered component evidence, not open backlog. |
+| #250 ARPS | #490 | Bounded experiment planning, budgets and anti-loop controls | CLOSED as completed; retain as delivered component evidence, not open backlog. |
+| #250 ARPS | #491 | Scoped approval and authorized apply adapter | Reuses #232–#236/#239/#241 and proposal-digest approval; no independent authority. |
+| #250 ARPS | #503 | Authoritative research provenance and independent criticism | Reuses approved source evidence; no new search/model provider or approval authority. |
+| #250 ARPS | #504 | Integrate ARPS with AI-01 and prove end-to-end goal preservation | Composes existing ARPS components into Analyze → Propose → approved Apply → Verify; #246 consumes final evidence. |
+| #251 RCEP-UI | #506 | Authenticated, freshness-bound, read-only Runner discovery and host-readiness status | Reuse #239 Runner identity/authority and existing preflight; no new enrollment registry. |
+| #251 RCEP-UI | #507 | Dashboard server-confirmed status and explicit mode transitions | Reuse #242 and #506; no client-created authority; UXQA supplies shared browser evidence. |
+| #252 UXQA | #492 | Supported browser/OS/device matrix and acceptance strategy | PR #502 adds machine-readable evidence matrix; hosted CI is not target-host acceptance. |
+| #252 UXQA | #493 | Deterministic Playwright critical journeys and recovery-state evidence | Includes tenant/session, project preview, Runner and denial/recovery journeys. |
+| #252 UXQA | #494 | Keyboard, screen-reader, focus and accessibility acceptance | Automated axe plus documented manual checks for critical views. |
+| #252 UXQA | #495 | Responsive layouts and reviewed visual-regression baselines | Baselines are SHA/browser/viewport-bound; never auto-accept visual changes. |
+| #343 COMPAT | #496 | Reconcile project detection sources and provenance-bound analysis contract | Static source analysis only; reuses #241 import/detection. |
+| #343 COMPAT | #497 | Versioned target profiles and dependency/toolchain compatibility matrix | Supported/experimental/unsupported/unknown states; no assumed universal support. |
+| #343 COMPAT | #498 | API/auth/data-format/provider compatibility contracts | Reuses #232/#234/#245 and shared supply-chain evidence. |
+| #343 COMPAT | #499 | Evidence-based feasibility, installation preflight and revalidation | Static-first; dynamic checks require #239/#240 isolation and #241 workflows. |
+
+### Remaining-package dependency and completion rules
+
+- Parent IDs are tracking relationships, not blocking dependencies. #483–#487, #488–#491/#503/#504, #506/#507, #492–#495 and #496–#499 remain individually tracked.
+- #489 and #490 are already CLOSED as completed; they are shown as foundations, not new open tasks. Their component merges do not complete the full ARPS integration, which remains #491/#503/#504.
+- PR #501 reconciles APPCTRL current-main source/contract status; PR #502 starts UXQA's evidence matrix; PR #505 reconciles ARPS foundations. Each PR remains subject to exact-head checks/review.
+- RCEP-1 PR #199 delivered a presentation-only selector. Installed/connected/healthy/authorized status must come from #506 evidence; actual transitions are #507 and are distinct from scheduler Drain/Enable.
+- #506/#507 consume Runner authority from #239 and existing status/preflight sources; they do not create another Runner registry or grant execution. #237/#238 remain actual target-host acceptance gates.
+- COMPAT #343 children reuse #241, #243–#245 and #252; no second project detector, installer, scheduler, or provider authority is permitted.
+- #248 is already closed for the OIDC producer/session boundary; no duplicate OIDC child work is added here.
+- These mappings are task registration/traceability only. Parent closure requires accepted child evidence, independent review where required, exact-SHA CI, and post-merge verification.
