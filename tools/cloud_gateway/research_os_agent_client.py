@@ -123,7 +123,7 @@ class ResearchOSAgentClient:
             # (127.1, 2130706433, 0177.0.0.1, 0x7f000001) as loopback/network
             # addresses even though ipaddress.ip_address() rejects them.
             legacy_numeric_ip = re.fullmatch(
-                r"(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
+                r"(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
                 normalized,
             )
             if legacy_numeric_ip:
