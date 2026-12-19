@@ -18,6 +18,10 @@ from .sqlite_security import prepare_private_sqlite_file
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _WORKER = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
+_UUID_GLOB = (
+    "[0-9a-f]" * 8 + "-" + "[0-9a-f]" * 4 + "-" + "[0-9a-f]" * 4
+    + "-" + "[0-9a-f]" * 4 + "-" + "[0-9a-f]" * 12
+)
 
 
 class ArtifactError(RuntimeError):
@@ -99,24 +103,24 @@ def _ensure_artifact_owner_objects(db, *, initialize_ledger=False):
         "CREATE INDEX IF NOT EXISTS artifacts_owner_job_idx "
         "ON artifacts(owner_kind,tenant_id,job_id,created_at,id)"
     )
-    db.execute("""
+    db.execute(f"""
         CREATE TRIGGER IF NOT EXISTS artifacts_owner_scope_insert
         BEFORE INSERT ON artifacts
         WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
           OR (NEW.owner_kind='tenant' AND
-              (NEW.tenant_id IS NULL OR length(NEW.tenant_id) != 36
-               OR NEW.principal_id IS NULL OR length(NEW.principal_id) != 36))
+              (NEW.tenant_id IS NULL OR NEW.tenant_id NOT GLOB '{_UUID_GLOB}'
+               OR NEW.principal_id IS NULL OR NEW.principal_id NOT GLOB '{_UUID_GLOB}'))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid artifact owner scope'); END
     """)
-    db.execute("""
+    db.execute(f"""
         CREATE TRIGGER IF NOT EXISTS artifacts_owner_scope_update
         BEFORE UPDATE OF owner_kind,tenant_id,principal_id ON artifacts
         WHEN NEW.owner_kind NOT IN ('tenant','platform','quarantined')
           OR (NEW.owner_kind='tenant' AND
-              (NEW.tenant_id IS NULL OR length(NEW.tenant_id) != 36
-               OR NEW.principal_id IS NULL OR length(NEW.principal_id) != 36))
+              (NEW.tenant_id IS NULL OR NEW.tenant_id NOT GLOB '{_UUID_GLOB}'
+               OR NEW.principal_id IS NULL OR NEW.principal_id NOT GLOB '{_UUID_GLOB}'))
           OR (NEW.owner_kind IN ('platform','quarantined')
               AND (NEW.tenant_id IS NOT NULL OR NEW.principal_id IS NOT NULL))
         BEGIN SELECT RAISE(ABORT,'invalid artifact owner scope'); END
