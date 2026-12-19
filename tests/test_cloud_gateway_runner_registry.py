@@ -1,4 +1,6 @@
 """Local Runner registry and capability-aware queue tests."""
+import os
+import sqlite3
 import tempfile
 import unittest
 from unittest import mock
