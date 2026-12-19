@@ -3882,10 +3882,18 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
             self.jobs.create = original_create
 
         self.assertEqual(creator_status, 503)
-        job = self.jobs.get_for_owner(
-            captured["row"]["id"], JobOwner.tenant(self.tenant_id, self.principal_id)
-        )
+        tenant_owner = JobOwner.tenant(self.tenant_id, self.principal_id)
+        job = self.jobs.get_for_owner(captured["row"]["id"], tenant_owner)
         self.assertEqual(job["state"], "queued")
+        events = self.jobs.events_for_owner(captured["row"]["id"], tenant_owner)
+        self.assertEqual(events[0]["event"], "authorization_pending")
+        self.assertEqual(events[-2]["event"], "authorization_reservation")
+        self.assertEqual(events[-1]["event"], "authorization_accepted")
+        creator_reservation = events[0]["detail"]["reservation_id"]
+        replay_reservation = events[-2]["detail"]["reservation_id"]
+        self.assertNotEqual(creator_reservation, replay_reservation)
+        self.assertEqual(events[-1]["detail"]["reservation_id"], replay_reservation)
+        self.assertEqual(events[-1]["detail"]["actor_principal_id"], self.principal_id)
         db = self._connect_identity()
         try:
             statuses = [
