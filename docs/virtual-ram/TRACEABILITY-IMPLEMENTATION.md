@@ -74,6 +74,7 @@ The current verifier uses an in-memory trust-anchor mapping and a bounded proces
 - `test_named_custom_presets_round_trip_without_changing_active_config`
 - `test_preset_name_is_bounded_and_rejects_path_like_values`
 - `test_backup_and_restore_preserve_config_history_presets_and_integrity`
+- `test_backup_and_restored_database_keep_owner_only_permissions` (POSIX mode `0600`)
 - `test_backup_refuses_overwrite_and_repository_self_target`
 - `test_restore_refuses_existing_target_and_invalid_or_corrupt_backup`
 - `test_tampered_configuration_digest_fails_closed_on_read_and_backup`
