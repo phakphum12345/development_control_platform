@@ -264,5 +264,32 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         self.assertEqual(opened, [])
 
 
+    def test_membership_revoked_after_parent_lookup_is_denied_before_blob_open(self):
+        path = "/api/artifacts/" + self.artifact_a["id"] + "/download"
+        original_get_for_owner = self.jobs.get_for_owner
+        original_open = self.artifacts.open
+        opened = []
+
+        def lookup_then_revoke(job_id, owner):
+            row = original_get_for_owner(job_id, owner)
+            # Deterministically revoke the canonical session after parent ownership
+            # is established but before the Gateway's mandatory revalidation point.
+            self.sessions.pop("session-tenant-a", None)
+            return row
+
+        self.jobs.get_for_owner = lookup_then_revoke
+        self.artifacts.open = lambda artifact_id: opened.append(artifact_id) or original_open(artifact_id)
+
+        status, _, body = self.request("GET", path, tenant="a")
+
+        self.assertEqual(status, 401)
+        self.assertIn(b"authenticated dashboard session required", body)
+        self.assertEqual(opened, [])
+        event = self.audit.events[-1]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.revoked_or_membership_changed")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+
 if __name__ == "__main__":
     unittest.main()
