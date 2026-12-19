@@ -226,6 +226,9 @@ class OIDCSessionStoreTests(unittest.TestCase):
         class CorruptBackup:
             def execute(self, statement):
                 self.statement = statement
+                return self
+
+            def fetchall(self):
                 return [("database disk image is malformed",)]
 
         backup = CorruptBackup()
