@@ -632,18 +632,37 @@ class JobStore:
         with self.lock, self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT state FROM jobs WHERE id=? AND owner_kind='tenant' AND tenant_id=?",
-                (job_id, owner.tenant_id),
+                """SELECT state FROM jobs
+                   WHERE id=? AND owner_kind='tenant' AND tenant_id=? AND principal_id=?""",
+                (job_id, owner.tenant_id, owner.principal_id),
             ).fetchone()
             if row is None:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
             if row["state"] == "authorization_pending":
+                pending_event = db.execute(
+                    """SELECT detail FROM job_events
+                       WHERE job_id=? AND event='authorization_pending'
+                       ORDER BY id LIMIT 1""",
+                    (job_id,),
+                ).fetchone()
+                try:
+                    pending_detail = json.loads(pending_event["detail"]) if pending_event else None
+                except (TypeError, ValueError):
+                    pending_detail = None
+                if (
+                    not isinstance(pending_detail, dict)
+                    or pending_detail.get("submission_intent_id") != intent_id
+                ):
+                    db.execute("ROLLBACK")
+                    raise JobConflict(
+                        "Authorization-pending job does not match the expired submission intent"
+                    )
                 db.execute(
                     """UPDATE jobs SET state='cancelled',updated_at=?
                        WHERE id=? AND owner_kind='tenant' AND tenant_id=?
-                         AND state='authorization_pending'""",
-                    (utcnow().isoformat(), job_id, owner.tenant_id),
+                         AND principal_id=? AND state='authorization_pending'""",
+                    (utcnow().isoformat(), job_id, owner.tenant_id, owner.principal_id),
                 )
                 self._event(
                     db, job_id, "authorization_expired",
