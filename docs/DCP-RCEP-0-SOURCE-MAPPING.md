@@ -49,9 +49,9 @@ Source: `dashboard/index.html` at the repository baseline above.
 6. **Execution remains opt-in.** Local Agent execution requires explicit host configuration and trusted repository/project allowlisting. Auto-Connect must never set execution flags or modify those allowlists.
 7. **Host acceptance is separate.** GitHub-hosted CI or unit tests do not prove the user's local Windows Runner is installed, connected, isolated, or safe for execution.
 
-### Read-only preflight freshness metadata (implemented in the #506 incremental slice)
+### Read-only preflight freshness metadata (proposed in PR #510 for #506)
 
-The RunnerRegistry response now exposes `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. The connection signal continues to use the heartbeat timeout (default 60 seconds). Preflight evidence has a separate configurable TTL (default 86,400 seconds; accepted range 60–2,592,000 seconds).
+PR #510 adds the following fields to the RunnerRegistry response: `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. The connection signal continues to use the heartbeat timeout (default 60 seconds). Preflight evidence has a separate configurable TTL (default 86,400 seconds; accepted range 60–2,592,000 seconds).
 
 - `not_reported`: no preflight report and no receipt time.
 - `fresh`: report and receipt time exist; age is non-negative and within the preflight TTL.
