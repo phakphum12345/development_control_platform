@@ -461,6 +461,12 @@ class DocumentWorkflowSymlinkHTTPTests(unittest.TestCase):
   protected=outside/"must-remain-unchanged.md"
   protected.write_text("# outside sentinel\\n",encoding="utf-8")
   link=self.base/"approved"/"sample"/"docs"/"escape"
+  probe=self.base/"symlink-capability-probe"
+  try:
+   probe.symlink_to(outside,target_is_directory=True)
+   probe.unlink()
+  except (OSError,NotImplementedError) as error:
+   self.skipTest("directory symlinks are unavailable on this host: "+str(error))
 
   # Establish the grant while the registered project still has a valid snapshot.
   status,data=self.request("POST","/api/document-workflow/grants",{
@@ -475,15 +481,11 @@ class DocumentWorkflowSymlinkHTTPTests(unittest.TestCase):
     "SELECT COUNT(*) FROM document_write_proposals"
    ).fetchone()[0]
 
-  # Inject the symlink after _project() has refreshed/validated the registered
-  # tree but immediately before _target() resolves the requested path. This
-  # exercises the path-validation boundary instead of failing at project refresh.
+  # Inject a symlink after _project() refreshes the registered tree but
+  # immediately before _target() resolves the requested path.
   original_target=DocumentWorkflowStore._target
   def insert_symlink_then_validate(root,relative,require_parent=True):
-   try:
-    link.symlink_to(outside,target_is_directory=True)
-   except (OSError,NotImplementedError) as error:
-    raise RuntimeError("directory symlink unavailable on this host") from error
+   link.symlink_to(outside,target_is_directory=True)
    return original_target(root,relative,require_parent)
 
   with patch.object(
