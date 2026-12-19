@@ -3384,19 +3384,105 @@ def make_handler(
                 return
             preview_stop = re.fullmatch(r"/api/jobs/([0-9a-f-]{36})/previews/([0-9a-f-]{36})", path)
             if preview_stop:
-                identity = self.proxy_identity()
-                if not identity:
-                    return self.send_json(401, {"error": "authenticated session required"})
-                if identity.get("role") != "owner":
-                    return self.send_json(403, {"error": "owner role required"})
-                if not self.same_origin() or not self.csrf_valid(identity):
-                    return self.send_json(403, {"error": "same-origin CSRF validation failed"})
                 job_id, runtime_id = preview_stop.groups()
+                identity = self.proxy_identity()
+                audit_fields = {
+                    "resource_kind": "job",
+                    "resource_id": job_id,
+                    "route_template": "/api/jobs/{job_id}/previews/{runtime_id}",
+                    "resource_owner_verified": False,
+                    "action": "previews.stop",
+                    "capability": "previews.stop",
+                }
+                if not identity:
+                    if not self.record_artifact_authorization(
+                        None, decision="deny", reason_code="session.required",
+                        http_status=401, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(401, {"error": "authenticated session required"})
+                if not self.same_origin() or not self.csrf_valid(identity):
+                    if identity.get("identity_version") == 2 and not self.record_artifact_authorization(
+                        identity, decision="deny", reason_code="request.csrf_failed",
+                        http_status=403, **audit_fields,
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "same-origin CSRF validation failed"})
+
                 jobs = self.job_store()
                 previews = getattr(service, "preview_manager", None)
-                job = jobs.get(job_id) if jobs is not None else None
-                if not job or not previews:
-                    return self.send_json(404, {"error": "preview not found"})
+                if jobs is None or previews is None:
+                    return self.send_json(503, {"error": "preview control plane unavailable"})
+
+                if identity.get("identity_version") == 2:
+                    # Tenant preview stop is a tenant-scoped mutation. Resolve
+                    # the parent JobOwner from the verified identity and prove
+                    # ownership before asking the Preview manager to stop a
+                    # runtime. A URL job ID or runtime ID is never authority.
+                    try:
+                        tenant_context = TenantAuthorizationContext(
+                            principal_id=identity["principal_id"],
+                            principal_status="active",
+                            tenant_id=identity["tenant_id"],
+                            tenant_status="active",
+                            membership_role=identity["tenant_role"],
+                            membership_status="active",
+                        )
+                        tenant_owner = JobOwner.tenant(
+                            identity["tenant_id"], identity["principal_id"]
+                        )
+                        jobs.get_for_owner(job_id, tenant_owner)
+                        authorize_tenant_action(
+                            tenant_context,
+                            action="previews.stop",
+                            resource_tenant_id=identity["tenant_id"],
+                        )
+                    except (JobNotFound, KeyError, TypeError, ValueError, TenantAuthorizationDenied):
+                        if not self.record_artifact_authorization(
+                            identity, decision="deny",
+                            reason_code="resource.not_found_or_denied",
+                            http_status=404, **audit_fields,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        return self.send_json(404, {"error": "preview not found"})
+
+                    # Re-read the canonical session and membership immediately
+                    # before the stop side effect so a revoked or changed
+                    # membership cannot use an already-issued proxy assertion.
+                    session_state = self.revalidate_tenant_session(identity)
+                    if session_state not in ("active", "not_applicable"):
+                        unavailable = session_state == "unavailable"
+                        status = 503 if unavailable else 401
+                        reason = (
+                            "authorization.session_store_unavailable"
+                            if unavailable else "session.revoked_or_membership_changed"
+                        )
+                        if not self.record_artifact_authorization(
+                            identity, decision="deny", reason_code=reason,
+                            http_status=status, **audit_fields,
+                        ):
+                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        if unavailable:
+                            return self.send_json(503, {"error": "authorization unavailable"})
+                        return self.send_json(401, {"error": "authenticated dashboard session required"})
+
+                    if not self.record_artifact_authorization(
+                        identity, decision="allow", reason_code="capability.granted",
+                        http_status=None, resource_owner_verified=True,
+                        resource_kind="job", resource_id=job_id,
+                        route_template="/api/jobs/{job_id}/previews/{runtime_id}",
+                        action="previews.stop", capability="previews.stop",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                else:
+                    # Preserve the platform Owner-only legacy path. Tenant
+                    # sessions never reach this global JobStore lookup.
+                    if identity.get("role") != "owner":
+                        return self.send_json(403, {"error": "owner role required"})
+                    job = jobs.get(job_id)
+                    if not job:
+                        return self.send_json(404, {"error": "preview not found"})
+
                 try:
                     return self.send_json(200, previews.stop(runtime_id, job_id))
                 except PreviewError as exc:
