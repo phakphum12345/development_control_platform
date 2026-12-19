@@ -38,6 +38,12 @@ The candidate tests cover revocation during metadata resolution, tenant-role dow
 | Document grant revoke vs proposal write | Revocation and write serialize; no stale grant |
 | Migration vs service restart | Checkpoint resumes safely or system fails closed |
 
+### Cross-tenant idempotency race — PR #384 candidate
+
+The candidate test `test_concurrent_cross_tenant_idempotency_keys_are_isolated` starts two tenant owners at the same barrier with the same caller-supplied Idempotency-Key but different source/repository payloads. Both creates must succeed with distinct job IDs; each owner-scoped lookup must return only its own payload and job ID. A second same-tenant two-thread replay proves exactly one create and one idempotent replay return the same job ID without another row.
+
+This proves the JobStore SQLite namespace/transaction behavior against disposable data only. It does not prove every Gateway/API idempotency path, idempotency-vs-membership-revocation, or cross-store idempotency.
+
 ## 3. Test method
 
 Use deterministic barriers/latches and independent database connections/processes where practical. Avoid sleep-only tests. Force interleavings around membership lookup, resource read, transaction begin/commit, lease compare-and-set, artifact finalization and audit write. Repeat high-contention tests and preserve failing seeds.
