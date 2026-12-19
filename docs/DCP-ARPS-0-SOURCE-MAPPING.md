@@ -156,9 +156,11 @@ This mapping reviewed the exact source files and tests listed above on main SHA 
 No runtime code was changed in ARPS-0. No tests are claimed as newly executed by this source-mapping pass. The next authorized engineering slice is ARPS-1 schema and contract tests on a feature branch, after the mapping review.
 
 
-## 8. Current-main ARPS-2 implementation checkpoint — 2026-12-18
+## 8. HISTORICAL — ARPS-2 implementation checkpoint (2026-12-18; superseded by section 9)
 
-**Current main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
+**Historical note:** The statements in this section were accurate only at the 2026-12-18 checkpoint. PRs #207, #208 and #209 are now merged; ARPS-1 through ARPS-4 are complete on main. Section 9 is the authoritative current-main status.
+
+**Historical main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
 
 ARPS-1 Task Contract is now present on current main:
 - `schemas/arps-task-contract.schema.json`
