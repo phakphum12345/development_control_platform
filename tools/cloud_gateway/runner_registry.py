@@ -154,6 +154,10 @@ def migrate_runner_registry_ownership(database):
                 info = backup_path.lstat()
                 if not stat.S_ISREG(info.st_mode):
                     raise FileExistsError("Existing Runner Registry backup is not a regular file")
+                if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+                    raise PermissionError(
+                        "Existing Runner Registry backup must have owner-only permissions"
+                    )
                 try:
                     with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
                         if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
