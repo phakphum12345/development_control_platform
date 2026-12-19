@@ -520,8 +520,13 @@ class JobStore:
             raise ValueError("Reservation event detail is incomplete")
         if event_detail.get("tenant_id") != owner.tenant_id or event_detail.get("action") != "jobs.submit":
             raise ValueError("Reservation event detail does not match the tenant submission scope")
-        if not isinstance(event_detail.get("actor_principal_id"), str) or not event_detail["actor_principal_id"]:
-            raise ValueError("Reservation actor is required")
+        actor_id = event_detail.get("actor_principal_id")
+        try:
+            parsed_actor = uuid.UUID(actor_id) if isinstance(actor_id, str) else None
+        except (TypeError, ValueError, AttributeError):
+            parsed_actor = None
+        if parsed_actor is None or str(parsed_actor) != actor_id:
+            raise ValueError("Reservation actor must be a canonical principal UUID")
         for key in ("issuer", "audience"):
             if not isinstance(event_detail.get(key), str) or not event_detail[key]:
                 raise ValueError("Verified reservation identity is required")
@@ -563,7 +568,13 @@ class JobStore:
                     except (TypeError, ValueError):
                         db.execute("ROLLBACK")
                         raise JobConflict("Recorded reservation provenance is invalid") from None
+                    if not isinstance(recorded, dict):
+                        db.execute("ROLLBACK")
+                        raise JobConflict("Recorded reservation provenance is invalid")
                     if recorded.get("reservation_id") == event_detail["reservation_id"]:
+                        if recorded != event_detail:
+                            db.execute("ROLLBACK")
+                            raise JobConflict("Reservation ID was replayed with different provenance")
                         db.execute("COMMIT")
                         return self.get_for_owner(job_id, owner)
                 self._event(db, job_id, "authorization_reservation", event_detail)
