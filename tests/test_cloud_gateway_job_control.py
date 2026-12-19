@@ -774,15 +774,19 @@ class JobStoreTests(unittest.TestCase):
             "commit_sha": "b" * 40,
             "target": "test",
         }
+        # Separate JobStore instances have independent process-local locks.
+        # Both contenders therefore arbitrate through SQLite's transaction boundary.
+        store_a = JobStore(self.store.path)
+        store_b = JobStore(self.store.path)
         start = Barrier(2)
 
-        def submit(owner, payload):
+        def submit(store, owner, payload):
             start.wait(timeout=5)
-            return self.store.create(payload, shared_key, owner=owner)
+            return store.create(payload, shared_key, owner=owner)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            future_a = pool.submit(submit, owner_a, payload_a)
-            future_b = pool.submit(submit, owner_b, payload_b)
+            future_a = pool.submit(submit, store_a, owner_a, payload_a)
+            future_b = pool.submit(submit, store_b, owner_b, payload_b)
             job_a, created_a = future_a.result(timeout=10)
             job_b, created_b = future_b.result(timeout=10)
 
@@ -806,15 +810,17 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.count_for_owner(owner_b), 1)
 
         same_tenant_key = "same-tenant-race-key-01"
+        replay_store_one = JobStore(self.store.path)
+        replay_store_two = JobStore(self.store.path)
         same_tenant_start = Barrier(2)
 
-        def replay_same_tenant():
+        def replay_same_tenant(store):
             same_tenant_start.wait(timeout=5)
-            return self.store.create(payload_a, same_tenant_key, owner=owner_a)
+            return store.create(payload_a, same_tenant_key, owner=owner_a)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            future_one = pool.submit(replay_same_tenant)
-            future_two = pool.submit(replay_same_tenant)
+            future_one = pool.submit(replay_same_tenant, replay_store_one)
+            future_two = pool.submit(replay_same_tenant, replay_store_two)
             row_one, created_one = future_one.result(timeout=10)
             row_two, created_two = future_two.result(timeout=10)
 
