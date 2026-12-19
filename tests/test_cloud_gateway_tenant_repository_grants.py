@@ -642,13 +642,16 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             verified_subject=SUBJECT,
         )
         self.assertEqual(accepted["status"], "completed")
-        self.store.finish_submission(
-            reservation_id=first["reservation_id"],
-            now=NOW + 23,
-            completed=True,
-            verified_issuer=ISSUER,
-            verified_subject=SUBJECT,
-        )
+        # The winning completion releases any sibling reservation in the
+        # same canonical transaction; a late sibling cannot become accepted.
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.store.finish_submission(
+                reservation_id=first["reservation_id"],
+                now=NOW + 23,
+                completed=True,
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+            )
         db = self.connect()
         try:
             intent = db.execute(
