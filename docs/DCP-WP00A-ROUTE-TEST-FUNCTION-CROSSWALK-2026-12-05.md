@@ -302,3 +302,13 @@ The route re-reads canonical session and membership/role binding after metadata 
 ## Current-main verification refresh — 2026-12-19
 
 Verified current-main SHA: `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384 merged as `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`; the exact current-main test anchor and blob are recorded above. PR #380 is merged at `31c1a813776bc2f57a72d5f4fe60f95874808bdc`; all seven required checks passed after a targeted retry of its infrastructure-only Windows checkout failure. Post-merge workflows are pending. PR #374 remains subject to the separate Issue #327 security review. PR #385 and #386 remain open until exact-head required checks, applicable review, merge and post-merge verification are complete.
+
+
+## Current-main status refresh after PR #389 — 2026-12-19
+
+**Main SHA:** `f458d771b1ee526d7027a1b0abb9ccb104b79c19`  
+**Main tree:** `e55ca3605701ecdde66f627aa64ef44a908fa381`
+
+The test anchors above are now interpreted against the latest main tree. The #385 heartbeat/lease-expiry test and #386 Preview-stop authorization tests have both merged; earlier candidate wording is historical. PR #387 remains unmerged and pending exact-head CI/review. PR #389 is a VRAM documentation-only merge and did not change the listed Gateway authorization implementations or tests.
+
+The current crosswalk is still a bounded inventory, not complete acceptance: #234–#236 remain open for untested route families, the full two-tenant negative matrix, revocation-vs-write/download/stream races, audit/no-side-effect assertions, and restart/migration races. PR #383 contains no runtime authorization change. Post-merge verification of the current main SHA must be recorded independently from pre-merge PR checks.
