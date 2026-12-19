@@ -53,12 +53,24 @@ def _now():
 class RunnerRegistry:
     """SQLite registry; worker identity is always supplied by the credential verifier."""
 
-    def __init__(self, path="dcp-runners.sqlite3", stale_after_seconds: int = 60):
+    def __init__(
+        self,
+        path="dcp-runners.sqlite3",
+        stale_after_seconds: int = 60,
+        preflight_max_age_seconds: int = 86400,
+    ):
         if isinstance(stale_after_seconds, bool) or not isinstance(stale_after_seconds, int) or not 15 <= stale_after_seconds <= 3600:
             raise ValueError("stale_after_seconds must be between 15 and 3600")
+        if (
+            isinstance(preflight_max_age_seconds, bool)
+            or not isinstance(preflight_max_age_seconds, int)
+            or not 60 <= preflight_max_age_seconds <= 2592000
+        ):
+            raise ValueError("preflight_max_age_seconds must be between 60 and 2592000")
         self.path = str(path)
         prepare_private_sqlite_file(self.path)
         self.stale_after_seconds = stale_after_seconds
+        self.preflight_max_age_seconds = preflight_max_age_seconds
         self.lock = threading.RLock()
         with self.db() as conn:
             conn.execute("""
@@ -150,14 +162,14 @@ class RunnerRegistry:
                 else:
                     item["preflight_age_seconds"] = int(report_age)
                     item["preflight_evidence_state"] = (
-                        "fresh" if report_age <= self.stale_after_seconds else "stale"
+                        "fresh" if report_age <= self.preflight_max_age_seconds else "stale"
                     )
             except (TypeError, ValueError, OverflowError):
                 item["preflight_evidence_state"] = "unknown"
         else:
             # A report without its receipt time (or vice versa) is incomplete.
             item["preflight_evidence_state"] = "unknown"
-        item["preflight_max_age_seconds"] = self.stale_after_seconds
+        item["preflight_max_age_seconds"] = self.preflight_max_age_seconds
         return item
 
     def register(
