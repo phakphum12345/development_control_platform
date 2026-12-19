@@ -7,7 +7,7 @@ import re
 import sqlite3
 import stat
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -139,7 +139,7 @@ def migrate_artifact_store_ownership(database):
     if not path.is_file() or path.is_symlink():
         raise FileNotFoundError("ArtifactStore database does not exist or is not a regular file")
     prepare_private_sqlite_file(str(path))
-    with sqlite3.connect(str(path), timeout=10, isolation_level=None) as db:
+    with closing(sqlite3.connect(str(path), timeout=10, isolation_level=None)) as db:
         db.execute("PRAGMA busy_timeout=10000")
         db.execute("BEGIN IMMEDIATE")
         backup_path = Path(str(path) + ".pre-tenant-ownership.bak")
@@ -162,7 +162,7 @@ def migrate_artifact_store_ownership(database):
                 if not stat.S_ISREG(info.st_mode):
                     raise FileExistsError("Existing ArtifactStore backup is not a regular file")
                 try:
-                    with sqlite3.connect(str(backup_path), timeout=10) as backup:
+                    with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
                         if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
                                 or _sqlite_dump_digest(db) != _sqlite_dump_digest(backup)):
                             raise FileExistsError(
@@ -180,8 +180,8 @@ def migrate_artifact_store_ownership(database):
                 fd = os.open(str(backup_path), flags, 0o600)
                 backup_created = True
                 os.close(fd)
-                with sqlite3.connect(str(path), timeout=10) as source, sqlite3.connect(
-                    str(backup_path), timeout=10
+                with closing(sqlite3.connect(str(path), timeout=10)) as source, closing(
+                    sqlite3.connect(str(backup_path), timeout=10)
                 ) as backup:
                     source.backup(backup)
                     if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
