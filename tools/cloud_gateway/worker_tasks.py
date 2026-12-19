@@ -294,36 +294,127 @@ class WorkerTaskStore:
         return created
 
     def claim(self, worker: str, lease_seconds: int = 30):
-        if not isinstance(worker, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", worker):
+        if not isinstance(worker, str) or not re.fullmatch(
+            r"[A-Za-z0-9_.:-]{1,100}", worker
+        ):
             raise ValueError("invalid worker identity")
-        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+        if (
+            isinstance(lease_seconds, bool)
+            or not isinstance(lease_seconds, int)
+            or not 5 <= lease_seconds <= 300
+        ):
             raise ValueError("invalid worker task lease")
+
         now = _now()
+        now_text = now.isoformat()
         expiry = (now + timedelta(seconds=lease_seconds)).isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
+
+            # An expired lease is a failed attempt. Once the fixed retry budget
+            # is exhausted it is quarantined instead of being reclaimed forever.
+            exhausted = db.execute(
+                """SELECT task_id,lease_generation,attempt_count,max_attempts
+                   FROM automation_tasks
+                   WHERE state IN ('CLAIMED','PLANNING')
+                     AND worker IS NOT NULL
+                     AND lease_until IS NOT NULL
+                     AND lease_until<=?
+                     AND attempt_count>=max_attempts""",
+                (now_text,),
+            ).fetchall()
+            for stale in exhausted:
+                db.execute(
+                    """UPDATE automation_tasks
+                       SET state='QUARANTINED',worker=NULL,lease_until=NULL,
+                           retry_after=NULL,
+                           quarantine_reason='lease_retry_budget_exhausted',
+                           version=version+1,updated_at=?
+                       WHERE task_id=?""",
+                    (now_text, stale["task_id"]),
+                )
+                self._event(db, stale["task_id"], "quarantined", {
+                    "reason": "lease_retry_budget_exhausted",
+                    "attempt_count": stale["attempt_count"],
+                    "max_attempts": stale["max_attempts"],
+                    "expired_lease_generation": stale["lease_generation"],
+                })
+
             row = db.execute(
                 """SELECT * FROM automation_tasks
-                   WHERE state IN ('ELIGIBLE','CLAIMED','PLANNING')
-                     AND (worker IS NULL OR lease_until IS NULL OR lease_until<=?)
+                   WHERE
+                     state='ELIGIBLE'
+                     OR (
+                       state='RETRY_WAIT'
+                       AND retry_after IS NOT NULL
+                       AND retry_after<=?
+                     )
+                     OR (
+                       state IN ('CLAIMED','PLANNING')
+                       AND (
+                         worker IS NULL
+                         OR lease_until IS NULL
+                         OR lease_until<=?
+                       )
+                     )
                    ORDER BY created_at,issue_number LIMIT 1""",
-                (now.isoformat(),),
+                (now_text, now_text),
             ).fetchone()
             if row is None:
                 db.execute("COMMIT")
                 return None
-            new_state = "CLAIMED" if row["state"] == "ELIGIBLE" else row["state"]
+
+            new_attempt = (
+                row["state"] in ("ELIGIBLE", "RETRY_WAIT")
+                or (
+                    row["worker"] is not None
+                    and row["lease_until"] is not None
+                    and row["lease_until"] <= now_text
+                )
+            )
+            attempt_count = row["attempt_count"] + (1 if new_attempt else 0)
+            if attempt_count > row["max_attempts"]:
+                db.execute(
+                    """UPDATE automation_tasks
+                       SET state='QUARANTINED',worker=NULL,lease_until=NULL,
+                           retry_after=NULL,
+                           quarantine_reason='retry_budget_exhausted',
+                           version=version+1,updated_at=?
+                       WHERE task_id=?""",
+                    (now_text, row["task_id"]),
+                )
+                self._event(db, row["task_id"], "quarantined", {
+                    "reason": "retry_budget_exhausted",
+                    "attempt_count": row["attempt_count"],
+                    "max_attempts": row["max_attempts"],
+                })
+                db.execute("COMMIT")
+                return None
+
+            new_state = (
+                "CLAIMED"
+                if row["state"] in ("ELIGIBLE", "RETRY_WAIT")
+                else row["state"]
+            )
             changed = db.execute(
-                """UPDATE automation_tasks SET state=?,worker=?,lease_until=?,
-                       lease_generation=lease_generation+1,version=version+1,updated_at=?
+                """UPDATE automation_tasks
+                   SET state=?,worker=?,lease_until=?,retry_after=NULL,
+                       attempt_count=?,lease_generation=lease_generation+1,
+                       version=version+1,updated_at=?
                    WHERE task_id=? AND version=?""",
-                (new_state, worker, expiry, now.isoformat(), row["task_id"], row["version"]),
+                (
+                    new_state, worker, expiry, attempt_count, now_text,
+                    row["task_id"], row["version"],
+                ),
             ).rowcount
             if changed != 1:
                 db.execute("ROLLBACK")
                 raise JobConflict("worker task claim raced with another claimant")
             self._event(db, row["task_id"], "claimed", {
-                "worker": worker, "lease_generation": row["lease_generation"] + 1,
+                "worker": worker,
+                "lease_generation": row["lease_generation"] + 1,
+                "attempt_count": attempt_count,
+                "max_attempts": row["max_attempts"],
             })
             claimed = db.execute(
                 "SELECT * FROM automation_tasks WHERE task_id=?", (row["task_id"],)
