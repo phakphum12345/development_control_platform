@@ -80,3 +80,17 @@ These are bounded JobStore/ArtifactStore race slices. PR #384 is merged after al
 - **PR #387 — membership revocation vs job submission completion:** `TenantRepositoryGrantStore.finish_submission` now re-authorizes the verified issuer/subject against current principal, tenant and membership inside the same SQLite `BEGIN IMMEDIATE` transaction that marks the reservation completed. If revocation or a role downgrade commits first, completion is denied, the reservation is released with a denial audit, and Gateway compensates by cancelling the pending tenant job. Tests cover revoked membership and a deterministic two-connection revocation-vs-finish ordering, plus a loopback HTTP test that revokes membership after job-row insertion but before reservation completion and asserts the new job is cancelled. Exact-head CI/security review/merge remain required.
 
 The submission boundary is explicit: whichever transaction obtains the canonical identity database write lock and commits first defines the order. A reservation alone is not final acceptance. The separate JobStore job row remains non-runnable for tenant Runner execution under the current fail-closed #378 boundary; the Gateway cancellation is a compensating terminal transition if final reservation authorization is denied.
+
+
+### Tenant job submission and idempotent replay — PR #387 follow-up
+
+Tenant OIDC submissions now create a tenant-owned `authorization_pending` JobStore row. It is not claimable because only accepted `queued` platform jobs can enter the current Runner claim path. The request completes the grant reservation first, then atomically transitions the JobStore row to `queued`. A concurrent same-key replay can perform that activation once; later activations are no-ops for already accepted jobs.
+
+If a reservation loses membership/grant revalidation, the request returns 503 and leaves an unaccepted row in `authorization_pending`; it does not cancel the shared idempotent job. A later replay can activate the row only after its own reservation commits. Owners can explicitly cancel a pending row. This avoids the prior split-store race where a creator-side failure could cancel a job another replay had already accepted.
+
+Regression anchors added on PR #387:
+- `tests/test_cloud_gateway_job_control.py::test_tenant_job_waits_for_authorization_before_activation`
+- `tests/test_cloud_gateway_proxy_authorization.py::test_membership_revocation_after_job_insert_keeps_job_non_runnable_pending`
+- `tests/test_cloud_gateway_proxy_authorization.py::test_idempotent_replay_acceptance_is_not_cancelled_by_creator_revocation`
+
+The concurrency test uses two real HTTP submissions with a shared idempotency key, pauses the creator after the pending insert, lets the replay commit acceptance, revokes membership, then releases the creator. The expected result is replay 200, creator 503, and the accepted job remains queued. The losing-only case remains pending and non-runnable. Exact-head CI and independent review are still required; no target host or live database is involved.
