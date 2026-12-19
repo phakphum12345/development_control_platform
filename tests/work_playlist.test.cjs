@@ -104,6 +104,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].payload.queue.ready_queue.length, 2);
+  assert.equal(calls[0].payload.queue.ready_queue[0].hasAcceptanceCriteria, true);
   assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
   assert.equal(calls[0].payload.queue.policy.code_execution_enabled, false);
   assert.equal(elements["wp-durable-tasks"].textContent, "2");
