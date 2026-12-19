@@ -417,6 +417,37 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   status,listed=self.request("GET","/api/automation/tasks")
   self.assertEqual(status,200); self.assertEqual(len(listed["tasks"]),1)
   self.assertFalse(listed["execution_enabled"])
+  public_task=listed["tasks"][0]
+  self.assertEqual(public_task["attempt_count"],0)
+  self.assertEqual(public_task["max_attempts"],3)
+  self.assertNotIn("worker",public_task)
+  self.assertNotIn("fingerprint",public_task)
+  self.assertNotIn("checkpoint",public_task)
+
+ def test_retry_state_is_owner_visible_with_safe_reason_and_bounded_attempts(self):
+  self.request("POST","/api/automation/tasks/plan",{
+   "source_sha":"a"*40,"queue":self.queue,
+  })
+  task=self.service.worker_task_store.list_recent()[0]
+  claimed=self.service.worker_task_store.claim("playlist-planner")
+  retry=self.service.worker_task_store.record_failure(
+   task["task_id"],"playlist-planner",claimed["lease_generation"],
+   expected_version=claimed["version"],
+   error_code="provider_timeout",retryable=True,
+  )
+  self.assertEqual(retry["state"],"RETRY_WAIT")
+  status,listed=self.request("GET","/api/automation/tasks")
+  self.assertEqual(status,200)
+  public=listed["tasks"][0]
+  self.assertEqual(public["state"],"RETRY_WAIT")
+  self.assertEqual(public["attempt_count"],1)
+  self.assertEqual(public["max_attempts"],3)
+  self.assertEqual(public["last_error_code"],"provider_timeout")
+  self.assertTrue(public["retry_after"])
+  self.assertNotIn("worker",public)
+  self.assertNotIn("lease_until",public)
+  self.assertNotIn("fingerprint",public)
+  self.assertNotIn("checkpoint",public)
  def test_planning_is_idempotent_for_replayed_request(self):
   payload={"source_sha":"a"*40,"queue":self.queue}
   first_status,first=self.request("POST","/api/automation/tasks/plan",payload)
