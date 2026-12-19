@@ -1,11 +1,13 @@
 """Contract tests for DCP Infrastructure Manager; fake provider only."""
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from tools.cloud_gateway.infrastructure import (
     FakeInfrastructureProvider, InfrastructureManager, InfrastructureStore,
-    LifecycleConflict, ResourceNotFound,
+    InfrastructureStoreOwnershipMigrationRequired, LifecycleConflict,
+    ResourceNotFound, migrate_infrastructure_store_ownership,
 )
 
 
@@ -114,6 +116,113 @@ class InfrastructureManagerTests(unittest.TestCase):
     def test_unknown_resource_is_not_silently_accepted(self):
         with self.assertRaises(ResourceNotFound):
             self.manager.inspect("missing-resource")
+
+    def test_new_infrastructure_rows_have_explicit_platform_owner_scope(self):
+        row = self.create()
+        with self.store.db() as conn:
+            stored = conn.execute(
+                "SELECT owner_kind FROM infrastructure_resources WHERE id=?",
+                (row["id"],),
+            ).fetchone()
+        self.assertEqual(stored["owner_kind"], "platform")
+        self.assertEqual(self.store.get(row["id"])["owner_kind"], "platform")
+        self.assertEqual(len(self.store.events(row["id"])), 1)
+
+    def test_legacy_infrastructure_rows_are_quarantined_and_hidden(self):
+        path = Path(self.temp.name) / "legacy-infra.sqlite3"
+        resource_id = "legacy-resource-001"
+        with sqlite3.connect(path) as conn:
+            conn.execute("""
+                CREATE TABLE infrastructure_resources (
+                    id TEXT PRIMARY KEY,idempotency_key TEXT UNIQUE NOT NULL,
+                    provider_id TEXT NOT NULL,provider_resource_id TEXT NOT NULL,
+                    target_os TEXT NOT NULL,image_id TEXT NOT NULL,template_id TEXT NOT NULL,
+                    state TEXT NOT NULL,metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE infrastructure_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,resource_id TEXT NOT NULL,
+                    event TEXT NOT NULL,detail_json TEXT NOT NULL,created_at TEXT NOT NULL
+                )
+            """)
+            conn.execute(
+                "INSERT INTO infrastructure_resources VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (resource_id, "legacy-key-001", "fake", "fake-legacy-001", "linux",
+                 "dcp-linux-ubuntu-24.04", "flutter-linux-small", "running",
+                 "{}", "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+            )
+            conn.execute(
+                "INSERT INTO infrastructure_audit(resource_id,event,detail_json,created_at) "
+                "VALUES(?,?,?,?)",
+                (resource_id, "resource_created", "{}", "2026-01-01T00:00:00+00:00"),
+            )
+
+        with self.assertRaises(InfrastructureStoreOwnershipMigrationRequired):
+            InfrastructureStore(path)
+        self.assertTrue(migrate_infrastructure_store_ownership(path))
+        self.assertFalse(migrate_infrastructure_store_ownership(path))
+        self.assertTrue(Path(str(path) + ".pre-platform-owner.bak").is_file())
+
+        store = InfrastructureStore(path)
+        with store.db() as conn:
+            owner = conn.execute(
+                "SELECT owner_kind FROM infrastructure_resources WHERE id=?",
+                (resource_id,),
+            ).fetchone()[0]
+        self.assertEqual(owner, "quarantined")
+        self.assertIsNone(store.get(resource_id))
+        self.assertEqual(store.list_resources(), [])
+        self.assertEqual(store.events(resource_id), [])
+        with self.assertRaises(LifecycleConflict):
+            store.by_key("legacy-key-001")
+        with self.assertRaises(ResourceNotFound):
+            store.transition(resource_id, "stopped")
+
+        provider = FakeInfrastructureProvider()
+        manager = InfrastructureManager(store, {"fake": provider})
+        with self.assertRaises(LifecycleConflict):
+            manager.create(
+                target_os="linux",
+                image_id="dcp-linux-ubuntu-24.04",
+                template_id="flutter-linux-small",
+                idempotency_key="legacy-key-001",
+            )
+        self.assertEqual(provider.calls, [])
+
+    def test_infrastructure_migration_refuses_to_overwrite_mismatched_backup(self):
+        path = Path(self.temp.name) / "backup-conflict.sqlite3"
+        with sqlite3.connect(path) as conn:
+            conn.execute("""
+                CREATE TABLE infrastructure_resources (
+                    id TEXT PRIMARY KEY,idempotency_key TEXT UNIQUE NOT NULL,
+                    provider_id TEXT NOT NULL,provider_resource_id TEXT NOT NULL,
+                    target_os TEXT NOT NULL,image_id TEXT NOT NULL,template_id TEXT NOT NULL,
+                    state TEXT NOT NULL,metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE infrastructure_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,resource_id TEXT NOT NULL,
+                    event TEXT NOT NULL,detail_json TEXT NOT NULL,created_at TEXT NOT NULL
+                )
+            """)
+        backup = Path(str(path) + ".pre-platform-owner.bak")
+        with sqlite3.connect(backup) as conn:
+            conn.execute("CREATE TABLE unrelated(value TEXT)")
+            conn.execute("INSERT INTO unrelated(value) VALUES('preserve-me')")
+        with self.assertRaises(FileExistsError):
+            migrate_infrastructure_store_ownership(path)
+        with sqlite3.connect(path) as conn:
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(infrastructure_resources)")}
+            self.assertNotIn("owner_kind", cols)
+        with sqlite3.connect(backup) as conn:
+            self.assertEqual(
+                conn.execute("SELECT value FROM unrelated").fetchone()[0],
+                "preserve-me",
+            )
 
     def test_external_provider_fails_closed_when_provisioning_disabled(self):
         class External(FakeInfrastructureProvider):
