@@ -333,7 +333,7 @@ class InfrastructureApiTests(unittest.TestCase):
         self.assertEqual(reconciliation["detail"]["actor"]["platform_role"], "owner")
         self.assertFalse(reconciliation["detail"]["resource_owner_verified"])
 
-    def test_operator_cannot_delete_resource(self):
+    def test_operator_cannot_delete_resource_without_provider_or_inventory_side_effects(self):
         status, created = self.request(
             "POST", "/api/infrastructure",
             payload={"target_os": "linux", "image_id": "dcp-linux-ubuntu-24.04",
@@ -341,11 +341,23 @@ class InfrastructureApiTests(unittest.TestCase):
             extra={"Idempotency-Key": "api-infra-create-0002"},
         )
         self.assertEqual(status, 201)
+        resource_id = created["id"]
+        row_before = self.infrastructure_store.get(resource_id)
+        provider_resource_id = row_before["provider_resource_id"]
+        provider_calls_before = list(self.infrastructure_provider.calls)
+        events_before = self.infrastructure_store.events(resource_id)
+
         status, result = self.request(
-            "DELETE", "/api/infrastructure/" + created["id"], role="operator"
+            "DELETE", "/api/infrastructure/" + resource_id, role="operator"
         )
+
         self.assertEqual(status, 403)
         self.assertEqual(result["error"], "owner role required")
+        # A denied lifecycle request must stop before the manager/provider call.
+        self.assertEqual(self.infrastructure_provider.calls, provider_calls_before)
+        self.assertEqual(self.infrastructure_store.get(resource_id), row_before)
+        self.assertEqual(self.infrastructure_provider.resources[provider_resource_id]["state"], "provisioned")
+        self.assertEqual(self.infrastructure_store.events(resource_id), events_before)
 
     def test_independent_gates_default_off_and_persist(self):
         status, result = self.request("GET", "/api/infrastructure/gates")
