@@ -280,7 +280,7 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
             return
         visiting.add(node_id)
         for dependency in dependency_map.get(node_id, []):
-            if dependency in nodes:
+            if isinstance(dependency, str) and dependency in nodes:
                 visit(dependency)
         visiting.remove(node_id)
         visited.add(node_id)
@@ -293,7 +293,7 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
     dependents: dict[str, list[str]] = {node_id: [] for node_id in nodes}
     for node_id, deps in dependency_map.items():
         for dependency in deps:
-            if dependency in dependents:
+            if isinstance(dependency, str) and dependency in dependents:
                 dependents[dependency].append(node_id)
     reachable: set[str] = set()
     pending = [item for item in entrypoints if isinstance(item, str) and item in nodes]
