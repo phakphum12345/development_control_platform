@@ -648,6 +648,14 @@ class JobStore:
                     (intent["job_id"],),
                 ).fetchone()
             if job is None:
+                if intent["state"] == "accepted":
+                    # An accepted canonical intent without its JobStore row is
+                    # a recovery incident, not a successful reconciliation.
+                    # Keep the intent unmarked so an operator can restore the
+                    # correct JobStore backup and retry without losing work.
+                    raise JobConflict(
+                        "accepted submission intent has no matching JobStore row"
+                    )
                 grant_store.mark_submission_intent_reconciled(
                     intent_id=intent["intent_id"], now=now
                 )
