@@ -20,6 +20,7 @@ from .tenant_repository_grant_migrations import validate_tenant_repository_grant
 
 
 SUPPORTED_REPOSITORY_ACTIONS = frozenset({"jobs.submit"})
+SUBMISSION_INTENT_TTL_SECONDS = 1800
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
 _MAX_SQLITE_ID = (1 << 63) - 1
 
@@ -531,6 +532,158 @@ class TenantRepositoryGrantStore:
                     db.rollback()
                 raise
 
+    def _release_superseded_submission_reservations(
+        self,
+        db: sqlite3.Connection,
+        *,
+        intent_id: str,
+        accepted_reservation_id: str,
+        now: int,
+        accepted_actor: dict[str, str],
+    ) -> int:
+        """Release every sibling reservation after one request accepts the intent."""
+        rows = db.execute(
+            """SELECT * FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved'
+                 AND reservation_id<>?
+               ORDER BY created_at,reservation_id""",
+            (intent_id, accepted_reservation_id),
+        ).fetchall()
+        for row in rows:
+            principal_id = row["reserved_by_principal_id"] or accepted_actor["principal_id"]
+            issuer = row["reserved_issuer"] or accepted_actor["issuer"]
+            audience = row["reserved_audience"] or accepted_actor["audience"]
+            self._audit(
+                db,
+                principal_id=str(principal_id),
+                issuer=str(issuer),
+                audience=str(audience),
+                tenant_id=str(row["tenant_id"]),
+                resource_id=str(row["repository_id"]),
+                action="jobs.submit.reservation_supersede",
+                decision="deny",
+                reason_code="reservation.superseded_by_acceptance",
+                route_template="/api/jobs",
+                http_method="POST",
+                capability=str(row["action"]),
+                occurred_at=now,
+                owner_verified=False,
+                http_status=409,
+            )
+        if rows:
+            db.execute(
+                """UPDATE tenant_repository_grant_reservations
+                   SET status='released',finished_at=?
+                   WHERE submission_intent_id=? AND status='reserved'
+                     AND reservation_id<>?""",
+                (now, intent_id, accepted_reservation_id),
+            )
+        return len(rows)
+
+    def _expire_submission_intent_in_transaction(
+        self, db: sqlite3.Connection, intent: sqlite3.Row, *, now: int
+    ) -> str:
+        """Fence an expired intent while holding the canonical identity write lock."""
+        state = str(intent["state"])
+        if state in {"accepted", "expired"}:
+            return state
+        if state != "open" or int(intent["expires_at"]) > now:
+            return "active"
+
+        completed = db.execute(
+            """SELECT reservation_id,finished_at FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='completed'
+               ORDER BY finished_at,reservation_id LIMIT 1""",
+            (intent["intent_id"],),
+        ).fetchone()
+        if completed is not None:
+            accepted = db.execute(
+                """SELECT reserved_by_principal_id,reserved_issuer,reserved_audience
+                   FROM tenant_repository_grant_reservations WHERE reservation_id=?""",
+                (completed["reservation_id"],),
+            ).fetchone()
+            if accepted is None or not accepted["reserved_by_principal_id"] or not accepted["reserved_issuer"] or not accepted["reserved_audience"]:
+                raise TenantRepositoryGrantError(
+                    "accepted reservation lacks verified actor provenance"
+                )
+            accepted_actor = {
+                "principal_id": str(accepted["reserved_by_principal_id"]),
+                "issuer": str(accepted["reserved_issuer"]),
+                "audience": str(accepted["reserved_audience"]),
+            }
+            db.execute(
+                """UPDATE tenant_repository_submission_intents
+                   SET state='accepted',finished_at=COALESCE(finished_at,?),
+                       accepted_reservation_id=COALESCE(accepted_reservation_id,?)
+                   WHERE intent_id=? AND state='open'""",
+                (
+                    int(completed["finished_at"] or now),
+                    str(completed["reservation_id"]),
+                    intent["intent_id"],
+                ),
+            )
+            self._release_superseded_submission_reservations(
+                db, intent_id=str(intent["intent_id"]),
+                accepted_reservation_id=str(completed["reservation_id"]),
+                now=now, accepted_actor=accepted_actor,
+            )
+            return "accepted"
+
+        active = db.execute(
+            """SELECT 1 FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved' AND expires_at>?
+               LIMIT 1""",
+            (intent["intent_id"], now),
+        ).fetchone()
+        if active is not None:
+            return "active"
+
+        expired = db.execute(
+            """SELECT * FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved' AND expires_at<=?
+               ORDER BY created_at,reservation_id""",
+            (intent["intent_id"], now),
+        ).fetchall()
+        for reservation in expired:
+            principal_id = reservation["reserved_by_principal_id"]
+            issuer = reservation["reserved_issuer"]
+            audience = reservation["reserved_audience"]
+            if not principal_id or not issuer or not audience:
+                raise TenantRepositoryGrantError(
+                    "expired reservation lacks verified actor provenance"
+                )
+            self._audit(
+                db,
+                principal_id=str(principal_id),
+                issuer=str(issuer),
+                audience=str(audience),
+                tenant_id=str(reservation["tenant_id"]),
+                resource_id=str(reservation["repository_id"]),
+                action="jobs.submit.reservation_expire",
+                decision="deny",
+                reason_code="reservation.expired_unaccepted",
+                route_template="/api/jobs",
+                http_method="POST",
+                capability=str(reservation["action"]),
+                occurred_at=now,
+                owner_verified=False,
+                http_status=409,
+            )
+        if expired:
+            db.execute(
+                """UPDATE tenant_repository_grant_reservations
+                   SET status='released',finished_at=?
+                   WHERE submission_intent_id=? AND status='reserved' AND expires_at<=?""",
+                (now, intent["intent_id"], now),
+            )
+        db.execute(
+            """UPDATE tenant_repository_submission_intents
+               SET state='expired',finished_at=?
+               WHERE intent_id=? AND state='open' AND expires_at<=?""",
+            (now, intent["intent_id"], now),
+        )
+        return "expired"
+
     def reserve_submission(
         self,
         *,
@@ -544,8 +697,10 @@ class TenantRepositoryGrantStore:
         platform_repository_verified: bool,
         now: int,
         lease_seconds: int = 300,
+        submission_idempotency_digest: str | None = None,
+        submission_job_id: str | None = None,
     ) -> dict[str, Any]:
-        """Reserve one repository-authorized action; revoke is blocked until finish/expiry."""
+        """Reserve one repository-authorized action and, when supplied, a durable job intent."""
         tenant_id = _uuid(tenant_id, "tenant_id")
         installation_id = _positive_id(installation_id, "installation_id")
         repository_id = _positive_id(repository_id, "repository_id")
@@ -554,6 +709,14 @@ class TenantRepositoryGrantStore:
             raise ValueError("unsupported repository action")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 30 <= lease_seconds <= 900:
             raise ValueError("lease_seconds must be between 30 and 900")
+        if (submission_idempotency_digest is None) != (submission_job_id is None):
+            raise ValueError("submission digest and job ID must be provided together")
+        if submission_idempotency_digest is not None:
+            if not isinstance(submission_idempotency_digest, str) or not re.fullmatch(
+                r"[0-9a-f]{64}", submission_idempotency_digest
+            ):
+                raise ValueError("submission idempotency digest must be lowercase SHA-256")
+            submission_job_id = _uuid(submission_job_id, "submission_job_id")
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -618,8 +781,115 @@ class TenantRepositoryGrantStore:
                     )
                     db.commit()
                     raise TenantRepositoryGrantDenied("repository not found")
+                intent_id = None
+                intent_expires_at = None
+                intent_state = None
+                if submission_idempotency_digest is not None:
+                    intent = db.execute(
+                        """SELECT * FROM tenant_repository_submission_intents
+                           WHERE tenant_id=? AND idempotency_digest=?""",
+                        (tenant_id, submission_idempotency_digest),
+                    ).fetchone()
+                    if intent is None:
+                        intent_id = str(uuid.uuid4())
+                        intent_expires_at = now + SUBMISSION_INTENT_TTL_SECONDS
+                        intent_state = "open"
+                        db.execute(
+                            """INSERT INTO tenant_repository_submission_intents
+                               (intent_id,tenant_id,idempotency_digest,job_id,state,
+                                created_at,expires_at,finished_at,job_reconciled_at)
+                               VALUES(?,?,?,?,'open',?,?,NULL,NULL)""",
+                            (
+                                intent_id, tenant_id, submission_idempotency_digest,
+                                submission_job_id, now, intent_expires_at,
+                            ),
+                        )
+                    else:
+                        intent_id = str(intent["intent_id"])
+                        intent_expires_at = int(intent["expires_at"])
+                        intent_state = str(intent["state"])
+                        if str(intent["job_id"]) != submission_job_id:
+                            raise TenantRepositoryGrantConflict(
+                                "idempotency key is already bound to a different job"
+                            )
+                        if intent["state"] == "expired":
+                            self._audit(
+                                db, principal_id=principal_id, issuer=verified_issuer,
+                                audience=verified_audience, tenant_id=tenant_id,
+                                resource_id=str(repository_id), action="jobs.submit.idempotency",
+                                decision="deny", reason_code="idempotency.pending_expired",
+                                route_template="/api/jobs", http_method="POST",
+                                capability=action, occurred_at=now, owner_verified=True,
+                                http_status=409,
+                            )
+                            db.commit()
+                            raise TenantRepositoryGrantConflict(
+                                "submission intent expired; retry with a new idempotency key"
+                            )
+                        if intent["state"] == "open" and int(intent["expires_at"]) <= now:
+                            recovered_state = self._expire_submission_intent_in_transaction(
+                                db, intent, now=now
+                            )
+                            if recovered_state != "accepted":
+                                db.commit()
+                                raise TenantRepositoryGrantConflict(
+                                    "submission intent expired or is settling; retry with a new idempotency key"
+                                )
+                            intent = db.execute(
+                                "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                                (intent_id,),
+                            ).fetchone()
+                            intent_expires_at = int(intent["expires_at"])
+                            intent_state = "accepted"
+                        if intent["state"] == "accepted":
+                            accepted_reservation_id = intent["accepted_reservation_id"]
+                            accepted_reservation = db.execute(
+                                """SELECT * FROM tenant_repository_grant_reservations
+                                   WHERE reservation_id=? AND submission_intent_id=?
+                                     AND tenant_id=? AND status='completed'""",
+                                (accepted_reservation_id, intent_id, tenant_id),
+                            ).fetchone()
+                            if accepted_reservation is None:
+                                raise TenantRepositoryGrantError(
+                                    "accepted submission intent has no matching completed reservation"
+                                )
+                            self._audit(
+                                db, principal_id=principal_id, issuer=verified_issuer,
+                                audience=verified_audience, tenant_id=tenant_id,
+                                resource_id=str(repository_id), action="jobs.submit.idempotency",
+                                decision="allow", reason_code="idempotency.accepted_replay",
+                                route_template="/api/jobs", http_method="POST",
+                                capability=action, occurred_at=now, owner_verified=True,
+                                http_status=200,
+                            )
+                            db.commit()
+                            return {
+                                "already_accepted": True,
+                                "reservation_id": str(accepted_reservation["reservation_id"]),
+                                "grant_id": str(accepted_reservation["grant_id"]),
+                                "grant_version": int(accepted_reservation["grant_version"]),
+                                "tenant_id": tenant_id,
+                                "installation_id": int(accepted_reservation["installation_id"]),
+                                "repository_id": int(accepted_reservation["repository_id"]),
+                                "action": action,
+                                "expires_at": int(accepted_reservation["expires_at"]),
+                                "submission_intent_id": intent_id,
+                                "submission_job_id": str(intent["job_id"]),
+                                "submission_intent_expires_at": int(intent["expires_at"]),
+                                "status": "completed",
+                            }
+                        if intent["state"] != "open":
+                            raise TenantRepositoryGrantError("submission intent state is invalid")
+                    if intent_expires_at is None:
+                        raise TenantRepositoryGrantError("submission intent expiry is unavailable")
                 reservation_id = str(uuid.uuid4())
                 expires_at = now + lease_seconds
+                if intent_expires_at is not None and intent_state == "open":
+                    expires_at = min(expires_at, intent_expires_at)
+                    if expires_at <= now:
+                        raise TenantRepositoryGrantConflict(
+                            "submission intent is no longer accepting reservations"
+                        )
                 self._audit(
                     db, principal_id=principal_id, issuer=verified_issuer,
                     audience=verified_audience, tenant_id=tenant_id,
@@ -633,13 +903,14 @@ class TenantRepositoryGrantStore:
                     """INSERT INTO tenant_repository_grant_reservations
                        (reservation_id,grant_id,tenant_id,installation_id,repository_id,
                         action,grant_version,created_at,expires_at,status,
-                        reserved_by_principal_id,reserved_issuer,reserved_audience)
-                       VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?)""",
+                        reserved_by_principal_id,reserved_issuer,reserved_audience,
+                        submission_intent_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?)""",
                     (
                         reservation_id, grant["grant_id"], tenant_id,
                         installation_id, repository_id, action,
                         grant["grant_version"], now, expires_at,
-                        principal_id, verified_issuer, verified_audience,
+                        principal_id, verified_issuer, verified_audience, intent_id,
                     ),
                 )
                 db.commit()
@@ -652,6 +923,9 @@ class TenantRepositoryGrantStore:
                     "repository_id": repository_id,
                     "action": action,
                     "expires_at": expires_at,
+                    "submission_intent_id": intent_id,
+                    "submission_job_id": submission_job_id,
+                    "submission_intent_expires_at": intent_expires_at,
                 }
             except Exception:
                 if db.in_transaction:
@@ -697,6 +971,43 @@ class TenantRepositoryGrantStore:
                     raise TenantRepositoryGrantError(
                         "reservation lacks verified actor provenance; explicit migration is required"
                     )
+
+                submission_intent = None
+                if row["submission_intent_id"] is not None:
+                    submission_intent = db.execute(
+                        "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                        (row["submission_intent_id"],),
+                    ).fetchone()
+                    if submission_intent is None:
+                        raise TenantRepositoryGrantError(
+                            "reservation submission intent is unavailable"
+                        )
+                    if submission_intent["state"] == "expired":
+                        self._audit(
+                            db,
+                            principal_id=str(principal_id),
+                            issuer=str(issuer),
+                            audience=str(audience),
+                            tenant_id=str(row["tenant_id"]),
+                            resource_id=str(row["repository_id"]),
+                            action="jobs.submit.reservation_finish",
+                            decision="deny",
+                            reason_code="reservation.intent_expired",
+                            route_template="/api/jobs",
+                            http_method="POST",
+                            capability=str(row["action"]),
+                            occurred_at=now,
+                            owner_verified=False,
+                            http_status=409,
+                        )
+                        db.execute(
+                            """UPDATE tenant_repository_grant_reservations
+                               SET status='released',finished_at=?
+                               WHERE reservation_id=? AND status='reserved'""",
+                            (now, reservation_id),
+                        )
+                        db.commit()
+                        raise TenantRepositoryGrantDenied("submission intent expired")
 
                 if row["status"] != "reserved" or row["expires_at"] <= now:
                     self._audit(
@@ -815,12 +1126,123 @@ class TenantRepositoryGrantStore:
                        SET status=?, finished_at=? WHERE reservation_id=? AND status='reserved'""",
                     (status, now, reservation_id),
                 )
+                if completed and submission_intent is not None:
+                    db.execute(
+                        """UPDATE tenant_repository_submission_intents
+                           SET state='accepted',finished_at=COALESCE(finished_at,?),
+                               accepted_reservation_id=COALESCE(accepted_reservation_id,?)
+                           WHERE intent_id=? AND state='open'""",
+                        (now, reservation_id, submission_intent["intent_id"]),
+                    )
+                    self._release_superseded_submission_reservations(
+                        db,
+                        intent_id=str(submission_intent["intent_id"]),
+                        accepted_reservation_id=reservation_id,
+                        now=now,
+                        accepted_actor={
+                            "principal_id": str(principal_id),
+                            "issuer": str(issuer),
+                            "audience": str(audience),
+                        },
+                    )
                 updated = db.execute(
                     "SELECT * FROM tenant_repository_grant_reservations WHERE reservation_id=?",
                     (reservation_id,),
                 ).fetchone()
                 db.commit()
                 return dict(updated)
+            except Exception:
+                if db.in_transaction:
+                    db.rollback()
+                raise
+
+    def reconcile_pending_submission_intents(
+        self, *, now: int, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Expire orphan intents or surface accepted intents whose JobStore activation needs replay.
+
+        The tombstone is committed in the canonical identity database before
+        JobStore cancellation. A retry with the same idempotency digest is
+        rejected after this fence, even if the process crashes before the
+        corresponding JobStore row is reconciled.
+        """
+        now = _timestamp(now, "now")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        recovered: list[dict[str, Any]] = []
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                intents = db.execute(
+                    """SELECT * FROM tenant_repository_submission_intents
+                       WHERE (state='open' AND expires_at<=?)
+                          OR (state IN ('accepted','expired') AND job_reconciled_at IS NULL)
+                       ORDER BY expires_at,intent_id LIMIT ?""",
+                    (now, limit),
+                ).fetchall()
+                for intent in intents:
+                    state = self._expire_submission_intent_in_transaction(
+                        db, intent, now=now
+                    )
+                    if state == "active":
+                        continue
+                    if state == "accepted":
+                        intent = db.execute(
+                            "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                            (intent["intent_id"],),
+                        ).fetchone()
+                        if intent is None:
+                            raise TenantRepositoryGrantError(
+                                "accepted submission intent disappeared during reconciliation"
+                            )
+                    item = {
+                        "intent_id": str(intent["intent_id"]),
+                        "tenant_id": str(intent["tenant_id"]),
+                        "job_id": str(intent["job_id"]),
+                        "state": state,
+                        "reservation_id": None,
+                    }
+                    if state == "accepted":
+                        accepted_reservation_id = intent["accepted_reservation_id"]
+                        completed = db.execute(
+                            """SELECT reservation_id FROM tenant_repository_grant_reservations
+                               WHERE reservation_id=? AND submission_intent_id=? AND status='completed'""",
+                            (accepted_reservation_id, intent["intent_id"]),
+                        ).fetchone()
+                        if completed is None:
+                            raise TenantRepositoryGrantError(
+                                "accepted submission intent has no matching completed reservation"
+                            )
+                        item["reservation_id"] = str(completed["reservation_id"])
+                    recovered.append(item)
+                db.commit()
+                return recovered
+            except Exception:
+                if db.in_transaction:
+                    db.rollback()
+                raise
+
+    def mark_submission_intent_reconciled(self, *, intent_id: str, now: int) -> None:
+        intent_id = _uuid(intent_id, "intent_id")
+        now = _timestamp(now, "now")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute(
+                    "SELECT state FROM tenant_repository_submission_intents WHERE intent_id=?",
+                    (intent_id,),
+                ).fetchone()
+                if row is None or row["state"] not in {"accepted", "expired"}:
+                    raise TenantRepositoryGrantError(
+                        "submission intent is not ready for JobStore reconciliation"
+                    )
+                db.execute(
+                    """UPDATE tenant_repository_submission_intents
+                       SET job_reconciled_at=COALESCE(job_reconciled_at,?)
+                       WHERE intent_id=? AND state IN ('accepted','expired')""",
+                    (now, intent_id),
+                )
+                db.commit()
             except Exception:
                 if db.in_transaction:
                     db.rollback()
