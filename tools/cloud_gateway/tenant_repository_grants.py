@@ -532,6 +532,86 @@ class TenantRepositoryGrantStore:
                     db.rollback()
                 raise
 
+    def _expire_submission_intent_in_transaction(
+        self, db: sqlite3.Connection, intent: sqlite3.Row, *, now: int
+    ) -> str:
+        """Fence an expired intent while holding the canonical identity write lock."""
+        state = str(intent["state"])
+        if state in {"accepted", "expired"}:
+            return state
+        if state != "open" or int(intent["expires_at"]) > now:
+            return "active"
+
+        completed = db.execute(
+            """SELECT reservation_id,finished_at FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='completed'
+               ORDER BY finished_at,reservation_id LIMIT 1""",
+            (intent["intent_id"],),
+        ).fetchone()
+        if completed is not None:
+            db.execute(
+                """UPDATE tenant_repository_submission_intents
+                   SET state='accepted',finished_at=COALESCE(finished_at,?)
+                   WHERE intent_id=? AND state='open'""",
+                (int(completed["finished_at"] or now), intent["intent_id"]),
+            )
+            return "accepted"
+
+        active = db.execute(
+            """SELECT 1 FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved' AND expires_at>?
+               LIMIT 1""",
+            (intent["intent_id"], now),
+        ).fetchone()
+        if active is not None:
+            return "active"
+
+        expired = db.execute(
+            """SELECT * FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved' AND expires_at<=?
+               ORDER BY created_at,reservation_id""",
+            (intent["intent_id"], now),
+        ).fetchall()
+        for reservation in expired:
+            principal_id = reservation["reserved_by_principal_id"]
+            issuer = reservation["reserved_issuer"]
+            audience = reservation["reserved_audience"]
+            if not principal_id or not issuer or not audience:
+                raise TenantRepositoryGrantError(
+                    "expired reservation lacks verified actor provenance"
+                )
+            self._audit(
+                db,
+                principal_id=str(principal_id),
+                issuer=str(issuer),
+                audience=str(audience),
+                tenant_id=str(reservation["tenant_id"]),
+                resource_id=str(reservation["repository_id"]),
+                action="jobs.submit.reservation_expire",
+                decision="deny",
+                reason_code="reservation.expired_unaccepted",
+                route_template="/api/jobs",
+                http_method="POST",
+                capability=str(reservation["action"]),
+                occurred_at=now,
+                owner_verified=False,
+                http_status=409,
+            )
+        if expired:
+            db.execute(
+                """UPDATE tenant_repository_grant_reservations
+                   SET status='released',finished_at=?
+                   WHERE submission_intent_id=? AND status='reserved' AND expires_at<=?""",
+                (now, intent["intent_id"], now),
+            )
+        db.execute(
+            """UPDATE tenant_repository_submission_intents
+               SET state='expired',finished_at=?
+               WHERE intent_id=? AND state='open' AND expires_at<=?""",
+            (now, intent["intent_id"], now),
+        )
+        return "expired"
+
     def reserve_submission(
         self,
         *,
@@ -672,13 +752,19 @@ class TenantRepositoryGrantStore:
                                 "submission intent expired; retry with a new idempotency key"
                             )
                         if intent["state"] == "open" and int(intent["expires_at"]) <= now:
-                            self._expire_submission_intent_in_transaction(
+                            recovered_state = self._expire_submission_intent_in_transaction(
                                 db, intent, now=now
                             )
-                            db.commit()
-                            raise TenantRepositoryGrantConflict(
-                                "submission intent expired; retry with a new idempotency key"
-                            )
+                            if recovered_state != "accepted":
+                                db.commit()
+                                raise TenantRepositoryGrantConflict(
+                                    "submission intent expired or is settling; retry with a new idempotency key"
+                                )
+                            intent = db.execute(
+                                "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                                (intent_id,),
+                            ).fetchone()
+                            intent_expires_at = int(intent["expires_at"])
                         if intent["state"] not in {"open", "accepted"}:
                             raise TenantRepositoryGrantError("submission intent state is invalid")
                     if intent_expires_at is None:
