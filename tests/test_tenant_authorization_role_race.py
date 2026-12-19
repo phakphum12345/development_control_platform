@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
