@@ -352,6 +352,30 @@ class RunnerRegistryTests(unittest.TestCase):
                 )
 
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permission check")
+    def test_runner_migration_rejects_permissive_matching_backup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy-runners.sqlite3"
+            with sqlite3.connect(path) as source:
+                source.execute("""CREATE TABLE local_runners (
+                    worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
+                    capabilities TEXT NOT NULL, state TEXT NOT NULL,
+                    registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
+                )""")
+            backup = Path(str(path) + ".pre-platform-owner.bak")
+            with sqlite3.connect(path) as source, sqlite3.connect(backup) as target:
+                source.backup(target)
+            os.chmod(backup, 0o644)
+
+            with self.assertRaisesRegex(PermissionError, "owner-only permissions"):
+                migrate_runner_registry_ownership(path)
+
+            self.assertEqual(os.stat(backup).st_mode & 0o777, 0o644)
+            with sqlite3.connect(path) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(local_runners)")}
+            self.assertNotIn("owner_kind", columns)
+
+
 class CapabilityAwareJobClaimTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
