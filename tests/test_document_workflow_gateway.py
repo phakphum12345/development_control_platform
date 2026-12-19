@@ -2,6 +2,11 @@
 import hashlib
 import tempfile
 import unittest
+import threading
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from unittest.mock import patch
+
+from tools.document_workflow import gateway as gateway_module
 from pathlib import Path
 
 from tools.document_workflow.gateway import DocumentWorkflowError, DocumentWorkflowStore
@@ -157,6 +162,64 @@ class DocumentWorkflowStoreTests(unittest.TestCase):
         with self.assertRaises(DocumentWorkflowError) as error:
             self.propose(content="x" * (512 * 1024 + 1), key="document-operation-0009")
         self.assertEqual(error.exception.status_code, 413)
+
+
+    def test_approval_holds_grant_fence_until_write_commits_before_revoke(self):
+        grant = self.grant()
+        proposal = self.propose(key="document-operation-race-001")
+        writer_entered = threading.Event()
+        release_writer = threading.Event()
+        revoke_started = threading.Event()
+        original_write = gateway_module.write_document
+
+        def blocked_write(**kwargs):
+            writer_entered.set()
+            if not release_writer.wait(timeout=5):
+                raise TimeoutError("test did not release the document writer")
+            return original_write(**kwargs)
+
+        def revoke():
+            revoke_started.set()
+            return self.store.revoke_grant(
+                grant["grant_id"], "owner@example.test",
+                "REVOKE DOCUMENT WRITE SCOPE",
+            )
+
+        with patch.object(gateway_module, "write_document", side_effect=blocked_write):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                approval_future = pool.submit(
+                    self.store.approve,
+                    proposal["proposal_id"],
+                    content_sha256=proposal["content_sha256"],
+                    actor="owner@example.test",
+                    confirmation="WRITE DOCUMENT",
+                )
+                self.assertTrue(
+                    writer_entered.wait(timeout=5),
+                    "approval did not reach the protected filesystem write",
+                )
+                revoke_future = pool.submit(revoke)
+                self.assertTrue(revoke_started.wait(timeout=5))
+                with self.assertRaises(FutureTimeoutError):
+                    revoke_future.result(timeout=0.1)
+
+                release_writer.set()
+                approved = approval_future.result(timeout=10)
+                revoked = revoke_future.result(timeout=10)
+
+        self.assertEqual(approved["status"], "PASS")
+        self.assertTrue(approved["read_back_verified"])
+        self.assertEqual(revoked["status"], "REVOKED")
+        self.assertEqual(self.store.get_proposal(proposal["proposal_id"])["status"], "APPLIED")
+        self.assertEqual(
+            (self.project / "docs" / "ROADMAP.md").read_text(encoding="utf-8"),
+            "# Roadmap\\n",
+        )
+        grant_state = next(
+            row for row in self.store.list_grants(self.project_id)
+            if row["grant_id"] == grant["grant_id"]
+        )
+        self.assertEqual(grant_state["status"], "REVOKED")
 
 
 if __name__ == "__main__":
