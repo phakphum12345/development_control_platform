@@ -425,8 +425,7 @@ def make_handler(
                         identity["tenant_id"], identity["principal_id"]
                     )
                     artifact_owner = tenant_owner
-                    # The metadata lookup is tenant-first in SQL; a global
-                    # artifact ID lookup followed by parent filtering is forbidden.
+                    # The artifact ID is not authority: scope the metadata lookup in SQL.
                     metadata, _ = artifacts.get_for_owner(artifact_id, tenant_owner)
                     jobs = self.job_store()
                     if jobs is None:
@@ -1890,10 +1889,23 @@ def make_handler(
                     oidc_identity = identity.get("identity_version") == 2
                     allowed_dashboard_role = identity.get("role") in ("owner", "operator")
                     if oidc_identity and not allowed_dashboard_role:
+                        if path == "/api/cloud-runners/status":
+                            denied_resource_kind = "cloud_runner_status"
+                            denied_resource_id = None
+                            denied_route = "/api/cloud-runners/status"
+                        elif path == "/api/cloud-runners":
+                            denied_resource_kind = "cloud_runner_collection"
+                            denied_resource_id = None
+                            denied_route = "/api/cloud-runners"
+                        else:
+                            denied_resource_kind = "cloud_runner"
+                            denied_resource_id = unquote(path[len("/api/cloud-runners/"):])
+                            denied_route = "/api/cloud-runners/{runner_id}"
                         if not self.record_artifact_authorization(
-                            identity, resource_kind="cloud_runner", resource_id=None,
+                            identity, resource_kind=denied_resource_kind,
+                            resource_id=denied_resource_id,
                             decision="deny", reason_code="capability.denied",
-                            route_template="/api/cloud-runners/{resource}",
+                            route_template=denied_route,
                             http_status=403, resource_owner_verified=False,
                             action="cloud_runners.read", capability="cloud_runners.read",
                         ):

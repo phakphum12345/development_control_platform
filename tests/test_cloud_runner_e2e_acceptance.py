@@ -22,9 +22,12 @@ from tools.cloud_gateway.oidc_assertion import sign_verified_oidc_assertion
 class FakeAuthorizationAuditStore:
     def __init__(self):
         self.events = []
+        self.fail_writes = False
 
     def append_decision(self, **event):
-        self.events.append(event)
+        if self.fail_writes:
+            raise RuntimeError("simulated authorization audit outage")
+        self.events.append(dict(event))
         return {"sequence": len(self.events)}
 
 from tools.runner_backend.provider import RunnerInstance
@@ -96,14 +99,17 @@ class FakeProvider:
         self.state = "provisioning"
         self.runner_name = None
         self.labels = ()
+        self.calls = []
 
     def budget_provider_for_os(self, os_name):
         return "orka" if os_name == "macos" else "azure"
 
     def readiness(self, os_name):
+        self.calls.append(("readiness", os_name))
         return {"ready": os_name in ("linux", "macos"), "message": "mock provider ready"}
 
     def provision(self, payload):
+        self.calls.append(("provision", dict(payload)))
         self.runner_name = "dcp-12345-abcdef12"
         self.labels = tuple(payload["labels"])
         self.state = "online"
@@ -116,9 +122,11 @@ class FakeProvider:
         return RunnerInstance(self.runner_name, "provisioning", self.runner_name, self.labels)
 
     def status(self, provider_id):
+        self.calls.append(("status", provider_id))
         return RunnerInstance(provider_id, self.state, self.runner_name, self.labels)
 
     def terminate(self, provider_id):
+        self.calls.append(("terminate", provider_id))
         self.state = "terminated"
         if self.github.runner:
             self.github.runner["status"] = "offline"
@@ -158,7 +166,12 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
             "ENABLE CLOUD PROVISIONING", True,
         )
         self.session_id = "session_e2e_1234567890abcdef"
+        self.edge_role = {"platform_role": "owner"}
+
         class TestEdgeSessionStore:
+            def __init__(self, role_state):
+                self.role_state = role_state
+
             def get_session(self, session_id, issuer, audience, subject, now):
                 if (session_id != self_session_id or issuer != ISSUER
                         or audience != AUDIENCE or subject != "oidc-owner-subject"):
@@ -166,11 +179,22 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
                 return {
                     "issuer": issuer, "audience": audience, "subject": subject,
                     "principal_id": "test-owner-principal", "tenant_id": "test-personal-tenant",
-                    "membership_id": "test-membership", "platform_role": "owner",
+                    "membership_id": "test-membership",
+                    "platform_role": self.role_state["platform_role"],
                     "tenant_role": "tenant_admin",
                 }
+
         self_session_id = self.session_id
-        self.service.edge_session_store = TestEdgeSessionStore()
+        self.service.edge_session_store = TestEdgeSessionStore(self.edge_role)
+        self.cloud_service_calls = []
+        for method_name in ("list_recent", "get", "create", "terminate"):
+            original = getattr(self.service, method_name)
+
+            def tracked(*args, _name=method_name, _original=original, **kwargs):
+                self.cloud_service_calls.append(_name)
+                return _original(*args, **kwargs)
+
+            setattr(self.service, method_name, tracked)
         # The OIDC dashboard read contract requires a durable audit dependency;
         # this mock-only E2E fixture supplies an isolated in-memory test ledger.
         self.service.authorization_audit_store = FakeAuthorizationAuditStore()
@@ -192,13 +216,15 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
         self.thread.join(timeout=3)
         self.temp.cleanup()
 
-    def signed_headers(self, method, path):
+    def signed_headers(self, method, path, groups=None):
         now = int(time.time())
+        if groups is None:
+            groups = ["dcp-owners"]
         claims = {
             "iss": ISSUER,
             "aud": AUDIENCE,
             "sub": "oidc-owner-subject",
-            "groups": ["dcp-owners"],
+            "groups": list(groups),
             "iat": now,
             "exp": now + 300,
         }
@@ -290,6 +316,129 @@ class CloudRunnerEndToEndAcceptanceTests(unittest.TestCase):
         )
         self.assertEqual(status, 202)
         self.assertEqual(created["state"], "provisioning")
+
+
+    def request_expect(self, method, path, *, body=None, csrf=None, groups=None):
+        headers = self.signed_headers(method, path, groups=groups)
+        headers["Accept"] = "application/json"
+        if csrf is not None:
+            headers["X-CSRF-Token"] = csrf
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        request = Request(self.base + path, data=data, method=method, headers=headers)
+        try:
+            with urlopen(request, timeout=5) as response:
+                payload = response.read().decode("utf-8")
+                return response.status, json.loads(payload) if payload else {}
+        except HTTPError as exc:
+            try:
+                payload = exc.read().decode("utf-8")
+                return exc.code, json.loads(payload) if payload else {}
+            finally:
+                exc.close()
+
+    def assert_platform_cloud_runner_denial(self, event, *, action, reason, resource_kind, route):
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], reason)
+        self.assertEqual(event["actor_kind"], "principal")
+        self.assertEqual(event["actor_principal_id"], "test-owner-principal")
+        self.assertEqual(event["tenant_scope"], "tenant")
+        self.assertEqual(event["tenant_id"], "test-personal-tenant")
+        self.assertEqual(event["resource_kind"], resource_kind)
+        self.assertEqual(event["action"], action)
+        self.assertEqual(event["route_template"], route)
+        self.assertEqual(event["http_method"], "GET" if action == "cloud_runners.read" else ("POST" if action == "cloud_runners.create" else "DELETE"))
+        self.assertEqual(event["details"]["membership_role"], "tenant_admin")
+        self.assertEqual(event["details"]["http_status"], 403)
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_tenant_admin_cannot_read_or_mutate_platform_cloud_runners(self):
+        self.edge_role["platform_role"] = "member"
+        status, session = self.request_expect(
+            "GET", "/api/auth/session", groups=[],
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(session["authenticated"])
+        csrf = session["csrfToken"]
+
+        read_cases = (
+            ("/api/cloud-runners/status", "cloud_runner_status", "/api/cloud-runners/status"),
+            ("/api/cloud-runners", "cloud_runner_collection", "/api/cloud-runners"),
+            ("/api/cloud-runners/runner-test-id", "cloud_runner", "/api/cloud-runners/{runner_id}"),
+        )
+        for path, resource_kind, route in read_cases:
+            with self.subTest(method="GET", path=path):
+                before = len(self.service.authorization_audit_store.events)
+                status, body = self.request_expect("GET", path, groups=[])
+                self.assertEqual(status, 403)
+                self.assertEqual(body["error"], "dashboard role required")
+                self.assertEqual(len(self.service.authorization_audit_store.events), before + 1)
+                self.assert_platform_cloud_runner_denial(
+                    self.service.authorization_audit_store.events[-1],
+                    action="cloud_runners.read",
+                    reason="capability.denied",
+                    resource_kind=resource_kind,
+                    route=route,
+                )
+
+        write_cases = (
+            ("POST", "/api/cloud-runners", request_payload(),
+             "cloud_runners.create", "cloud_runner_collection",
+             "/api/cloud-runners", "role.insufficient"),
+            ("DELETE", "/api/cloud-runners/runner-test-id", None,
+             "cloud_runners.terminate", "cloud_runner",
+             "/api/cloud-runners/{runner_id}", "role.insufficient"),
+        )
+        for method, path, payload, action, resource_kind, route, reason in write_cases:
+            with self.subTest(method=method, path=path):
+                before = len(self.service.authorization_audit_store.events)
+                status, body = self.request_expect(
+                    method, path, body=payload, csrf=csrf, groups=[],
+                )
+                self.assertEqual(status, 403)
+                self.assertEqual(body["error"], "owner role required")
+                self.assertEqual(len(self.service.authorization_audit_store.events), before + 1)
+                self.assert_platform_cloud_runner_denial(
+                    self.service.authorization_audit_store.events[-1],
+                    action=action,
+                    reason=reason,
+                    resource_kind=resource_kind,
+                    route=route,
+                )
+
+        self.assertEqual(self.cloud_service_calls, [])
+        self.assertEqual(self.provider.calls, [])
+        self.assertIsNone(self.github.runner)
+        self.assertEqual(self.provider.state, "provisioning")
+
+    def test_audit_outage_fails_closed_before_platform_cloud_runner_access(self):
+        self.edge_role["platform_role"] = "member"
+        self.service.authorization_audit_store.fail_writes = True
+        status, session = self.request_expect("GET", "/api/auth/session", groups=[])
+        self.assertEqual(status, 200)
+        csrf = session["csrfToken"]
+        cases = (
+            ("GET", "/api/cloud-runners/status", None),
+            ("GET", "/api/cloud-runners", None),
+            ("GET", "/api/cloud-runners/runner-test-id", None),
+            ("POST", "/api/cloud-runners", request_payload()),
+            ("DELETE", "/api/cloud-runners/runner-test-id", None),
+        )
+        for method, path, payload in cases:
+            with self.subTest(method=method, path=path):
+                status, body = self.request_expect(
+                    method, path, body=payload,
+                    csrf=csrf if method != "GET" else None, groups=[],
+                )
+                self.assertEqual(status, 503)
+                self.assertEqual(body["error"], "authorization audit unavailable")
+                self.assertEqual(self.cloud_service_calls, [])
+                self.assertEqual(self.provider.calls, [])
+                self.assertIsNone(self.github.runner)
+                self.assertEqual(self.provider.state, "provisioning")
+        self.assertEqual(self.service.authorization_audit_store.events, [])
+
 
     def test_signed_oidc_assertion_cannot_be_replayed(self):
         headers = self.signed_headers("GET", "/api/auth/session")
