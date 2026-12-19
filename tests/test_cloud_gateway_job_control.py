@@ -1,12 +1,12 @@
 """Tests for the local-first DCP job queue; no repository code is executed."""
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event, current_thread
 import json
 import tempfile
 import unittest
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from threading import Event, current_thread
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
@@ -814,6 +814,85 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in self.store.list_for_owner(owner_a)], [job_a["id"]])
         with self.assertRaises(JobNotFound):
             self.store.get_for_owner(job_b["id"], owner_a)
+
+
+    def test_concurrent_cross_tenant_idempotency_keys_are_isolated(self):
+        tenant_a = "51515151-5151-4515-8515-515151515151"
+        tenant_b = "62626262-6262-4626-8626-626262626262"
+        principal_a = "73737373-7373-4737-8737-737373737373"
+        principal_b = "84848484-8484-4848-8484-848484848484"
+        owner_a = JobOwner.tenant(tenant_a, principal_a)
+        owner_b = JobOwner.tenant(tenant_b, principal_b)
+        shared_key = "cross-tenant-race-key-01"
+        payload_a = {
+            "repository": "tenant-a/private",
+            "commit_sha": "a" * 40,
+            "target": "test",
+        }
+        payload_b = {
+            "repository": "tenant-b/private",
+            "commit_sha": "b" * 40,
+            "target": "test",
+        }
+        # Separate JobStore instances have independent process-local locks.
+        # Both contenders therefore arbitrate through SQLite's transaction boundary.
+        store_a = JobStore(self.store.path)
+        store_b = JobStore(self.store.path)
+        start = Barrier(2)
+
+        def submit(store, owner, payload):
+            start.wait(timeout=5)
+            return store.create(payload, shared_key, owner=owner)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            future_a = pool.submit(submit, store_a, owner_a, payload_a)
+            future_b = pool.submit(submit, store_b, owner_b, payload_b)
+            job_a, created_a = future_a.result(timeout=10)
+            job_b, created_b = future_b.result(timeout=10)
+
+        self.assertTrue(created_a)
+        self.assertTrue(created_b)
+        self.assertNotEqual(job_a["id"], job_b["id"])
+        self.assertEqual(job_a["owner_kind"], "tenant")
+        self.assertEqual(job_a["tenant_id"], tenant_a)
+        self.assertEqual(job_a["principal_id"], principal_a)
+        self.assertEqual(job_b["owner_kind"], "tenant")
+        self.assertEqual(job_b["tenant_id"], tenant_b)
+        self.assertEqual(job_b["principal_id"], principal_b)
+
+        lookup_a = self.store.get_by_idempotency_key_for_owner(shared_key, owner_a)
+        lookup_b = self.store.get_by_idempotency_key_for_owner(shared_key, owner_b)
+        self.assertEqual(lookup_a["id"], job_a["id"])
+        self.assertEqual(lookup_b["id"], job_b["id"])
+        self.assertEqual(lookup_a["payload"]["repository"], "tenant-a/private")
+        self.assertEqual(lookup_b["payload"]["repository"], "tenant-b/private")
+        self.assertEqual(self.store.count_for_owner(owner_a), 1)
+        self.assertEqual(self.store.count_for_owner(owner_b), 1)
+
+        same_tenant_key = "same-tenant-race-key-01"
+        replay_store_one = JobStore(self.store.path)
+        replay_store_two = JobStore(self.store.path)
+        same_tenant_start = Barrier(2)
+
+        def replay_same_tenant(store):
+            same_tenant_start.wait(timeout=5)
+            return store.create(payload_a, same_tenant_key, owner=owner_a)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            future_one = pool.submit(replay_same_tenant, replay_store_one)
+            future_two = pool.submit(replay_same_tenant, replay_store_two)
+            row_one, created_one = future_one.result(timeout=10)
+            row_two, created_two = future_two.result(timeout=10)
+
+        self.assertEqual(sorted([created_one, created_two]), [False, True])
+        self.assertEqual(row_one["id"], row_two["id"])
+        self.assertEqual(
+            self.store.get_by_idempotency_key_for_owner(same_tenant_key, owner_a)["id"],
+            row_one["id"],
+        )
+        self.assertEqual(self.store.count_for_owner(owner_a), 2)
+        self.assertEqual(self.store.count_for_owner(owner_b), 1)
+
 
     def test_tenant_child_events_logs_and_orphans_fail_closed(self):
         tenant_a = "33333333-3333-4333-8333-333333333333"
