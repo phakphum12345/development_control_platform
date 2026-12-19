@@ -96,11 +96,13 @@ _SUBMISSION_INTENTS_SQL = """CREATE TABLE tenant_repository_submission_intents (
     created_at INTEGER NOT NULL CHECK(created_at>=0),
     expires_at INTEGER NOT NULL CHECK(expires_at>created_at),
     finished_at INTEGER CHECK(finished_at IS NULL OR finished_at>=created_at),
+    accepted_reservation_id TEXT REFERENCES tenant_repository_grant_reservations(reservation_id),
     job_reconciled_at INTEGER CHECK(job_reconciled_at IS NULL OR job_reconciled_at>=created_at),
     UNIQUE(tenant_id,idempotency_digest),
     UNIQUE(job_id),
-    CHECK((state='open' AND finished_at IS NULL)
-       OR (state IN ('accepted','expired') AND finished_at IS NOT NULL))
+    CHECK((state='open' AND finished_at IS NULL AND accepted_reservation_id IS NULL)
+       OR (state='accepted' AND finished_at IS NOT NULL AND accepted_reservation_id IS NOT NULL)
+       OR (state='expired' AND finished_at IS NOT NULL AND accepted_reservation_id IS NULL))
 )"""
 
 _RESERVATIONS_V3_SQL = _RESERVATIONS_V2_SQL[:-1] + (
