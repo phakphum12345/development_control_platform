@@ -54,3 +54,10 @@ The trust anchor binds one key to one issuer, collector and its version, tenant,
 ## In-process evidence object integrity — follow-up
 
 VerifiedCapabilityEvidence carries a digest of the canonical capability payload that was authenticated at ingress. The preview boundary recomputes this digest before trusting the object. This detects mutation of nested dictionaries inside the otherwise frozen CapabilityEvidence dataclass between verification and preview. The marker remains defense in depth only; it is not a Python sandbox. Cryptographic verification remains mandatory at the authenticated ingress, and remote/multi-worker collectors remain gated on the separately approved trust-anchor lifecycle and atomic shared replay store.
+
+
+## Read-only discovery data minimization
+
+Linux discovery may inspect /proc/swaps filenames and /sys/block/zram*/disksize device paths internally to classify telemetry. Those host identifiers are not part of the exported capability evidence. The public evidence contains only aggregate entry/device counts and byte totals; it never returns swapfile paths, block-device names, mount labels, usernames or per-entry inventory. This keeps the compatibility planner's required signal while reducing host topology disclosure.
+
+This does not establish SSD backing or SSD health. Disk-backed swap remains UNKNOWN for SSD attribution (backing_medium: not-verified), and SSD health remains UNKNOWN until an approved non-privileged evidence source exists. Discovery tests use injected readers and callbacks. They must assert that no process creation or filesystem mutation API is invoked; hosted tests are not named-host acceptance.
