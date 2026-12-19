@@ -678,6 +678,108 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             self.store.reconcile_pending_submission_intents(now=NOW + 26), []
         )
 
+    def test_accepted_submission_replay_does_not_create_a_reservation_or_block_revoke(self):
+        grant = self.grant()
+        digest = "d" * 64
+        job_id = "77777777-7777-4777-8777-777777777777"
+        first = self.reserve(
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        accepted = self.store.finish_submission(
+            reservation_id=first["reservation_id"],
+            now=NOW + 22,
+            completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+        )
+        self.assertEqual(accepted["status"], "completed")
+        self.store.mark_submission_intent_reconciled(
+            intent_id=first["submission_intent_id"], now=NOW + 23
+        )
+
+        replay = self.reserve(
+            now=NOW + 24,
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        self.assertTrue(replay["already_accepted"])
+        self.assertEqual(replay["reservation_id"], first["reservation_id"])
+        self.assertEqual(replay["status"], "completed")
+        db = self.connect()
+        try:
+            rows = db.execute(
+                "SELECT reservation_id,status FROM tenant_repository_grant_reservations WHERE submission_intent_id=?",
+                (first["submission_intent_id"],),
+            ).fetchall()
+        finally:
+            db.close()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["reservation_id"], first["reservation_id"])
+        self.assertEqual(rows[0]["status"], "completed")
+
+        revoked = self.revoke(grant["grant_id"], now=NOW + 25)
+        self.assertEqual(revoked["status"], "revoked")
+        self.assertTrue(any(
+            event["reason_code"] == "idempotency.accepted_replay"
+            for event in self.audit.list_for_tenant(TENANT, limit=10)
+        ))
+
+    def test_accepted_submission_replay_racing_revoke_never_renews_revocation_fence(self):
+        grant = self.grant()
+        digest = "e" * 64
+        job_id = "88888888-8888-4888-8888-888888888888"
+        first = self.reserve(
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        self.store.finish_submission(
+            reservation_id=first["reservation_id"],
+            now=NOW + 22,
+            completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+        )
+        self.store.mark_submission_intent_reconciled(
+            intent_id=first["submission_intent_id"], now=NOW + 23
+        )
+        barrier = Barrier(2)
+
+        def replay():
+            barrier.wait(timeout=5)
+            try:
+                return ("accepted", self.reserve(
+                    now=NOW + 24,
+                    submission_idempotency_digest=digest,
+                    submission_job_id=job_id,
+                ))
+            except TenantRepositoryGrantDenied:
+                return ("denied", None)
+
+        def revoke():
+            barrier.wait(timeout=5)
+            try:
+                return ("revoked", self.revoke(grant["grant_id"], now=NOW + 24))
+            except TenantRepositoryGrantConflict:
+                return ("conflict", None)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replay_future = pool.submit(replay)
+            revoke_future = pool.submit(revoke)
+            replay_result = replay_future.result(timeout=10)
+            revoke_result = revoke_future.result(timeout=10)
+        self.assertIn(replay_result[0], {"accepted", "denied"})
+        self.assertEqual(revoke_result[0], "revoked")
+        db = self.connect()
+        try:
+            count = db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grant_reservations WHERE submission_intent_id=?",
+                (first["submission_intent_id"],),
+            ).fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(count, 1)
+
     def test_expired_submission_intent_tombstone_blocks_late_idempotent_replay(self):
         self.grant()
         digest = "b" * 64
