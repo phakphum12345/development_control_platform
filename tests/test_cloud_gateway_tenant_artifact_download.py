@@ -56,10 +56,12 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         with self.artifacts._db() as db:
             db.execute(
                 """INSERT INTO artifacts(
-                       id,job_id,worker_id,name,storage_key,size,sha256,created_at
-                   ) VALUES(?,?,?,?,?,?,?,?)""",
+                       id,job_id,worker_id,name,storage_key,size,sha256,created_at,
+                       owner_kind,tenant_id,principal_id
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                 (artifact_id, job["id"], "fixture-seed", name, storage_key,
-                 len(payload), digest, created_at),
+                 len(payload), digest, created_at, "tenant",
+                 job["tenant_id"], job["principal_id"]),
             )
         return {
             "id": artifact_id, "job_id": job["id"], "name": name,
@@ -228,10 +230,10 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         path = (
             "/api/jobs/" + self.job_b["id"] + "/artifacts?tenant_id=" + self.tenant_a
         )
-        original_list = self.artifacts.list_for_job
+        original_list = self.artifacts.list_for_owner
         listed = []
-        self.artifacts.list_for_job = (
-            lambda job_id: listed.append(job_id) or original_list(job_id)
+        self.artifacts.list_for_owner = (
+            lambda job_id, owner: listed.append(job_id) or original_list(job_id, owner)
         )
         status, _, body = self.request(
             "GET", path, tenant="a",
@@ -252,10 +254,10 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
 
     def test_artifact_list_audit_outage_fails_before_store_read(self):
         path = "/api/jobs/" + self.job_a["id"] + "/artifacts"
-        original_list = self.artifacts.list_for_job
+        original_list = self.artifacts.list_for_owner
         listed = []
-        self.artifacts.list_for_job = (
-            lambda job_id: listed.append(job_id) or original_list(job_id)
+        self.artifacts.list_for_owner = (
+            lambda job_id, owner: listed.append(job_id) or original_list(job_id, owner)
         )
         self.audit.fail_writes = True
         status, _, _ = self.request("GET", path, tenant="a")
@@ -265,7 +267,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
     def test_membership_revoked_after_artifact_parent_lookup_is_denied_before_list(self):
         path = "/api/jobs/" + self.job_a["id"] + "/artifacts"
         original_get_for_owner = self.jobs.get_for_owner
-        original_list = self.artifacts.list_for_job
+        original_list = self.artifacts.list_for_owner
         listed = []
 
         def lookup_then_revoke(job_id, owner):
@@ -274,8 +276,8 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             return row
 
         self.jobs.get_for_owner = lookup_then_revoke
-        self.artifacts.list_for_job = (
-            lambda job_id: listed.append(job_id) or original_list(job_id)
+        self.artifacts.list_for_owner = (
+            lambda job_id, owner: listed.append(job_id) or original_list(job_id, owner)
         )
         status, _, body = self.request("GET", path, tenant="a")
 
@@ -290,9 +292,9 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
 
     def test_foreign_tenant_artifact_get_is_hidden_before_blob_open_even_with_forged_selectors(self):
         path = "/api/artifacts/" + self.artifact_b["id"] + "/download?tenant_id=" + self.tenant_a
-        original_open = self.artifacts.open
+        original_open = self.artifacts.open_for_owner
         opened = []
-        self.artifacts.open = lambda artifact_id: opened.append(artifact_id) or original_open(artifact_id)
+        self.artifacts.open_for_owner = lambda artifact_id, owner: opened.append(artifact_id) or original_open(artifact_id, owner)
         status, _, body = self.request(
             "GET", path, tenant="a",
             headers={
@@ -311,9 +313,9 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
 
     def test_foreign_tenant_head_and_range_download_are_denied_before_blob_open(self):
         artifact_id = self.artifact_b["id"]
-        original_open = self.artifacts.open
+        original_open = self.artifacts.open_for_owner
         opened = []
-        self.artifacts.open = lambda artifact: opened.append(artifact) or original_open(artifact)
+        self.artifacts.open_for_owner = lambda artifact, owner: opened.append(artifact) or original_open(artifact, owner)
         status, _, _ = self.request(
             "HEAD", "/api/artifacts/" + artifact_id + "/download", tenant="a"
         )
@@ -336,9 +338,9 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
 
     def test_authorization_audit_outage_fails_before_opening_owned_artifact(self):
         path = "/api/artifacts/" + self.artifact_a["id"] + "/download"
-        original_open = self.artifacts.open
+        original_open = self.artifacts.open_for_owner
         opened = []
-        self.artifacts.open = lambda artifact: opened.append(artifact) or original_open(artifact)
+        self.artifacts.open_for_owner = lambda artifact, owner: opened.append(artifact) or original_open(artifact, owner)
         self.audit.fail_writes = True
         status, _, _ = self.request("GET", path, tenant="a")
         self.assertEqual(status, 503)
@@ -348,7 +350,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
     def test_membership_revoked_after_parent_lookup_is_denied_before_blob_open(self):
         path = "/api/artifacts/" + self.artifact_a["id"] + "/download"
         original_get_for_owner = self.jobs.get_for_owner
-        original_open = self.artifacts.open
+        original_open = self.artifacts.open_for_owner
         opened = []
 
         def lookup_then_revoke(job_id, owner):
@@ -359,7 +361,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             return row
 
         self.jobs.get_for_owner = lookup_then_revoke
-        self.artifacts.open = lambda artifact_id: opened.append(artifact_id) or original_open(artifact_id)
+        self.artifacts.open_for_owner = lambda artifact_id, owner: opened.append(artifact_id) or original_open(artifact_id, owner)
 
         status, _, body = self.request("GET", path, tenant="a")
 
@@ -428,7 +430,7 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         handle = TrackingHandle()
 
         class TrackingArtifactStore:
-            def open(self, artifact_id):
+            def open_for_owner(self, artifact_id, owner):
                 return (
                     {"id": artifact_id, "name": "tiny.bin", "size": 3,
                      "sha256": hashlib.sha256(b"abc").hexdigest()},
