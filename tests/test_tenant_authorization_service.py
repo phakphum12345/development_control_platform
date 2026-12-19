@@ -1,5 +1,6 @@
 """Adversarial tests for DB-backed tenant authorization and revocation."""
 import sqlite3
+import threading
 import unittest
 
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
@@ -147,6 +148,106 @@ class TenantAuthorizationServiceTests(unittest.TestCase):
         with self.assertRaises(TenantAuthorizationDenied):
             self.authorize()
         self.db.rollback()
+
+
+
+
+class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
+    """A protected write and membership revoke serialize on independent DB connections."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "identity.sqlite3"
+        self.db = sqlite3.connect(self.path, timeout=5)
+        apply_identity_migrations(self.db, now=1)
+        self.identity = resolve_verified_identity(
+            self.db, issuer=ISSUER, subject=SUBJECT, now=2
+        )
+        self.db.execute(
+            "CREATE TABLE protected_documents (document_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, body TEXT NOT NULL)"
+        )
+        self.db.commit()
+
+    def tearDown(self):
+        self.db.close()
+        self.temp.cleanup()
+
+    def test_membership_revoke_waits_for_inflight_authorized_write_then_denies_next_write(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        # The protected operation and authorization share one write transaction.
+        self.db.execute("BEGIN IMMEDIATE")
+        principal_id = authorize_verified_tenant_action(
+            self.db,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+            tenant_id=self.identity.tenant_id,
+            action="project.update",
+            resource_tenant_id=self.identity.tenant_id,
+        )
+        self.db.execute(
+            "INSERT INTO protected_documents(document_id,tenant_id,body) VALUES(?,?,?)",
+            ("doc-before-revoke", self.identity.tenant_id, "authorized write"),
+        )
+
+        revoke_attempting = threading.Event()
+
+        revoke_statement_started = threading.Event()
+
+        def revoke_membership():
+            connection = sqlite3.connect(self.path, timeout=5)
+            try:
+                connection.set_trace_callback(
+                    lambda statement: revoke_statement_started.set()
+                    if statement.strip().upper() == "BEGIN IMMEDIATE" else None
+                )
+                revoke_attempting.set()
+                connection.execute("BEGIN IMMEDIATE")
+                cursor = connection.execute(
+                    "UPDATE identity_memberships SET status='revoked', revoked_at=3 WHERE membership_id=? AND status='active'",
+                    (self.identity.membership_id,),
+                )
+                connection.commit()
+                return cursor.rowcount
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            revoke_future = pool.submit(revoke_membership)
+            self.assertTrue(revoke_attempting.wait(timeout=5))
+            self.assertTrue(revoke_statement_started.wait(timeout=5))
+            # SQLite has entered BEGIN IMMEDIATE but must wait for the first
+            # transaction's writer lock to be released.
+            self.assertFalse(
+                revoke_future.done(),
+                "membership revoke completed before the protected write committed",
+            )
+
+            # Once the protected transaction commits, the pending revoke must
+            # finish on its own connection without an application-level retry.
+            self.db.commit()
+            self.assertEqual(revoke_future.result(timeout=5), 1)
+
+        # A fresh protected transaction after revoke must observe the new state.
+        self.db.execute("BEGIN")
+        with self.assertRaises(TenantAuthorizationDenied):
+            authorize_verified_tenant_action(
+                self.db,
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+                tenant_id=self.identity.tenant_id,
+                action="project.update",
+                resource_tenant_id=self.identity.tenant_id,
+            )
+        self.db.rollback()
+
+        row = self.db.execute(
+            "SELECT body FROM protected_documents WHERE document_id=?",
+            ("doc-before-revoke",),
+        ).fetchone()
+        self.assertEqual(row[0], "authorized write")
 
 
 if __name__ == "__main__":
