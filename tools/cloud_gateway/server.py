@@ -1731,6 +1731,36 @@ def make_handler(
                         "csrfToken": verifier.csrf_token(identity),
                         "user": {"displayName": identity["subject"], "role": identity["role"]},
                     })
+                github_repository_read = (
+                    path == "/api/github/repositories"
+                    or path.startswith("/api/github/repositories/")
+                )
+                if (
+                    github_repository_read
+                    and identity.get("identity_version") == 2
+                    and identity.get("role") not in ("owner", "operator")
+                ):
+                    is_catalog = path == "/api/github/repositories"
+                    if not self.record_artifact_authorization(
+                        identity,
+                        resource_kind=(
+                            "github_repository_catalog" if is_catalog
+                            else "github_repository_request"
+                        ),
+                        resource_id="collection" if is_catalog else None,
+                        decision="deny",
+                        reason_code="capability.denied",
+                        route_template=(
+                            "/api/github/repositories" if is_catalog
+                            else "/api/github/repositories/{resource}"
+                        ),
+                        http_status=403,
+                        resource_owner_verified=False,
+                        action="github_repositories.read",
+                        capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "platform role required"})
                 if path == "/api/github/repositories":
                     if not self.record_artifact_authorization(
                         identity, resource_kind="github_repository_catalog",
