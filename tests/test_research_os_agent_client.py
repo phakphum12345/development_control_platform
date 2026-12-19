@@ -161,6 +161,7 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         self.responses.append(FakeResponse({
             "contract_version": "1",
             "state": "degraded",
+            "policy_version": "analysis-read-only-v1",
             "provider_state": "configured",
             "checked_at": "2026-12-20T00:00:00Z",
             "reasons": ["Provider is configured but live qualification is pending."],
@@ -168,6 +169,7 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         result = self.client.readiness()
         self.assertEqual(result["state"], "degraded")
         self.assertEqual(result["provider_state"], "configured")
+        self.assertEqual(result["policy_version"], "analysis-read-only-v1")
 
     def test_submit_is_source_bound_and_uses_idempotency_and_correlation_headers(self):
         payload = valid_mission_request()
