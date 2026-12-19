@@ -83,17 +83,29 @@
       : sources.length > 1 ? sources.length + " source snapshots" : "source unavailable";
     const timestamp = updated ? "task updated " + new Date(updated).toLocaleString() : "update time unavailable";
     const attention = tasks
-      .filter((task) => ["BLOCKED", "FAILED", "RETRY_WAIT", "QUARANTINED", "NEEDS_REVIEW", "SUPERSEDED"].includes(String(task.state || "").toUpperCase()))
+      .filter((task) => [
+        "BLOCKED", "FAILED", "RETRY_WAIT", "DEAD_LETTER",
+        "UNKNOWN", "CANCEL_REQUESTED", "CANCELLED"
+      ].includes(String(task.state || "").toUpperCase()))
       .slice(0, 3)
       .map((task) => {
         const state = String(task.state || "UNKNOWN").toUpperCase();
         const issue = Number.isInteger(task.issue_number) ? "#" + task.issue_number + " " : "";
-        const reason = task.blocked_reason || task.last_error_code || task.quarantine_reason || "";
+        const reason = task.last_error_code || (
+          state === "UNKNOWN" ? "operator recovery required" :
+          state === "CANCEL_REQUESTED" ? "awaiting fenced worker acknowledgement" :
+          state === "CANCELLED" ? "cancellation complete" :
+          state === "DEAD_LETTER" ? "retry budget exhausted" : ""
+        );
         const attempts = Number.isInteger(task.attempt_count) && Number.isInteger(task.max_attempts)
           ? " (" + task.attempt_count + "/" + task.max_attempts + " attempts)" : "";
         const retry = state === "RETRY_WAIT" && typeof task.retry_after === "string" && Number.isFinite(Date.parse(task.retry_after))
           ? " · retry after " + new Date(task.retry_after).toLocaleString() : "";
-        return issue + state + (reason ? " · " + reason : "") + attempts + retry;
+        const terminalAt = state === "DEAD_LETTER" && typeof task.dead_lettered_at === "string"
+          ? " · dead-lettered " + new Date(task.dead_lettered_at).toLocaleString() : "";
+        const cancelAt = state === "CANCEL_REQUESTED" && typeof task.cancel_requested_at === "string"
+          ? " · requested " + new Date(task.cancel_requested_at).toLocaleString() : "";
+        return issue + state + (reason ? " · " + reason : "") + attempts + retry + terminalAt + cancelAt;
       });
     return status + " · " + source + " · " + timestamp +
       (attention.length ? " · " + attention.join(" | ") : "");
