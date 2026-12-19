@@ -28,7 +28,6 @@
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
 - [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md) — completed adoption record, 2026-12-19.
-- [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
 
 ## Operations and persistence recovery
 
