@@ -1,6 +1,6 @@
 # Virtual RAM Current-Main Implementation Traceability
 
-**Baseline:** `main@a357e608bbf7d96e6bce98cfcbdf9093eebf4bdb`  
+**Baseline:** `main@4c9e69bb48252663995aef334fc822c09633ce36`  
 **Snapshot:** 2026-12-19  
 **Authority:** DCP owns the canonical VRAM Core and policy. This register reports repository evidence, not permission to probe or mutate a host.
 
