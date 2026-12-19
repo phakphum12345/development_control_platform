@@ -3,7 +3,7 @@
 **Status:** PASS — bounded source inventory completed; implementation and host acceptance remain pending  
 **Repository baseline:** `main@249560f1b8a63c1c7f50609149898453afe43eb5`  
 **Protocol:** DCP Runner Collaboration & Execution Protocol (RCEP)  
-**Operating protocol:** DCP-CEEP v1.0
+**Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance
 
 ## 1. Executive result
 
