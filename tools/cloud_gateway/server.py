@@ -2897,6 +2897,14 @@ def make_handler(
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(503, {"error": "tenant repository authorization unavailable"})
 
+                        if reservation.get("already_accepted") is True:
+                            # An accepted idempotency intent is immutable. Return
+                            # its existing JobStore row without creating a new
+                            # reservation that could renew a grant-revocation fence.
+                            if existing_job is None or existing_job.get("state") == "authorization_pending":
+                                return self.send_json(503, {"error": "accepted submission requires JobStore recovery"})
+                            return self.send_json(200, self.public_job(existing_job))
+
                         def finish_reservation(completed):
                             return grant_store.finish_submission(
                                 reservation_id=reservation["reservation_id"],
