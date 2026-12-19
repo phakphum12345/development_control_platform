@@ -18,7 +18,7 @@ class TenantRepositoryGrantMigrationError(RuntimeError):
 
 
 MIGRATION_TABLE = "dcp_tenant_repository_grant_schema_migrations"
-LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION = 2
+LATEST_TENANT_REPOSITORY_GRANT_SCHEMA_VERSION = 3
 
 _LEDGER_SQL = f"""CREATE TABLE {MIGRATION_TABLE} (
     version INTEGER PRIMARY KEY NOT NULL,
@@ -87,6 +87,35 @@ _RESERVATIONS_V2_SQL = """CREATE TABLE tenant_repository_grant_reservations (
 _ACTIVE_RESERVATION_INDEX_SQL = """CREATE INDEX tenant_repository_grant_reservations_active
     ON tenant_repository_grant_reservations(grant_id, status, expires_at)"""
 
+_SUBMISSION_INTENTS_SQL = """CREATE TABLE tenant_repository_submission_intents (
+    intent_id TEXT PRIMARY KEY NOT NULL CHECK(length(intent_id)=36),
+    tenant_id TEXT NOT NULL REFERENCES identity_tenants(tenant_id),
+    idempotency_digest TEXT NOT NULL CHECK(length(idempotency_digest)=64),
+    job_id TEXT NOT NULL CHECK(length(job_id)=36),
+    state TEXT NOT NULL CHECK(state IN ('open','accepted','expired')),
+    created_at INTEGER NOT NULL CHECK(created_at>=0),
+    expires_at INTEGER NOT NULL CHECK(expires_at>created_at),
+    finished_at INTEGER CHECK(finished_at IS NULL OR finished_at>=created_at),
+    accepted_reservation_id TEXT REFERENCES tenant_repository_grant_reservations(reservation_id),
+    job_reconciled_at INTEGER CHECK(job_reconciled_at IS NULL OR job_reconciled_at>=created_at),
+    UNIQUE(tenant_id,idempotency_digest),
+    UNIQUE(job_id),
+    CHECK((state='open' AND finished_at IS NULL AND accepted_reservation_id IS NULL)
+       OR (state='accepted' AND finished_at IS NOT NULL AND accepted_reservation_id IS NOT NULL)
+       OR (state='expired' AND finished_at IS NOT NULL AND accepted_reservation_id IS NULL)),
+    CHECK(job_reconciled_at IS NULL OR state IN ('accepted','expired'))
+)"""
+
+_RESERVATIONS_V3_SQL = _RESERVATIONS_V2_SQL[:-1] + (
+    ", submission_intent_id TEXT REFERENCES tenant_repository_submission_intents(intent_id))"
+)
+
+_INTENT_EXPIRY_INDEX_SQL = """CREATE INDEX tenant_repository_submission_intents_expiry
+    ON tenant_repository_submission_intents(state, expires_at, job_reconciled_at)"""
+
+_RESERVATION_INTENT_INDEX_SQL = """CREATE INDEX tenant_repository_grant_reservations_intent
+    ON tenant_repository_grant_reservations(submission_intent_id, status, expires_at)"""
+
 _MIGRATION_V1_STATEMENTS = (
     _GRANTS_SQL,
     _ACTIVE_GRANT_INDEX_SQL,
@@ -107,12 +136,25 @@ _CHECKSUM_V2 = hashlib.sha256(
     "\n-- statement boundary --\n".join(_MIGRATION_V2_STATEMENTS).encode("utf-8")
 ).hexdigest()
 
+_MIGRATION_V3_STATEMENTS = (
+    _SUBMISSION_INTENTS_SQL,
+    "ALTER TABLE tenant_repository_grant_reservations ADD COLUMN submission_intent_id TEXT REFERENCES tenant_repository_submission_intents(intent_id)",
+    _INTENT_EXPIRY_INDEX_SQL,
+    _RESERVATION_INTENT_INDEX_SQL,
+)
+_CHECKSUM_V3 = hashlib.sha256(
+    "\n-- statement boundary --\n".join(_MIGRATION_V3_STATEMENTS).encode("utf-8")
+).hexdigest()
+
 _EXPECTED_OBJECTS = {
     ("table", "tenant_repository_grants"),
     ("index", "tenant_repository_grants_active_identity"),
     ("index", "tenant_repository_grants_tenant_status"),
     ("table", "tenant_repository_grant_reservations"),
     ("index", "tenant_repository_grant_reservations_active"),
+    ("table", "tenant_repository_submission_intents"),
+    ("index", "tenant_repository_submission_intents_expiry"),
+    ("index", "tenant_repository_grant_reservations_intent"),
 }
 
 
@@ -158,6 +200,11 @@ def validate_tenant_repository_grant_schema(
     elif applied == [(1, _CHECKSUM_V1), (2, _CHECKSUM_V2)]:
         version = 2
         reservation_contract = _RESERVATIONS_V2_SQL
+    elif applied == [
+        (1, _CHECKSUM_V1), (2, _CHECKSUM_V2), (3, _CHECKSUM_V3)
+    ]:
+        version = 3
+        reservation_contract = _RESERVATIONS_V3_SQL
     else:
         raise TenantRepositoryGrantMigrationError(
             "Tenant repository grant migration version or checksum is unsupported"
@@ -168,7 +215,20 @@ def validate_tenant_repository_grant_schema(
         )
 
     objects = _objects(connection)
-    if not _EXPECTED_OBJECTS.issubset(objects):
+    required_objects = {
+        ("table", "tenant_repository_grants"),
+        ("index", "tenant_repository_grants_active_identity"),
+        ("index", "tenant_repository_grants_tenant_status"),
+        ("table", "tenant_repository_grant_reservations"),
+        ("index", "tenant_repository_grant_reservations_active"),
+    }
+    if version >= 3:
+        required_objects.update({
+            ("table", "tenant_repository_submission_intents"),
+            ("index", "tenant_repository_submission_intents_expiry"),
+            ("index", "tenant_repository_grant_reservations_intent"),
+        })
+    if not required_objects.issubset(objects):
         raise TenantRepositoryGrantMigrationError(
             "Tenant repository grant schema objects are incomplete"
         )
@@ -178,6 +238,12 @@ def validate_tenant_repository_grant_schema(
         ("index", "tenant_repository_grants_tenant_status", _TENANT_GRANT_INDEX_SQL),
         ("table", "tenant_repository_grant_reservations", reservation_contract),
         ("index", "tenant_repository_grant_reservations_active", _ACTIVE_RESERVATION_INDEX_SQL),
+    ) + (
+        (
+            ("table", "tenant_repository_submission_intents", _SUBMISSION_INTENTS_SQL),
+            ("index", "tenant_repository_submission_intents_expiry", _INTENT_EXPIRY_INDEX_SQL),
+            ("index", "tenant_repository_grant_reservations_intent", _RESERVATION_INTENT_INDEX_SQL),
+        ) if version >= 3 else ()
     ):
         row = connection.execute(
             "SELECT sql FROM sqlite_master WHERE type=? AND name=?", (kind, name)
@@ -236,7 +302,16 @@ def apply_tenant_repository_grant_migrations(
                 f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(2,?,?)",
                 (_CHECKSUM_V2, now),
             )
-        elif version != 2:
+            version = 2
+        if version == 2:
+            for statement in _MIGRATION_V3_STATEMENTS:
+                connection.execute(statement)
+            connection.execute(
+                f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(3,?,?)",
+                (_CHECKSUM_V3, now),
+            )
+            version = 3
+        elif version != 3:
             raise TenantRepositoryGrantMigrationError(
                 "Tenant repository grant schema version is unsupported"
             )
