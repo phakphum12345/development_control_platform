@@ -1062,5 +1062,173 @@ class JobStoreTests(unittest.TestCase):
             self.store.record_authorization_reservation(malformed["id"], owner, detail)
 
 
+    def test_pending_submission_recovery_activates_only_the_canonical_accepted_reservation(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, _ = self.store.create(
+            self.payload, "pending-recovery-accepted-01", owner=owner,
+            initial_state="authorization_pending",
+            event_detail={"tenant_id": owner.tenant_id, "action": "jobs.submit"},
+        )
+        accepted_detail = {
+            "actor_principal_id": owner.principal_id,
+            "issuer": "https://identity.example.test/",
+            "audience": "dcp-dashboard",
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "grant_version": 1,
+            "repository_id": 67890,
+            "installation_id": 12345,
+            "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+            "reservation_expires_at": 1893456000,
+            "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "submission_intent_expires_at": 1893457800,
+        }
+        self.store.record_authorization_reservation(pending["id"], owner, accepted_detail)
+
+        class GrantRecovery:
+            def __init__(self):
+                self.marked = []
+                self.args = None
+
+            def reconcile_pending_submission_intents(inner, *, now, limit):
+                inner.args = (now, limit)
+                return [{
+                    "intent_id": accepted_detail["submission_intent_id"],
+                    "tenant_id": owner.tenant_id,
+                    "job_id": pending["id"],
+                    "state": "accepted",
+                    "reservation_id": accepted_detail["reservation_id"],
+                }]
+
+            def mark_submission_intent_reconciled(inner, *, intent_id, now):
+                inner.marked.append((intent_id, now))
+
+        grants = GrantRecovery()
+        result = self.store.reconcile_authorization_pending(grants, now=1893457000, limit=7)
+        self.assertEqual(grants.args, (1893457000, 7))
+        self.assertEqual(result[0]["job_state"], "queued")
+        self.assertEqual(self.store.get_for_owner(pending["id"], owner)["state"], "queued")
+        events = self.store.events_for_owner(pending["id"], owner)
+        self.assertEqual(events[-1]["event"], "authorization_accepted")
+        self.assertEqual(events[-1]["detail"], accepted_detail)
+        self.assertEqual(
+            grants.marked,
+            [(accepted_detail["submission_intent_id"], 1893457000)],
+        )
+
+    def test_pending_submission_recovery_expires_only_inert_jobs(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, _ = self.store.create(
+            self.payload, "pending-recovery-expired-01", owner=owner,
+            initial_state="authorization_pending",
+        )
+        queued, _ = self.store.create(
+            self.payload, "pending-recovery-queued-01", owner=owner,
+        )
+        intent_ids = [
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        ]
+
+        class GrantRecovery:
+            def __init__(self):
+                self.marked = []
+
+            def reconcile_pending_submission_intents(inner, *, now, limit):
+                return [
+                    {
+                        "intent_id": intent_ids[0],
+                        "tenant_id": owner.tenant_id,
+                        "job_id": pending["id"],
+                        "state": "expired",
+                        "reservation_id": None,
+                    },
+                    {
+                        "intent_id": intent_ids[1],
+                        "tenant_id": owner.tenant_id,
+                        "job_id": queued["id"],
+                        "state": "expired",
+                        "reservation_id": None,
+                    },
+                ]
+
+            def mark_submission_intent_reconciled(inner, *, intent_id, now):
+                inner.marked.append(intent_id)
+
+        grants = GrantRecovery()
+        result = self.store.reconcile_authorization_pending(grants, now=1893457000, limit=10)
+        self.assertEqual(
+            [item["job_state"] for item in result],
+            ["cancelled", "queued"],
+        )
+        self.assertEqual(self.store.get_for_owner(pending["id"], owner)["state"], "cancelled")
+        self.assertEqual(self.store.get_for_owner(queued["id"], owner)["state"], "queued")
+        self.assertEqual(
+            [event["event"] for event in self.store.events_for_owner(pending["id"], owner)],
+            ["authorization_pending", "authorization_expired"],
+        )
+        self.assertEqual(grants.marked, intent_ids)
+
+    def test_pending_submission_recovery_fails_closed_without_accepted_reservation_event(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, _ = self.store.create(
+            self.payload, "pending-recovery-missing-event-01", owner=owner,
+            initial_state="authorization_pending",
+        )
+
+        class GrantRecovery:
+            marked = []
+
+            def reconcile_pending_submission_intents(inner, *, now, limit):
+                return [{
+                    "intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "tenant_id": owner.tenant_id,
+                    "job_id": pending["id"],
+                    "state": "accepted",
+                    "reservation_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                }]
+
+            def mark_submission_intent_reconciled(inner, *, intent_id, now):
+                inner.marked.append(intent_id)
+
+        grants = GrantRecovery()
+        with self.assertRaisesRegex(JobConflict, "provenance is missing"):
+            self.store.reconcile_authorization_pending(grants, now=1893457000, limit=5)
+        self.assertEqual(self.store.get_for_owner(pending["id"], owner)["state"], "authorization_pending")
+        self.assertEqual(grants.marked, [])
+
+    def test_pending_submission_recovery_marks_missing_job_without_recreating_it(self):
+        class GrantRecovery:
+            def __init__(self):
+                self.marked = []
+
+            def reconcile_pending_submission_intents(inner, *, now, limit):
+                return [{
+                    "intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "tenant_id": "12121212-1212-4212-8212-121212121212",
+                    "job_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "state": "expired",
+                    "reservation_id": None,
+                }]
+
+            def mark_submission_intent_reconciled(inner, *, intent_id, now):
+                inner.marked.append(intent_id)
+
+        grants = GrantRecovery()
+        result = self.store.reconcile_authorization_pending(grants, now=1893457000, limit=3)
+        self.assertEqual(result[0]["job_state"], "missing")
+        self.assertEqual(grants.marked, ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"])
+
+
 if __name__ == "__main__":
     unittest.main()
