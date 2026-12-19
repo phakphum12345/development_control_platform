@@ -163,7 +163,7 @@ class RunnerRegistryTenantReadDenialHTTPTests(unittest.TestCase):
 
         self.assertEqual(status, 403)
         self.assertEqual(body, {"error": "dashboard role required"})
-        self.assertEqual(self.registry.calls, [])
+        self.assertEqual(self.registry.calls, 0)
         self.assertEqual(len(self.audit.events), 1)
         event = self.audit.events[0]
         self.assertEqual(event["actor_kind"], "principal")
