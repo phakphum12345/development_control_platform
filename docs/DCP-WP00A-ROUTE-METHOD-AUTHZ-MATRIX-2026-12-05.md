@@ -169,7 +169,7 @@ The rows above describe the recorded 2026-12-05 source baseline. Later implement
 
 ## Current-main execution update — 2026-12-19
 
-**Verified baseline:** `main@2a0952fa6f0d3ad81baf099c70e0ee6c301541be`  
+**Verified baseline:** `main@31c1a813776bc2f57a72d5f4fe60f95874808bdc`  
 **Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
 
 The detailed source line numbers above remain a historical 2026-12-05 inventory. They must not be used as current line references without reinspection. The following status is based on the current-main tree and the exact test files present at this SHA.
@@ -187,7 +187,7 @@ The detailed source line numbers above remain a historical 2026-12-05 inventory.
 The following are recorded as implementation candidates, not merged route acceptance:
 
 - **PR #374** (`294896b4209540af7e6a5f53c5555825cd45f6fb`) — bounded Worker Phase 1 dry-run task lifecycle and recovery; it still has an Issue #327-specific independent security-review requirement.
-- **PR #380** (`bc4ad37eadb27827817cd5b1e8d7fc585fac75cb`) — extends foreign-job selector-substitution coverage to detail/logs/events and preview list/status/content using the actual foreign resource owner's forged tenant/principal selectors.
+
 - **Merged PR #382** (`2a0952fa6f0d3ad81baf099c70e0ee6c301541be`) — revalidates the durable OIDC session and canonical principal/tenant/membership/role binding immediately before artifact blob open. Current-main exact function anchors in `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25eae76297fc0fc3cfa4af1658`): `test_oidc_artifact_download_rechecks_membership_after_metadata_before_open`, `test_oidc_artifact_download_fails_closed_when_revalidation_store_unavailable`, `test_oidc_artifact_download_denies_when_membership_role_changes_before_open`, `test_oidc_artifact_download_fails_closed_when_session_store_result_is_malformed`, and `test_oidc_artifact_download_allows_owned_parent_job`. The authorization revalidation is the download-open boundary; this slice does not claim mid-stream cancellation after the blob has been opened.
 - **PR #384** (`16450e029fd7e33d477f147f61e1a9683468f2ce`) — adds barrier-based same-key races across tenants and same-tenant replay using separate `JobStore` instances on the same SQLite database; review finding about same-instance locks has been addressed and the thread resolved, while exact-head CI is still running.
 
@@ -207,7 +207,7 @@ These candidates must not be cited as current-main behavior until their exact-he
 ### Current-main verification refresh — 2026-12-19
 
 - Main now includes PR #382's artifact-download membership/session revalidation; the earlier candidate-only wording above is superseded by the merged test anchors recorded here.
-- PR #380 remains an open WSP-04 continuation for foreign-job detail/logs/events and preview list/status/content selector substitution. Its review thread is resolved. Its Windows dynamic-port workflow failed at checkout because the hosted runner could not connect to `github.com:443`; this is infrastructure evidence, not a product test failure, and the failed job requires a retry before the required-check set can pass.
-- PR #384 now uses distinct `JobStore` instances for both cross-tenant and same-tenant idempotency races; the updated head is `16450e029fd7e33d477f147f61e1a9683468f2ce`. Its review thread is resolved; final CI remains pending.
+- PR #380 merged as `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The five exact test functions now present in `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d59510244caa1d372163e4e5cb277763fca5`) cover collection, foreign-job logs/events/detail and preview list/status/content selector substitution. All seven required PR checks passed after retrying the hosted Windows job whose first attempt failed during GitHub checkout; post-merge workflows on `31c1a813...` were queued at this documentation snapshot.
+- PR #384 uses distinct `JobStore` instances for both cross-tenant and same-tenant idempotency races; its documentation now reflects the merged PR #382 boundary. It is being reconciled with the new main commit `31c1a813...`; its review thread is resolved and exact-head CI must pass again after reconciliation.
 - PR #374 remains blocked from merge by Issue #327's expressly required security review, despite its prior 5/5 workflow success. Phase 1 continues dry-run-only with ingress and execution disabled.
 
