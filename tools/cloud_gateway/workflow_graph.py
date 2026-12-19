@@ -16,6 +16,8 @@ class WorkflowGraphValidationError(ValueError):
     """Raised when a declarative workflow graph is malformed or unsafe."""
 
 
+_MAX_GRAPH_BYTES = 1024 * 1024
+_MAX_JSON_DEPTH = 12
 _ID_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _WORKFLOW_ID_RE = re.compile(r"^wf-[a-z0-9][a-z0-9-]{1,62}$")
 _OPERATION_RE = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
@@ -32,6 +34,63 @@ _ROOT_KEYS = {
     "schema_version", "workflow_id", "name", "entrypoints", "nodes",
     "artifact_edges", "limits", "retry_policy", "cancellation_policy",
 }
+
+
+def _check_json_bounds(
+    value: Any, *, budget: list[int], active: set[int], depth: int = 0
+) -> None:
+    """Reject non-JSON, cyclic, over-deep or oversized Python values safely."""
+    if depth > _MAX_JSON_DEPTH:
+        raise WorkflowGraphValidationError("workflow graph exceeds maximum JSON depth")
+
+    def spend(amount: int) -> None:
+        budget[0] += amount
+        if budget[0] > _MAX_GRAPH_BYTES:
+            raise WorkflowGraphValidationError("workflow graph exceeds maximum JSON size")
+
+    if value is None:
+        spend(4)
+    elif isinstance(value, bool):
+        spend(5 if value else 4)
+    elif isinstance(value, int):
+        if value.bit_length() > 512:
+            raise WorkflowGraphValidationError("workflow graph contains an oversized integer")
+        spend(len(str(value)))
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise WorkflowGraphValidationError("workflow graph must contain finite JSON numbers")
+        spend(len(repr(value)))
+    elif isinstance(value, str):
+        try:
+            spend(len(value.encode("utf-8")) + 2)
+        except UnicodeEncodeError:
+            raise WorkflowGraphValidationError("workflow graph contains invalid Unicode") from None
+    elif isinstance(value, list):
+        identity = id(value)
+        if identity in active:
+            raise WorkflowGraphValidationError("workflow graph contains a cyclic container")
+        active.add(identity)
+        spend(2 + max(0, len(value) - 1))
+        for item in value:
+            _check_json_bounds(item, budget=budget, active=active, depth=depth + 1)
+        active.remove(identity)
+    elif isinstance(value, dict):
+        identity = id(value)
+        if identity in active:
+            raise WorkflowGraphValidationError("workflow graph contains a cyclic container")
+        active.add(identity)
+        spend(2 + max(0, len(value) - 1))
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise WorkflowGraphValidationError("workflow graph object keys must be strings")
+            try:
+                spend(len(key.encode("utf-8")) + 3)
+            except UnicodeEncodeError:
+                raise WorkflowGraphValidationError("workflow graph contains invalid Unicode") from None
+            _check_json_bounds(item, budget=budget, active=active, depth=depth + 1)
+        active.remove(identity)
+    else:
+        raise WorkflowGraphValidationError("workflow graph must contain JSON values")
 
 
 def _is_int(value: Any) -> bool:
@@ -119,10 +178,7 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
     deliberately outside this graph schema and must be resolved server-side.
     """
     errors: list[str] = []
-    try:
-        json.dumps(graph, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
-    except (TypeError, ValueError, OverflowError, RecursionError):
-        raise WorkflowGraphValidationError("workflow graph must contain finite JSON values") from None
+    _check_json_bounds(graph, budget=[0], active=set())
 
     if not _object_errors(
         graph, path="$", allowed=_ROOT_KEYS, required=_ROOT_KEYS, errors=errors
