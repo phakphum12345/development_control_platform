@@ -1063,13 +1063,33 @@ def make_handler(
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         limit = int(query.get("limit", ["50"])[0])
-                        if tenant_owner is not None and not self.record_artifact_authorization(
-                            identity, resource_kind="job_collection", resource_id=None,
-                            decision="allow", reason_code="capability.granted",
-                            route_template="/api/jobs", http_status=None,
-                            resource_owner_verified=True, action="jobs.read", capability="jobs.read",
-                        ):
-                            return self.send_json(503, {"error": "authorization audit unavailable"})
+                        if tenant_owner is not None:
+                            session_state = self.revalidate_tenant_session(identity)
+                            if session_state not in ("active", "not_applicable"):
+                                unavailable = session_state == "unavailable"
+                                status = 503 if unavailable else 401
+                                reason_code = (
+                                    "authorization.session_store_unavailable"
+                                    if unavailable else "session.revoked_or_membership_changed"
+                                )
+                                if not self.record_artifact_authorization(
+                                    identity, resource_kind="job_collection", resource_id=None,
+                                    decision="deny", reason_code=reason_code,
+                                    route_template="/api/jobs", http_status=status,
+                                    resource_owner_verified=False,
+                                    action="jobs.read", capability="jobs.read",
+                                ):
+                                    return self.send_json(503, {"error": "authorization audit unavailable"})
+                                if unavailable:
+                                    return self.send_json(503, {"error": "authorization unavailable"})
+                                return self.send_json(401, {"error": "authenticated dashboard session required"})
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job_collection", resource_id=None,
+                                decision="allow", reason_code="capability.granted",
+                                route_template="/api/jobs", http_status=None,
+                                resource_owner_verified=True, action="jobs.read", capability="jobs.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
                         rows = (
                             jobs.list_for_owner(tenant_owner, limit)
                             if tenant_owner is not None else jobs.list_recent(limit)
@@ -1086,6 +1106,25 @@ def make_handler(
                         )
                     except JobNotFound:
                         job = None
+                    if tenant_owner is not None and job:
+                        session_state = self.revalidate_tenant_session(identity)
+                        if session_state not in ("active", "not_applicable"):
+                            unavailable = session_state == "unavailable"
+                            status = 503 if unavailable else 401
+                            reason_code = (
+                                "authorization.session_store_unavailable"
+                                if unavailable else "session.revoked_or_membership_changed"
+                            )
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_match.group(1),
+                                decision="deny", reason_code=reason_code,
+                                route_template="/api/jobs/{job_id}", http_status=status,
+                                resource_owner_verified=False, action="jobs.read", capability="jobs.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if unavailable:
+                                return self.send_json(503, {"error": "authorization unavailable"})
+                            return self.send_json(401, {"error": "authenticated dashboard session required"})
                     if tenant_owner is not None and not self.record_artifact_authorization(
                         identity, resource_kind="job", resource_id=job_match.group(1),
                         decision="allow" if job else "deny",
