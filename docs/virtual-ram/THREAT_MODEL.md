@@ -53,6 +53,7 @@
 9. Research OS cannot grant itself DCP permissions or become VRAM policy authority.
 10. No arbitrary shell, command string, executable path or privileged flag appears in the preview contract.
 11. Emergency stop and watchdog are not advertised as operational until tested at the local execution boundary.
+12. Backup and restore staging files retain the owner-private file created by `mkstemp`; POSIX backup/restore databases remain mode `0600`, and Windows inherits access from the caller-protected parent directory.
 
 ## 5. Security verification
 
