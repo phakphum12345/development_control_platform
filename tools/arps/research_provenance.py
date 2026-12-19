@@ -75,12 +75,17 @@ def validate_research_evidence_bundle(
 
     recorded_at = timestamp(bundle["recorded_at"])
     task_evidence = {item["id"]: item for item in task_contract["evidence"]}
-    proposal_claim_ids = {
-        item["id"] for item in task_contract["acceptance_criteria"]
-    }
-    proposal_claim_ids.update(item["id"] for item in proposal["diagnosis"]["facts"])
-    proposal_claim_ids.update(item["id"] for item in proposal["diagnosis"]["hypotheses"])
-    proposal_claim_ids.update(item["id"] for item in proposal["strategies"])
+    proposal_claim_list = (
+        [item["id"] for item in task_contract["acceptance_criteria"]]
+        + [item["id"] for item in proposal["diagnosis"]["facts"]]
+        + [item["id"] for item in proposal["diagnosis"]["hypotheses"]]
+        + [item["id"] for item in proposal["strategies"]]
+    )
+    if len(proposal_claim_list) != len(set(proposal_claim_list)):
+        raise ResearchEvidenceValidationError(
+            "proposal contains duplicate acceptance/fact/hypothesis/strategy claim IDs"
+        )
+    proposal_claim_ids = set(proposal_claim_list)
 
     source_ids: set[str] = set()
     current_claim_relations: dict[str, set[str]] = {}
