@@ -215,7 +215,6 @@ class ResearchOSAgentClient:
         data = None
         request_headers = {
             "Accept": "application/json",
-            "Authorization": "Bearer " + token,
         }
         if body is not None:
             try:
