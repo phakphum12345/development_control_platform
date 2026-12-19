@@ -255,9 +255,20 @@ This proves local single-database backup/restore behavior against disposable SQL
 ### Open, not-yet-merged candidate coverage
 
 - PR #374 adds bounded Worker Phase 1 retry/recovery/cancellation/audit-chain tests. It remains dry-run only and still requires the Issue #327-specific security review.
-- PR #380 adds foreign-job detail/logs/events and preview list/status/content selector tests with forged values equal to the foreign owner. It must not be counted until merged.
-- PR #382 adds artifact-download session/membership/role revalidation before blob open, including revoked, changed-role, unavailable and malformed session-store cases. It must not be counted until merged.
-- PR #384 (`c5c90038e00991d3200d65516d0f080422db4bb0`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests in JobStore. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance.
+- PR #380 (`1ade9d52d3e98b6a6d5628a530c2e6982ccf1baf`) adds foreign-job detail/logs/events and preview list/status/content selector tests with forged values equal to the foreign owner. It is still open; its Windows dynamic-port job failed on a transient GitHub checkout connection error and needs a retry.
+**Artifact download session/membership revalidation — merged PR #382**
+
+File: `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25eae76297fc0fc3cfa4af1658`):
+- `test_oidc_artifact_download_denies_foreign_parent_before_open`
+- `test_oidc_artifact_download_rechecks_membership_after_metadata_before_open`
+- `test_oidc_artifact_download_fails_closed_when_revalidation_store_unavailable`
+- `test_oidc_artifact_download_denies_when_membership_role_changes_before_open`
+- `test_oidc_artifact_download_fails_closed_when_session_store_result_is_malformed`
+- `test_oidc_artifact_download_allows_owned_parent_job`
+
+The route re-reads canonical session and membership/role binding after metadata and parent ownership resolution and before opening blob bytes. Revocation or a changed binding before that point denies access; unavailable or malformed session revalidation fails closed. A request already past the open boundary is not claimed to be cancellable mid-stream by this slice.
+
+- PR #384 (`16450e029fd7e33d477f147f61e1a9683468f2ce`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests using separate JobStore instances on one SQLite file. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance; its review finding is addressed/resolved and exact-head CI is pending.
 
 ### Evidence interpretation
 
@@ -266,3 +277,8 @@ This proves local single-database backup/restore behavior against disposable SQL
 3. Skipped optional self-hosted Windows checks are UNKNOWN, not PASS; hosted Windows CI does not replace supported target-host evidence.
 4. Any route without matching two-principal/resource-owner negative tests, non-disclosing response, no-side-effect assertion and expected audit remains UNKNOWN.
 5. Issues #234–#236, #239, #243 and final acceptance #246 remain open; this crosswalk does not close them.
+
+
+## Current-main verification refresh — 2026-12-19
+
+Verified current-main SHA: `2a0952fa6f0d3ad81baf099c70e0ee6c301541be`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384's new head is `16450e029fd7e33d477f147f61e1a9683468f2ce`; its contender stores are distinct instances sharing one database, and its Codex review thread has been addressed and resolved. PR #380 remains open with one infrastructure-only Windows checkout failure pending retry. PR #374 remains subject to the separate Issue #327 security review. These items remain open until their exact-head checks and required acceptance are completed.
