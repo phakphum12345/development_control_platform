@@ -1052,6 +1052,8 @@ class JobStoreTests(unittest.TestCase):
             "installation_id": 12345,
             "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
             "reservation_expires_at": 1893456000,
+            "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "submission_intent_expires_at": 1893457800,
         }
         recorded = self.store.record_authorization_reservation(
             pending["id"], owner, accepted_detail
