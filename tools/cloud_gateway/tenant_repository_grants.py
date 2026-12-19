@@ -20,6 +20,7 @@ from .tenant_repository_grant_migrations import validate_tenant_repository_grant
 
 
 SUPPORTED_REPOSITORY_ACTIONS = frozenset({"jobs.submit"})
+SUBMISSION_INTENT_TTL_SECONDS = 1800
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}\Z")
 _MAX_SQLITE_ID = (1 << 63) - 1
 
@@ -544,8 +545,10 @@ class TenantRepositoryGrantStore:
         platform_repository_verified: bool,
         now: int,
         lease_seconds: int = 300,
+        submission_idempotency_digest: str | None = None,
+        submission_job_id: str | None = None,
     ) -> dict[str, Any]:
-        """Reserve one repository-authorized action; revoke is blocked until finish/expiry."""
+        """Reserve one repository-authorized action and, when supplied, a durable job intent."""
         tenant_id = _uuid(tenant_id, "tenant_id")
         installation_id = _positive_id(installation_id, "installation_id")
         repository_id = _positive_id(repository_id, "repository_id")
@@ -554,6 +557,14 @@ class TenantRepositoryGrantStore:
             raise ValueError("unsupported repository action")
         if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 30 <= lease_seconds <= 900:
             raise ValueError("lease_seconds must be between 30 and 900")
+        if (submission_idempotency_digest is None) != (submission_job_id is None):
+            raise ValueError("submission digest and job ID must be provided together")
+        if submission_idempotency_digest is not None:
+            if not isinstance(submission_idempotency_digest, str) or not re.fullmatch(
+                r"[0-9a-f]{64}", submission_idempotency_digest
+            ):
+                raise ValueError("submission idempotency digest must be lowercase SHA-256")
+            submission_job_id = _uuid(submission_job_id, "submission_job_id")
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -618,8 +629,68 @@ class TenantRepositoryGrantStore:
                     )
                     db.commit()
                     raise TenantRepositoryGrantDenied("repository not found")
+                intent_id = None
+                intent_expires_at = None
+                if submission_idempotency_digest is not None:
+                    intent = db.execute(
+                        """SELECT * FROM tenant_repository_submission_intents
+                           WHERE tenant_id=? AND idempotency_digest=?""",
+                        (tenant_id, submission_idempotency_digest),
+                    ).fetchone()
+                    if intent is None:
+                        intent_id = str(uuid.uuid4())
+                        intent_expires_at = now + SUBMISSION_INTENT_TTL_SECONDS
+                        db.execute(
+                            """INSERT INTO tenant_repository_submission_intents
+                               (intent_id,tenant_id,idempotency_digest,job_id,state,
+                                created_at,expires_at,finished_at,job_reconciled_at)
+                               VALUES(?,?,?,?,'open',?,?,NULL,NULL)""",
+                            (
+                                intent_id, tenant_id, submission_idempotency_digest,
+                                submission_job_id, now, intent_expires_at,
+                            ),
+                        )
+                    else:
+                        intent_id = str(intent["intent_id"])
+                        intent_expires_at = int(intent["expires_at"])
+                        if str(intent["job_id"]) != submission_job_id:
+                            raise TenantRepositoryGrantConflict(
+                                "idempotency key is already bound to a different job"
+                            )
+                        if intent["state"] == "expired":
+                            self._audit(
+                                db, principal_id=principal_id, issuer=verified_issuer,
+                                audience=verified_audience, tenant_id=tenant_id,
+                                resource_id=str(repository_id), action="jobs.submit.idempotency",
+                                decision="deny", reason_code="idempotency.pending_expired",
+                                route_template="/api/jobs", http_method="POST",
+                                capability=action, occurred_at=now, owner_verified=True,
+                                http_status=409,
+                            )
+                            db.commit()
+                            raise TenantRepositoryGrantConflict(
+                                "submission intent expired; retry with a new idempotency key"
+                            )
+                        if intent["state"] == "open" and int(intent["expires_at"]) <= now:
+                            self._expire_submission_intent_in_transaction(
+                                db, intent, now=now
+                            )
+                            db.commit()
+                            raise TenantRepositoryGrantConflict(
+                                "submission intent expired; retry with a new idempotency key"
+                            )
+                        if intent["state"] not in {"open", "accepted"}:
+                            raise TenantRepositoryGrantError("submission intent state is invalid")
+                    if intent_expires_at is None:
+                        raise TenantRepositoryGrantError("submission intent expiry is unavailable")
                 reservation_id = str(uuid.uuid4())
                 expires_at = now + lease_seconds
+                if intent_expires_at is not None:
+                    expires_at = min(expires_at, intent_expires_at)
+                    if expires_at <= now:
+                        raise TenantRepositoryGrantConflict(
+                            "submission intent is no longer accepting reservations"
+                        )
                 self._audit(
                     db, principal_id=principal_id, issuer=verified_issuer,
                     audience=verified_audience, tenant_id=tenant_id,
@@ -633,13 +704,14 @@ class TenantRepositoryGrantStore:
                     """INSERT INTO tenant_repository_grant_reservations
                        (reservation_id,grant_id,tenant_id,installation_id,repository_id,
                         action,grant_version,created_at,expires_at,status,
-                        reserved_by_principal_id,reserved_issuer,reserved_audience)
-                       VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?)""",
+                        reserved_by_principal_id,reserved_issuer,reserved_audience,
+                        submission_intent_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?)""",
                     (
                         reservation_id, grant["grant_id"], tenant_id,
                         installation_id, repository_id, action,
                         grant["grant_version"], now, expires_at,
-                        principal_id, verified_issuer, verified_audience,
+                        principal_id, verified_issuer, verified_audience, intent_id,
                     ),
                 )
                 db.commit()
@@ -652,6 +724,9 @@ class TenantRepositoryGrantStore:
                     "repository_id": repository_id,
                     "action": action,
                     "expires_at": expires_at,
+                    "submission_intent_id": intent_id,
+                    "submission_job_id": submission_job_id,
+                    "submission_intent_expires_at": intent_expires_at,
                 }
             except Exception:
                 if db.in_transaction:
