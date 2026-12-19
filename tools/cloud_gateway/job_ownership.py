@@ -154,6 +154,10 @@ def migrate_job_store_ownership(database: str) -> bool:
                 info = backup_path.lstat()
                 if not stat.S_ISREG(info.st_mode):
                     raise FileExistsError("Existing JobStore backup is not a regular file")
+                if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+                    raise PermissionError(
+                        "Existing JobStore backup must have owner-only permissions"
+                    )
                 try:
                     with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
                         check = backup.execute("PRAGMA integrity_check").fetchone()[0]
