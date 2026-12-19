@@ -87,6 +87,22 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         with self.assertRaises(WorkerTaskIntegrityError):
             self.tasks.recover_expired_leases()
 
+    def test_truncated_audit_suffix_is_detected_by_persisted_chain_head(self):
+        with self.jobs.db() as db:
+            before = db.execute(
+                "SELECT head_id,head_hash FROM automation_task_audit_meta WHERE singleton_id=1"
+            ).fetchone()
+        self.assertGreater(before["head_id"], 1)
+        with self.jobs.db() as db:
+            db.execute(
+                "DELETE FROM automation_task_audit WHERE id=?",
+                (before["head_id"],),
+            )
+        with self.assertRaisesRegex(
+            WorkerTaskIntegrityError, "audit chain head does not match persisted anchor"
+        ):
+            self.tasks.get(self.task["task_id"])
+
     def test_deleted_audit_chain_is_not_silently_rebuilt_on_restart(self):
         with self.jobs.db() as db:
             audit_count = db.execute(
@@ -257,6 +273,25 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertEqual(recovered[0]["state"], "UNKNOWN")
         self.assertIsNone(self.tasks.claim("planner-b"))
 
+    def test_release_on_final_attempt_dead_letters_instead_of_stranding(self):
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE automation_tasks SET max_attempts=1 WHERE task_id=?",
+                (self.task["task_id"],),
+            )
+        final = self.tasks.claim("planner-final")
+        self.assertEqual(final["attempt_count"], 1)
+        released = self.tasks.release(
+            self.task["task_id"], "planner-final", final["lease_generation"]
+        )
+        self.assertEqual(released["state"], "DEAD_LETTER")
+        self.assertEqual(released["last_error_code"], "RETRY_BUDGET_EXHAUSTED")
+        self.assertIsNotNone(released["dead_lettered_at"])
+        self.assertIsNone(released["worker"])
+        self.assertIsNone(released["lease_until"])
+        self.assertIsNone(self.tasks.claim("planner-next"))
+        self.assertEqual(self.tasks.events(self.task["task_id"])[-1]["event"], "dead_lettered")
+
     def test_expired_lease_at_attempt_limit_goes_to_dead_letter(self):
         with self.jobs.db() as db:
             db.execute(
@@ -267,6 +302,14 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.expire()
         recovered = self.tasks.recover_expired_leases()
         self.assertEqual(recovered[0]["state"], "DEAD_LETTER")
+        dead = self.tasks.get(self.task["task_id"])
+        self.assertEqual(
+            dead["last_error_code"], "LEASE_EXPIRED_RETRY_BUDGET_EXHAUSTED"
+        )
+        self.assertEqual(
+            self.tasks.events(self.task["task_id"])[-1]["detail"]["last_error_code"],
+            "LEASE_EXPIRED_RETRY_BUDGET_EXHAUSTED",
+        )
         self.assertIsNone(self.tasks.claim("planner-b"))
 
     def test_queued_cancellation_is_terminal_and_audited(self):
