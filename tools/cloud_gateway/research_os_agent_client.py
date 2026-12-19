@@ -348,12 +348,17 @@ class ResearchOSAgentClient:
             if "url" in item and item["url"] is not None:
                 if not isinstance(item["url"], str) or len(item["url"]) > 2048:
                     raise ResearchOSClientError("invalid_evidence_item", status_code=400)
-                parsed_url = urlsplit(item["url"])
+                try:
+                    parsed_url = urlsplit(item["url"])
+                    _ = parsed_url.port
+                except ValueError as exc:
+                    raise ResearchOSClientError("invalid_evidence_item", status_code=400) from exc
                 if (
                     parsed_url.scheme != "https"
                     or not parsed_url.hostname
                     or parsed_url.username is not None
                     or parsed_url.password is not None
+                    or parsed_url.port not in (None, 443)
                     or parsed_url.query
                     or parsed_url.fragment
                 ):
