@@ -2875,6 +2875,8 @@ def make_handler(
                                 reservation_id=reservation["reservation_id"],
                                 now=int(time.time()),
                                 completed=completed,
+                                verified_issuer=identity["issuer"],
+                                verified_subject=identity["subject"],
                             )
 
                         try:
