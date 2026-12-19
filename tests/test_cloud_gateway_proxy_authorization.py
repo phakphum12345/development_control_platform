@@ -2462,12 +2462,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         fake = FakePreviews()
         self.service.preview_manager = fake
         cases = (
-            ("previews", "/api/jobs/{job_id}/previews", ("list",)),
-            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}", ("status",)),
+            ("previews", "/api/jobs/{job_id}/previews"),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}"),
             ("previews/" + runtime_id + "/content/index.html",
-             "/api/jobs/{job_id}/previews/{runtime_id}", ("content",)),
+             "/api/jobs/{job_id}/previews/{runtime_id}"),
         )
-        for suffix, route_template, expected_prefix in cases:
+        for suffix, route_template in cases:
             with self.subTest(route=suffix):
                 self.edge_sessions.active = True
                 self.edge_sessions.get_calls = 0
