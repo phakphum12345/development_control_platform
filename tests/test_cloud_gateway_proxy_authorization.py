@@ -2599,6 +2599,35 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             "resource.not_found_or_denied",
         )
 
+    def test_oidc_preview_stop_fails_closed_when_authorization_audit_is_unavailable(self):
+        runtime_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        self.service.authorization_audit_store = None
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.stop_calls, [])
+
     def test_oidc_job_reads_emit_audit_before_returning_data(self):
         cases = [
             ("/api/jobs", "GET", "job_collection"),
