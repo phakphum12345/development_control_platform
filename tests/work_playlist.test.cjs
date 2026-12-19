@@ -144,7 +144,7 @@ test("playlist checkpoint restores local pause and selection without dispatching
 });
 
 
-test("durable task view exposes retry, quarantine, and review reasons without lease internals", async () => {
+test("durable task view exposes retry, unknown, and dead-letter states without lease internals", async () => {
   const { elements } = harness([], [
     {
       task_id: "task-retry",
@@ -153,39 +153,41 @@ test("durable task view exposes retry, quarantine, and review reasons without le
       source_sha: "b".repeat(40),
       attempt_count: 2,
       max_attempts: 3,
-      last_error_code: "provider_timeout",
+      last_error_code: "PLANNING_FAILED",
       retry_after: "2026-12-20T03:10:00Z",
       updated_at: "2026-12-20T03:05:00Z"
     },
     {
-      task_id: "task-review",
+      task_id: "task-unknown",
       issue_number: 43,
-      state: "NEEDS_REVIEW",
+      state: "UNKNOWN",
       source_sha: "b".repeat(40),
       attempt_count: 1,
       max_attempts: 3,
       updated_at: "2026-12-20T03:06:00Z"
     },
     {
-      task_id: "task-quarantine",
+      task_id: "task-dead-letter",
       issue_number: 44,
-      state: "QUARANTINED",
+      state: "DEAD_LETTER",
       source_sha: "b".repeat(40),
       attempt_count: 3,
       max_attempts: 3,
-      quarantine_reason: "retry_budget_exhausted",
+      last_error_code: "PLANNING_FAILED",
+      dead_lettered_at: "2026-12-20T03:07:00Z",
       updated_at: "2026-12-20T03:07:00Z"
     }
   ]);
   await new Promise((resolve) => setImmediate(resolve));
   const status = elements["wp-durable-state"].textContent;
   assert.match(status, /RETRY_WAIT/);
-  assert.match(status, /provider_timeout/);
+  assert.match(status, /PLANNING_FAILED/);
   assert.match(status, /2\/3 attempts/);
-  assert.match(status, /NEEDS_REVIEW/);
-  assert.match(status, /QUARANTINED/);
-  assert.match(status, /retry_budget_exhausted/);
-  assert.match(status, /3\/3 attempts/);
   assert.match(status, /retry after/);
+  assert.match(status, /UNKNOWN · operator recovery required/);
+  assert.match(status, /DEAD_LETTER/);
+  assert.match(status, /3\/3 attempts/);
+  assert.match(status, /dead-lettered/);
   assert.equal(elements["wp-durable-tasks"].textContent, "3");
 });
+
