@@ -40,7 +40,7 @@ No new Gateway route, Local Auth Proxy route, schema, persistence, Runner Agent 
 
 ## Current-main status payload follow-up (2026-12-19)
 
-The Gateway Runner Registry now adds read-only freshness metadata to each worker row: `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. Heartbeat liveness and preflight report freshness use separate TTLs (60-second default heartbeat threshold vs 24-hour default preflight threshold).
+PR #510 proposes adding read-only freshness metadata to each Gateway Runner Registry worker row: `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. Heartbeat liveness and preflight report freshness use separate TTLs (60-second default heartbeat threshold vs 24-hour default preflight threshold).
 
 This UI-only slice still does not render those freshness states yet. Until #507 consumes the fields, the existing UI's `REPORTED` label must not be interpreted as fresh, independently verified installation or authorization. The new `fresh` state only means that an authenticated Runner route stored an agent-reported document within the configured receipt TTL. `stale`, `not_reported` and `unknown` are explicit; malformed/future receipt timestamps fail to UNKNOWN. Authorization remains `NO GRANT`, and the selector remains presentation-only.
 
