@@ -645,8 +645,7 @@ def make_handler(
                 "state", "version", "lease_generation", "checkpoint_seq",
                 "checkpoint_sha256", "checkpoint_integrity",
                 "attempt_count", "max_attempts", "retry_after",
-                "last_error_code", "blocked_reason", "quarantine_reason",
-                "superseded_by_task_id", "superseded_by_sha", "superseded_by_revision",
+                "last_error_code", "dead_lettered_at", "cancel_requested_at",
                 "created_at", "updated_at",
             )}
 
