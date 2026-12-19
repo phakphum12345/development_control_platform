@@ -1021,5 +1021,45 @@ class JobStoreTests(unittest.TestCase):
             ["authorization_pending", "authorization_reservation", "authorization_accepted"],
         )
 
+    def test_authorization_reservation_journal_rejects_malformed_or_conflicting_provenance(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, _ = self.store.create(
+            self.payload, "tenant-auth-journal-guard-01", owner=owner,
+            initial_state="authorization_pending",
+        )
+        detail = {
+            "actor_principal_id": owner.principal_id,
+            "issuer": "https://identity.example.test/",
+            "audience": "dcp-dashboard",
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "grant_version": 1,
+            "repository_id": 67890,
+            "installation_id": 12345,
+            "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+            "reservation_expires_at": 1893456000,
+        }
+        self.store.record_authorization_reservation(pending["id"], owner, detail)
+        changed = {**detail, "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd"}
+        with self.assertRaises(JobConflict):
+            self.store.record_authorization_reservation(pending["id"], owner, changed)
+
+        malformed, _ = self.store.create(
+            self.payload, "tenant-auth-journal-guard-02", owner=owner,
+            initial_state="authorization_pending",
+        )
+        with self.store.db() as db:
+            db.execute(
+                "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
+                (malformed["id"], "authorization_reservation", "[]", utcnow().isoformat()),
+            )
+        with self.assertRaises(JobConflict):
+            self.store.record_authorization_reservation(malformed["id"], owner, detail)
+
+
 if __name__ == "__main__":
     unittest.main()
