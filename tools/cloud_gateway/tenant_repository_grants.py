@@ -532,6 +532,54 @@ class TenantRepositoryGrantStore:
                     db.rollback()
                 raise
 
+    def _release_superseded_submission_reservations(
+        self,
+        db: sqlite3.Connection,
+        *,
+        intent_id: str,
+        accepted_reservation_id: str,
+        now: int,
+        accepted_actor: dict[str, str],
+    ) -> int:
+        """Release every sibling reservation after one request accepts the intent."""
+        rows = db.execute(
+            """SELECT * FROM tenant_repository_grant_reservations
+               WHERE submission_intent_id=? AND status='reserved'
+                 AND reservation_id<>?
+               ORDER BY created_at,reservation_id""",
+            (intent_id, accepted_reservation_id),
+        ).fetchall()
+        for row in rows:
+            principal_id = row["reserved_by_principal_id"] or accepted_actor["principal_id"]
+            issuer = row["reserved_issuer"] or accepted_actor["issuer"]
+            audience = row["reserved_audience"] or accepted_actor["audience"]
+            self._audit(
+                db,
+                principal_id=str(principal_id),
+                issuer=str(issuer),
+                audience=str(audience),
+                tenant_id=str(row["tenant_id"]),
+                resource_id=str(row["repository_id"]),
+                action="jobs.submit.reservation_supersede",
+                decision="deny",
+                reason_code="reservation.superseded_by_acceptance",
+                route_template="/api/jobs",
+                http_method="POST",
+                capability=str(row["action"]),
+                occurred_at=now,
+                owner_verified=False,
+                http_status=409,
+            )
+        if rows:
+            db.execute(
+                """UPDATE tenant_repository_grant_reservations
+                   SET status='released',finished_at=?
+                   WHERE submission_intent_id=? AND status='reserved'
+                     AND reservation_id<>?""",
+                (now, intent_id, accepted_reservation_id),
+            )
+        return len(rows)
+
     def _expire_submission_intent_in_transaction(
         self, db: sqlite3.Connection, intent: sqlite3.Row, *, now: int
     ) -> str:
@@ -549,6 +597,20 @@ class TenantRepositoryGrantStore:
             (intent["intent_id"],),
         ).fetchone()
         if completed is not None:
+            accepted = db.execute(
+                """SELECT reserved_by_principal_id,reserved_issuer,reserved_audience
+                   FROM tenant_repository_grant_reservations WHERE reservation_id=?""",
+                (completed["reservation_id"],),
+            ).fetchone()
+            if accepted is None or not accepted["reserved_by_principal_id"] or not accepted["reserved_issuer"] or not accepted["reserved_audience"]:
+                raise TenantRepositoryGrantError(
+                    "accepted reservation lacks verified actor provenance"
+                )
+            accepted_actor = {
+                "principal_id": str(accepted["reserved_by_principal_id"]),
+                "issuer": str(accepted["reserved_issuer"]),
+                "audience": str(accepted["reserved_audience"]),
+            }
             db.execute(
                 """UPDATE tenant_repository_submission_intents
                    SET state='accepted',finished_at=COALESCE(finished_at,?),
@@ -559,6 +621,11 @@ class TenantRepositoryGrantStore:
                     str(completed["reservation_id"]),
                     intent["intent_id"],
                 ),
+            )
+            self._release_superseded_submission_reservations(
+                db, intent_id=str(intent["intent_id"]),
+                accepted_reservation_id=str(completed["reservation_id"]),
+                now=now, accepted_actor=accepted_actor,
             )
             return "accepted"
 
@@ -1029,6 +1096,17 @@ class TenantRepositoryGrantStore:
                                accepted_reservation_id=COALESCE(accepted_reservation_id,?)
                            WHERE intent_id=? AND state='open'""",
                         (now, reservation_id, submission_intent["intent_id"]),
+                    )
+                    self._release_superseded_submission_reservations(
+                        db,
+                        intent_id=str(submission_intent["intent_id"]),
+                        accepted_reservation_id=reservation_id,
+                        now=now,
+                        accepted_actor={
+                            "principal_id": str(principal_id),
+                            "issuer": str(issuer),
+                            "audience": str(audience),
+                        },
                     )
                 updated = db.execute(
                     "SELECT * FROM tenant_repository_grant_reservations WHERE reservation_id=?",
