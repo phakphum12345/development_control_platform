@@ -1,5 +1,6 @@
 """Adversarial tests for DB-backed tenant authorization and revocation."""
 import sqlite3
+import threading
 import unittest
 
 from tools.cloud_gateway.identity_migrations import apply_identity_migrations
@@ -183,7 +184,7 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
             verified_issuer=ISSUER,
             verified_subject=SUBJECT,
             tenant_id=self.identity.tenant_id,
-            action="project.write",
+            action="project.update",
             resource_tenant_id=self.identity.tenant_id,
         )
         self.db.execute(
@@ -226,7 +227,7 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
                 verified_issuer=ISSUER,
                 verified_subject=SUBJECT,
                 tenant_id=self.identity.tenant_id,
-                action="project.write",
+                action="project.update",
                 resource_tenant_id=self.identity.tenant_id,
             )
         self.db.rollback()
