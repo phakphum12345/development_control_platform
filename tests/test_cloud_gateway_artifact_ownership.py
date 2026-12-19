@@ -3,6 +3,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 import uuid
 from pathlib import Path
 
@@ -150,6 +151,34 @@ class ArtifactOwnerScopeTests(unittest.TestCase):
             store.get(artifact_id)
         with self.assertRaises(ArtifactError):
             store.get_for_owner(artifact_id, self.tenant_a)
+
+    def test_interrupted_migration_rolls_back_and_resumes_from_verified_backup(self):
+        root = Path(self.temp.name) / "interrupted"
+        database, artifact_id, _ = self.create_legacy_database(root)
+
+        with mock.patch(
+            "tools.cloud_gateway.artifacts._ensure_artifact_owner_objects",
+            side_effect=RuntimeError("simulated interruption after ALTER TABLE"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
+                migrate_artifact_store_ownership(database)
+
+        backup = Path(str(database) + ".pre-tenant-ownership.bak")
+        self.assertTrue(backup.is_file())
+        with sqlite3.connect(database) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(artifacts)")}
+            self.assertNotIn("owner_kind", columns)
+            self.assertIsNotNone(
+                db.execute("SELECT 1 FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            )
+
+        self.assertTrue(migrate_artifact_store_ownership(database))
+        store = ArtifactStore(root)
+        with store._db() as db:
+            row = db.execute(
+                "SELECT owner_kind FROM artifacts WHERE id=?", (artifact_id,)
+            ).fetchone()
+            self.assertEqual(row[0], "quarantined")
 
     def test_migration_refuses_to_overwrite_a_mismatched_backup(self):
         root = Path(self.temp.name) / "backup-collision"
