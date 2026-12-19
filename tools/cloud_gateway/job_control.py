@@ -455,7 +455,7 @@ class JobStore:
         params = [owner.owner_kind, owner.tenant_id]
         if state is not None:
             if not isinstance(state, str) or state not in {
-                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "queued", "authorization_pending", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled"
             }:
                 raise ValueError("Invalid state filter")
@@ -528,7 +528,7 @@ class JobStore:
                 )
                 self._event(db, job_id, "authorization_accepted")
             elif row["state"] not in {
-                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "queued", "authorization_pending", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled",
             }:
                 db.execute("ROLLBACK")
