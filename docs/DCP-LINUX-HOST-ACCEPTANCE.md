@@ -1,6 +1,6 @@
 # Linux Terminal OS-Isolation Host Acceptance
 
-**Protocol:** DCP-CEEP v1.0  
+**Protocol:** DCP-CEEP v2.0 — active from 2026-12-19; v1.0 retained as historical record  
 **Scope:** Linux bubblewrap runtime, filesystem/network boundaries, seccomp, and process-tree termination  
 **Status:** Harness added; user-host evidence remains UNKNOWN until run on the target host
 

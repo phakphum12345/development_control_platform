@@ -1,7 +1,7 @@
 # DCP Adaptive Reasoning & Problem-Solving System (ARPS)
 
 **Status:** PROPOSED / DESIGN — this document defines requirements; it does not authorize broad autonomous execution.
-**Operating protocol:** DCP-CEEP v1.0 (remains the sole repository-wide execution and evidence protocol).
+**Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance.
 **Backlog integration:** Extend AI-01 Analyze/Propose/Apply/Verify; do not create a parallel AI execution engine.
 **Scope:** Goal-preserving problem solving for software engineering and project delivery.
 
@@ -154,7 +154,7 @@ ARPS does not promise autonomous completion regardless of permissions or unavail
 
 ## 13. Relationship to existing DCP components
 
-- **DCP-CEEP v1.0:** sole repository-wide execution, evidence, continuity and merge protocol.
+- **DCP-CEEP v2.0:** active repository-wide execution, evidence, continuity and merge protocol; v1.0 is retained as a historical record.
 - **AI-01:** existing Analyze/Propose/Apply/Verify capability; ARPS extends its reasoning and recovery behavior.
 - **Master Feature Backlog:** canonical feature tracking and priority.
 - **DCP Security and Safety Policy:** authoritative safety and permission boundaries.

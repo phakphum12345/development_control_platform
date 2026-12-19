@@ -14,16 +14,16 @@ This guide records the completed migration decision on 2026-12-19. It does not s
 
 | v1.0 requirement | v2.0 location |
 |---|---|
-| Evidence-backed completion; no unsupported success claims | §§1, 14, 17, 18 |
-| Distinct PASS / FAIL / SKIPPED / UNKNOWN / IN_PROGRESS | §17 (adds BLOCKED) |
-| Repository/base/head SHA baseline and exact-head CI checks | §§5, 13, 14 |
-| Continuous execution loop | §§3, 9, 19 |
-| Checkpoint, bounded retry, idempotency, recovery | §§12, 13, 15 |
-| Documentation and traceability obligations | §§5, 18 |
-| Full progress and final reporting | §§12, 18 |
-| Explicit merge authorization | §16 |
-| No unapproved deletion, secret disclosure, or billable cloud resources | §§11, 16 |
-| Continuity ledger and safe resume | §§13, 15 |
+| Evidence-backed completion; no unsupported success claims | §§12, 15, 17, 18 |
+| Distinct PASS / FAIL / SKIPPED / UNKNOWN / IN_PROGRESS / BLOCKED | §15 |
+| Repository/base/head SHA baseline and exact-head CI checks | §§4, 11, 14 |
+| Continuous execution loop | §§2, 9, 10, 16, 18 |
+| Checkpoint, bounded retry, idempotency, recovery | §§10, 11, 13 |
+| Documentation and traceability obligations | §§4, 11, 17 |
+| Full progress and final reporting | §§10, 11, 17 |
+| Explicit merge authorization | §14 |
+| No unapproved deletion, secret disclosure, or billable cloud resources | §§9, 13, 14 |
+| Continuity ledger and safe resume | §§11, 13, 16 |
 
 ## 3. Additions in v2.0
 

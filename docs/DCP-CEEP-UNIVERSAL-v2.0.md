@@ -3,7 +3,7 @@
 ## Universal Continuous Execution & Evidence Protocol
 
 **Protocol Type:** Universal Work Orchestration, Research, Execution & Verification  
-**Status:** Integrated into main as a proposal via PR #113 — NOT ADOPTED; DCP-CEEP v1.0 remains the operational standard  
+**Status:** ADOPTED — active operational standard for DCP from 2026-12-19; supersedes DCP-CEEP v1.0 (retained as historical record)  
 **Scope:** All projects, repositories, applications, research and operational workflows
 
 ---
