@@ -188,10 +188,15 @@ def discover_linux(
                 raise ValueError("negative ZRAM disk size")
             if size:
                 devices.append({"device": str(Path(path).parent.name), "disk_size_bytes": size})
+        # Expose aggregate capability evidence only. Device identifiers are host
+        # inventory details and are not needed by the VRAM compatibility planner.
         result.append(_evidence(
             "linux_zram", AVAILABLE if devices else UNAVAILABLE,
             "/sys/block/zram*/disksize", observed, "Linux", version, _HIGH,
-            {"devices": devices, "total_disk_size_bytes": sum(item["disk_size_bytes"] for item in devices)},
+            {
+                "device_count": len(devices),
+                "total_disk_size_bytes": sum(item["disk_size_bytes"] for item in devices),
+            },
         ))
     except (OSError, ValueError):
         result.append(_evidence(
@@ -213,7 +218,11 @@ def discover_linux(
             "/proc/swaps (ZRAM-backed entries excluded; SSD backing not verified)",
             observed, "Linux", version, _LOW if disk_backed_swaps else _HIGH,
             {
-                "entries": disk_backed_swaps,
+                # Never return /proc/swaps filenames or device names: they may
+                # disclose usernames, mount layout or encrypted-volume labels.
+                "entry_count": len(disk_backed_swaps),
+                "total_size_bytes": sum(item["size_bytes"] for item in disk_backed_swaps),
+                "total_used_bytes": sum(item["used_bytes"] for item in disk_backed_swaps),
                 "zram_swap_entries_excluded": len(zram_swaps),
                 "backing_medium": "not-verified",
             },
