@@ -2435,6 +2435,143 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             for event in preview_events[3:]
         ))
 
+    def test_oidc_preview_reads_recheck_membership_after_parent_lookup(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        class FakePreviews:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def list_for_job(inner_self, job_id):
+                inner_self.calls.append(("list", job_id))
+                return []
+
+            def status(inner_self, requested_runtime_id, job_id):
+                inner_self.calls.append(("status", requested_runtime_id, job_id))
+                return {"state": "running"}
+
+            def get_content(inner_self, requested_runtime_id, job_id, relative_path):
+                inner_self.calls.append(("content", requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        cases = (
+            ("previews", "/api/jobs/{job_id}/previews"),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}"),
+            ("previews/" + runtime_id + "/content/index.html",
+             "/api/jobs/{job_id}/previews/{runtime_id}"),
+        )
+        for suffix, route_template in cases:
+            with self.subTest(route=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_for_owner = self.jobs.get_for_owner
+
+                def lookup_then_revoke(job_id, owner):
+                    row = original_get_for_owner(job_id, owner)
+                    self.edge_sessions.active = False
+                    return row
+
+                self.jobs.get_for_owner = lookup_then_revoke
+                fake.calls.clear()
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                    finally:
+                        caught.exception.close()
+                    self.assertEqual(fake.calls, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "previews.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.edge_sessions.active = True
+
+    def test_oidc_preview_reads_fail_closed_when_revalidation_store_is_unavailable(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        class FakePreviews:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def list_for_job(inner_self, job_id):
+                inner_self.calls.append(("list", job_id))
+                return []
+
+            def status(inner_self, requested_runtime_id, job_id):
+                inner_self.calls.append(("status", requested_runtime_id, job_id))
+                return {"state": "running"}
+
+            def get_content(inner_self, requested_runtime_id, job_id, relative_path):
+                inner_self.calls.append(("content", requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        cases = (
+            ("previews", "/api/jobs/{job_id}/previews"),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}"),
+            ("previews/" + runtime_id + "/content/index.html",
+             "/api/jobs/{job_id}/previews/{runtime_id}"),
+        )
+        for suffix, route_template in cases:
+            with self.subTest(route=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                self.edge_sessions.fail_on_second_read = True
+                fake.calls.clear()
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 503)
+                    finally:
+                        caught.exception.close()
+                    self.assertEqual(fake.calls, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "previews.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "authorization.session_store_unavailable",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 503)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.edge_sessions.fail_on_second_read = False
+                    self.edge_sessions.active = True
+
     def test_oidc_preview_stop_is_tenant_scoped_and_audited_before_side_effect(self):
         runtime_id = "77777777-7777-4777-8777-777777777777"
         self_outer = self
@@ -2753,6 +2890,319 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["decision"], "allow")
         self.assertEqual(event["route_template"], "/api/jobs/{job_id}/events")
         self.assertTrue(event["details"]["resource_owner_verified"])
+
+    def test_oidc_job_logs_and_events_recheck_membership_after_parent_lookup(self):
+        for suffix, reader_name, route_template in (
+            ("logs", "logs_for_owner", "/api/jobs/{job_id}/logs"),
+            ("events", "events_for_owner", "/api/jobs/{job_id}/events"),
+        ):
+            with self.subTest(resource=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_for_owner = self.jobs.get_for_owner
+                original_reader = getattr(self.jobs, reader_name)
+                reads = []
+
+                def lookup_then_revoke(job_id, owner):
+                    row = original_get_for_owner(job_id, owner)
+                    # Revoke after canonical parent ownership succeeds, before
+                    # the protected child-record query is allowed to run.
+                    self.edge_sessions.active = False
+                    return row
+
+                setattr(self.jobs, "get_for_owner", lookup_then_revoke)
+                setattr(
+                    self.jobs, reader_name,
+                    lambda *args: reads.append(args) or original_reader(*args),
+                )
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                        self.assertEqual(
+                            json.loads(caught.exception.read())["error"],
+                            "authenticated dashboard session required",
+                        )
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    setattr(self.jobs, reader_name, original_reader)
+                    self.edge_sessions.active = True
+
+    def test_oidc_job_logs_and_events_fail_closed_when_revalidation_store_is_unavailable(self):
+        for suffix, reader_name, route_template in (
+            ("logs", "logs_for_owner", "/api/jobs/{job_id}/logs"),
+            ("events", "events_for_owner", "/api/jobs/{job_id}/events"),
+        ):
+            with self.subTest(resource=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                self.edge_sessions.fail_on_second_read = True
+                original_reader = getattr(self.jobs, reader_name)
+                reads = []
+                setattr(
+                    self.jobs, reader_name,
+                    lambda *args: reads.append(args) or original_reader(*args),
+                )
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 503)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "authorization.session_store_unavailable",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 503)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    setattr(self.jobs, reader_name, original_reader)
+                    self.edge_sessions.fail_on_second_read = False
+                    self.edge_sessions.active = True
+
+    def test_oidc_job_collection_and_detail_reads_revalidate_tenant_role(self):
+        cases = ("collection", "detail")
+        for case in cases:
+            with self.subTest(route=case):
+                self.tenant_role = "tenant_admin"
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_session = self.edge_sessions.get_session
+                original_get_for_owner = self.jobs.get_for_owner
+                original_list_for_owner = self.jobs.list_for_owner
+                reads = []
+
+                if case == "collection":
+                    def get_session_then_downgrade(*args):
+                        current = original_get_session(*args)
+                        if self.edge_sessions.get_calls == 1:
+                            # Identity was verified as tenant_admin; change the
+                            # canonical membership before collection enumeration.
+                            self.tenant_role = "member"
+                        return current
+
+                    self.edge_sessions.get_session = get_session_then_downgrade
+                    self.jobs.list_for_owner = (
+                        lambda *args: reads.append(args) or original_list_for_owner(*args)
+                    )
+                    path = "/api/jobs"
+                    route_template = "/api/jobs"
+                else:
+                    def lookup_then_downgrade(job_id, owner):
+                        row = original_get_for_owner(job_id, owner)
+                        self.tenant_role = "member"
+                        return row
+
+                    self.jobs.get_for_owner = lookup_then_downgrade
+                    path = "/api/jobs/" + self.owned_job["id"]
+                    route_template = "/api/jobs/{job_id}"
+
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.edge_sessions.get_session = original_get_session
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.jobs.list_for_owner = original_list_for_owner
+                    self.tenant_role = "tenant_admin"
+
+    def test_oidc_job_collection_and_detail_fail_closed_when_session_store_unavailable(self):
+        for case in ("collection", "detail"):
+            with self.subTest(route=case):
+                self.tenant_role = "tenant_admin"
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                self.edge_sessions.fail_on_second_read = True
+                original_get_for_owner = self.jobs.get_for_owner
+                original_list_for_owner = self.jobs.list_for_owner
+                reads = []
+                lookups = []
+
+                if case == "collection":
+                    self.jobs.list_for_owner = (
+                        lambda *args: reads.append(args) or original_list_for_owner(*args)
+                    )
+                    path = "/api/jobs"
+                    route_template = "/api/jobs"
+                else:
+                    def record_parent_lookup(job_id, owner):
+                        lookups.append((job_id, owner))
+                        return original_get_for_owner(job_id, owner)
+
+                    self.jobs.get_for_owner = record_parent_lookup
+                    path = "/api/jobs/" + self.owned_job["id"]
+                    route_template = "/api/jobs/{job_id}"
+
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 503)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    if case == "detail":
+                        self.assertEqual(len(lookups), 1)
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "authorization.session_store_unavailable",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 503)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.jobs.list_for_owner = original_list_for_owner
+                    self.edge_sessions.fail_on_second_read = False
+                    self.tenant_role = "tenant_admin"
+
+    def test_oidc_child_reads_reject_membership_role_change_after_parent_lookup(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        class FakePreviews:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def list_for_job(inner_self, job_id):
+                inner_self.calls.append(("list", job_id))
+                return []
+
+            def status(inner_self, requested_runtime_id, job_id):
+                inner_self.calls.append(("status", requested_runtime_id, job_id))
+                return {"state": "running"}
+
+            def get_content(inner_self, requested_runtime_id, job_id, relative_path):
+                inner_self.calls.append(("content", requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        cases = (
+            ("logs", "/api/jobs/{job_id}/logs", "logs_for_owner", "jobs.read"),
+            ("events", "/api/jobs/{job_id}/events", "events_for_owner", "jobs.read"),
+            ("previews", "/api/jobs/{job_id}/previews", None, "previews.read"),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}", None, "previews.read"),
+            ("previews/" + runtime_id + "/content/index.html",
+             "/api/jobs/{job_id}/previews/{runtime_id}", None, "previews.read"),
+        )
+        original_get_for_owner = self.jobs.get_for_owner
+        for suffix, route_template, reader_name, action in cases:
+            with self.subTest(route=suffix):
+                self.tenant_role = "tenant_admin"
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                fake.calls.clear()
+                reads = []
+                original_reader = getattr(self.jobs, reader_name) if reader_name else None
+
+                def lookup_then_downgrade(job_id, owner):
+                    row = original_get_for_owner(job_id, owner)
+                    # The browser assertion remains unchanged, but the canonical
+                    # tenant membership is downgraded after the owner lookup.
+                    self.tenant_role = "member"
+                    return row
+
+                self.jobs.get_for_owner = lookup_then_downgrade
+                if reader_name:
+                    setattr(
+                        self.jobs, reader_name,
+                        lambda *args: reads.append(args) or original_reader(*args),
+                    )
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    self.assertEqual(fake.calls, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], action)
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    if reader_name:
+                        setattr(self.jobs, reader_name, original_reader)
+                    self.tenant_role = "tenant_admin"
 
     def test_member_job_event_read_fails_closed_when_authorization_audit_is_unavailable(self):
         path = "/api/jobs/" + self.owned_job["id"] + "/events"

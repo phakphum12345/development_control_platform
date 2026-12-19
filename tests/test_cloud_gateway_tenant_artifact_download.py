@@ -1,6 +1,7 @@
-"""OIDC tenant-owner HTTP acceptance for artifact GET/HEAD/range access."""
+"""OIDC tenant-owner HTTP acceptance for artifact listing and GET/HEAD/range access."""
 import hashlib
 import hmac
+import json
 import secrets
 import tempfile
 import threading
@@ -206,6 +207,86 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         event = self.audit.events[-1]
         self.assertEqual(event["decision"], "allow")
         self.assertTrue(event["details"]["resource_owner_verified"])
+
+    def test_tenant_owner_lists_own_artifact_metadata_with_audited_parent_ownership(self):
+        path = "/api/jobs/" + self.job_a["id"] + "/artifacts"
+        status, _, body = self.request("GET", path, tenant="a")
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(
+            [item["id"] for item in payload["artifacts"]],
+            [self.artifact_a["id"]],
+        )
+        event = self.audit.events[-1]
+        self.assertEqual(event["decision"], "allow")
+        self.assertEqual(event["resource_kind"], "job")
+        self.assertEqual(event["resource_id"], self.job_a["id"])
+        self.assertEqual(event["route_template"], "/api/jobs/{job_id}/artifacts")
+        self.assertTrue(event["details"]["resource_owner_verified"])
+
+    def test_foreign_tenant_artifact_list_is_hidden_before_store_read_with_forged_selectors(self):
+        path = (
+            "/api/jobs/" + self.job_b["id"] + "/artifacts?tenant_id=" + self.tenant_a
+        )
+        original_list = self.artifacts.list_for_job
+        listed = []
+        self.artifacts.list_for_job = (
+            lambda job_id: listed.append(job_id) or original_list(job_id)
+        )
+        status, _, body = self.request(
+            "GET", path, tenant="a",
+            headers={
+                "X-DCP-Tenant": self.tenant_b,
+                "X-DCP-Tenant-ID": self.tenant_b,
+                "X-DCP-Principal": self.principal_b,
+                "X-DCP-Principal-ID": self.principal_b,
+            },
+        )
+        self.assertEqual(status, 404)
+        self.assertIn(b"artifact not found", body)
+        self.assertEqual(listed, [])
+        event = self.audit.events[-1]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "resource.not_found_or_denied")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
+    def test_artifact_list_audit_outage_fails_before_store_read(self):
+        path = "/api/jobs/" + self.job_a["id"] + "/artifacts"
+        original_list = self.artifacts.list_for_job
+        listed = []
+        self.artifacts.list_for_job = (
+            lambda job_id: listed.append(job_id) or original_list(job_id)
+        )
+        self.audit.fail_writes = True
+        status, _, _ = self.request("GET", path, tenant="a")
+        self.assertEqual(status, 503)
+        self.assertEqual(listed, [])
+
+    def test_membership_revoked_after_artifact_parent_lookup_is_denied_before_list(self):
+        path = "/api/jobs/" + self.job_a["id"] + "/artifacts"
+        original_get_for_owner = self.jobs.get_for_owner
+        original_list = self.artifacts.list_for_job
+        listed = []
+
+        def lookup_then_revoke(job_id, owner):
+            row = original_get_for_owner(job_id, owner)
+            self.sessions.pop("session-tenant-a", None)
+            return row
+
+        self.jobs.get_for_owner = lookup_then_revoke
+        self.artifacts.list_for_job = (
+            lambda job_id: listed.append(job_id) or original_list(job_id)
+        )
+        status, _, body = self.request("GET", path, tenant="a")
+
+        self.assertEqual(status, 401)
+        self.assertIn(b"authenticated dashboard session required", body)
+        self.assertEqual(listed, [])
+        event = self.audit.events[-1]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.revoked_or_membership_changed")
+        self.assertFalse(event["details"]["resource_owner_verified"])
+
 
     def test_foreign_tenant_artifact_get_is_hidden_before_blob_open_even_with_forged_selectors(self):
         path = "/api/artifacts/" + self.artifact_b["id"] + "/download?tenant_id=" + self.tenant_a
