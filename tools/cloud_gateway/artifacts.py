@@ -374,11 +374,6 @@ class ArtifactStore:
                     path.unlink()
                 except FileNotFoundError:
                     pass
-            try:
-                job_dir.rmdir()
-            except OSError:
-                # Another upload may already be using this job directory.
-                pass
             raise
 
     @staticmethod
