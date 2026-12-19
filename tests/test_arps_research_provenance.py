@@ -192,6 +192,42 @@ class ARPSResearchProvenanceTests(unittest.TestCase):
                 proposer_id="proposer-01", evaluator_id="assessor-01",
             )
 
+    def test_proposer_and_evaluator_must_be_distinct_actors(self):
+        contract, proposal, bundle = inputs()
+        critique = valid_critique(contract, proposal, bundle)
+        critique["proposer_id"] = "same-actor"
+        critique["evaluator_id"] = "same-actor"
+        with self.assertRaisesRegex(IndependentCritiqueValidationError, "must be distinct"):
+            validate_independent_critique(
+                critique, contract, proposal, bundle,
+                proposer_id="same-actor", evaluator_id="same-actor",
+            )
+
+    def test_rejects_duplicate_fact_or_hypothesis_ids_before_critic_target_resolution(self):
+        for collection, error_text in (
+            ("facts", "duplicate acceptance/fact/hypothesis/strategy claim IDs"),
+            ("hypotheses", "duplicate acceptance/fact/hypothesis/strategy claim IDs"),
+        ):
+            with self.subTest(collection=collection):
+                contract, proposal, bundle = inputs()
+                proposal["diagnosis"][collection].append(copy.deepcopy(proposal["diagnosis"][collection][0]))
+                bundle["proposal_sha256"] = _canonical_sha256(proposal)
+                with self.assertRaisesRegex(ResearchEvidenceValidationError, error_text):
+                    validate_research_evidence_bundle(bundle, contract, proposal)
+
+    def test_rejects_cross_collection_fact_hypothesis_id_collision_in_critique(self):
+        contract, proposal, bundle = inputs()
+        hypothesis = copy.deepcopy(proposal["diagnosis"]["hypotheses"][0])
+        hypothesis["id"] = proposal["diagnosis"]["facts"][0]["id"]
+        proposal["diagnosis"]["hypotheses"].append(hypothesis)
+        bundle["proposal_sha256"] = _canonical_sha256(proposal)
+        critique = valid_critique(contract, proposal, bundle)
+        with self.assertRaisesRegex(IndependentCritiqueValidationError, "duplicate acceptance/fact/hypothesis/strategy claim IDs"):
+            validate_independent_critique(
+                critique, contract, proposal, bundle,
+                proposer_id="proposer-01", evaluator_id="assessor-01",
+            )
+
     def test_critique_cannot_grant_approval_or_execution_authority(self):
         contract, proposal, bundle = inputs()
         critique = valid_critique(contract, proposal, bundle)
