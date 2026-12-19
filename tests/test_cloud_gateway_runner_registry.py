@@ -4,7 +4,10 @@ import unittest
 from pathlib import Path
 
 from tools.cloud_gateway.job_control import JobStore
-from tools.cloud_gateway.runner_registry import RunnerRegistry, WorkerNotFound
+from tools.cloud_gateway.runner_registry import (
+    RunnerRegistry, RunnerRegistryOwnershipMigrationRequired,
+    WorkerNotFound, migrate_runner_registry_ownership,
+)
 
 
 class RunnerRegistryTests(unittest.TestCase):
@@ -204,25 +207,82 @@ class RunnerRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fields are invalid"):
             self.registry.record_preflight("runner-bad-report", report)
 
-    def test_legacy_registry_schema_is_upgraded_additively(self):
+    def test_legacy_registry_rows_are_quarantined_until_new_enrollment(self):
         import sqlite3
         import tempfile
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "legacy-runners.sqlite3"
-            db = sqlite3.connect(path)
-            db.execute("""CREATE TABLE local_runners (
-                worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
-                capabilities TEXT NOT NULL, state TEXT NOT NULL,
-                registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
-            )""")
-            db.commit()
-            db.close()
+            with sqlite3.connect(path) as db:
+                db.execute("""CREATE TABLE local_runners (
+                    worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
+                    capabilities TEXT NOT NULL, state TEXT NOT NULL,
+                    registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
+                )""")
+                db.execute(
+                    "INSERT INTO local_runners(worker_id,host_os,capabilities,state,registered_at,last_seen) "
+                    "VALUES(?,?,?,?,?,?)",
+                    ("runner-legacy", "linux", '["linux","web"]', "online",
+                     "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+                )
+            with self.assertRaises(RunnerRegistryOwnershipMigrationRequired):
+                RunnerRegistry(path)
+            self.assertTrue(migrate_runner_registry_ownership(path))
+            self.assertFalse(migrate_runner_registry_ownership(path))
+
             upgraded = RunnerRegistry(path)
             with upgraded.db() as conn:
                 columns = {row["name"] for row in conn.execute("PRAGMA table_info(local_runners)")}
+                row = conn.execute(
+                    "SELECT owner_kind FROM local_runners WHERE worker_id='runner-legacy'"
+                ).fetchone()
             self.assertIn("preflight_json", columns)
             self.assertIn("preflight_reported_at", columns)
+            self.assertEqual(row["owner_kind"], "quarantined")
+            self.assertTrue(Path(str(path) + ".pre-platform-owner.bak").is_file())
+            self.assertIsNone(upgraded.get("runner-legacy"))
             self.assertEqual(upgraded.list_workers(), [])
+            with self.assertRaises(WorkerNotFound):
+                upgraded.heartbeat("runner-legacy")
+
+            # The enrollment endpoint authenticates the Runner credential
+            # before calling register(); re-enrollment creates a fresh
+            # platform-owned registry row rather than mutating owner scope.
+            enrolled = upgraded.register(
+                "runner-legacy", "linux", ["linux", "web"], online=False
+            )
+            self.assertEqual(enrolled["owner_kind"], "platform")
+            self.assertEqual(enrolled["state"], "offline")
+            with upgraded.db() as conn:
+                owner = conn.execute(
+                    "SELECT owner_kind FROM local_runners WHERE worker_id='runner-legacy'"
+                ).fetchone()[0]
+            self.assertEqual(owner, "platform")
+
+    def test_runner_migration_refuses_to_overwrite_a_mismatched_backup(self):
+        import sqlite3
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy-runners.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.execute("""CREATE TABLE local_runners (
+                    worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
+                    capabilities TEXT NOT NULL, state TEXT NOT NULL,
+                    registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
+                )""")
+            backup = Path(str(path) + ".pre-platform-owner.bak")
+            with sqlite3.connect(backup) as db:
+                db.execute("CREATE TABLE unrelated(value TEXT)")
+                db.execute("INSERT INTO unrelated(value) VALUES('preserve-me')")
+            with self.assertRaises(FileExistsError):
+                migrate_runner_registry_ownership(path)
+            with sqlite3.connect(path) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(local_runners)")}
+                self.assertNotIn("owner_kind", columns)
+            with sqlite3.connect(backup) as db:
+                self.assertEqual(
+                    db.execute("SELECT value FROM unrelated").fetchone()[0],
+                    "preserve-me",
+                )
 
 
 class CapabilityAwareJobClaimTests(unittest.TestCase):
