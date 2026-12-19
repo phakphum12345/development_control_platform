@@ -103,6 +103,10 @@ def _ensure_artifact_owner_objects(db, *, initialize_ledger=False):
         "CREATE INDEX IF NOT EXISTS artifacts_owner_job_idx "
         "ON artifacts(owner_kind,tenant_id,job_id,created_at,id)"
     )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS artifacts_owner_id_idx "
+        "ON artifacts(owner_kind,tenant_id,id)"
+    )
     db.execute(f"""
         CREATE TRIGGER IF NOT EXISTS artifacts_owner_scope_insert
         BEFORE INSERT ON artifacts
