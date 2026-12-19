@@ -458,3 +458,11 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - Current verified baseline when adopting: main `e0b89e860cd9d9bbe93fbf9b6123c2c143bbce01`; PR #394 is active on its own branch and is one WSP-04 test slice. Its CI was queued/in progress; not PASS.
 - Parallel dispatch rule: PR #394's CI/review waiting does not prevent starting independent WSP-05, VRAM, RCEP, Dashboard, OPS, SEC/REL, or documentation/source-audit tasks where dependency checks say READY. Do not start dependent acceptance ahead of its parent gate.
 - This ledger entry is a checkpoint only; protocol adoption is effective operationally by Project Owner direction, while repository documentation change must still pass its normal PR gates.
+
+
+## Protocol v2 execution checkpoint — 2026-12-19 (post-merge synchronization)
+
+- PR #394 (WSP-04 bounded document symlink TOCTOU HTTP regression) merged to main as `4f140c681c18c99710e45a93b53363d0941a8582` after all seven required status contexts passed on exact head `3037605354e21ecbf9d0052e47813de786f1a923`; review ruleset requires zero approvals and there were zero unresolved review threads. This is one bounded test slice, not full #235 acceptance.
+- PR #395 was synchronized with the new main by a non-force-forward merge commit `0dcb4f0f29da5070fc9efd36ae09b3a06803c99b` (parents: prior PR head `bbe2e1433e94810e5df51b289c8fae4d9985096e` and merged main `4f140c681c18c99710e45a93b53363d0941a8582`). Exact-head CI must be re-established after this sync before merge.
+- PR #396 WSP-05 first CI run identified a fixture defect: unsupported action `project.write` and missing `threading` import. Corrected on the same branch in `e7d109d591a5c844935412ddc95d35b1bf283d99`; five exact-head workflows are running. The test remains one SQLite revocation serialization slice; broader race coverage remains open.
+- Current operating rule: no merge based on historical CI. Use exact current PR head, all required contexts, resolved review threads and dependency gates. Continue independent lanes during CI waits.
