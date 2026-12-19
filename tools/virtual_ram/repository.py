@@ -10,6 +10,7 @@ from contextlib import closing
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -58,6 +59,29 @@ class VirtualRAMBackupError(VirtualRAMRepositoryError):
     """Raised when a configuration-only backup is invalid or unsafe."""
 
 
+def _prepare_private_database_file(path: Path) -> None:
+    """Create or secure the repository database before SQLite opens it."""
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    try:
+        descriptor = os.open(str(path), flags, 0o600)
+    except FileExistsError:
+        descriptor = None
+    except OSError as exc:
+        raise VirtualRAMRepositoryError("repository database cannot be created safely") from exc
+    if descriptor is not None:
+        os.close(descriptor)
+    try:
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise VirtualRAMRepositoryError("repository database must be a regular file")
+        if os.name == "posix":
+            os.chmod(path, 0o600, follow_symlinks=False)
+    except OSError as exc:
+        raise VirtualRAMRepositoryError("repository database permissions could not be secured") from exc
+
+
 class VirtualRAMConfigRepository:
     """SQLite-backed configuration repository, isolated from DCP operational stores."""
 
@@ -68,6 +92,7 @@ class VirtualRAMConfigRepository:
         self.history_limit = history_limit
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.database_path = _safe_path(self.database_path, "repository database")
+        _prepare_private_database_file(self.database_path)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
