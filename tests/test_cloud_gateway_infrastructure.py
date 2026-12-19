@@ -120,13 +120,13 @@ class InfrastructureManagerTests(unittest.TestCase):
             self.manager.inspect("missing-resource")
 
     def test_new_infrastructure_rows_have_explicit_platform_owner_scope(self):
-        row = self.create()
+        row, _ = self.create()
         with self.store.db() as conn:
             stored = conn.execute(
                 "SELECT owner_kind FROM infrastructure_resources WHERE id=?",
                 (row["id"],),
             ).fetchone()
-        self.assertEqual(stored["owner_kind"], "platform")
+        self.assertEqual(stored[0], "platform")
         self.assertEqual(len(self.store.events(row["id"])), 1)
 
     def test_legacy_infrastructure_rows_are_quarantined_and_hidden(self):
@@ -193,7 +193,7 @@ class InfrastructureManagerTests(unittest.TestCase):
         self.assertEqual(provider.calls, [])
 
     def test_infrastructure_owner_scope_is_immutable_and_checksum_is_verified(self):
-        row = self.create()
+        row, _ = self.create()
         with self.store.db() as conn:
             with self.assertRaises(sqlite3.IntegrityError):
                 conn.execute(
