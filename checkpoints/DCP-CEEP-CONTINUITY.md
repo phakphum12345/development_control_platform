@@ -478,3 +478,13 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - **Workflow catalog:** PR #526 implements the FLOW-02 server-owned operation catalog on current main; all candidate operations remain DISABLED/UNKNOWN. Its checks are green on the observed head, while the Windows self-hosted acceptance matrix is SKIPPED (not PASS). Review/merge gates must be reconciled against the active repository rules and exact current head before merge.
 - **Next actions:** (1) reconcile each open PR against current main and dependency order; (2) resolve review findings and rerun exact-head checks after any branch update; (3) advance independent ready implementation/security/documentation lanes without waiting idly; (4) keep target-host, production, secrets, Terminal and cloud boundaries unchanged; (5) append a new exact-SHA checkpoint after subsequent merges.
 - This is an append-only evidence checkpoint. No main branch, production service, secret, host, database or cloud resource was modified by this checkpoint.
+
+
+## 2026-12-20 — Post-merge continuity correction
+
+- The prior 2026-12-20 inventory snapshot above is historical, not the current baseline: PR #526 merged as `12cc9c884ff4ce1e470be5a37efda8289e74e9ad`, then PR #528 merged as `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- Current `main` at this checkpoint: `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- PR #526 post-merge checks: 8 successful checks; Windows runner acceptance was SKIPPED, not target-host acceptance.
+- PR #528 merged after 10 successful exact-head checks; Windows runner acceptance was SKIPPED. The Codex advisory review could not complete because the review usage limit was reached; it did not produce code findings. No required approval was imposed by the effective ruleset at the time checked, and no unresolved inline review threads were present.
+- PR #528 is a bounded Work Playlist #288 UI clarity/reload-recovery slice only. Issue #288 remains OPEN; server-side lifecycle, retry/quarantine, adversarial E2E and remaining acceptance evidence are still required.
+- This correction supersedes the earlier statement that PR #526 was merely pending merge. It does not convert any skipped host-acceptance check into PASS.
