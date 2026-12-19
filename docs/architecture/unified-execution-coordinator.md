@@ -2,7 +2,7 @@
 
 **Repository:** `phakphum12345/development_control_platform`  
 **Document status:** PROPOSED — architecture and delivery plan; not an authorization to enable execution  
-**Operating protocol:** DCP-CEEP v1.0 (Adopted)  
+**Operating protocol:** DCP-CEEP v2.0 (Active from 2026-12-19); v1.0 retained as historical record  
 **Related interaction protocol:** DCP Runner Collaboration & Execution Protocol (RCEP)  
 **Baseline reviewed:** `main` at `249560f1b8a63c1c7f50609149898453afe43eb5`  
 **Last reviewed:** 2026-12-02
@@ -49,7 +49,7 @@ The Coordinator is a logical capability within the existing DCP control plane. I
 | Workspace safety | `WorkspaceManager` and platform isolation adapters | Per-job workspace ownership, quota, cleanup and verified isolation boundary |
 | Artifacts | Gateway Artifact Store and Artifact Center | Bounded upload, ownership, provenance and digest verification |
 | User interaction | Runner Management, Job/Project Dashboard | Manual selection, Automatic selection, status, approval and evidence |
-| Operating governance | DCP-CEEP v1.0 and RCEP | Work sequencing, authority, audit, evidence and merge gates |
+| Operating governance | DCP-CEEP v2.0 and RCEP | Work sequencing, authority, audit, evidence and merge gates |
 
 Do not create a second JobStore, Runner Registry, scheduler, token store, policy engine, artifact store or cloud provisioning manager.
 
