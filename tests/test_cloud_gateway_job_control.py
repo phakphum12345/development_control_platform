@@ -987,6 +987,8 @@ class JobStoreTests(unittest.TestCase):
             "tenant_id": owner.tenant_id,
             "action": "jobs.submit",
             "request_role": "member",
+            "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "submission_intent_expires_at": 1893457800,
         }
         pending, created = self.store.create(
             self.payload, "tenant-auth-pending-01", owner=owner,
@@ -1066,6 +1068,8 @@ class JobStoreTests(unittest.TestCase):
             "installation_id": 12345,
             "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
             "reservation_expires_at": 1893456000,
+            "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "submission_intent_expires_at": 1893457800,
         }
         self.store.record_authorization_reservation(pending["id"], owner, detail)
         changed = {**detail, "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd"}
@@ -1075,6 +1079,10 @@ class JobStoreTests(unittest.TestCase):
         malformed, _ = self.store.create(
             self.payload, "tenant-auth-journal-guard-02", owner=owner,
             initial_state="authorization_pending",
+            event_detail={
+                "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "submission_intent_expires_at": 1893457800,
+            },
         )
         with self.store.db() as db:
             db.execute(
@@ -1093,7 +1101,11 @@ class JobStoreTests(unittest.TestCase):
         pending, _ = self.store.create(
             self.payload, "pending-recovery-accepted-01", owner=owner,
             initial_state="authorization_pending",
-            event_detail={"tenant_id": owner.tenant_id, "action": "jobs.submit"},
+            event_detail={
+                "tenant_id": owner.tenant_id, "action": "jobs.submit",
+                "submission_intent_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "submission_intent_expires_at": 1893457800,
+            },
         )
         accepted_detail = {
             "actor_principal_id": owner.principal_id,
