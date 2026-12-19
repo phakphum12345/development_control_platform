@@ -82,6 +82,15 @@ class WorkflowGraphSchemaTests(unittest.TestCase):
         Draft202012Validator(SCHEMA).validate(valid_graph())
         self.assertEqual(validate_workflow_graph(valid_graph()), valid_graph())
 
+    def test_accepts_integral_floats_as_json_schema_integers(self):
+        graph = valid_graph()
+        graph["schema_version"] = 1.0
+        graph["limits"]["max_parallel_steps"] = 2.0
+        graph["nodes"][0]["timeout_seconds"] = 60.0
+        graph["retry_policy"]["max_attempts"] = 2.0
+        Draft202012Validator(SCHEMA).validate(graph)
+        self.assertEqual(validate_workflow_graph(graph), graph)
+
     def test_digest_is_stable_for_equivalent_object_key_order(self):
         graph = valid_graph()
         reversed_graph = dict(reversed(list(graph.items())))
@@ -130,6 +139,12 @@ class WorkflowGraphSchemaTests(unittest.TestCase):
         })
         with self.assertRaisesRegex(WorkflowGraphValidationError, "not reachable"):
             validate_workflow_graph(disconnected)
+
+    def test_rejects_required_inputs_without_an_artifact_source(self):
+        graph = valid_graph()
+        graph["artifact_edges"] = []
+        with self.assertRaisesRegex(WorkflowGraphValidationError, "required input"):
+            validate_workflow_graph(graph)
 
     def test_rejects_non_root_entrypoints(self):
         graph = valid_graph()
