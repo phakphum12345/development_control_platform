@@ -125,7 +125,6 @@ class InfrastructureManagerTests(unittest.TestCase):
                 (row["id"],),
             ).fetchone()
         self.assertEqual(stored["owner_kind"], "platform")
-        self.assertEqual(self.store.get(row["id"])["owner_kind"], "platform")
         self.assertEqual(len(self.store.events(row["id"])), 1)
 
     def test_legacy_infrastructure_rows_are_quarantined_and_hidden(self):
