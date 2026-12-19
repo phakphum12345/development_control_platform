@@ -315,10 +315,12 @@ The live open-Issue audit found four broad acceptance workstreams without regist
 | #249 APPCTRL | #485 | Application import, validation, configuration, version history and revoke | #483/#484; #241; immutable source provenance and idempotent lifecycle tests |
 | #249 APPCTRL | #486 | Preview/test evidence and publish-eligibility gates | #483–#485; #239–#241; #243/#244; exact source/job/artifact provenance and fail-closed publish eligibility |
 | #249 APPCTRL | #487 | Dashboard application journeys and end-to-end acceptance | #483–#486; #242/#252; authorization, account-switch, denied and recovery E2E evidence |
-| #250 ARPS | #488 | Reconcile #205–#209 and define versioned reasoning task contract | #231/#232/#234; bounded task schema and candidate disposition |
-| #250 ARPS | #489 | Evidence-bound diagnosis and strategy proposal evaluation | #488; #231/#232/#234/#241; provenance, uncertainty, alternatives and adversarial tests |
-| #250 ARPS | #490 | Bounded experiment planning, budgets and deterministic anti-loop controls | #488/#489; #239/#240/#241; #444/#445; bounded retry, cancellation and no-side-effect planning tests |
-| #250 ARPS | #491 | Scoped approval, authorized apply adapter and workflow acceptance | #488–#490; #232–#236/#239/#241; approval-bound exact proposal and audited Gateway/Runner execution tests |
+| #250 ARPS | #488 | Reconcile merged PRs #205–#209 and refresh the current-main ARPS source map | PR #205–#209 merged; current source/test inventory and exact-head CI/review evidence |
+| #250 ARPS | #489 | CLOSED — covered by merged #207 diagnosis/proposal and #208 evidence-based evaluation | Exact original heads: 5/5 required workflows SUCCESS; approved independent review; 0 unresolved threads |
+| #250 ARPS | #490 | CLOSED — covered by merged #209 bounded experiment and anti-loop validation | Exact original head: 5/5 required workflows SUCCESS; approved independent review; 0 unresolved threads |
+| #250 ARPS | #491 | ARPS-06 scoped approval and authorized apply adapter | #503; #232–#236/#239/#241/#244; proposal-digest-bound authorization through existing Gateway/Runner |
+| #250 ARPS | #503 | ARPS-05 authoritative research provenance and independent criticism | #488 and merged #206–#209; #232/#234/#244; claim/source provenance, freshness/conflict handling, critic independence and preserved dissent |
+| #250 ARPS | #504 | ARPS-07 AI-01 integration and end-to-end goal-preservation acceptance | #503/#491; #232–#236/#239/#241/#244/#444/#445; exact task/proposal/source digests, existing Gateway/Runner execution and seeded dead-end E2E |
 | #252 UXQA | #492 | Supported browser/OS/device matrix and acceptance strategy | #231/#241/#242/#251; versioned support matrix and evidence policy |
 | #252 UXQA | #493 | Deterministic Playwright critical journeys and recovery-state evidence | #492; #232/#234/#241/#242/#251; exact-SHA positive/negative journey artifacts |
 | #252 UXQA | #494 | Keyboard, screen-reader semantics, focus and accessibility acceptance | #492; #242 and owning feature routes; automated plus documented manual accessibility evidence |
@@ -337,3 +339,8 @@ The live open-Issue audit found four broad acceptance workstreams without regist
 - #496–#499 reuse #241 project/toolchain detection and #244 dependency/SBOM controls. Static analysis remains read-only; dynamic checks require existing #239/#240/#241 isolation and authority.
 - #260 remains Phase A GO/DEFER only. No Phase B implementation child is created before an explicit GO decision.
 - This register is planning traceability, not implementation or acceptance evidence. Every child requires exact-head tests, independent review where applicable, required CI and post-merge verification. Production changes, secret provisioning, cloud spend/deployment, Terminal execution and host mutation remain separately gated.
+
+
+### ARPS current-main reconciliation correction — 2026-12-19
+
+PRs #205–#209 are already merged and their exact original heads passed the relevant CI/review gates. Therefore #489 and #490 are closed as complete/covered by #207–#209; they must not be reimplemented. #488 is narrowed to current-main source-map reconciliation. Residual ARPS work is sequenced as #503 research provenance/independent criticism, #491 scoped approval/apply adapter and #504 AI-01 E2E integration. This sequence preserves existing Job Control/Runner/Gateway authorities and adds no parallel scheduler or executor.
