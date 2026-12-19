@@ -102,7 +102,8 @@ _SUBMISSION_INTENTS_SQL = """CREATE TABLE tenant_repository_submission_intents (
     UNIQUE(job_id),
     CHECK((state='open' AND finished_at IS NULL AND accepted_reservation_id IS NULL)
        OR (state='accepted' AND finished_at IS NOT NULL AND accepted_reservation_id IS NOT NULL)
-       OR (state='expired' AND finished_at IS NOT NULL AND accepted_reservation_id IS NULL))
+       OR (state='expired' AND finished_at IS NOT NULL AND accepted_reservation_id IS NULL)),
+    CHECK(job_reconciled_at IS NULL OR state IN ('accepted','expired'))
 )"""
 
 _RESERVATIONS_V3_SQL = _RESERVATIONS_V2_SQL[:-1] + (
