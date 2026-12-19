@@ -2901,6 +2901,10 @@ def make_handler(
                                 initial_state="authorization_pending",
                                 event_detail=submission_detail,
                             )
+                            if not created:
+                                jobs.record_authorization_reservation(
+                                    row["id"], tenant_owner, submission_detail
+                                )
                         except JobConflict as exc:
                             try:
                                 finish_reservation(False)
