@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function harness(seedStorage = []) {
+function harness(seedStorage = [], durableTasks = []) {
   const ids = [
     "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
     "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
@@ -65,7 +65,7 @@ function harness(seedStorage = []) {
       return { ok: true, status: 200, json: async () => ({ authenticated: true, csrfToken: "c".repeat(64) }) };
     }
     if (url === "/api/automation/tasks" && (!options.method || options.method === "GET")) {
-      return { ok: true, status: 200, json: async () => ({ execution_enabled: false, tasks: [] }) };
+      return { ok: true, status: 200, json: async () => ({ execution_enabled: false, tasks: durableTasks }) };
     }
     if (url === "/api/automation/tasks/plan" && options.method === "POST") {
       calls.push({ url, options, payload: JSON.parse(options.body) });
