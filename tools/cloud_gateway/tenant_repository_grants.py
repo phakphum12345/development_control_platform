@@ -859,6 +859,43 @@ class TenantRepositoryGrantStore:
                         "reservation lacks verified actor provenance; explicit migration is required"
                     )
 
+                submission_intent = None
+                if row["submission_intent_id"] is not None:
+                    submission_intent = db.execute(
+                        "SELECT * FROM tenant_repository_submission_intents WHERE intent_id=?",
+                        (row["submission_intent_id"],),
+                    ).fetchone()
+                    if submission_intent is None:
+                        raise TenantRepositoryGrantError(
+                            "reservation submission intent is unavailable"
+                        )
+                    if submission_intent["state"] == "expired":
+                        self._audit(
+                            db,
+                            principal_id=str(principal_id),
+                            issuer=str(issuer),
+                            audience=str(audience),
+                            tenant_id=str(row["tenant_id"]),
+                            resource_id=str(row["repository_id"]),
+                            action="jobs.submit.reservation_finish",
+                            decision="deny",
+                            reason_code="reservation.intent_expired",
+                            route_template="/api/jobs",
+                            http_method="POST",
+                            capability=str(row["action"]),
+                            occurred_at=now,
+                            owner_verified=False,
+                            http_status=409,
+                        )
+                        db.execute(
+                            """UPDATE tenant_repository_grant_reservations
+                               SET status='released',finished_at=?
+                               WHERE reservation_id=? AND status='reserved'""",
+                            (now, reservation_id),
+                        )
+                        db.commit()
+                        raise TenantRepositoryGrantDenied("submission intent expired")
+
                 if row["status"] != "reserved" or row["expires_at"] <= now:
                     self._audit(
                         db,
@@ -976,6 +1013,13 @@ class TenantRepositoryGrantStore:
                        SET status=?, finished_at=? WHERE reservation_id=? AND status='reserved'""",
                     (status, now, reservation_id),
                 )
+                if completed and submission_intent is not None:
+                    db.execute(
+                        """UPDATE tenant_repository_submission_intents
+                           SET state='accepted',finished_at=COALESCE(finished_at,?)
+                           WHERE intent_id=? AND state='open'""",
+                        (now, submission_intent["intent_id"]),
+                    )
                 updated = db.execute(
                     "SELECT * FROM tenant_repository_grant_reservations WHERE reservation_id=?",
                     (reservation_id,),
