@@ -169,8 +169,8 @@ The rows above describe the recorded 2026-12-05 source baseline. Later implement
 
 ## Current-main execution update — 2026-12-19
 
-**Verified baseline:** `main@208b49f497c58fc782e4053c0c0963889167ad36`  
-**Tree:** `d7a667f5ac1ec9987a39130832215fff10d559ba`
+**Verified baseline:** `main@75aec2c5aac9fe5aff898896c0d1ee04816e586b`  
+**Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
 
 The detailed source line numbers above remain a historical 2026-12-05 inventory. They must not be used as current line references without reinspection. The following status is based on the current-main tree and the exact test files present at this SHA.
 
@@ -179,16 +179,17 @@ The detailed source line numbers above remain a historical 2026-12-05 inventory.
 - **PR #376 — tenant artifact download boundary.** `tests/test_cloud_gateway_tenant_artifact_download.py` covers own-tenant download and audited parent ownership, forged selector denial for foreign artifact GET, foreign HEAD/Range denial before blob open, correct authorized Range bytes, and audit-store outage before blob open. This is a bounded artifact-download slice, not upload/preview/SSE acceptance.
 - **PR #377 — OIDC selector substitution on job collection/logs.** `tests/test_cloud_gateway_tenant_selector_substitution.py` contains collection selector substitution and foreign-job logs denial with the then-current fixture. This did not complete detail/events selector coverage; a follow-up is tracked in open PR #380.
 - **PR #378 — tenant Runner fail-closed authority.** `tests/test_cloud_gateway_job_control.py` now includes `test_runner_claim_is_platform_only_without_tenant_execution_grant`, `test_tenant_job_lease_mutations_fail_closed_without_execution_grant`, `test_tenant_job_ownership_scopes_get_list_count_and_idempotency`, `test_tenant_child_events_logs_and_orphans_fail_closed`, and `test_tenant_scoped_search_pagination_and_cancel`. `tests/test_runner_agent_gateway_e2e.py` includes `test_tenant_job_requires_execution_grant_before_runner_claim_or_writes`. The behavior is deliberately fail-closed: tenant-owned jobs remain queued without a separate execution grant; positive tenant Runner execution is not implemented by this merge.
+- **PR #379 — WSP-05 lease and terminal-state races.** `tests/test_cloud_gateway_job_concurrency.py` covers `test_inflight_artifact_upload_cannot_publish_after_lease_reclaim` and `test_cancel_vs_success_race_has_one_terminal_authority`. The former proves stale fenced upload cannot publish after lease reclaim; the latter proves only one terminal authority wins. This is a bounded race slice, not the full #236 matrix.
 - **PR #381 — single-database SQLite backup/restore.** `tests/test_dcp_store_backup.py` now covers verified backup and restore rehearsal, WAL capture, refusal to overwrite existing backup/manifest, incomplete WAL/rollback-journal and symlink rejection, private backup permissions, interrupted/corrupt backup cleanup, failed rehearsal cleanup, verified restore to a new location, destination overwrite refusal, manifest digest mismatch, interrupted restore cleanup, CLI restore and no-overwrite publication race. The SHA-256 manifest is an integrity check, not a digital signature.
 
 ### Open candidates — not current-main acceptance
 
 The following are recorded as implementation candidates, not merged route acceptance:
 
-- **PR #379** (`23869584f9831945f82a7bc655ec2db4c52a0eea`) — deterministic in-flight artifact publication/lease-reassignment and cancel-vs-finish race tests.
-- **PR #374** (`8de10707d0225c2b5be374ebb6e204f9dc1017ed`) — bounded Worker Phase 1 dry-run task lifecycle and recovery; it still has an Issue #327-specific independent security-review requirement.
-- **PR #380** (`9322f8ecf79e19570e2869b7431c7fbe53817d14`) — extends foreign-job selector-substitution coverage to detail/logs/events using the actual foreign resource owner's forged tenant/principal selectors.
-- **PR #382** (`d4a0073463e2218fcc562ca4cdb3d53b0f409e96`) — revalidates durable OIDC session and canonical principal/tenant/membership/role binding immediately before artifact blob open; this defines a revocation boundary, and remains unmerged.
+- **PR #374** (`294896b4209540af7e6a5f53c5555825cd45f6fb`) — bounded Worker Phase 1 dry-run task lifecycle and recovery; it still has an Issue #327-specific independent security-review requirement.
+- **PR #380** (`bc4ad37eadb27827817cd5b1e8d7fc585fac75cb`) — extends foreign-job selector-substitution coverage to detail/logs/events and preview list/status/content using the actual foreign resource owner's forged tenant/principal selectors.
+- **PR #382** (`4abd1abe9ce0ed873369800c818747d3e8d84d74`) — revalidates durable OIDC session and canonical principal/tenant/membership/role binding immediately before artifact blob open; this defines a revocation boundary, and remains unmerged.
+- **PR #384** (`c5c90038e00991d3200d65516d0f080422db4bb0`) — adds barrier-based JobStore tests for simultaneous same-key submissions across tenants and same-tenant duplicate replay; exact-head CI pending.
 
 These candidates must not be cited as current-main behavior until their exact-head CI, applicable review requirements, merge and post-merge checks are verified.
 
