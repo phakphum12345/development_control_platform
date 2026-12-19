@@ -2992,6 +2992,72 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     self.edge_sessions.fail_on_second_read = False
                     self.edge_sessions.active = True
 
+    def test_oidc_job_collection_and_detail_reads_revalidate_tenant_role(self):
+        cases = ("collection", "detail")
+        for case in cases:
+            with self.subTest(route=case):
+                self.tenant_role = "tenant_admin"
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_session = self.edge_sessions.get_session
+                original_get_for_owner = self.jobs.get_for_owner
+                original_list_for_owner = self.jobs.list_for_owner
+                reads = []
+
+                if case == "collection":
+                    def get_session_then_downgrade(*args):
+                        current = original_get_session(*args)
+                        if self.edge_sessions.get_calls == 1:
+                            # Identity was verified as tenant_admin; change the
+                            # canonical membership before collection enumeration.
+                            self.tenant_role = "member"
+                        return current
+
+                    self.edge_sessions.get_session = get_session_then_downgrade
+                    self.jobs.list_for_owner = (
+                        lambda *args: reads.append(args) or original_list_for_owner(*args)
+                    )
+                    path = "/api/jobs"
+                    route_template = "/api/jobs"
+                else:
+                    def lookup_then_downgrade(job_id, owner):
+                        row = original_get_for_owner(job_id, owner)
+                        self.tenant_role = "member"
+                        return row
+
+                    self.jobs.get_for_owner = lookup_then_downgrade
+                    path = "/api/jobs/" + self.owned_job["id"]
+                    route_template = "/api/jobs/{job_id}"
+
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.edge_sessions.get_session = original_get_session
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.jobs.list_for_owner = original_list_for_owner
+                    self.tenant_role = "tenant_admin"
+
     def test_oidc_child_reads_reject_membership_role_change_after_parent_lookup(self):
         runtime_id = "66666666-6666-4666-8666-666666666666"
         with self.jobs.db() as db:
