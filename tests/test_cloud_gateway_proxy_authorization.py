@@ -2432,6 +2432,256 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             for event in preview_events[3:]
         ))
 
+    def test_oidc_preview_stop_is_tenant_scoped_and_audited_before_side_effect(self):
+        runtime_id = "77777777-7777-4777-8777-777777777777"
+        self_outer = self
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+                self.audit_before_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                events = self_outer.service.authorization_audit_store.events
+                latest = events[-1] if events else None
+                self.audit_before_calls.append(bool(
+                    latest
+                    and latest["action"] == "previews.stop"
+                    and latest["decision"] == "allow"
+                    and latest["details"]["resource_owner_verified"] is True
+                ))
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {
+                    "runtime_id": requested_runtime_id,
+                    "job_id": job_id,
+                    "state": "stopped",
+                }
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+
+        owned_path = (
+            "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        )
+        request = Request(
+            self.base + owned_path,
+            method="DELETE",
+            headers=self.headers("DELETE", owned_path, "member", include_csrf=True),
+        )
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read())
+            self.assertEqual(response.status, 200)
+            self.assertEqual(payload["state"], "stopped")
+            self.assertEqual(payload["job_id"], self.owned_job["id"])
+
+        foreign_path = (
+            "/api/jobs/" + self.foreign_job["id"] + "/previews/" + runtime_id
+        )
+        request = Request(
+            self.base + foreign_path,
+            method="DELETE",
+            headers=self.headers("DELETE", foreign_path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+            self.assertEqual(
+                json.loads(caught.exception.read())["error"], "preview not found"
+            )
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.stop_calls, [(runtime_id, self.owned_job["id"])])
+        self.assertEqual(fake.audit_before_calls, [True])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.stop"
+        ]
+        self.assertEqual(
+            [event["decision"] for event in preview_events],
+            ["allow", "deny"],
+        )
+        self.assertEqual(
+            preview_events[0]["details"]["capability"], "previews.stop"
+        )
+        self.assertTrue(
+            preview_events[0]["details"]["resource_owner_verified"]
+        )
+        self.assertFalse(
+            preview_events[1]["details"]["resource_owner_verified"]
+        )
+        self.assertEqual(
+            preview_events[1]["details"]["http_status"], 404
+        )
+
+    def test_oidc_preview_stop_fails_closed_when_session_revalidation_is_unavailable(self):
+        runtime_id = "88888888-8888-4888-8888-888888888888"
+        self.edge_sessions.fail_on_second_read = True
+        self_outer = self
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.stop_calls, [])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.stop"
+        ]
+        self.assertEqual(len(preview_events), 1)
+        self.assertEqual(preview_events[0]["decision"], "deny")
+        self.assertEqual(
+            preview_events[0]["reason_code"],
+            "authorization.session_store_unavailable",
+        )
+        self.assertEqual(preview_events[0]["details"]["http_status"], 503)
+        self.assertFalse(
+            preview_events[0]["details"]["resource_owner_verified"]
+        )
+
+    def test_oidc_preview_stop_denies_when_membership_is_revoked_after_ingress(self):
+        runtime_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        original_get_session = self.edge_sessions.get_session
+        reads = {"count": 0}
+
+        def revoke_after_ingress(session_id, issuer, audience, subject, now):
+            reads["count"] += 1
+            if reads["count"] == 1:
+                return original_get_session(session_id, issuer, audience, subject, now)
+            return None
+
+        self.edge_sessions.get_session = revoke_after_ingress
+        self_outer = self
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(reads["count"], 2)
+        self.assertEqual(fake.stop_calls, [])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.stop"
+        ]
+        self.assertEqual(len(preview_events), 1)
+        self.assertEqual(preview_events[0]["decision"], "deny")
+        self.assertEqual(
+            preview_events[0]["reason_code"],
+            "session.revoked_or_membership_changed",
+        )
+        self.assertEqual(preview_events[0]["details"]["http_status"], 401)
+        self.assertFalse(
+            preview_events[0]["details"]["resource_owner_verified"]
+        )
+
+    def test_oidc_preview_stop_denies_members_without_stop_capability(self):
+        runtime_id = "99999999-9999-4999-8999-999999999999"
+        self.tenant_role = "member"
+        self_outer = self
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 404)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.stop_calls, [])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.stop"
+        ]
+        self.assertEqual(len(preview_events), 1)
+        self.assertEqual(preview_events[0]["decision"], "deny")
+        self.assertEqual(
+            preview_events[0]["reason_code"],
+            "resource.not_found_or_denied",
+        )
+
+    def test_oidc_preview_stop_fails_closed_when_authorization_audit_is_unavailable(self):
+        runtime_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        self.service.authorization_audit_store = None
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 503)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(fake.stop_calls, [])
+
     def test_oidc_job_reads_emit_audit_before_returning_data(self):
         cases = [
             ("/api/jobs", "GET", "job_collection"),
