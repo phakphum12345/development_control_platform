@@ -6,7 +6,7 @@
 
 ## 1. Migration objective
 
-v2.0 generalizes the repository-focused continuity protocol into a task-profiled protocol for multiple work domains. It preserves v1.0's evidence discipline, exact-revision checks, checkpointing, non-destructive behavior, detailed reporting, and explicit merge approval.
+v2.0 generalizes the repository-focused continuity protocol into a task-profiled protocol for multiple work domains. It preserves v1.0's evidence discipline, exact-revision checks, checkpointing, non-destructive behavior, detailed reporting, and the existing standing authorization for routine PR merges, subject to every actual repository policy, branch-protection, exact-head CI, dependency, review-thread and safety gate.
 
 This guide records the completed migration decision on 2026-12-19. It does not silently change the status of PRs or bypass any existing safety gate.
 
