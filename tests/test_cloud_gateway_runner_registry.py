@@ -198,6 +198,12 @@ class RunnerRegistryTests(unittest.TestCase):
         self.assertGreater(stale["preflight_age_seconds"], stale["preflight_max_age_seconds"])
         self.assertEqual(stale["connection_state"], "disconnected")
 
+        connected = self.registry.register(
+            "runner-preflight-fresh", "linux", ["flutter", "web"], online=True
+        )
+        self.assertEqual(connected["connection_state"], "connected")
+        self.assertEqual(connected["preflight_evidence_state"], "stale")
+
     def test_preflight_freshness_is_unknown_for_missing_malformed_or_future_receipt(self):
         self.registry.register("runner-preflight-unknown", "linux", ["flutter", "web"], online=False)
         missing = self.registry.get("runner-preflight-unknown")
