@@ -232,6 +232,10 @@ class RunnerPreflightHTTPTests(unittest.TestCase):
   self.assertNotIn("/home/private-user",json.dumps(runner))
   self.assertEqual(runner["state"],"offline")
   self.assertEqual(runner["connection_state"],"disconnected")
+  self.assertEqual(runner["preflight_evidence_state"],"fresh")
+  self.assertGreaterEqual(runner["preflight_age_seconds"],0)
+  self.assertEqual(runner["preflight_max_age_seconds"],86400)
+  self.assertIn("status_observed_at",runner)
   self.assertNotIn("authorization",runner)
  def test_preflight_rejects_execution_enabled_claim(self):
   self.request(
