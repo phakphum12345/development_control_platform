@@ -37,6 +37,19 @@ class ProjectIntelligenceResultContractTests(unittest.TestCase):
         self.assertTrue(result["runner_profile"]["approval_required_for_execution"])
         self.assertIn("PASS means bounded inventory completed, not that the project builds or tests pass.", result["notes"])
 
+    def test_accepts_manifest_paths_longer_than_the_previous_artificial_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "index.html").write_text("<main>hello</main>", encoding="utf-8")
+            result = discover_project(root)
+        result["inventory"]["manifests"] = [{
+            "path": "nested/" + ("segment/" * 270) + "package.json",
+            "kind": "node",
+        }]
+        self.assertGreater(len(result["inventory"]["manifests"][0]["path"]), 2048)
+        errors = list(Draft202012Validator(SCHEMA).iter_errors(result))
+        self.assertEqual(errors, [], [error.message for error in errors])
+
     def test_closed_contract_rejects_undeclared_compatibility_authority_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
