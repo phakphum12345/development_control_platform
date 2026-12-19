@@ -227,6 +227,26 @@ class WorkflowGraphSchemaTests(unittest.TestCase):
         with self.assertRaises(WorkflowGraphValidationError):
             validate_workflow_graph(invalid)
 
+        oversized = valid_graph()
+        oversized["unknown"] = "x" * (1024 * 1024 + 1)
+        with self.assertRaisesRegex(WorkflowGraphValidationError, "maximum JSON size"):
+            validate_workflow_graph(oversized)
+
+        too_deep = valid_graph()
+        nested = {"leaf": True}
+        for _ in range(14):
+            nested = {"child": nested}
+        too_deep["unknown"] = nested
+        with self.assertRaisesRegex(WorkflowGraphValidationError, "maximum JSON depth"):
+            validate_workflow_graph(too_deep)
+
+        cyclic = valid_graph()
+        cycle = []
+        cycle.append(cycle)
+        cyclic["unknown"] = cycle
+        with self.assertRaisesRegex(WorkflowGraphValidationError, "cyclic container"):
+            validate_workflow_graph(cyclic)
+
 
 if __name__ == "__main__":
     unittest.main()
