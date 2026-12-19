@@ -976,19 +976,35 @@ class JobStoreTests(unittest.TestCase):
             pending["id"],
         )
         # A different verified member may complete the tenant-scoped replay.
-        # The accepted audit event must record that member, not the creator.
+        # Record that reservation before completion so recovery can distinguish
+        # all pending attempts; duplicate delivery is idempotent.
         accepted_detail = {
             "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+            "issuer": "https://identity.example.test/",
+            "audience": "dcp-dashboard",
             "tenant_id": owner.tenant_id,
             "action": "jobs.submit",
             "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "grant_version": 2,
+            "repository_id": 67890,
+            "installation_id": 12345,
             "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+            "reservation_expires_at": 1893456000,
         }
+        recorded = self.store.record_authorization_reservation(
+            pending["id"], owner, accepted_detail
+        )
+        self.assertEqual(recorded["state"], "authorization_pending")
+        self.store.record_authorization_reservation(
+            pending["id"], owner, accepted_detail
+        )
         accepted = self.store.activate_authorized_for_owner(
             pending["id"], owner, event_detail=accepted_detail
         )
         self.assertEqual(accepted["state"], "queued")
         events = self.store.events(pending["id"])
+        self.assertEqual(events[-2]["event"], "authorization_reservation")
+        self.assertEqual(events[-2]["detail"], accepted_detail)
         self.assertEqual(events[-1]["event"], "authorization_accepted")
         self.assertEqual(events[-1]["detail"], accepted_detail)
         # Activation is idempotent for a replay of an already accepted job;
@@ -1002,7 +1018,7 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(events[-1]["detail"], accepted_detail)
         self.assertEqual(
             [event["event"] for event in events],
-            ["authorization_pending", "authorization_accepted"],
+            ["authorization_pending", "authorization_reservation", "authorization_accepted"],
         )
 
 if __name__ == "__main__":
