@@ -90,7 +90,7 @@ def _validate_ports(value: Any, *, path: str, errors: list[str]) -> dict[str, st
             maximum=64, errors=errors,
         )
         port_type = port.get("type")
-        if port_type not in _PORT_TYPES:
+        if not isinstance(port_type, str) or port_type not in _PORT_TYPES:
             errors.append(f"{item_path}.type is unsupported")
         if not isinstance(port.get("required"), bool):
             errors.append(f"{item_path}.required must be a boolean")
@@ -165,7 +165,7 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
                 and retry["base_delay_seconds"] > retry["max_delay_seconds"]):
             errors.append("$.retry_policy.base_delay_seconds cannot exceed max_delay_seconds")
 
-    if graph.get("cancellation_policy") not in {
+    if not isinstance(graph.get("cancellation_policy"), str) or graph["cancellation_policy"] not in {
         "stop_unstarted", "request_inflight_then_stop"
     }:
         errors.append("$.cancellation_policy is unsupported")
@@ -205,7 +205,7 @@ def validate_workflow_graph(graph: Any) -> dict[str, Any]:
             node.get("operation_id"), path=f"{path}.operation_id",
             pattern=_OPERATION_RE, maximum=128, minimum=3, errors=errors,
         )
-        if node.get("runtime") not in {"local", "github"}:
+        if not isinstance(node.get("runtime"), str) or node["runtime"] not in {"local", "github"}:
             errors.append(f"{path}.runtime must be local or github")
         deps = node.get("depends_on")
         if not isinstance(deps, list) or len(deps) > 50:
