@@ -6,7 +6,7 @@ import json
 import tempfile
 import unittest
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
@@ -1012,6 +1012,113 @@ class JobStoreTests(unittest.TestCase):
             self.store.cancel_for_owner(foreign["id"], owner_a)
         self.assertEqual(self.store.count_for_owner(owner_a, state="cancelled"), 1)
         self.assertEqual(self.store.get_for_owner(foreign["id"], owner_b)["id"], foreign["id"])
+
+    def test_tenant_job_waits_for_authorization_before_activation(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        creator_detail = {
+            "actor_principal_id": owner.principal_id,
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "request_role": "member",
+        }
+        pending, created = self.store.create(
+            self.payload, "tenant-auth-pending-01", owner=owner,
+            initial_state="authorization_pending", event_detail=creator_detail,
+        )
+        self.assertTrue(created)
+        self.assertEqual(pending["state"], "authorization_pending")
+        self.assertIsNone(self.store.claim("worker-pending-authorization-01"))
+        self.assertEqual(
+            self.store.list_for_owner(owner, state="authorization_pending")[0]["id"],
+            pending["id"],
+        )
+        # A different verified member may complete the tenant-scoped replay.
+        # Record that reservation before completion so recovery can distinguish
+        # all pending attempts; duplicate delivery is idempotent.
+        accepted_detail = {
+            "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+            "issuer": "https://identity.example.test/",
+            "audience": "dcp-dashboard",
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "grant_version": 2,
+            "repository_id": 67890,
+            "installation_id": 12345,
+            "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+            "reservation_expires_at": 1893456000,
+        }
+        recorded = self.store.record_authorization_reservation(
+            pending["id"], owner, accepted_detail
+        )
+        self.assertEqual(recorded["state"], "authorization_pending")
+        self.store.record_authorization_reservation(
+            pending["id"], owner, accepted_detail
+        )
+        accepted = self.store.activate_authorized_for_owner(
+            pending["id"], owner, event_detail=accepted_detail
+        )
+        self.assertEqual(accepted["state"], "queued")
+        events = self.store.events(pending["id"])
+        self.assertEqual(events[-2]["event"], "authorization_reservation")
+        self.assertEqual(events[-2]["detail"], accepted_detail)
+        self.assertEqual(events[-1]["event"], "authorization_accepted")
+        self.assertEqual(events[-1]["detail"], accepted_detail)
+        # Activation is idempotent for a replay of an already accepted job;
+        # another replay cannot overwrite the actual accepting actor.
+        replayed = self.store.activate_authorized_for_owner(
+            pending["id"], owner,
+            event_detail={"actor_principal_id": "ffffffff-ffff-4fff-8fff-ffffffffffff"},
+        )
+        self.assertEqual(replayed["state"], "queued")
+        events = self.store.events(pending["id"])
+        self.assertEqual(events[-1]["detail"], accepted_detail)
+        self.assertEqual(
+            [event["event"] for event in events],
+            ["authorization_pending", "authorization_reservation", "authorization_accepted"],
+        )
+
+    def test_authorization_reservation_journal_rejects_malformed_or_conflicting_provenance(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, _ = self.store.create(
+            self.payload, "tenant-auth-journal-guard-01", owner=owner,
+            initial_state="authorization_pending",
+        )
+        detail = {
+            "actor_principal_id": owner.principal_id,
+            "issuer": "https://identity.example.test/",
+            "audience": "dcp-dashboard",
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "grant_version": 1,
+            "repository_id": 67890,
+            "installation_id": 12345,
+            "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+            "reservation_expires_at": 1893456000,
+        }
+        self.store.record_authorization_reservation(pending["id"], owner, detail)
+        changed = {**detail, "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd"}
+        with self.assertRaises(JobConflict):
+            self.store.record_authorization_reservation(pending["id"], owner, changed)
+
+        malformed, _ = self.store.create(
+            self.payload, "tenant-auth-journal-guard-02", owner=owner,
+            initial_state="authorization_pending",
+        )
+        with self.store.db() as db:
+            db.execute(
+                "INSERT INTO job_events(job_id,event,detail,created_at) VALUES(?,?,?,?)",
+                (malformed["id"], "authorization_reservation", "[]", datetime.now(timezone.utc).isoformat()),
+            )
+        with self.assertRaises(JobConflict):
+            self.store.record_authorization_reservation(malformed["id"], owner, detail)
 
 if __name__ == "__main__":
     unittest.main()

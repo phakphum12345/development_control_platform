@@ -2875,26 +2875,36 @@ def make_handler(
                                 reservation_id=reservation["reservation_id"],
                                 now=int(time.time()),
                                 completed=completed,
+                                verified_issuer=identity["issuer"],
+                                verified_subject=identity["subject"],
                             )
 
+                        submission_detail = {
+                            "actor_principal_id": identity["principal_id"],
+                            "issuer": identity["issuer"],
+                            "audience": identity["audience"],
+                            "tenant_id": identity["tenant_id"],
+                            "action": "jobs.submit",
+                            "correlation_id": str(uuid.uuid4()),
+                            "grant_id": reservation["grant_id"],
+                            "grant_version": reservation["grant_version"],
+                            "repository_id": reservation["repository_id"],
+                            "installation_id": reservation["installation_id"],
+                            "reservation_id": reservation["reservation_id"],
+                            "reservation_expires_at": reservation["expires_at"],
+                        }
                         try:
                             row, created = jobs.create(
                                 payload,
                                 self.headers.get("Idempotency-Key", ""),
                                 owner=tenant_owner,
-                                event_detail={
-                                    "actor_principal_id": identity["principal_id"],
-                                    "issuer": identity["issuer"],
-                                    "audience": identity["audience"],
-                                    "tenant_id": identity["tenant_id"],
-                                    "action": "jobs.submit",
-                                    "correlation_id": str(uuid.uuid4()),
-                                    "grant_id": reservation["grant_id"],
-                                    "grant_version": reservation["grant_version"],
-                                    "repository_id": reservation["repository_id"],
-                                    "installation_id": reservation["installation_id"],
-                                },
+                                initial_state="authorization_pending",
+                                event_detail=submission_detail,
                             )
+                            if not created:
+                                jobs.record_authorization_reservation(
+                                    row["id"], tenant_owner, submission_detail
+                                )
                         except JobConflict as exc:
                             try:
                                 finish_reservation(False)
@@ -2918,14 +2928,16 @@ def make_handler(
                             completed = finish_reservation(True)
                             if not isinstance(completed, dict) or completed.get("status") != "completed":
                                 raise RuntimeError("submission reservation was not completed")
+                            # The JobStore row is inert until the grant-store
+                            # transaction accepts this reservation. Concurrent
+                            # idempotent replays may activate the same row; a
+                            # losing reservation must never cancel accepted work.
+                            row = jobs.activate_authorized_for_owner(
+                                row["id"], tenant_owner, event_detail=submission_detail
+                            )
                         except Exception:
-                            # A job must not remain runnable if its grant lease
-                            # expired or was fenced before completion is committed.
-                            if created:
-                                try:
-                                    jobs.cancel_for_owner(row["id"], tenant_owner)
-                                except Exception:
-                                    pass
+                            # Leave an authorization_pending row non-runnable.
+                            # A later authorized replay can activate it safely.
                             return self.send_json(503, {"error": "submission authorization expired; job was not accepted"})
                         return self.send_json(202 if created else 200, self.public_job(row))
 
