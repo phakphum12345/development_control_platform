@@ -126,6 +126,17 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.repository.save_preset(name, self.config(1))
 
+    @unittest.skipUnless(os.name == "posix", "POSIX file mode check")
+    def test_repository_database_is_owner_only_on_posix(self):
+        self.assertEqual(os.stat(self.database).st_mode & 0o777, 0o600)
+
+        # Reopening an existing database must re-secure an accidentally
+        # permissive mode before SQLite uses it.
+        os.chmod(self.database, 0o644)
+        reopened = VirtualRAMConfigRepository(self.database)
+        self.assertEqual(os.stat(self.database).st_mode & 0o777, 0o600)
+        self.assertEqual(reopened.load(VALID["config_id"]), self.repository.load(VALID["config_id"]))
+
     def test_backup_and_restore_preserve_config_history_presets_and_integrity(self):
         self.repository.save(self.config(1), expected_revision=0)
         self.repository.save(self.config(2, capabilities=["linux_zram"]), expected_revision=1)
