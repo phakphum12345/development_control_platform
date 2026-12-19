@@ -295,16 +295,22 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
         self.assertEqual(self.infrastructure_store.events(self.resource_id), self.events_before)
         self.assertEqual(self.provider.calls, self.provider_calls_before)
 
-    def test_audit_outage_fails_closed_before_infrastructure_read_or_mutation(self):
+    def test_audit_outage_fails_closed_before_every_covered_read_and_mutation(self):
         self.audit.fail_writes = True
+        create_payload = {
+            "target_os": "linux",
+            "image_id": "dcp-linux-ubuntu-24.04",
+            "template_id": "flutter-linux-small",
+            "provider_id": "fake",
+        }
         cases = (
             ("GET", "/api/infrastructure", None),
-            ("POST", "/api/infrastructure", {
-                "target_os": "linux",
-                "image_id": "dcp-linux-ubuntu-24.04",
-                "template_id": "flutter-linux-small",
-                "provider_id": "fake",
-            }),
+            ("GET", "/api/infrastructure?view=catalog", None),
+            ("GET", "/api/infrastructure/" + self.resource_id, None),
+            ("GET", "/api/infrastructure/" + self.resource_id + "/events", None),
+            ("GET", "/api/infrastructure/gates", None),
+            ("POST", "/api/infrastructure", create_payload),
+            ("POST", "/api/infrastructure/" + self.resource_id + "/start", {}),
             ("DELETE", "/api/infrastructure/" + self.resource_id, None),
         )
         for method, path, payload in cases:
@@ -312,7 +318,13 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
                 status, body = self.request(method, path, payload)
                 self.assertEqual(status, 503)
                 self.assertEqual(body["error"], "authorization audit unavailable")
+                self.assertEqual(self.manager_calls, [])
+                self.assertEqual(self.infrastructure_store.get(self.resource_id), self.row_before)
+                self.assertEqual(self.infrastructure_store.events(self.resource_id), self.events_before)
+                self.assertEqual(self.provider.calls, self.provider_calls_before)
+                self.assertEqual(len(self.infrastructure_store.list_resources()), 1)
 
+        self.assertEqual(self.audit.events, [])
         self.assertEqual(self.manager_calls, [])
         self.assertEqual(self.infrastructure_store.get(self.resource_id), self.row_before)
         self.assertEqual(self.infrastructure_store.events(self.resource_id), self.events_before)
