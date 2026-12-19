@@ -5,7 +5,7 @@
 **Specification baseline:** `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`  
 **Specification branch:** `docs/dcp-master-product-spec-20261130`  
 **Status:** PRODUCT SCOPE / ENGINEERING REQUIREMENTS — not an implementation or release-completion claim.  
-**Operating protocol:** DCP-CEEP v1.0.
+**Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance.
 
 ---
 

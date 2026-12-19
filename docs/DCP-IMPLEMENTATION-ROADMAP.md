@@ -293,3 +293,15 @@ Historical gate for PR #71: its Chromium sandbox launch failure applied to that 
 - WP-18A now has a Linux-only bubblewrap command builder and seccomp network-deny policy on PR #116. The builder is not yet integrated into TerminalScriptExecutor. No real host acceptance is claimed.
 - Windows AppContainer/LPAC remains BLOCKED; macOS remains BLOCKED. All seven built-in Terminal templates remain disabled.
 - User-host Windows acceptance, independent process cleanup, workspace cleanup after interruption, complete browser visual/accessibility evidence and full operations/upgrade/rollback acceptance remain open.
+
+## 2026-12-19 — Active operating protocol supersession (append-only correction)
+
+The earlier roadmap entry stating that DCP-CEEP v2.0 remained Proposed is retained as a historical pre-adoption checkpoint; it is not the current operating decision.
+
+- **Active protocol:** [DCP-CEEP v2.0](DCP-CEEP-UNIVERSAL-v2.0.md), adopted on 2026-12-19.
+- **Superseded protocol:** [DCP-CEEP v1.0](DCP-CEEP-PROTOCOL.md), retained for historical traceability.
+- **Parallel execution:** v2.0 §§8.1–8.5 is mandatory: maintain a dependency-backed Ready Work Queue, dispatch independent workstreams in parallel, assign explicit file ownership, avoid idle time while CI/review is pending, and integrate without duplicate work.
+- **Merge boundary:** routine PR merge remains authorized only when actual repository rules, exact-head required CI, dependency ordering, review-thread resolution and safety gates pass. No self-approval, fabricated review, bypass or expansion into deployment/production mutation is authorized.
+- **Current-main reference at this correction:** `main@6f6b94df5bb0c5ef56d8e95e5da376c374d4d1e8`. Re-fetch live GitHub state before subsequent merge decisions.
+
+This is a documentation consistency correction only; it does not claim that any open implementation PR, issue, target-host acceptance or post-merge verification is complete.
