@@ -447,3 +447,14 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - AI must never self-approve or fabricate a human review. If an actual repository rule requires approval and no authorized reviewer can provide it, report that specific blocker; do not invent a new approval gate.
 - This correction changes process documentation only. It does not weaken required CI, branch protection, security checks, target-host acceptance, production safety boundaries, or explicit authorization requirements for sensitive operations.
 - Corrective documentation branch: `docs/remove-unrequested-independent-merge-gate-20261218`. The policy update must merge through the normal PR/CI path; no direct main edit was made.
+
+
+## 2026-12-19 — DCP-CEEP v2.0 adoption and mandatory parallel execution
+
+- Operational protocol: **DCP-CEEP v2.0 ACTIVE**; v1.0 is superseded and retained for history.
+- Adopted v2.0 §8.1–§8.5 Parallel Workstream Contract: mandatory Ready Work Queue, 3–4 active workstreams target when capacity allows, at least two concurrent streams when two independent READY WPs exist, explicit file ownership, dependency DAG, isolated blockers, no-idle behavior while CI/review is pending, integration control and parallel progress accounting.
+- Execution lanes: repository/dependency/CI; implementation; security/adversarial QA; documentation/traceability/acceptance. Lanes are ownership responsibilities, not duplicate tasks.
+- Standing authorization remains: routine PRs may merge only after actual policy/branch-protection, exact-head CI, dependency, required review and security gates pass. No self-approval, fabricated human review, bypass, production deployment/mutation, secret changes, deletion or paid-resource authorization.
+- Current verified baseline when adopting: main `e0b89e860cd9d9bbe93fbf9b6123c2c143bbce01`; PR #394 is active on its own branch and is one WSP-04 test slice. Its CI was queued/in progress; not PASS.
+- Parallel dispatch rule: PR #394's CI/review waiting does not prevent starting independent WSP-05, VRAM, RCEP, Dashboard, OPS, SEC/REL, or documentation/source-audit tasks where dependency checks say READY. Do not start dependent acceptance ahead of its parent gate.
+- This ledger entry is a checkpoint only; protocol adoption is effective operationally by Project Owner direction, while repository documentation change must still pass its normal PR gates.
