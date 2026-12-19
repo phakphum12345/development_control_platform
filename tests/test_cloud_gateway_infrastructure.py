@@ -276,6 +276,8 @@ class InfrastructureManagerTests(unittest.TestCase):
         with sqlite3.connect(backup) as conn:
             conn.execute("CREATE TABLE unrelated(value TEXT)")
             conn.execute("INSERT INTO unrelated(value) VALUES('preserve-me')")
+        if os.name == "posix":
+            os.chmod(backup, 0o600)
         with self.assertRaises(FileExistsError):
             migrate_infrastructure_store_ownership(path)
         with sqlite3.connect(path) as conn:
