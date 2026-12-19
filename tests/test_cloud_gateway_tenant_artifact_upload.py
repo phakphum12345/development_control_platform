@@ -16,6 +16,27 @@ from tools.cloud_gateway.service import GatewayService
 from tools.cloud_gateway.store import RunnerStore
 
 
+class RecordingAuditStore:
+    def __init__(self):
+        self.events = []
+        self.fail_writes = False
+
+    def append_decision(self, **event):
+        if self.fail_writes:
+            raise RuntimeError("simulated authorization audit outage")
+        self.events.append(dict(event))
+
+
+class TrackingArtifactStore(ArtifactStore):
+    def __init__(self, root):
+        super().__init__(root)
+        self.store_calls = 0
+
+    def store(self, *args, **kwargs):
+        self.store_calls += 1
+        return super().store(*args, **kwargs)
+
+
 class TenantRunnerArtifactUploadHTTPTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -23,7 +44,7 @@ class TenantRunnerArtifactUploadHTTPTests(unittest.TestCase):
         self.tenant_id = "11111111-1111-4111-8111-111111111111"
         self.principal_id = "22222222-2222-4222-8222-222222222222"
         self.jobs = JobStore(root / "jobs.sqlite3")
-        self.artifacts = ArtifactStore(root / "artifacts")
+        self.artifacts = TrackingArtifactStore(root / "artifacts")
         self.job, _ = self.jobs.create_for_tenant(
             {
                 "repository": "owner/private-tenant-repo",
@@ -41,8 +62,10 @@ class TenantRunnerArtifactUploadHTTPTests(unittest.TestCase):
             RunnerStore(str(root / "gateway.sqlite3")),
             object(),
         )
+        self.audit = RecordingAuditStore()
         service.job_store = self.jobs
         service.artifact_store = self.artifacts
+        service.authorization_audit_store = self.audit
         self.server = ThreadingHTTPServer(
             ("127.0.0.1", 0),
             make_handler(
@@ -93,9 +116,57 @@ class TenantRunnerArtifactUploadHTTPTests(unittest.TestCase):
             b"Runner does not own the current fenced Job lease",
             body,
         )
+        self.assertEqual(self.artifacts.store_calls, 0)
+        self.assertEqual(len(self.audit.events), 1)
+        event = self.audit.events[0]
+        self.assertEqual(event["actor_kind"], "worker")
+        self.assertEqual(event["actor_id"], self.runner_id)
+        self.assertEqual(event["tenant_scope"], "tenant")
+        self.assertEqual(event["tenant_id"], self.tenant_id)
+        self.assertEqual(event["resource_kind"], "job")
+        self.assertEqual(event["resource_id"], self.job["id"])
+        self.assertEqual(event["action"], "runner.artifact_upload")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "tenant.execution_grant_required")
+        self.assertEqual(event["route_template"], "/v1/runner/{job_id}/artifacts")
+        self.assertEqual(event["http_method"], "POST")
+        self.assertEqual(event["details"]["http_status"], 409)
+        self.assertFalse(event["details"]["resource_owner_verified"])
         with self.artifacts._db() as db:
             count = db.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0]
         self.assertEqual(count, 0)
+        self.assertFalse((self.artifacts.root / self.job["id"]).exists())
+
+    def test_audit_outage_fails_closed_before_artifact_store_access(self):
+        self.audit.fail_writes = True
+        payload = b"tenant-private-artifact"
+        request = Request(
+            self.base + "/v1/runner/" + self.job["id"] + "/artifacts",
+            data=payload,
+            method="POST",
+            headers={
+                "Authorization": "Bearer " + self.runner_token,
+                "Content-Type": "application/octet-stream",
+                "Content-Length": str(len(payload)),
+                "X-DCP-Lease-Generation": "1",
+                "X-DCP-Artifact-Name": "tenant-private.zip",
+            },
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                status, body = response.status, response.read()
+        except HTTPError as exc:
+            try:
+                status, body = exc.code, exc.read()
+            finally:
+                exc.close()
+
+        self.assertEqual(status, 503)
+        self.assertEqual(body, b'{"error":"authorization audit unavailable"}')
+        self.assertEqual(self.audit.events, [])
+        self.assertEqual(self.artifacts.store_calls, 0)
+        with self.artifacts._db() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0], 0)
         self.assertFalse((self.artifacts.root / self.job["id"]).exists())
 
 
