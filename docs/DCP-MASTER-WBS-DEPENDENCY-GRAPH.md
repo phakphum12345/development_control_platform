@@ -20,7 +20,7 @@
 | RCEP | #239 | Runner enrollment, connection, collaboration and execution authority | #232–#236; #237/#238 | Active tenant-bound lease and revocation tests |
 | WP-18 | #240 | Linux/Windows/macOS isolation and process cleanup | #238/#239 | Platform host acceptance; templates remain disabled until PASS |
 | IMP/BUILD/TEST | #241 | Import, snapshot, build, preview, browser test and artifacts | #234/#239/#240 | Real supported-host end-to-end evidence |
-| Dashboard | #242 | UI → API → policy → store → test mapping | #231/#234/#235/#241 | No unmapped interactive route; authenticated E2E |
+| Dashboard | #242 | UI → API → policy → store → test mapping | #231/#234/#235 | No unmapped interactive route; authenticated E2E; missing project flows remain NOT_TESTED/BLOCKED with owner links |
 | OPS | #243 | Backup/restore, DR, observability, SLO, capacity, incident | #233/#234 | Restore drills, measured SLO/capacity and incident exercises |
 | SEC/REL | #244 | Dependency/workflow security, SBOM, signing, release/rollback | #231/#243 | Source-bound SBOM/provenance/signature and rollback rehearsal |
 | DCP Integration | #245 | Research OS/VCCC/Calendar service contracts | #232/#234/#243 | Versioned service contracts and isolated domain DBs |
@@ -97,7 +97,7 @@ The following tasks extend the original 16-workstream register; they are not evi
 | APPCTRL | #249 | Application Control Center lifecycle; reconcile #180/#181 | #232/#233/#234/#241/#242/#244 | Versioned state machine, tenant-scoped API, provenance and E2E |
 | ARPS | #250 | Adaptive reasoning, evidence-based proposals, bounded experiments; reconcile #205–#209 | #231/#232/#234/#239/#241 | Bounded task contract, anti-loop, approval and audit evidence |
 | RCEP-UI | #251 | Runner discovery, authenticated host preflight and explicit mode UI; reconcile #198/#199/#204 | #231/#232/#234; prerequisite to final #239 acceptance | Read-only preflight, freshness, authorized mode transition and E2E |
-| UXQA | #252 | Browser matrix, accessibility, responsive and visual regression | #241/#242/#251 | Playwright artifacts, accessibility evidence and reviewed visual baselines |
+| UXQA | #252 | Browser matrix, accessibility, responsive and visual regression | #242/#251 | Playwright artifacts, accessibility evidence and reviewed visual baselines; #241 feature flows are consumer inputs, not prerequisites |
 
 ## 7. Corrected dependency graph
 
@@ -314,15 +314,15 @@ The live open-Issue audit found four broad acceptance workstreams without regist
 | #249 APPCTRL | #484 | Tenant-owned application registry, lifecycle persistence and authorization | #483; #232–#234; tenant/resource ownership, audit, migration and concurrency tests |
 | #249 APPCTRL | #485 | Application import, validation, configuration, version history and revoke | #483/#484; #241; immutable source provenance and idempotent lifecycle tests |
 | #249 APPCTRL | #486 | Preview/test evidence and publish-eligibility gates | #483–#485; #239–#241; #243/#244; exact source/job/artifact provenance and fail-closed publish eligibility |
-| #249 APPCTRL | #487 | Dashboard application journeys and end-to-end acceptance | #483–#486; #242/#252; authorization, account-switch, denied and recovery E2E evidence |
+| #249 APPCTRL | #487 | Dashboard application journeys and end-to-end acceptance | #483–#486; #242; #232/#234 authorization; shared UXQA is non-blocking coordination input |
 | #250 ARPS | #488 | Reconcile merged PRs #205–#209 and refresh the current-main ARPS source map | PR #205–#209 merged; current source/test inventory and exact-head CI/review evidence |
 | #250 ARPS | #489 | CLOSED — covered by merged #207 diagnosis/proposal and #208 evidence-based evaluation | Exact original heads: 5/5 required workflows SUCCESS; approved independent review; 0 unresolved threads |
 | #250 ARPS | #490 | CLOSED — covered by merged #209 bounded experiment and anti-loop validation | Exact original head: 5/5 required workflows SUCCESS; approved independent review; 0 unresolved threads |
 | #250 ARPS | #491 | ARPS-06 scoped approval and authorized apply adapter | #503; #232–#236/#239/#241/#244; proposal-digest-bound authorization through existing Gateway/Runner |
 | #250 ARPS | #503 | ARPS-05 authoritative research provenance and independent criticism | #488 and merged #206–#209; #232/#234/#244; claim/source provenance, freshness/conflict handling, critic independence and preserved dissent |
 | #250 ARPS | #504 | ARPS-07 AI-01 integration and end-to-end goal-preservation acceptance | #503/#491; #232–#236/#239/#241/#244/#444/#445; exact task/proposal/source digests, existing Gateway/Runner execution and seeded dead-end E2E |
-| #252 UXQA | #492 | Supported browser/OS/device matrix and acceptance strategy | #231/#241/#242/#251; versioned support matrix and evidence policy |
-| #252 UXQA | #493 | Deterministic Playwright critical journeys and recovery-state evidence | #492; #232/#234/#241/#242/#251; exact-SHA positive/negative journey artifacts |
+| #252 UXQA | #492 | Supported browser/OS/device matrix and acceptance strategy | #231/#232/#234; #242/#251 are coverage inputs, #241 is NOT_TESTED/future coverage not a prerequisite |
+| #252 UXQA | #493 | Deterministic Playwright critical journeys and recovery-state evidence | #492; #232/#234; #242/#251; #241 feature flows are future optional extensions, not blockers to parent UXQA closure |
 | #252 UXQA | #494 | Keyboard, screen-reader semantics, focus and accessibility acceptance | #492; #242 and owning feature routes; automated plus documented manual accessibility evidence |
 | #252 UXQA | #495 | Responsive layout, reviewed visual baselines and regression reporting | #492; #242 and owning feature routes; responsive matrix, reviewed baselines and reproducible reports |
 | #343 COMPAT | #496 | Reconcile project detection sources and define provenance-bound analysis contract | #231/#241; read-only inventory and no duplicate project detector |
