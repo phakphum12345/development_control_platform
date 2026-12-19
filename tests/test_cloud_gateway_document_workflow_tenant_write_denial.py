@@ -234,6 +234,9 @@ class TenantDocumentWorkflowWriteDenialHTTPTests(unittest.TestCase):
             ("/api/document-workflow/grants", {
                 "project_id": self.PROJECT_ID, "allowed_paths": ["docs"], "confirmation": "GRANT DOCUMENT WRITE SCOPE"
             }),
+            ("/api/document-workflow/grants/" + self.GRANT_ID + "/revoke", {
+                "confirmation": "REVOKE DOCUMENT WRITE SCOPE"
+            }),
             ("/api/document-workflow/proposals", {
                 "project_id": self.PROJECT_ID, "relative_path": "docs/README.md", "content": "# Proposal\n", "expected_sha256": None
             }),
