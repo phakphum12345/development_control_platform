@@ -2,7 +2,7 @@
 
 **Status:** DESIGN / PLANNED — not an implementation or authorization to enable execution  
 **Applies to:** Runner Management and Runner Detail pages only  
-**Operating protocol:** DCP-CEEP v1.0
+**Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance
 
 ## 1. Purpose
 
@@ -147,7 +147,7 @@ RCEP does not enable arbitrary terminal/PTY access, general untrusted-code execu
 
 ## 11. Relationship to DCP-CEEP
 
-RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v1.0 remains the sole repository-wide execution, evidence, continuity, reporting, and merge protocol. Every RCEP phase must be delivered through DCP-CEEP work packages and merge gates.
+RCEP defines Runner-specific interaction and authorization semantics. DCP-CEEP v2.0 is the active repository-wide execution, evidence, continuity, reporting, and merge protocol; v1.0 is retained as a historical record. Every RCEP phase must be delivered through DCP-CEEP v2.0 work packages and merge gates.
 
 ## 12. RCEP-0 source inventory
 
