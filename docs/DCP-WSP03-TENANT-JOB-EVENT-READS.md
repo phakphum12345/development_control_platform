@@ -26,7 +26,9 @@ Legacy non-OIDC Owner/Operator behavior remains separate. This does not grant a 
 - The current PR #399 branch revokes membership after parent ownership lookup for `/logs` and `/events`; each request returns audited 401 and neither child-record reader is called.
 - For preview list/status/content, revoke-after-parent-lookup returns audited 401 and never calls `PreviewManager.list_for_job`, `status`, or `get_content`.
 - Session-store unavailability at the post-parent revalidation point returns audited 503 before a child-record or PreviewManager read.
+- Tenant-role downgrade after successful parent ownership lookup returns audited 401 before `/logs`, `/events`, preview list, preview status, or preview content reads even while the session remains active.
 - Regression anchors added on the PR branch: `test_oidc_job_logs_and_events_recheck_membership_after_parent_lookup`, `test_oidc_job_logs_and_events_fail_closed_when_revalidation_store_is_unavailable`, `test_oidc_preview_reads_recheck_membership_after_parent_lookup`, and `test_oidc_preview_reads_fail_closed_when_revalidation_store_is_unavailable`.
+- `test_oidc_child_reads_reject_membership_role_change_after_parent_lookup` verifies active-session role change across logs/events/previews.
 
 The tests use the existing disposable JobStore, signed OIDC test session and ephemeral HTTP server. No production data or identity database is modified.
 
