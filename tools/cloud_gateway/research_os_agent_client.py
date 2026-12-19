@@ -119,6 +119,25 @@ class ResearchOSAgentClient:
                 pass
             else:
                 raise ValueError("Research OS hostname allowlist must not use IP literals")
+            # inet_aton-compatible parsers accept legacy numeric IPv4 forms
+            # (127.1, 2130706433, 0177.0.0.1, 0x7f000001) as loopback/network
+            # addresses even though ipaddress.ip_address() rejects them.
+            legacy_numeric_ip = re.fullmatch(
+                r"(?i)(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+)){0,3}",
+                normalized,
+            )
+            if legacy_numeric_ip:
+                raise ValueError("Research OS hostname allowlist must not use numeric IP forms")
+            labels = normalized.split(".")
+            label_pattern = re.compile(
+                r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            )
+            if (
+                len(labels) < 2
+                or any(not label or len(label) > 63 or not label_pattern.fullmatch(label) for label in labels)
+                or len(normalized) > 253
+            ):
+                raise ValueError("invalid Research OS DNS hostname")
             if normalized == "localhost" or normalized.endswith((".localhost", ".local")):
                 raise ValueError("Research OS hostname allowlist must not use local hostnames")
             normalized_hosts.add(normalized)
@@ -349,7 +368,8 @@ class ResearchOSAgentClient:
             if not {"kind", "source_id", "source_sha", "content_sha256"}.issubset(item):
                 raise ResearchOSClientError("invalid_evidence_item", status_code=400)
             if (
-                item.get("kind") not in _ALLOWED_EVIDENCE_KINDS
+                not isinstance(item.get("kind"), str)
+                or item.get("kind") not in _ALLOWED_EVIDENCE_KINDS
                 or not isinstance(item.get("source_id"), str)
                 or not item["source_id"]
                 or len(item["source_id"]) > 300
