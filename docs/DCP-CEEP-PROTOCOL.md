@@ -1,14 +1,18 @@
-# DCP-CEEP v1.0
+# DCP-CEEP v1.0 — SUPERSEDED 2026-12-19
 
 ## Continuous Execution & Evidence Protocol
 
 **Repository:** `phakphum12345/development_control_platform`  
 **Protocol type:** End-to-End Execution / Evidence / Continuity  
-**Status:** Adopted — Central operating protocol for all Work Packages and pull requests
+**Status:** HISTORICAL / SUPERSEDED — retained for traceability; active protocol is [DCP-CEEP v2.0](DCP-CEEP-UNIVERSAL-v2.0.md)
 
 ---
 
-## 1. เป้าหมาย
+## 1. Protocol status notice
+
+ตั้งแต่ 2026-12-19 เป็นต้นไป DCP ใช้ DCP-CEEP v2.0 เป็น operational protocol หลัก รวมถึง mandatory parallel workstream dispatch ใน §8.1–§8.5 ของ v2.0 เอกสาร v1.0 นี้คงไว้เพื่อประวัติและ traceability เท่านั้น
+
+## 2. เป้าหมาย
 
 สร้างระบบการทำงานต่อเนื่องที่สามารถพัฒนา ตรวจสอบ แก้ไข ทดสอบ และส่งมอบงานทั้ง Repository โดยไม่ทำให้ข้อมูลระหว่างทางสูญหาย
 
