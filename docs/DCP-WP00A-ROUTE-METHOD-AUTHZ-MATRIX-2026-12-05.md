@@ -165,3 +165,58 @@ The rows above describe the recorded 2026-12-05 source baseline. Later implement
 - Document Workflow and Local Project OIDC reads/writes intentionally fail closed because project ownership is not yet bound to canonical tenant membership. Platform-scoped infrastructure, gates, local Runner inventory and Cloud Runner controls must not be labelled tenant isolation.
 
 **Current interpretation:** use the current-main source and exact-head tests for status; treat every route without a demonstrated principal/tenant/resource test, no-side-effect denial and audit evidence as UNKNOWN. A green workflow or route-map document alone is not an acceptance pass.
+
+
+## Current-main execution update — 2026-12-19
+
+**Verified baseline:** `main@31c1a813776bc2f57a72d5f4fe60f95874808bdc`  
+**Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
+
+The detailed source line numbers above remain a historical 2026-12-05 inventory. They must not be used as current line references without reinspection. The following status is based on the current-main tree and the exact test files present at this SHA.
+
+### Merged, source-backed slices now present on main
+
+- **PR #376 — tenant artifact download boundary.** `tests/test_cloud_gateway_tenant_artifact_download.py` covers own-tenant download and audited parent ownership, forged selector denial for foreign artifact GET, foreign HEAD/Range denial before blob open, correct authorized Range bytes, and audit-store outage before blob open. This is a bounded artifact-download slice, not upload/preview/SSE acceptance.
+- **PR #377 — OIDC selector substitution on job collection/logs.** `tests/test_cloud_gateway_tenant_selector_substitution.py` contains collection selector substitution and foreign-job logs denial with the then-current fixture. This did not complete detail/events selector coverage; a follow-up is tracked in open PR #380.
+- **PR #378 — tenant Runner fail-closed authority.** `tests/test_cloud_gateway_job_control.py` now includes `test_runner_claim_is_platform_only_without_tenant_execution_grant`, `test_tenant_job_lease_mutations_fail_closed_without_execution_grant`, `test_tenant_job_ownership_scopes_get_list_count_and_idempotency`, `test_tenant_child_events_logs_and_orphans_fail_closed`, and `test_tenant_scoped_search_pagination_and_cancel`. `tests/test_runner_agent_gateway_e2e.py` includes `test_tenant_job_requires_execution_grant_before_runner_claim_or_writes`. The behavior is deliberately fail-closed: tenant-owned jobs remain queued without a separate execution grant; positive tenant Runner execution is not implemented by this merge.
+- **PR #379 — WSP-05 lease and terminal-state races.** `tests/test_cloud_gateway_job_concurrency.py` covers `test_inflight_artifact_upload_cannot_publish_after_lease_reclaim` and `test_cancel_vs_success_race_has_one_terminal_authority`. The former proves stale fenced upload cannot publish after lease reclaim; the latter proves only one terminal authority wins. This is a bounded race slice, not the full #236 matrix.
+- **PR #381 — single-database SQLite backup/restore.** `tests/test_dcp_store_backup.py` now covers verified backup and restore rehearsal, WAL capture, refusal to overwrite existing backup/manifest, incomplete WAL/rollback-journal and symlink rejection, private backup permissions, interrupted/corrupt backup cleanup, failed rehearsal cleanup, verified restore to a new location, destination overwrite refusal, manifest digest mismatch, interrupted restore cleanup, CLI restore and no-overwrite publication race. The SHA-256 manifest is an integrity check, not a digital signature.
+
+### Open candidates — not current-main acceptance
+
+The following are recorded as implementation candidates, not merged route acceptance:
+
+- **PR #374** (`294896b4209540af7e6a5f53c5555825cd45f6fb`) — bounded Worker Phase 1 dry-run task lifecycle and recovery; it still has an Issue #327-specific independent security-review requirement.
+
+- **Merged PR #382** (`2a0952fa6f0d3ad81baf099c70e0ee6c301541be`) — revalidates the durable OIDC session and canonical principal/tenant/membership/role binding immediately before artifact blob open. Current-main exact function anchors in `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25eae76297fc0fc3cfa4af1658`): `test_oidc_artifact_download_rechecks_membership_after_metadata_before_open`, `test_oidc_artifact_download_fails_closed_when_revalidation_store_unavailable`, `test_oidc_artifact_download_denies_when_membership_role_changes_before_open`, `test_oidc_artifact_download_fails_closed_when_session_store_result_is_malformed`, and `test_oidc_artifact_download_allows_owned_parent_job`. The authorization revalidation is the download-open boundary; this slice does not claim mid-stream cancellation after the blob has been opened.
+**Merged PR #384 — WSP-05 cross-tenant idempotency race** (`d99a0f4a9dca1a2dbdd011794a2a563ebb956468`) adds barrier-synchronized cross-tenant same-key isolation and same-tenant replay tests using separate `JobStore` instances sharing one SQLite database. The separate instance locks ensure both contenders arbitrate at SQLite rather than being serialized by one Python lock. This closes only the two bounded idempotency cases; the full #236 matrix remains open.
+
+These candidates must not be cited as current-main behavior until their exact-head CI, applicable review requirements, merge and post-merge checks are verified.
+
+
+
+### Open candidates — current-main reconciliation
+
+- **PR #385 — heartbeat vs expired-lease recovery race.** `test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry` pauses a heartbeat after capturing a pre-expiry time, recovers the expired lease through a second `JobStore` instance, then proves the stale heartbeat cannot revive the job or append an event. Exact-head CI remains pending.
+- **PR #386 — tenant-scoped Preview stop.** The proposed DELETE route derives `JobOwner` from the signed OIDC identity, checks the new `previews.stop` capability, revalidates the durable session immediately before stopping, and writes allow/deny audit before any stop side effect. Tests cover owned and foreign jobs, insufficient tenant role, session revocation/unavailability and audit outage. Exact-head CI/review remains pending.
+
+### Current remaining authorization / E2E boundaries
+
+- Issues #234–#236 remain open; full path/method/body/query/header/resource substitution, denied side effects, audit outage, cross-tenant idempotency and revocation/lease race coverage are not complete.
+- Issue #239 remains open. Tenant repository grants currently support job submission but not a complete tenant-bound `jobs.execute` contract. The #378 fail-closed behavior must remain in place until positive grants, worker generation, source/target binding and serialized revocation are implemented and accepted.
+- OIDC Document Workflow and Local Project routes remain fail-closed pending canonical tenant/project ownership. Platform-scoped infrastructure, gates, local Runner inventory and Cloud Runner controls are not evidence of tenant-owned resource access.
+- Issue #243 has a local single-database restore slice; encryption/signing/key custody, multi-store recovery points, object/artifact reconciliation, target-equivalent restore drills and measured/approved RTO/RPO remain outstanding.
+- Issues #237/#238 still require evidence from the supported Windows target host on the final reviewed SHA. Hosted Windows CI is not a substitute.
+- Product workflows #240–#261 and final program acceptance #246 remain open.
+
+**Acceptance rule:** a merged slice, static route inventory or green workflow does not imply whole-workstream PASS. Each protected route still needs an exact principal/tenant/resource relation, a negative cross-tenant test, non-disclosure, no-side-effect proof and the expected audit evidence.
+
+### Current-main verification refresh — 2026-12-19
+
+- Main now includes PR #382's artifact-download membership/session revalidation; the earlier candidate-only wording above is superseded by the merged test anchors recorded here.
+- PR #380 merged as `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The five exact test functions now present in `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d59510244caa1d372163e4e5cb277763fca5`) cover collection, foreign-job logs/events/detail and preview list/status/content selector substitution. All seven required PR checks passed after retrying the hosted Windows job whose first attempt failed during GitHub checkout; post-merge workflows on `31c1a813...` were triggered; this does not close other route families.
+- PR #384 merged at `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`; exact-head required checks were green before merge. Post-merge workflows on that SHA must be recorded separately.
+- PR #385 adds a deterministic heartbeat-vs-expiry-recovery interleaving using separate `JobStore` connections; it is reconciled to current main and awaiting exact-head CI.
+- PR #386 adds tenant-scoped OIDC preview stop with owner-bound parent lookup, `previews.stop` capability, session revalidation and audit-before-side-effect; it is reconciled to current main and awaiting exact-head CI/review.
+- PR #374 remains blocked from merge by Issue #327's expressly required security review, despite its 5/5 workflow success including a successful rerun of the earlier intermittent bubblewrap descendant-cleanup test. Phase 1 continues dry-run-only with ingress and execution disabled.
+
