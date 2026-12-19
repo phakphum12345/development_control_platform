@@ -2879,24 +2879,27 @@ def make_handler(
                                 verified_subject=identity["subject"],
                             )
 
+                        submission_detail = {
+                            "actor_principal_id": identity["principal_id"],
+                            "issuer": identity["issuer"],
+                            "audience": identity["audience"],
+                            "tenant_id": identity["tenant_id"],
+                            "action": "jobs.submit",
+                            "correlation_id": str(uuid.uuid4()),
+                            "grant_id": reservation["grant_id"],
+                            "grant_version": reservation["grant_version"],
+                            "repository_id": reservation["repository_id"],
+                            "installation_id": reservation["installation_id"],
+                            "reservation_id": reservation["reservation_id"],
+                            "reservation_expires_at": reservation["expires_at"],
+                        }
                         try:
                             row, created = jobs.create(
                                 payload,
                                 self.headers.get("Idempotency-Key", ""),
                                 owner=tenant_owner,
                                 initial_state="authorization_pending",
-                                event_detail={
-                                    "actor_principal_id": identity["principal_id"],
-                                    "issuer": identity["issuer"],
-                                    "audience": identity["audience"],
-                                    "tenant_id": identity["tenant_id"],
-                                    "action": "jobs.submit",
-                                    "correlation_id": str(uuid.uuid4()),
-                                    "grant_id": reservation["grant_id"],
-                                    "grant_version": reservation["grant_version"],
-                                    "repository_id": reservation["repository_id"],
-                                    "installation_id": reservation["installation_id"],
-                                },
+                                event_detail=submission_detail,
                             )
                         except JobConflict as exc:
                             try:
@@ -2925,7 +2928,9 @@ def make_handler(
                             # transaction accepts this reservation. Concurrent
                             # idempotent replays may activate the same row; a
                             # losing reservation must never cancel accepted work.
-                            row = jobs.activate_authorized_for_owner(row["id"], tenant_owner)
+                            row = jobs.activate_authorized_for_owner(
+                                row["id"], tenant_owner, event_detail=submission_detail
+                            )
                         except Exception:
                             # Leave an authorization_pending row non-runnable.
                             # A later authorized replay can activate it safely.
