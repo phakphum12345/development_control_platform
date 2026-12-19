@@ -13,7 +13,7 @@
 - [WP-00B Dashboard Code Navigator Acceptance](DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md) — all 23 Dashboard navigation views and Code Navigator mapping contract.
 
 **Repository:** `phakphum12345/development_control_platform`  
-**Protocol:** DCP-CEEP v1.0 — Adopted  
+**Protocol:** DCP-CEEP v2.0 — ACTIVE (adopted 2026-12-19); v1.0 superseded and retained for history  
 **Status:** IN_PROGRESS — index of current documentation; verify source freshness before relying on status claims
 
 ## Operating and execution control
