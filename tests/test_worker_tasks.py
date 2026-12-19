@@ -126,6 +126,191 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
             self.tasks.transition(task["task_id"], "planner", claimed["lease_generation"],
                                   "PATCHING", expected_version=claimed["version"])
 
+    def test_retryable_failures_use_bounded_backoff_then_quarantine(self):
+        task = self.enqueue_one()
+        first = self.tasks.claim("planner")
+        self.assertEqual(first["attempt_count"], 1)
+
+        retry_one = self.tasks.record_failure(
+            task["task_id"], "planner", first["lease_generation"],
+            expected_version=first["version"],
+            error_code="provider_timeout", retryable=True,
+        )
+        self.assertEqual(retry_one["state"], "RETRY_WAIT")
+        self.assertEqual(retry_one["last_error_code"], "provider_timeout")
+        self.assertTrue(retry_one["retry_after"])
+        self.assertEqual(retry_one["attempt_count"], 1)
+
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE automation_tasks SET retry_after=? WHERE task_id=?",
+                ("2000-01-01T00:00:00+00:00", task["task_id"]),
+            )
+        second = self.tasks.claim("planner")
+        self.assertEqual(second["attempt_count"], 2)
+        retry_two = self.tasks.record_failure(
+            task["task_id"], "planner", second["lease_generation"],
+            expected_version=second["version"],
+            error_code="provider_timeout", retryable=True,
+        )
+        self.assertEqual(retry_two["state"], "RETRY_WAIT")
+
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE automation_tasks SET retry_after=? WHERE task_id=?",
+                ("2000-01-01T00:00:00+00:00", task["task_id"]),
+            )
+        third = self.tasks.claim("planner")
+        self.assertEqual(third["attempt_count"], 3)
+        quarantined = self.tasks.record_failure(
+            task["task_id"], "planner", third["lease_generation"],
+            expected_version=third["version"],
+            error_code="provider_timeout", retryable=True,
+        )
+        self.assertEqual(quarantined["state"], "QUARANTINED")
+        self.assertEqual(quarantined["quarantine_reason"], "retry_budget_exhausted")
+        self.assertIsNone(quarantined["worker"])
+        self.assertIsNone(self.tasks.claim("planner"))
+        events = self.tasks.events(task["task_id"])
+        self.assertEqual(
+            [event["event"] for event in events].count("retry_wait"), 2
+        )
+        self.assertEqual(
+            [event["event"] for event in events].count("quarantined"), 1
+        )
+
+    def test_nonretryable_failure_is_terminal_without_retry(self):
+        task = self.enqueue_one()
+        claimed = self.tasks.claim("planner")
+        failed = self.tasks.record_failure(
+            task["task_id"], "planner", claimed["lease_generation"],
+            expected_version=claimed["version"],
+            error_code="policy_denied", retryable=False,
+        )
+        self.assertEqual(failed["state"], "FAILED")
+        self.assertEqual(failed["last_error_code"], "policy_denied")
+        self.assertIsNone(failed["retry_after"])
+        self.assertIsNone(self.tasks.claim("another-planner"))
+
+    def test_expired_lease_at_retry_budget_is_quarantined(self):
+        task = self.enqueue_one()
+        claimed = self.tasks.claim("planner")
+        with self.jobs.db() as db:
+            db.execute(
+                """UPDATE automation_tasks
+                   SET attempt_count=max_attempts,lease_until=?
+                   WHERE task_id=?""",
+                ("2000-01-01T00:00:00+00:00", task["task_id"]),
+            )
+        self.assertIsNone(self.tasks.claim("replacement-planner"))
+        saved = self.tasks.get(task["task_id"])
+        self.assertEqual(saved["state"], "QUARANTINED")
+        self.assertEqual(
+            saved["quarantine_reason"], "lease_retry_budget_exhausted"
+        )
+        self.assertIsNone(saved["worker"])
+
+    def test_new_verified_revision_supersedes_old_unclaimed_plan(self):
+        old = self.enqueue_one()
+        new_queue = {
+            **self.queue,
+            "ready_queue": [{
+                **self.queue["ready_queue"][0],
+                "revision": "2026-12-20T03:00:00Z",
+            }],
+        }
+        new = self.tasks.enqueue(
+            new_queue, repository="acme/dcp", source_sha="b" * 40
+        )[0]
+        self.assertNotEqual(old["task_id"], new["task_id"])
+        old_after = self.tasks.get(old["task_id"])
+        self.assertEqual(old_after["state"], "SUPERSEDED")
+        self.assertEqual(old_after["superseded_by_task_id"], new["task_id"])
+        self.assertEqual(old_after["superseded_by_sha"], "b" * 40)
+        self.assertEqual(new["state"], "ELIGIBLE")
+        self.assertEqual(
+            self.tasks.events(old["task_id"])[-1]["event"], "superseded"
+        )
+
+    def test_active_worker_can_supersede_after_source_revalidation(self):
+        task = self.enqueue_one()
+        claimed = self.tasks.claim("planner")
+        superseded = self.tasks.supersede(
+            task["task_id"], "planner", claimed["lease_generation"],
+            expected_version=claimed["version"],
+            replacement_source_sha="c" * 40,
+            replacement_revision="issue-revision-2",
+        )
+        self.assertEqual(superseded["state"], "SUPERSEDED")
+        self.assertEqual(superseded["superseded_by_sha"], "c" * 40)
+        self.assertIsNone(superseded["worker"])
+        with self.assertRaises(JobConflict):
+            self.tasks.transition(
+                task["task_id"], "planner", claimed["lease_generation"],
+                "PLANNING", expected_version=claimed["version"],
+            )
+
+    def test_plan_created_requires_verified_checkpoint_then_waits_for_review(self):
+        task = self.enqueue_one()
+        claimed = self.tasks.claim("planner")
+        planning = self.tasks.transition(
+            task["task_id"], "planner", claimed["lease_generation"],
+            "PLANNING", expected_version=claimed["version"],
+        )
+        checkpoint = {
+            "version": 1,
+            "step": "plan-created",
+            "safe_to_resume": False,
+            "data": {
+                "plan_sha256": "d" * 64,
+                "evidence_refs": ["github:acme/dcp/issues/42", "main:" + self.source_sha],
+            },
+        }
+        saved = self.tasks.checkpoint(
+            task["task_id"], "planner", claimed["lease_generation"], 1, checkpoint
+        )
+        review = self.tasks.transition(
+            task["task_id"], "planner", claimed["lease_generation"],
+            "NEEDS_REVIEW", expected_version=saved["version"],
+        )
+        self.assertEqual(review["state"], "NEEDS_REVIEW")
+        self.assertEqual(review["checkpoint_integrity"], "verified")
+        self.assertIsNone(review["worker"])
+        events = [event["event"] for event in self.tasks.events(task["task_id"])]
+        self.assertIn("plan_created", events)
+        self.assertIn("needs_review", events)
+        with self.assertRaises(WorkerTaskPolicyError):
+            self.tasks.transition(
+                task["task_id"], "planner", claimed["lease_generation"],
+                "COMPLETED", expected_version=review["version"],
+            )
+
+    def test_blocked_state_requires_safe_auditable_reason_code(self):
+        task = self.enqueue_one()
+        claimed = self.tasks.claim("planner")
+        blocked = self.tasks.transition(
+            task["task_id"], "planner", claimed["lease_generation"],
+            "BLOCKED", expected_version=claimed["version"],
+            reason_code="dependency_snapshot_stale",
+        )
+        self.assertEqual(blocked["state"], "BLOCKED")
+        self.assertEqual(blocked["blocked_reason"], "dependency_snapshot_stale")
+        with self.assertRaises(WorkerTaskPolicyError):
+            self.tasks.claim("another-planner")
+
+    def test_ready_item_requires_measurable_acceptance_criteria(self):
+        invalid = {
+            **self.queue,
+            "ready_queue": [{
+                **self.queue["ready_queue"][0],
+                "hasAcceptanceCriteria": False,
+            }],
+        }
+        with self.assertRaisesRegex(WorkerTaskPolicyError, "verified Acceptance Criteria"):
+            self.tasks.enqueue(
+                invalid, repository="acme/dcp", source_sha=self.source_sha
+            )
+
     def test_checkpoint_is_sequenced_idempotent_and_rejects_sensitive_fields(self):
         task = self.enqueue_one()
         claimed = self.tasks.claim("planner")
