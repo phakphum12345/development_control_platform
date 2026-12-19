@@ -291,5 +291,82 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
         self.assertFalse(event["details"]["resource_owner_verified"])
 
 
+    def test_artifact_download_closes_open_handle_when_client_disconnects(self):
+        class TrackingHandle:
+            def __init__(self):
+                self.closed = False
+                self.position = 0
+
+            def seek(self, position):
+                self.position = position
+
+            def read(self, size):
+                return b"abc"
+
+            def close(self):
+                self.closed = True
+
+        class BrokenPipeWriter:
+            def write(self, payload):
+                raise BrokenPipeError("simulated client disconnect")
+
+        class FakeHandler:
+            command = "GET"
+            headers = {}
+
+            def __init__(self, artifact_store):
+                self._artifact_store = artifact_store
+                self.wfile = BrokenPipeWriter()
+                self.responses = []
+
+            def proxy_identity(self):
+                return {"role": "owner"}
+
+            def artifact_store(self):
+                return self._artifact_store
+
+            def send_response(self, status):
+                self.responses.append(("status", status))
+
+            def send_header(self, name, value):
+                self.responses.append((name, value))
+
+            def end_headers(self):
+                self.responses.append(("headers-ended", True))
+
+            def send_json(self, status, payload):
+                self.responses.append(("json", status, payload))
+
+        handle = TrackingHandle()
+
+        class TrackingArtifactStore:
+            def open(self, artifact_id):
+                return (
+                    {"id": artifact_id, "name": "tiny.bin", "size": 3,
+                     "sha256": hashlib.sha256(b"abc").hexdigest()},
+                    handle,
+                )
+
+        service = GatewayService(
+            GatewaySettings(), RunnerStore(str(Path(self.temp.name) / "disconnect.sqlite3")),
+            object(),
+        )
+        handler_class = make_handler(
+            service,
+            token="unused-server-token",
+            proxy_secret=self.secret,
+            public_origin="https://dcp.example.test",
+            identity_mode="oidc",
+            expected_issuer=self.ISSUER,
+            expected_audience=self.AUDIENCE,
+        )
+        fake = FakeHandler(TrackingArtifactStore())
+
+        handler_class.serve_artifact_download(fake, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+
+        self.assertTrue(handle.closed)
+        self.assertIn(("status", 200), fake.responses)
+
+
 if __name__ == "__main__":
     unittest.main()
