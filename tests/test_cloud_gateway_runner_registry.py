@@ -340,6 +340,8 @@ class RunnerRegistryTests(unittest.TestCase):
             with sqlite3.connect(backup) as db:
                 db.execute("CREATE TABLE unrelated(value TEXT)")
                 db.execute("INSERT INTO unrelated(value) VALUES('preserve-me')")
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
             with self.assertRaises(FileExistsError):
                 migrate_runner_registry_ownership(path)
             with sqlite3.connect(path) as db:
