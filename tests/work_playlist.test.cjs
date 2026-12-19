@@ -28,7 +28,7 @@ function harness(seedStorage = [], durableTasks = []) {
   };
   const issues = [
     { number: 1, title: "Ready root", state: "open", html_url: "https://github.com/x/y/issues/1",
-      labels: [{ name: "dcp:automation-ready" }], body: "## Acceptance Criteria\\n- Verify the planned task is bound to the current repository main SHA and measurable issue requirements." },
+      labels: [{ name: "dcp:automation-ready" }], body: "## Acceptance Criteria\n- Verify the planned task is bound to the current repository main SHA and measurable issue requirements." },
     { number: 2, title: "Depends on root", state: "open", html_url: "https://github.com/x/y/issues/2",
       labels: [{ name: "dcp:automation-ready" }], body: "## Dependencies\n- #1" },
     { number: 3, title: "Already has PR", state: "open", html_url: "https://github.com/x/y/issues/3",
