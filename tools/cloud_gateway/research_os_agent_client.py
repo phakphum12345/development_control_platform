@@ -412,6 +412,7 @@ class ResearchOSAgentClient:
                 or len(deps) > 12
                 or any(not isinstance(dep, str) for dep in deps)
                 or len(set(deps)) != len(deps)
+                or not isinstance(item.get("output_contract", "findings"), str)
                 or item.get("output_contract", "findings") not in _ALLOWED_OUTPUTS
             ):
                 raise ResearchOSClientError("invalid_analysis_steps", status_code=400)
@@ -532,7 +533,11 @@ class ResearchOSAgentClient:
         return value
 
     def get_mission(self, mission_id: str) -> dict[str, Any]:
-        if not isinstance(mission_id, str) or not _MISSION_ID.fullmatch(mission_id):
+        if (
+            not isinstance(mission_id, str)
+            or mission_id in {".", ".."}
+            or not _MISSION_ID.fullmatch(mission_id)
+        ):
             raise ResearchOSClientError("invalid_mission_id", status_code=400)
         value = self._request(
             "GET", "/service/v1/analysis/missions/" + quote(mission_id, safe="")
