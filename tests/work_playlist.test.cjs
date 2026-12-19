@@ -191,3 +191,34 @@ test("durable task view exposes retry, unknown, and dead-letter states without l
   assert.equal(elements["wp-durable-tasks"].textContent, "3");
 });
 
+
+
+test("durable task view distinguishes fenced cancellation request from completed cancellation", async () => {
+  const { elements } = harness([], [
+    {
+      task_id: "task-cancel-requested",
+      issue_number: 51,
+      state: "CANCEL_REQUESTED",
+      source_sha: "c".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      cancel_requested_at: "2026-12-20T03:10:00Z",
+      updated_at: "2026-12-20T03:10:00Z"
+    },
+    {
+      task_id: "task-cancelled",
+      issue_number: 52,
+      state: "CANCELLED",
+      source_sha: "c".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      cancel_requested_at: "2026-12-20T03:11:00Z",
+      updated_at: "2026-12-20T03:12:00Z"
+    }
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const status = elements["wp-durable-state"].textContent;
+  assert.match(status, /CANCEL_REQUESTED · awaiting fenced worker acknowledgement/);
+  assert.match(status, /CANCELLED · cancellation complete/);
+  assert.match(status, /requested/);
+});
