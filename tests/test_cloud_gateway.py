@@ -446,4 +446,52 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   })
   self.assertEqual(status,200); self.assertEqual(data["accepted"],0); self.assertEqual(data["tasks"],[])
 
+
+
+class DocumentWorkflowSymlinkHTTPTests(unittest.TestCase):
+ # Reuse the existing isolated HTTP fixture without inheriting its test cases.
+ setUp=DocumentWorkflowHTTPTests.setUp
+ tearDown=DocumentWorkflowHTTPTests.tearDown
+ headers=DocumentWorkflowHTTPTests.headers
+ request=DocumentWorkflowHTTPTests.request
+
+ def test_proposal_rejects_symlink_escape_without_external_write_or_proposal(self):
+  outside=self.base/"outside"
+  outside.mkdir()
+  protected=outside/"must-remain-unchanged.md"
+  protected.write_text("# outside sentinel\\n",encoding="utf-8")
+  link=self.base/"approved"/"sample"/"docs"/"escape"
+  try:
+   link.symlink_to(outside,target_is_directory=True)
+  except (OSError,NotImplementedError) as error:
+   self.skipTest("directory symlinks are unavailable on this host: "+str(error))
+
+  status,data=self.request("POST","/api/document-workflow/grants",{
+   "project_id":self.project_id,"allowed_paths":["docs"],
+   "confirmation":"GRANT DOCUMENT WRITE SCOPE",
+  })
+  self.assertEqual(status,201)
+  before=protected.read_bytes()
+  with self.workflow._db() as db:
+   before_count=db.execute(
+    "SELECT COUNT(*) FROM document_write_proposals"
+   ).fetchone()[0]
+
+  status,data=self.request("POST","/api/document-workflow/proposals",{
+   "project_id":self.project_id,
+   "relative_path":"docs/escape/must-remain-unchanged.md",
+   "content":"# attacker write\\n",
+   "expected_sha256":None,
+  },extra={"Idempotency-Key":"symlink-escape-http-operation-0001"})
+
+  self.assertEqual(status,400)
+  self.assertEqual(protected.read_bytes(),before)
+  self.assertEqual(protected.read_text(encoding="utf-8"),"# outside sentinel\\n")
+  with self.workflow._db() as db:
+   after_count=db.execute(
+    "SELECT COUNT(*) FROM document_write_proposals"
+   ).fetchone()[0]
+  self.assertEqual(after_count,before_count)
+
+
 if __name__=="__main__": unittest.main()
