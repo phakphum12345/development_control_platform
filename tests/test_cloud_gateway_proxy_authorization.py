@@ -2754,6 +2754,63 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         self.assertEqual(event["route_template"], "/api/jobs/{job_id}/events")
         self.assertTrue(event["details"]["resource_owner_verified"])
 
+    def test_oidc_job_logs_and_events_recheck_membership_after_parent_lookup(self):
+        for suffix, reader_name, route_template in (
+            ("logs", "logs_for_owner", "/api/jobs/{job_id}/logs"),
+            ("events", "events_for_owner", "/api/jobs/{job_id}/events"),
+        ):
+            with self.subTest(resource=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_for_owner = self.jobs.get_for_owner
+                original_reader = getattr(self.jobs, reader_name)
+                reads = []
+
+                def lookup_then_revoke(job_id, owner):
+                    row = original_get_for_owner(job_id, owner)
+                    # Revoke after canonical parent ownership succeeds, before
+                    # the protected child-record query is allowed to run.
+                    self.edge_sessions.active = False
+                    return row
+
+                setattr(self.jobs, "get_for_owner", lookup_then_revoke)
+                setattr(
+                    self.jobs, reader_name,
+                    lambda *args: reads.append(args) or original_reader(*args),
+                )
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                        self.assertEqual(
+                            json.loads(caught.exception.read())["error"],
+                            "authenticated dashboard session required",
+                        )
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    setattr(self.jobs, reader_name, original_reader)
+                    self.edge_sessions.active = True
+
     def test_member_job_event_read_fails_closed_when_authorization_audit_is_unavailable(self):
         path = "/api/jobs/" + self.owned_job["id"] + "/events"
         original = self.jobs.events_for_owner
