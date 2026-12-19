@@ -51,50 +51,21 @@ Before any write-capable execution, #274 must pass its separate event authentica
 - This is a bounded #288 UI-state clarity/recovery slice. It does not close the full #288 acceptance checklist: server-side lifecycle/retry/quarantine evidence, broader adversarial E2E and post-merge verification remain separate gates.
 
 
-## 2026-12-20 — Durable planning lifecycle and recovery (#288)
+## 2026-12-20 — Work Playlist lifecycle projection and readiness payload (#288)
 
-The existing `WorkerTaskStore` remains the sole DCP planning-task store and continues to share the existing Gateway `JobStore` database. This change adds bounded recovery metadata and state transitions to that store; it does not create a second queue, DAG, scheduler, worker runtime, or execution authority.
+This slice deliberately reuses the existing durable worker lifecycle being delivered by [PR #374](https://github.com/phakphum12345/development_control_platform/pull/374) under the Autonomous Repository Worker workstream. It does not introduce another task state machine, retry policy, dead-letter implementation, checkpoint format or audit journal.
 
-### Planning lifecycle
+### Changes in this Work Playlist slice
 
-- `ELIGIBLE`: a server-verified candidate was accepted into the durable planning store.
-- `CLAIMED` / `PLANNING`: an existing planning worker has a current fenced lease. This is not permission to execute repository code.
-- `RETRY_WAIT`: a known transient failure occurred. The lease is released and a retry is scheduled using exponential backoff (5 seconds, doubling to a maximum of 300 seconds).
-- `FAILED`: a non-retryable failure was recorded with a safe stable error code.
-- `QUARANTINED`: the bounded retry budget (3 attempts by default) was exhausted, or an expired lease had already exhausted that budget. A quarantined task is never claimed automatically.
-- `BLOCKED`: a policy/dependency/source condition requires intervention and a bounded reason code is recorded.
-- `NEEDS_REVIEW`: a planning result is ready for review only after a verified checkpoint named `plan-created` contains a SHA-256 plan digest and non-empty evidence references.
-- `SUPERSEDED`: a newer server-verified Issue revision, source SHA or policy version replaced an older unclaimed plan. An active worker must revalidate the current source and call the fenced supersede operation itself.
+- The Play request now includes the server-verifier's required `hasAcceptanceCriteria` value for each candidate. The Gateway continues to independently re-fetch the Issue and verify measurable Acceptance Criteria; the browser field is not trusted as readiness authority.
+- The Owner-only task status projection adds only bounded lifecycle fields from the existing WorkerTaskStore: `attempt_count`, `max_attempts`, `retry_after`, `last_error_code`, `dead_lettered_at` and `cancel_requested_at`.
+- The projection still omits worker identity, active lease expiry, internal fingerprints and checkpoint content.
+- The Work Playlist displays the existing lifecycle states `RETRY_WAIT`, `DEAD_LETTER`, `UNKNOWN`, `CANCEL_REQUESTED`, `CANCELLED`, and terminal `BLOCKED`/`FAILED` states with bounded reason/timing/attempt metadata.
+- `UNKNOWN` is shown as requiring explicit operator recovery; `CANCEL_REQUESTED` is shown as awaiting acknowledgement by the current fenced worker. The UI does not resume, cancel, retry or dispatch work.
 
-The retryable error-code allowlist is deliberately narrow. Provider, GitHub and transient transport failures may retry; authorization/policy failures do not. Failure details are stored as stable codes, not raw exception messages, tokens, request bodies or provider diagnostics.
+### Dependency and acceptance
 
-### Fencing and recovery
-
-- Every claim increments the lease generation and task version. Stale workers cannot transition, checkpoint, fail or supersede a task after another worker has reclaimed it.
-- Voluntary release/reclaim preserves planning checkpoint state and does not count as a failed attempt.
-- Retry attempts are counted at claim/reclaim boundaries and bounded by the stored maximum.
-- Quarantine and supersession are append-only evented transitions. Enqueue of a new verified revision supersedes only older plans that are not actively leased; active workers must revalidate before superseding.
-- Owner-visible task responses expose only bounded lifecycle metadata (attempt counts, retry time, stable reason codes and replacement source revision). They continue to omit worker identity, internal fingerprint, lease expiry and checkpoint payload.
-- Dashboard displays `RETRY_WAIT`, `FAILED`, `BLOCKED`, `QUARANTINED`, `NEEDS_REVIEW` and `SUPERSEDED` with issue number/reason/attempts where present. It does not convert these into success states.
-
-### Readiness contract correction
-
-The existing server-side `verify_playlist_queue` requires the exact candidate field `hasAcceptanceCriteria`, but the Dashboard's Play payload previously omitted it. The Dashboard now transmits the value it derives from the same bounded Issue body; the server independently re-fetches and verifies the actual Acceptance Criteria before enqueue. Browser-provided readiness is still not an authority.
-
-### Explicit non-goals
-
-- No code execution, branch creation, commits, PR authoring, GitHub writes, merge, deployment, Runner or Terminal activation.
-- No task state is marked `COMPLETED` or `VERIFIED` merely because a plan was persisted or an Agent response exists.
-- No automatic addition of `dcp:automation-ready` labels.
-- No retry of ambiguous side effects; this store currently owns planning state only.
-
-### Validation added
-
-- Retry/backoff and retry-budget quarantine tests.
-- Expired-lease quarantine and fencing tests.
-- Verified-revision supersession and stale-worker rejection tests.
-- Plan-created checkpoint digest/evidence requirements and `NEEDS_REVIEW` tests.
-- Safe owner response projection and Dashboard recovery-state rendering tests.
-- Acceptance Criteria payload regression for the existing server verifier contract.
-
-This is a bounded implementation slice of #288. The full issue remains OPEN until exact-head CI, security review, all original adversarial cases, required branch governance and post-merge verification are complete.
+- PR #374 remains the source of truth for bounded retries, checkpoint-gated lease recovery, UNKNOWN/manual resume, cancellation acknowledgement, dead-lettering, audit-chain integrity and restart/concurrency tests.
+- This UI projection PR is safe to merge independently: before #374 is merged, the new response fields are null and no new task states are generated; after #374 is merged, the same response fields populate from the canonical WorkerTaskStore.
+- #288 remains OPEN until its original Work Playlist acceptance, exact-head CI, applicable security review, adversarial end-to-end tests and post-merge verification are completed.
+- Nothing in this slice enables event ingress, repository code execution, branch/PR writes, merge, deployment, Runner or Terminal actions.
