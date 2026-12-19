@@ -49,3 +49,23 @@ Before any write-capable execution, #274 must pass its separate event authentica
 - Pause and Resume messages explicitly describe local playlist state only. Stop explicitly states that existing durable plans are not cancelled or modified.
 - The UI regression suite now verifies that a paused selection survives page reload and that recovery/Resume do not enqueue or dispatch work.
 - This is a bounded #288 UI-state clarity/recovery slice. It does not close the full #288 acceptance checklist: server-side lifecycle/retry/quarantine evidence, broader adversarial E2E and post-merge verification remain separate gates.
+
+
+## 2026-12-20 — Work Playlist lifecycle projection and readiness payload (#288)
+
+This slice deliberately reuses the existing durable worker lifecycle being delivered by [PR #374](https://github.com/phakphum12345/development_control_platform/pull/374) under the Autonomous Repository Worker workstream. It does not introduce another task state machine, retry policy, dead-letter implementation, checkpoint format or audit journal.
+
+### Changes in this Work Playlist slice
+
+- The Play request now includes the server-verifier's required `hasAcceptanceCriteria` value for each candidate. The Gateway continues to independently re-fetch the Issue and verify measurable Acceptance Criteria; the browser field is not trusted as readiness authority.
+- The Owner-only task status projection adds only bounded lifecycle fields from the existing WorkerTaskStore: `attempt_count`, `max_attempts`, `retry_after`, `last_error_code`, `dead_lettered_at` and `cancel_requested_at`.
+- The projection still omits worker identity, active lease expiry, internal fingerprints and checkpoint content.
+- The Work Playlist displays the existing lifecycle states `RETRY_WAIT`, `DEAD_LETTER`, `UNKNOWN`, `CANCEL_REQUESTED`, `CANCELLED`, and terminal `BLOCKED`/`FAILED` states with bounded reason/timing/attempt metadata.
+- `UNKNOWN` is shown as requiring explicit operator recovery; `CANCEL_REQUESTED` is shown as awaiting acknowledgement by the current fenced worker. The UI does not resume, cancel, retry or dispatch work.
+
+### Dependency and acceptance
+
+- PR #374 remains the source of truth for bounded retries, checkpoint-gated lease recovery, UNKNOWN/manual resume, cancellation acknowledgement, dead-lettering, audit-chain integrity and restart/concurrency tests.
+- This UI projection PR is safe to merge independently: before #374 is merged, the new response fields are null and no new task states are generated; after #374 is merged, the same response fields populate from the canonical WorkerTaskStore.
+- #288 remains OPEN until its original Work Playlist acceptance, exact-head CI, applicable security review, adversarial end-to-end tests and post-merge verification are completed.
+- Nothing in this slice enables event ingress, repository code execution, branch/PR writes, merge, deployment, Runner or Terminal actions.

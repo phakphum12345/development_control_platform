@@ -643,7 +643,10 @@ def make_handler(
                 "task_id", "repository", "issue_number", "title", "issue_url",
                 "revision", "source_sha", "policy_version", "dependencies",
                 "state", "version", "lease_generation", "checkpoint_seq",
-                "checkpoint_sha256", "checkpoint_integrity", "created_at", "updated_at",
+                "checkpoint_sha256", "checkpoint_integrity",
+                "attempt_count", "max_attempts", "retry_after",
+                "last_error_code", "dead_lettered_at", "cancel_requested_at",
+                "created_at", "updated_at",
             )}
 
         @staticmethod

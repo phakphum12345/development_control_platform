@@ -82,7 +82,33 @@
     const source = sources.length === 1 ? "main " + sources[0].slice(0, 12)
       : sources.length > 1 ? sources.length + " source snapshots" : "source unavailable";
     const timestamp = updated ? "task updated " + new Date(updated).toLocaleString() : "update time unavailable";
-    return status + " · " + source + " · " + timestamp;
+    const attention = tasks
+      .filter((task) => [
+        "BLOCKED", "FAILED", "RETRY_WAIT", "DEAD_LETTER",
+        "UNKNOWN", "CANCEL_REQUESTED", "CANCELLED"
+      ].includes(String(task.state || "").toUpperCase()))
+      .slice(0, 3)
+      .map((task) => {
+        const state = String(task.state || "UNKNOWN").toUpperCase();
+        const issue = Number.isInteger(task.issue_number) ? "#" + task.issue_number + " " : "";
+        const reason = task.last_error_code || (
+          state === "UNKNOWN" ? "operator recovery required" :
+          state === "CANCEL_REQUESTED" ? "awaiting fenced worker acknowledgement" :
+          state === "CANCELLED" ? "cancellation complete" :
+          state === "DEAD_LETTER" ? "retry budget exhausted" : ""
+        );
+        const attempts = Number.isInteger(task.attempt_count) && Number.isInteger(task.max_attempts)
+          ? " (" + task.attempt_count + "/" + task.max_attempts + " attempts)" : "";
+        const retry = state === "RETRY_WAIT" && typeof task.retry_after === "string" && Number.isFinite(Date.parse(task.retry_after))
+          ? " · retry after " + new Date(task.retry_after).toLocaleString() : "";
+        const terminalAt = state === "DEAD_LETTER" && typeof task.dead_lettered_at === "string"
+          ? " · dead-lettered " + new Date(task.dead_lettered_at).toLocaleString() : "";
+        const cancelAt = state === "CANCEL_REQUESTED" && typeof task.cancel_requested_at === "string"
+          ? " · requested " + new Date(task.cancel_requested_at).toLocaleString() : "";
+        return issue + state + (reason ? " · " + reason : "") + attempts + retry + terminalAt + cancelAt;
+      });
+    return status + " · " + source + " · " + timestamp +
+      (attention.length ? " · " + attention.join(" | ") : "");
   }
   async function refreshDurableTasks() {
     const response = await fetch("/api/automation/tasks", {
@@ -395,7 +421,9 @@
         summary: { ready_candidates: readyRows.length },
         ready_queue: readyRows.map((row) => ({
           number: row.number, title: row.title, url: row.url,
-          revision: row.updatedAt, dependencies: row.dependencies,
+          revision: row.updatedAt,
+          hasAcceptanceCriteria: row.hasAcceptanceCriteria,
+          dependencies: row.dependencies,
           labels: row.labels, status: row.status,
           openDependencies: row.openDependencies,
           missingDependencies: row.missingDependencies,

@@ -417,6 +417,17 @@ class AutomationWorkerHTTPTests(unittest.TestCase):
   status,listed=self.request("GET","/api/automation/tasks")
   self.assertEqual(status,200); self.assertEqual(len(listed["tasks"]),1)
   self.assertFalse(listed["execution_enabled"])
+  public_task=listed["tasks"][0]
+  self.assertIn("attempt_count",public_task)
+  self.assertIn("max_attempts",public_task)
+  self.assertIn("retry_after",public_task)
+  self.assertIn("last_error_code",public_task)
+  self.assertIn("dead_lettered_at",public_task)
+  self.assertIn("cancel_requested_at",public_task)
+  self.assertNotIn("worker",public_task)
+  self.assertNotIn("fingerprint",public_task)
+  self.assertNotIn("checkpoint",public_task)
+
  def test_planning_is_idempotent_for_replayed_request(self):
   payload={"source_sha":"a"*40,"queue":self.queue}
   first_status,first=self.request("POST","/api/automation/tasks/plan",payload)
