@@ -29,7 +29,7 @@ An existing legacy ArtifactStore refuses normal construction with `ArtifactStore
    python -c "from tools.cloud_gateway.artifacts import migrate_artifact_store_ownership; import sys; print('changed=' + str(migrate_artifact_store_ownership(sys.argv[1])))" /absolute/path/to/artifacts/metadata.sqlite3
    ```
 
-4. Verify the generated `metadata.sqlite3.pre-tenant-ownership.bak` exists, is a regular file, passes SQLite `integrity_check`, and matches the pre-migration source snapshot. An existing mismatched backup is never overwritten.
+4. Verify the generated `metadata.sqlite3.pre-tenant-ownership.bak` exists, is a regular file, passes SQLite `integrity_check`, and matches the pre-migration source snapshot. On POSIX it must have owner-only permission bits; an existing backup readable by group or other users is rejected without modification. Newly created backups use mode `0600`; Windows relies on the user-controlled parent directory ACL. An existing mismatched backup is never overwritten.
 5. Reopen the migrated store and inspect the migration ledger and row counts. Confirm old rows are quarantined and cannot be read through platform or tenant APIs.
 6. Only after independent review and an explicit deployment plan may the migration be run against a real store. This PR does not perform that operation.
 
