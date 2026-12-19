@@ -953,5 +953,30 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(self.store.count_for_owner(owner_a, state="cancelled"), 1)
         self.assertEqual(self.store.get_for_owner(foreign["id"], owner_b)["id"], foreign["id"])
 
+    def test_tenant_job_waits_for_authorization_before_activation(self):
+        owner = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        pending, created = self.store.create(
+            self.payload, "tenant-auth-pending-01", owner=owner,
+            initial_state="authorization_pending",
+        )
+        self.assertTrue(created)
+        self.assertEqual(pending["state"], "authorization_pending")
+        self.assertEqual(
+            self.store.list_for_owner(owner, state="authorization_pending")[0]["id"],
+            pending["id"],
+        )
+        accepted = self.store.activate_authorized_for_owner(pending["id"], owner)
+        self.assertEqual(accepted["state"], "queued")
+        # Activation is idempotent for a replay of an already accepted job.
+        replayed = self.store.activate_authorized_for_owner(pending["id"], owner)
+        self.assertEqual(replayed["state"], "queued")
+        self.assertEqual(
+            [event["event"] for event in self.store.events(pending["id"])],
+            ["authorization_pending", "authorization_accepted"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
