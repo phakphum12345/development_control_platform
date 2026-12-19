@@ -368,8 +368,10 @@ class WorkerTaskStore:
                 row["state"] in ("ELIGIBLE", "RETRY_WAIT")
                 or (
                     row["worker"] is not None
-                    and row["lease_until"] is not None
-                    and row["lease_until"] <= now_text
+                    and (
+                        row["lease_until"] is None
+                        or row["lease_until"] <= now_text
+                    )
                 )
             )
             attempt_count = row["attempt_count"] + (1 if new_attempt else 0)
@@ -460,7 +462,7 @@ class WorkerTaskStore:
         allowed = {
             "CLAIMED": {"PLANNING", "BLOCKED", "FAILED", "CANCELLED"},
             "PLANNING": {
-                "BLOCKED", "FAILED", "CANCELLED", "NEEDS_REVIEW", "SUPERSEDED",
+                "BLOCKED", "FAILED", "CANCELLED", "NEEDS_REVIEW",
             },
         }
         if reason_code is not None and not re.fullmatch(
