@@ -630,11 +630,12 @@ def make_handler(
             return verifier.verify(self) if verifier else None
 
         def revalidate_tenant_session(self, identity):
-            """Re-read canonical membership/session immediately before protected artifact open.
+            """Re-read canonical session and membership before a protected read or write.
 
-            This is the artifact-download revocation linearization point:
-            revocation committed before this read denies the open; revocation
-            after it treats the already-authorized stream as in flight.
+            This is the authorization linearization point for child reads and
+            artifact open: revocation or role change committed before this read
+            denies the protected operation; changes after it treat an already
+            authorized operation as in flight under its documented boundary.
             """
             if not isinstance(identity, dict) or identity.get("identity_version") != 2:
                 return "not_applicable"
