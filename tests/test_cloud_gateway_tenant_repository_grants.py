@@ -498,7 +498,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             event["reason_code"],
             "reservation.membership_revoked_or_role_changed",
         )
-        self.assertEqual(event["http_status"], 503)
+        self.assertEqual(event["details"]["http_status"], 503)
         self.assertEqual(event["actor_principal_id"], PRINCIPAL)
 
     def test_membership_revocation_winning_submission_finish_race_fences_completion(self):
