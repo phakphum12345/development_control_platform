@@ -220,6 +220,22 @@ class OIDCSessionStoreTests(unittest.TestCase):
         )
 
 
+    def test_backup_verification_rejects_failed_integrity_check(self):
+        source = sqlite3.connect(":memory:")
+
+        class CorruptBackup:
+            def execute(self, statement):
+                self.statement = statement
+                return [("database disk image is malformed",)]
+
+        backup = CorruptBackup()
+        try:
+            with self.assertRaisesRegex(RuntimeError, "failed integrity_check"):
+                _verify_sqlite_backup(source, backup)
+            self.assertEqual(backup.statement, "PRAGMA integrity_check")
+        finally:
+            source.close()
+
     def test_backup_verification_rejects_integrity_valid_but_different_snapshot(self):
         source = sqlite3.connect(":memory:")
         backup = sqlite3.connect(":memory:")
