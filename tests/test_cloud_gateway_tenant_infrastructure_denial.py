@@ -204,10 +204,14 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
             finally:
                 exc.close()
 
-    def assert_denial_audit(self, action, route_template):
+    def assert_denial_audit(
+        self, action, route_template, *,
+        reason_code="role.insufficient", resource_kind="infrastructure",
+    ):
         event = self.audit.events[-1]
         self.assertEqual(event["decision"], "deny")
-        self.assertEqual(event["reason_code"], "role.insufficient")
+        self.assertEqual(event["reason_code"], reason_code)
+        self.assertEqual(event["resource_kind"], resource_kind)
         self.assertEqual(event["actor_principal_id"], self.PRINCIPAL_ID)
         self.assertEqual(event["tenant_id"], self.TENANT_ID)
         self.assertEqual(event["action"], action)
@@ -226,10 +230,18 @@ class TenantInfrastructureDenialHTTPTests(unittest.TestCase):
         )
         for path, action, route in cases:
             with self.subTest(path=path):
+                audit_count_before = len(self.audit.events)
                 status, body = self.request("GET", path)
                 self.assertEqual(status, 403)
                 self.assertEqual(body["error"], "dashboard role required")
-                self.assert_denial_audit(action, route)
+                self.assertEqual(len(self.audit.events), audit_count_before + 1)
+                is_gate_route = action == "infrastructure_gates.read"
+                self.assert_denial_audit(
+                    action,
+                    route,
+                    reason_code="capability.denied" if is_gate_route else "role.insufficient",
+                    resource_kind="infrastructure_gates" if is_gate_route else "infrastructure",
+                )
 
         self.assertEqual(self.manager_calls, [])
         self.assertEqual(self.infrastructure_store.get(self.resource_id), self.row_before)
