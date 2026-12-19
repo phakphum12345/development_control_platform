@@ -293,6 +293,52 @@ def make_handler(
         def artifact_store(self):
             return getattr(service, "artifact_store", None)
 
+        def record_runner_authorization(
+            self, worker, job, *, action, decision, reason_code, http_status,
+        ):
+            """Audit a Runner decision against canonical tenant Job ownership."""
+            audit = getattr(service, "authorization_audit_store", None)
+            if not callable(getattr(audit, "append_decision", None)):
+                return False
+            if not isinstance(worker, str) or not isinstance(job, dict):
+                return False
+            if job.get("owner_kind") != "tenant":
+                return False
+            try:
+                job_id = job["id"]
+                tenant_id = job["tenant_id"]
+                if str(uuid.UUID(job_id)) != job_id:
+                    return False
+                if str(uuid.UUID(tenant_id)) != tenant_id:
+                    return False
+            except (KeyError, TypeError, ValueError, AttributeError):
+                return False
+            try:
+                audit.append_decision(
+                    actor_kind="worker",
+                    actor_id=worker,
+                    tenant_scope="tenant",
+                    tenant_id=tenant_id,
+                    resource_kind="job",
+                    resource_id=job_id,
+                    action=action,
+                    decision=decision,
+                    reason_code=reason_code,
+                    request_id=str(uuid.uuid4()),
+                    correlation_id=str(uuid.uuid4()),
+                    route_template="/v1/runner/{job_id}/artifacts",
+                    http_method=self.command,
+                    policy_version="dcp-authz-v1",
+                    details={
+                        "http_status": http_status,
+                        "resource_owner_verified": False,
+                        "capability": action,
+                    },
+                )
+                return True
+            except Exception:
+                return False
+
         def record_artifact_authorization(
             self, identity, *, resource_kind, resource_id, decision, reason_code,
             route_template, http_status, resource_owner_verified,
@@ -3368,6 +3414,24 @@ def make_handler(
                                 lease_generation = int(raw_generation)
                             except (TypeError, ValueError):
                                 return self.send_json(400, {"error": "valid lease generation required"})
+                            try:
+                                job = jobs.get(job_id)
+                            except Exception:
+                                return self.send_json(503, {"error": "job control plane unavailable"})
+                            if job is not None and job.get("owner_kind") == "tenant":
+                                if not self.record_runner_authorization(
+                                    worker,
+                                    job,
+                                    action="runner.artifact_upload",
+                                    decision="deny",
+                                    reason_code="tenant.execution_grant_required",
+                                    http_status=409,
+                                ):
+                                    return self.send_json(503, {"error": "authorization audit unavailable"})
+                                return self.send_json(
+                                    409,
+                                    {"error": "Runner does not own the current fenced Job lease"},
+                                )
                             metadata = artifacts.store(
                                 jobs, job_id, worker, lease_generation,
                                 self.headers.get("X-DCP-Artifact-Name", ""),
