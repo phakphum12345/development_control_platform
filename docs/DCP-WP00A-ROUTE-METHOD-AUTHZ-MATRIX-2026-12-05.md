@@ -189,9 +189,16 @@ The following are recorded as implementation candidates, not merged route accept
 - **PR #374** (`294896b4209540af7e6a5f53c5555825cd45f6fb`) — bounded Worker Phase 1 dry-run task lifecycle and recovery; it still has an Issue #327-specific independent security-review requirement.
 
 - **Merged PR #382** (`2a0952fa6f0d3ad81baf099c70e0ee6c301541be`) — revalidates the durable OIDC session and canonical principal/tenant/membership/role binding immediately before artifact blob open. Current-main exact function anchors in `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25eae76297fc0fc3cfa4af1658`): `test_oidc_artifact_download_rechecks_membership_after_metadata_before_open`, `test_oidc_artifact_download_fails_closed_when_revalidation_store_unavailable`, `test_oidc_artifact_download_denies_when_membership_role_changes_before_open`, `test_oidc_artifact_download_fails_closed_when_session_store_result_is_malformed`, and `test_oidc_artifact_download_allows_owned_parent_job`. The authorization revalidation is the download-open boundary; this slice does not claim mid-stream cancellation after the blob has been opened.
-- **PR #384** (`16450e029fd7e33d477f147f61e1a9683468f2ce`) — adds barrier-based same-key races across tenants and same-tenant replay using separate `JobStore` instances on the same SQLite database; review finding about same-instance locks has been addressed and the thread resolved, while exact-head CI is still running.
+**Merged PR #384 — WSP-05 cross-tenant idempotency race** (`d99a0f4a9dca1a2dbdd011794a2a563ebb956468`) adds barrier-synchronized cross-tenant same-key isolation and same-tenant replay tests using separate `JobStore` instances sharing one SQLite database. The separate instance locks ensure both contenders arbitrate at SQLite rather than being serialized by one Python lock. This closes only the two bounded idempotency cases; the full #236 matrix remains open.
 
 These candidates must not be cited as current-main behavior until their exact-head CI, applicable review requirements, merge and post-merge checks are verified.
+
+
+
+### Open candidates — current-main reconciliation
+
+- **PR #385 — heartbeat vs expired-lease recovery race.** `test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry` pauses a heartbeat after capturing a pre-expiry time, recovers the expired lease through a second `JobStore` instance, then proves the stale heartbeat cannot revive the job or append an event. Exact-head CI remains pending.
+- **PR #386 — tenant-scoped Preview stop.** The proposed DELETE route derives `JobOwner` from the signed OIDC identity, checks the new `previews.stop` capability, revalidates the durable session immediately before stopping, and writes allow/deny audit before any stop side effect. Tests cover owned and foreign jobs, insufficient tenant role, session revocation/unavailability and audit outage. Exact-head CI/review remains pending.
 
 ### Current remaining authorization / E2E boundaries
 
@@ -207,7 +214,9 @@ These candidates must not be cited as current-main behavior until their exact-he
 ### Current-main verification refresh — 2026-12-19
 
 - Main now includes PR #382's artifact-download membership/session revalidation; the earlier candidate-only wording above is superseded by the merged test anchors recorded here.
-- PR #380 merged as `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The five exact test functions now present in `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d59510244caa1d372163e4e5cb277763fca5`) cover collection, foreign-job logs/events/detail and preview list/status/content selector substitution. All seven required PR checks passed after retrying the hosted Windows job whose first attempt failed during GitHub checkout; post-merge workflows on `31c1a813...` were queued at this documentation snapshot.
-- PR #384 uses distinct `JobStore` instances for both cross-tenant and same-tenant idempotency races; its documentation now reflects the merged PR #382 boundary. It is being reconciled with the new main commit `31c1a813...`; its review thread is resolved and exact-head CI must pass again after reconciliation.
-- PR #374 remains blocked from merge by Issue #327's expressly required security review, despite its prior 5/5 workflow success. Phase 1 continues dry-run-only with ingress and execution disabled.
+- PR #380 merged as `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The five exact test functions now present in `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d59510244caa1d372163e4e5cb277763fca5`) cover collection, foreign-job logs/events/detail and preview list/status/content selector substitution. All seven required PR checks passed after retrying the hosted Windows job whose first attempt failed during GitHub checkout; post-merge workflows on `31c1a813...` were triggered; this does not close other route families.
+- PR #384 merged at `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`; exact-head required checks were green before merge. Post-merge workflows on that SHA must be recorded separately.
+- PR #385 adds a deterministic heartbeat-vs-expiry-recovery interleaving using separate `JobStore` connections; it is reconciled to current main and awaiting exact-head CI.
+- PR #386 adds tenant-scoped OIDC preview stop with owner-bound parent lookup, `previews.stop` capability, session revalidation and audit-before-side-effect; it is reconciled to current main and awaiting exact-head CI/review.
+- PR #374 remains blocked from merge by Issue #327's expressly required security review, despite its 5/5 workflow success including a successful rerun of the earlier intermittent bubblewrap descendant-cleanup test. Phase 1 continues dry-run-only with ingress and execution disabled.
 
