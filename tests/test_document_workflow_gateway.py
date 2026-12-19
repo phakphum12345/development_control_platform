@@ -213,7 +213,7 @@ class DocumentWorkflowStoreTests(unittest.TestCase):
         self.assertEqual(self.store.get_proposal(proposal["proposal_id"])["status"], "APPLIED")
         self.assertEqual(
             (self.project / "docs" / "ROADMAP.md").read_text(encoding="utf-8"),
-            "# Roadmap\\n",
+            "# Roadmap\n",
         )
         grant_state = next(
             row for row in self.store.list_grants(self.project_id)
