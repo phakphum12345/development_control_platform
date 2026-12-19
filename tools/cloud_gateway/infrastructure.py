@@ -266,6 +266,14 @@ class InfrastructureStore:
             existing = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='infrastructure_resources'"
             ).fetchone()
+            if existing is not None:
+                existing_columns = {
+                    row["name"] for row in conn.execute("PRAGMA table_info(infrastructure_resources)")
+                }
+                if "owner_kind" not in existing_columns:
+                    raise InfrastructureStoreOwnershipMigrationRequired(
+                        "Existing InfrastructureStore requires migrate_infrastructure_store_ownership() before startup"
+                    )
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS infrastructure_resources (
                     id TEXT PRIMARY KEY,
@@ -291,11 +299,6 @@ class InfrastructureStore:
                     created_at TEXT NOT NULL
                 )
             """)
-            columns = {row["name"] for row in conn.execute("PRAGMA table_info(infrastructure_resources)")}
-            if existing is not None and "owner_kind" not in columns:
-                raise InfrastructureStoreOwnershipMigrationRequired(
-                    "Existing InfrastructureStore requires migrate_infrastructure_store_ownership() before startup"
-                )
             _ensure_infra_owner_schema(conn, initialize_ledger=existing is None)
             conn.execute("CREATE INDEX IF NOT EXISTS infra_state_idx ON infrastructure_resources(owner_kind,state)")
 
