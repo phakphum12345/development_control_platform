@@ -257,6 +257,26 @@ class RunnerRegistryTests(unittest.TestCase):
                 ).fetchone()[0]
             self.assertEqual(owner, "platform")
 
+    def test_platform_owner_scope_is_immutable_and_migration_checksum_is_verified(self):
+        import sqlite3
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "scoped-runners.sqlite3"
+            registry = RunnerRegistry(path)
+            registry.register("runner-platform", "linux", ["linux"], online=True)
+            with registry.db() as conn:
+                with self.assertRaises(sqlite3.IntegrityError):
+                    conn.execute(
+                        "UPDATE local_runners SET owner_kind='quarantined' WHERE worker_id=?",
+                        ("runner-platform",),
+                    )
+                conn.execute(
+                    "UPDATE runner_registry_migrations SET checksum='wrong' "
+                    "WHERE migration_id='runner-registry-platform-owner-v1'"
+                )
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                RunnerRegistry(path)
+
     def test_runner_migration_refuses_to_overwrite_a_mismatched_backup(self):
         import sqlite3
         import tempfile
