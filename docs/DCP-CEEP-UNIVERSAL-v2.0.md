@@ -203,11 +203,56 @@
 - Status
 - Next Action
 
-อนุญาตให้ทำงานขนานเมื่อไม่มี Dependency ที่ขัดแย้งกัน
+อนุญาตและกำหนดให้ทำงานขนานเป็นค่าเริ่มต้น เมื่อมี Work Package ที่เป็นอิสระต่อกันใน Dependency DAG
 
-ห้ามแก้ไฟล์เดียวกันพร้อมกันโดยไม่มีการควบคุม Conflict
+### 8.1 Parallel Workstream Contract — บังคับใช้
 
-เมื่อ WP ผ่าน ให้เริ่ม WP ถัดไปทันทีหากไม่มี Approval Gate หรือ Dependency ที่ยังไม่ผ่าน
+ก่อนเริ่ม implementation แต่ละรอบ ต้องสร้าง **Ready Work Queue** จากเอกสาร, Issues, PRs, source, tests และ dependency graph โดยแยกงานเป็น workstream ที่มีเจ้าของและขอบเขตชัดเจน:
+
+- **Lane A — Repository / Dependency / CI:** ตรวจ main SHA, Issues, PRs, stacked branches, CI, mergeability และ dependencies; ติดตาม exact-head workflows และ post-merge checks
+- **Lane B — Implementation:** ทำ code + tests สำหรับ WP ที่ dependency พร้อมแล้ว โดยแยก branch/PR ต่อ workstream ที่ merge ได้อย่างอิสระ
+- **Lane C — Security / Adversarial QA:** ตรวจ threat/authorization/tenant boundary, negative tests, race tests, failure paths และ side effects
+- **Lane D — Documentation / Traceability / Acceptance:** ทำ source-to-requirement/test mapping, update docs, platform acceptance evidence และ residual-risk register
+
+Lane เป็นหน้าที่ ไม่ใช่การสร้างงานซ้ำ: หากไม่มีงานอิสระใน lane ใด ให้ระบุ EMPTY พร้อมเหตุผล และช่วย lane ที่มีคอขวดโดยไม่แย่ง ownership หรือสร้าง duplicate PR.
+
+### 8.2 Minimum Concurrency and Dispatch
+
+1. หากมี WP ที่ READY อย่างน้อย 2 งานและไม่มี shared-file/dependency conflict ต้อง dispatch อย่างน้อย 2 workstreams พร้อมกัน ไม่ทำทีละงานโดยไม่มีเหตุผล
+2. เป้าหมายเริ่มต้นคือ 3–4 workstreams ที่ active พร้อมกัน เมื่อ resource, review capacity และ CI capacity รองรับ; ลด concurrency ได้เฉพาะเมื่อบันทึกเหตุผล เช่น shared files, runner saturation, security coupling หรือ external gate
+3. ทุก workstream ต้องระบุ WP/Issue, objective, dependency, branch, file ownership, acceptance criteria, tests, evidence owner, status และ next action
+4. แยก branch และ PR ตาม ownership; ห้ามให้สอง lane เขียนไฟล์เดียวกันพร้อมกัน หาก unavoidable ให้ตั้ง integration owner และกำหนดลำดับการรวมการเปลี่ยนแปลง
+5. ห้ามสร้าง PR ซ้ำสำหรับ requirement เดียวกัน; ก่อนเริ่มตรวจ open PR, branch, changed files และ linked Issues แล้วเพิ่มงานที่ขาดใน PR เดิมเมื่อเหมาะสม
+6. Dependency order เป็น hard rule: งานลูกเริ่ม discovery/test ได้ แต่ห้ามถือ acceptance/merge ผ่านก่อน parent contract/implementation ที่จำเป็นจะ merge และผ่าน post-merge verification
+7. ระบุ blocked work เฉพาะ lane ที่ติดเงื่อนไข ห้ามให้ blocker หนึ่งรายการหยุด lane อิสระอื่น
+
+### 8.3 No-Idle While Waiting
+
+- การเปิด PR หรือเริ่ม CI ไม่ใช่จุดจบของรอบงาน
+- ระหว่างรอ CI, review, runner หรือ external evidence ให้ทำงานอิสระถัดไปทันที เช่น source audit, test design, implementation ใน branch อื่น, documentation traceability หรือ issue decomposition
+- Poll pending workflows เป็นรอบ และบันทึก run/job IDs; เมื่อ fail ให้ทำ failure triage บน branch เดิมของ lane นั้น ส่วน lane อื่นต้องเดินต่อ
+- เมื่อ CI ผ่านหรือ PR merge ให้ refresh main SHA, dependency graph และ affected branches; rebase/refresh เฉพาะเมื่อจำเป็น แล้ว dispatch งาน READY ถัดไป
+- ห้ามรอเงียบ ห้ามรายงานเพียง “กำลังรอ CI” หากยังมีงาน READY ที่ทำได้
+
+### 8.4 Integration and Conflict Control
+
+- แต่ละ lane ต้องมี explicit file/path ownership และ expected base SHA
+- ก่อน merge ให้ตรวจ current main, changed-file overlap, dependency order, exact-head checks และ regression impact
+- หาก branches แตะ shared contracts ให้กำหนด integration sequence และทดสอบ combined result หลัง merge
+- Merge ทีละ PR ตาม dependency order เมื่อการ merge พร้อมกันจะเปลี่ยน base/checks; สามารถทำ implementation และ CI ของ branches อิสระแบบขนานได้
+- หลัง merge ทุกครั้ง ตรวจ merge commit, main checks และ source state ก่อน re-dispatch
+
+### 8.5 Parallel Progress Accounting
+
+รายงานทุก cycle ต้องแสดง:
+- Active lanes และ WP/Issue/PR ที่แต่ละ lane รับผิดชอบ
+- Ready queue ที่ยังไม่ได้ dispatch พร้อมเหตุผล
+- Blocked queue พร้อม dependency/authority/evidence ที่ขาด
+- จำนวน workstreams active เทียบกับจำนวน READY
+- CI/review waiters และงานอิสระที่กำลังทำระหว่างรอ
+- File conflicts, integration order และ next dispatch decision
+
+เมื่อ WP ผ่าน ให้เริ่ม WP ถัดไปทันทีหากไม่มี Approval Gate หรือ Dependency ที่ยังไม่ผ่าน; ห้ามหยุดทั้งโครงการเพราะ lane หนึ่งจบหรือ fail
 
 # 9. Execution & Tool Governance
 
@@ -339,12 +384,12 @@ CI ผ่านไม่ได้แปลว่าใช้งานจริ�
 | Code Modification | ขอบเขตการแก้ไขที่อนุญาต |
 | Package Installation | ตรวจสอบและอนุมัติเมื่อจำเป็น |
 | Push | อนุมัติให้ส่งการเปลี่ยนแปลง |
-| Merge | อนุมัติ Merge อย่างชัดเจน |
+| Merge | ใช้ standing authorization ที่ Project Owner มอบไว้; merge อัตโนมัติได้เมื่อ repository policy, branch protection, exact-head CI, required review และ dependency gates ผ่านครบ |
 | Deploy | อนุมัติ Deployment |
 | Delete | อนุมัติการลบโดยเฉพาะ |
 | Paid Services | อนุมัติค่าใช้จ่าย |
 
-การอนุมัติหนึ่งประเภทไม่ถือว่าอนุมัติอีกประเภทโดยอัตโนมัติ
+การอนุมัติหนึ่งประเภทไม่ถือว่าอนุมัติอีกประเภทโดยอัตโนมัติ ยกเว้น standing authorization ที่ Project Owner มอบไว้โดยชัดแจ้งสำหรับ routine PR merge ตาม Merge Safety Gate; สิทธินี้ไม่ครอบคลุม deployment, production mutation, deletion, secret/credential changes, paid resources หรือการข้าม policy gate
 
 # 15. Universal Evidence Status
 
@@ -400,5 +445,7 @@ CI ผ่านไม่ได้แปลว่าใช้งานจริ�
 
 **Version:** 2.0  
 **Protocol Name:** DCP-CEEP Universal  
-**Integration Status:** Proposed — Not Yet Committed to Repository  
+**Integration Status:** ADOPTED — Operational standard for DCP from 2026-12-19  
 **Change Policy:** Versioned, reviewed, traceable and backward-compatible where practical
+
+**DCP Operating Decision (2026-12-19):** v2.0 supersedes v1.0 as the active protocol. The repository-specific standing merge authorization remains effective: merge routine PRs when every actual policy, dependency, review, exact-head CI and safety gate passes; never fabricate approval or bypass branch protection. Parallel Workstream Contract in §8 is mandatory.
