@@ -376,7 +376,7 @@ This section documents the WSP-02A implementation candidate. It is not evidence 
 - Legacy Jobs remain unowned/quarantined. Worker claim and recovery are blocked until the explicit ownership migration has been completed and its schema/ledger/triggers validate.
 - The explicit migration entry point is `tools.cloud_gateway.job_ownership.migrate_job_store_ownership(database_path)`. It is for a reviewed offline operation against a disposable copy until the separate shared backup/restore and operational acceptance gates are satisfied.
 - The migration creates a collision-safe `.pre-tenant-ownership.bak`, verifies SQLite integrity and a logical database snapshot, adds owner columns with legacy rows set to `quarantined`, and records migration ID plus checksum in `job_store_migrations`.
-- A retry may reuse an existing backup only when it is a regular, integrity-checked SQLite file whose logical dump digest exactly matches the unchanged source database. Corrupt, mismatched, symlink or otherwise unsafe backup collisions fail closed; the existing backup is never overwritten.
+- A retry may reuse an existing backup only when it is a regular, integrity-checked SQLite file whose logical dump digest exactly matches the unchanged source database. On POSIX it must also have owner-only permission bits; group/other-readable backups fail closed and are left untouched. Newly created backups use mode `0600`; Windows relies on the user-controlled parent directory ACL. Corrupt, mismatched, symlink or otherwise unsafe backup collisions fail closed; the existing backup is never overwritten.
 - No automatic tenant backfill is performed. A future ownership mapping requires a separate authoritative mapping source and reviewed migration plan.
 
 ### Scoped repository access
