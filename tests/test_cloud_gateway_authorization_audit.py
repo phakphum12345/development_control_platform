@@ -236,6 +236,36 @@ class AuthorizationAuditTests(unittest.TestCase):
                 route_template="/api/artifacts/{artifact_id}/download?token=x"
             ))
 
+    def test_worker_denial_accepts_v1_runner_route_and_tenant_scope(self):
+        event = self.store.append_decision(
+            actor_kind="worker",
+            actor_id="tenant-upload-runner",
+            tenant_scope="tenant",
+            tenant_id="22222222-2222-4222-8222-222222222222",
+            resource_kind="job",
+            resource_id="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            action="runner.artifact_upload",
+            decision="deny",
+            reason_code="tenant.execution_grant_required",
+            route_template="/v1/runner/{job_id}/artifacts",
+            http_method="POST",
+            policy_version="dcp-authz-v1",
+            details={
+                "http_status": 409,
+                "resource_owner_verified": False,
+                "capability": "runner.artifact_upload",
+            },
+        )
+        self.assertEqual(event["actor_kind"], "worker")
+        self.assertEqual(event["actor_id"], "tenant-upload-runner")
+        self.assertEqual(event["tenant_scope"], "tenant")
+        self.assertEqual(event["tenant_id"], "22222222-2222-4222-8222-222222222222")
+        self.assertEqual(event["route_template"], "/v1/runner/{job_id}/artifacts")
+        self.assertEqual(
+            self.store.list_for_tenant("22222222-2222-4222-8222-222222222222")[0]["event_id"],
+            event["event_id"],
+        )
+
     def test_tenant_cursor_is_bounded_and_other_tenant_is_not_visible(self):
         self.store.append_decision(**self.event())
         self.store.append_decision(**self.event(
