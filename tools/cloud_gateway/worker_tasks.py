@@ -289,8 +289,10 @@ class WorkerTaskStore:
                     db.execute(
                         """UPDATE automation_tasks
                            SET state='SUPERSEDED',worker=NULL,lease_until=NULL,
-                               retry_after=NULL,superseded_by_task_id=?,
-                               superseded_by_sha=?,superseded_by_revision=?,
+                               retry_after=NULL,last_error_code=NULL,
+                               blocked_reason=NULL,quarantine_reason=NULL,
+                               superseded_by_task_id=?,superseded_by_sha=?,
+                               superseded_by_revision=?,
                                version=version+1,updated_at=?
                            WHERE task_id=?""",
                         (
@@ -414,6 +416,7 @@ class WorkerTaskStore:
             changed = db.execute(
                 """UPDATE automation_tasks
                    SET state=?,worker=?,lease_until=?,retry_after=NULL,
+                       last_error_code=NULL,blocked_reason=NULL,quarantine_reason=NULL,
                        attempt_count=?,lease_generation=lease_generation+1,
                        version=version+1,updated_at=?
                    WHERE task_id=? AND version=?""",
@@ -539,9 +542,11 @@ class WorkerTaskStore:
                     "evidence_refs": evidence_refs,
                 }
 
-            if target == "BLOCKED" and reason_code is None:
+            if target in {"BLOCKED", "FAILED"} and reason_code is None:
                 db.execute("ROLLBACK")
-                raise WorkerTaskPolicyError("BLOCKED requires an auditable reason_code")
+                raise WorkerTaskPolicyError(
+                    f"{target} requires an auditable reason_code"
+                )
 
             terminal = target in {
                 "BLOCKED", "FAILED", "CANCELLED", "NEEDS_REVIEW", "SUPERSEDED",
@@ -549,7 +554,8 @@ class WorkerTaskStore:
             db.execute(
                 """UPDATE automation_tasks
                    SET state=?,worker=?,lease_until=?,retry_after=NULL,
-                       blocked_reason=?,last_error_code=?,version=version+1,
+                       blocked_reason=?,last_error_code=?,quarantine_reason=NULL,
+                       version=version+1,
                        updated_at=?
                    WHERE task_id=? AND version=?""",
                 (
@@ -557,7 +563,7 @@ class WorkerTaskStore:
                     None if terminal else worker,
                     None if terminal else row["lease_until"],
                     reason_code if target == "BLOCKED" else None,
-                    reason_code if target == "FAILED" else row["last_error_code"],
+                    reason_code if target == "FAILED" else None,
                     now, task_id, expected_version,
                 ),
             )
@@ -631,7 +637,8 @@ class WorkerTaskStore:
             db.execute(
                 """UPDATE automation_tasks
                    SET state=?,worker=NULL,lease_until=NULL,retry_after=?,
-                       last_error_code=?,quarantine_reason=?,version=version+1,
+                       last_error_code=?,blocked_reason=NULL,quarantine_reason=?,
+                       version=version+1,
                        updated_at=?
                    WHERE task_id=? AND version=?""",
                 (
@@ -691,7 +698,8 @@ class WorkerTaskStore:
             db.execute(
                 """UPDATE automation_tasks
                    SET state='SUPERSEDED',worker=NULL,lease_until=NULL,
-                       retry_after=NULL,superseded_by_sha=?,
+                       retry_after=NULL,last_error_code=NULL,blocked_reason=NULL,
+                       quarantine_reason=NULL,superseded_by_sha=?,
                        superseded_by_revision=?,version=version+1,updated_at=?
                    WHERE task_id=? AND version=?""",
                 (
