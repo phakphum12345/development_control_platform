@@ -1,7 +1,8 @@
 # WSP-01I — Concurrency and Revocation Acceptance
 
 **Status:** Partial revocation/concurrency slices implemented; full race matrix not accepted  
-**Baseline:** `main@a9407522c8ad9a92411868d9c431d93a94bf1e0e`
+**Historical baseline:** `main@a9407522c8ad9a92411868d9c431d93a94bf1e0e`  
+**Reconciliation baseline:** `main@31c1a813776bc2f57a72d5f4fe60f95874808bdc`
 
 ## 1. Required serialization guarantees
 
