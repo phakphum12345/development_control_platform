@@ -3,7 +3,7 @@
 **Repository:** `phakphum12345/development_control_platform`  
 **Branch:** `integration/ub00-architecture-audit-20261130`  
 **Design baseline:** `main` at `57589873583c706d4af9756709596fdba7c22de9` (2026-11-23; historical design snapshot)  
-**Protocol:** DCP-CEEP v1.0 — adopted  
+**Protocol:** DCP-CEEP v2.0 — active from 2026-12-19; v1.0 superseded historical record  
 **Status:** DESIGN / IN_PROGRESS — no runtime behavior is changed by this document.
 
 ## Baseline and implementation status note
@@ -206,7 +206,7 @@ The older 2026-11-23 audit document is a historical inventory at its own baselin
 
 ## 10. Execution and safety rules
 
-- Follow DCP-CEEP v1.0: READ → ANALYZE → MODIFY → TEST → AUDIT → PR → exact-head CI → review → merge gate → post-merge verification.
+- Follow active DCP-CEEP v2.0: READ → INVENTORY → ANALYZE → PLAN → IMPLEMENT → TEST → SECURITY AUDIT → PR → exact-head CI/review gates → MERGE → POST-MERGE VERIFY → NEXT ISSUE; use §8.1–§8.5 for mandatory parallel workstreams.
 - Work on dedicated feature branches; keep `main` unchanged.
 - Keep changes small and separable. Do not mix multi-account identity with cloud provisioning activation, Terminal sandbox enablement or unrelated WP-18 work.
 - Preserve all existing data, APIs and local ports unless a reviewed compatibility plan explicitly changes them.
