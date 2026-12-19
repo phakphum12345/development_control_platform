@@ -515,6 +515,7 @@ class JobStore:
             "actor_principal_id", "issuer", "audience", "tenant_id", "action",
             "grant_id", "grant_version", "repository_id", "installation_id",
             "reservation_id", "reservation_expires_at",
+            "submission_intent_id", "submission_intent_expires_at",
         }
         if not required.issubset(event_detail):
             raise ValueError("Reservation event detail is incomplete")
@@ -568,6 +569,25 @@ class JobStore:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
             if row["state"] == "authorization_pending":
+                pending_event = db.execute(
+                    "SELECT detail FROM job_events WHERE job_id=? AND event='authorization_pending' ORDER BY id LIMIT 1",
+                    (job_id,),
+                ).fetchone()
+                if pending_event is None:
+                    db.execute("ROLLBACK")
+                    raise JobConflict("Authorization-pending provenance is unavailable")
+                try:
+                    pending_detail = json.loads(pending_event["detail"])
+                except (TypeError, ValueError):
+                    db.execute("ROLLBACK")
+                    raise JobConflict("Authorization-pending provenance is invalid") from None
+                if not isinstance(pending_detail, dict):
+                    db.execute("ROLLBACK")
+                    raise JobConflict("Authorization-pending provenance is invalid")
+                pending_intent = pending_detail.get("submission_intent_id")
+                if pending_intent is not None and pending_intent != event_detail["submission_intent_id"]:
+                    db.execute("ROLLBACK")
+                    raise JobConflict("Reservation does not match the job submission intent")
                 existing = db.execute(
                     "SELECT detail FROM job_events WHERE job_id=? AND event='authorization_reservation'",
                     (job_id,),
@@ -581,6 +601,9 @@ class JobStore:
                     if not isinstance(recorded, dict):
                         db.execute("ROLLBACK")
                         raise JobConflict("Recorded reservation provenance is invalid")
+                    if recorded.get("submission_intent_id") != event_detail["submission_intent_id"]:
+                        db.execute("ROLLBACK")
+                        raise JobConflict("Job is already bound to a different submission intent")
                     if recorded.get("reservation_id") == event_detail["reservation_id"]:
                         if recorded != event_detail:
                             db.execute("ROLLBACK")
@@ -677,6 +700,7 @@ class JobStore:
                             if event["event"] in {"authorization_pending", "authorization_reservation"}
                             and isinstance(event.get("detail"), dict)
                             and event["detail"].get("reservation_id") == intent["reservation_id"]
+                            and event["detail"].get("submission_intent_id") == intent["intent_id"]
                         ),
                         None,
                     )
