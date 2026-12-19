@@ -71,6 +71,26 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             self.assertEqual(backup.read_text(encoding="utf-8"), "preserve existing backup")
 
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permission check")
+    def test_matching_backup_with_group_or_other_permissions_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_legacy_database(directory)
+            backup = Path(str(path) + ".pre-tenant-ownership.bak")
+            with closing(sqlite3.connect(path)) as source, closing(
+                sqlite3.connect(backup)
+            ) as target:
+                source.backup(target)
+            os.chmod(backup, 0o644)
+
+            with self.assertRaisesRegex(PermissionError, "owner-only permissions"):
+                migrate_job_store_ownership(str(path))
+
+            self.assertEqual(os.stat(backup).st_mode & 0o777, 0o644)
+            with closing(sqlite3.connect(path)) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            self.assertNotIn("owner_kind", columns)
+
+
     def test_valid_but_mismatched_backup_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.make_legacy_database(directory)
