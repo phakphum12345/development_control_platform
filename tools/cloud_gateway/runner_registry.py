@@ -120,14 +120,44 @@ class RunnerRegistry:
             json.loads(item["preflight_json"]) if item.get("preflight_json") else None
         )
         item.pop("preflight_json", None)
+
+        # Status is observed at read time. Registration, heartbeat connection,
+        # preflight freshness and authorization remain separate signals.
+        observed_at = _now()
+        item["status_observed_at"] = observed_at.isoformat()
         last_seen = datetime.fromisoformat(item["last_seen"])
-        fresh = last_seen >= _now() - timedelta(seconds=self.stale_after_seconds)
+        connection_age = (observed_at - last_seen).total_seconds()
+        fresh = 0 <= connection_age <= self.stale_after_seconds
+        item["connection_age_seconds"] = max(0, int(connection_age))
         item["connection_state"] = (
             "connected" if fresh and item["state"] in ("online", "draining")
             else "disconnected"
         )
         if item["state"] != "draining" and not fresh:
             item["state"] = "offline"
+
+        report_at = item.get("preflight_reported_at")
+        has_report = item["preflight_report"] is not None
+        item["preflight_age_seconds"] = None
+        if not has_report and not report_at:
+            item["preflight_evidence_state"] = "not_reported"
+        elif has_report and report_at:
+            try:
+                parsed_report_at = datetime.fromisoformat(report_at)
+                report_age = (observed_at - parsed_report_at).total_seconds()
+                if report_age < 0:
+                    item["preflight_evidence_state"] = "unknown"
+                else:
+                    item["preflight_age_seconds"] = int(report_age)
+                    item["preflight_evidence_state"] = (
+                        "fresh" if report_age <= self.stale_after_seconds else "stale"
+                    )
+            except (TypeError, ValueError, OverflowError):
+                item["preflight_evidence_state"] = "unknown"
+        else:
+            # A report without its receipt time (or vice versa) is incomplete.
+            item["preflight_evidence_state"] = "unknown"
+        item["preflight_max_age_seconds"] = self.stale_after_seconds
         return item
 
     def register(
