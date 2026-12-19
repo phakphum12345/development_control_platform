@@ -2,7 +2,7 @@
 
 > Platform architecture: [DCP Own Infrastructure Platform](docs/dcp-own-platform-architecture.md) — provider-neutral control plane, GitHub App repository catalog, local-first Runner workflow, and guarded provisioning.
 
-> **Central operating protocol:** [DCP-CEEP v1.0 — Continuous Execution & Evidence Protocol](docs/DCP-CEEP-PROTOCOL.md). This protocol governs Work Package execution, evidence states, repository baselines, resilience, documentation, reporting, continuity, merge safety, and completion claims.
+> **Central operating protocol:** [DCP-CEEP v2.0 — Universal Continuous Execution & Evidence Protocol](docs/DCP-CEEP-UNIVERSAL-v2.0.md). v2.0 is the active protocol from 2026-12-19 and supersedes v1.0, which remains available as a historical record. This protocol governs Work Package execution, mandatory parallel workstreams, evidence states, repository baselines, resilience, documentation, reporting, continuity, merge safety, and completion claims.
 > **Continuity ledger:** [Current DCP-CEEP execution checkpoint](checkpoints/DCP-CEEP-CONTINUITY.md). Read this before resuming work after interruption.
 
 An independent control plane for development phases, quality gates, commit-bound evidence, and resumable checkpoints.
