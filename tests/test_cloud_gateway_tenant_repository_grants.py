@@ -207,6 +207,43 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                     f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(2,?,?)",
                     (_CHECKSUM_V2, NOW + 3),
                 )
+                db.execute(
+                    """INSERT INTO identity_principals
+                       (principal_id,issuer,subject,status,created_at,updated_at)
+                       VALUES(?,?,?,'active',?,?)""",
+                    (PRINCIPAL, ISSUER, SUBJECT, NOW, NOW),
+                )
+                db.execute(
+                    """INSERT INTO identity_tenants
+                       (tenant_id,tenant_type,display_name,status,personal_owner_principal_id,created_at)
+                       VALUES(?,'personal','Tenant A','active',?,?)""",
+                    (TENANT, PRINCIPAL, NOW),
+                )
+                db.execute(
+                    """INSERT INTO identity_memberships
+                       (membership_id,tenant_id,principal_id,role,status,created_at)
+                       VALUES(?,?,?,'tenant_admin','active',?)""",
+                    (MEMBERSHIP, TENANT, PRINCIPAL, NOW),
+                )
+                db.execute(
+                    """INSERT INTO tenant_repository_grants
+                       (grant_id,tenant_id,installation_id,repository_id,repository_full_name,
+                        actions_json,status,grant_version,granted_by_principal_id,created_at)
+                       VALUES(?,?,?,?,?,'["jobs.submit"]','active',1,?,?)""",
+                    ("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", TENANT, INSTALLATION_ID,
+                     REPOSITORY_ID, REPOSITORY, PRINCIPAL, NOW + 10),
+                )
+                db.execute(
+                    """INSERT INTO tenant_repository_grant_reservations
+                       (reservation_id,grant_id,tenant_id,installation_id,repository_id,
+                        action,grant_version,created_at,expires_at,status,finished_at,
+                        reserved_by_principal_id,reserved_issuer,reserved_audience)
+                       VALUES(?,?,?,?,?,'jobs.submit',1,?,?,'reserved',NULL,?,?,?)""",
+                    ("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                     "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", TENANT,
+                     INSTALLATION_ID, REPOSITORY_ID, NOW + 20, NOW + 320,
+                     PRINCIPAL, ISSUER, AUDIENCE),
+                )
                 db.commit()
                 self.assertEqual(
                     validate_tenant_repository_grant_schema(db, require_latest=False), 2
@@ -225,6 +262,22 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                 self.assertIn(("table", "tenant_repository_submission_intents"), objects)
                 self.assertIn(("index", "tenant_repository_submission_intents_expiry"), objects)
                 self.assertIn(("index", "tenant_repository_grant_reservations_intent"), objects)
+                old_grant = db.execute(
+                    "SELECT grant_id,tenant_id,repository_id,status FROM tenant_repository_grants"
+                ).fetchone()
+                old_reservation = db.execute(
+                    """SELECT reservation_id,grant_id,status,submission_intent_id
+                       FROM tenant_repository_grant_reservations"""
+                ).fetchone()
+                self.assertEqual(tuple(old_grant), (
+                    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", TENANT, REPOSITORY_ID, "active"
+                ))
+                self.assertEqual(tuple(old_reservation), (
+                    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                    "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                    "reserved",
+                    None,
+                ))
             finally:
                 db.close()
 
