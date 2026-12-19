@@ -192,7 +192,7 @@ class RunnerRegistryTenantReadDenialHTTPTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertEqual(body, {"error": "authorization audit unavailable"})
         self.assertEqual(self.audit.events, [])
-        self.assertEqual(self.registry.calls, [])
+        self.assertEqual(self.registry.calls, 0)
 
 
 if __name__ == "__main__":
