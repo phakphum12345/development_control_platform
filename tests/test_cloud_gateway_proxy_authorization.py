@@ -3729,7 +3729,7 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
 
 
 
-    def test_membership_revocation_after_job_insert_cancels_pending_submission(self):
+    def test_membership_revocation_after_job_insert_keeps_job_non_runnable_pending(self):
         self.grant()
         original_create = self.jobs.create
         entered = threading.Event()
@@ -3795,7 +3795,7 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         job = self.jobs.get_for_owner(
             job_id, JobOwner.tenant(self.tenant_id, self.principal_id)
         )
-        self.assertEqual(job["state"], "cancelled")
+        self.assertEqual(job["state"], "authorization_pending")
 
         db = self._connect_identity()
         try:
@@ -3819,6 +3819,83 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
             "reservation.membership_revoked_or_role_changed",
         )
         self.assertEqual(finish[0]["actor_principal_id"], self.principal_id)
+
+    def test_idempotent_replay_acceptance_is_not_cancelled_by_creator_revocation(self):
+        self.grant()
+        original_create = self.jobs.create
+        entered = threading.Event()
+        release = threading.Event()
+        captured = {}
+
+        def blocking_creator_create(*args, **kwargs):
+            row, created = original_create(*args, **kwargs)
+            if created:
+                captured["row"] = row
+                entered.set()
+                if not release.wait(timeout=8):
+                    raise TimeoutError("test did not release the first idempotent submission")
+            return row, created
+
+        self.jobs.create = blocking_creator_create
+        path = "/api/jobs"
+        key = "grant-submit-replay-revocation-race-01"
+
+        def submit():
+            request = Request(
+                self.base + path,
+                data=json.dumps(self.job_payload("a" * 40)).encode(),
+                method="POST",
+                headers={
+                    **self.headers("POST", path, include_csrf=True),
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": key,
+                },
+            )
+            try:
+                with urlopen(request, timeout=10) as response:
+                    return response.status, json.loads(response.read())
+            except HTTPError as exc:
+                try:
+                    return exc.code, json.loads(exc.read())
+                finally:
+                    exc.close()
+
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                creator = pool.submit(submit)
+                self.assertTrue(entered.wait(timeout=5), "creator did not insert the pending job")
+                replay_status, replay_payload = submit()
+                self.assertEqual(replay_status, 200)
+                self.assertEqual(replay_payload["id"], captured["row"]["id"])
+                db = self._connect_identity()
+                try:
+                    db.execute(
+                        "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                        (int(time.time()), self.membership_id),
+                    )
+                finally:
+                    db.close()
+                release.set()
+                creator_status, _ = creator.result(timeout=10)
+        finally:
+            release.set()
+            self.jobs.create = original_create
+
+        self.assertEqual(creator_status, 503)
+        job = self.jobs.get_for_owner(
+            captured["row"]["id"], JobOwner.tenant(self.tenant_id, self.principal_id)
+        )
+        self.assertEqual(job["state"], "queued")
+        db = self._connect_identity()
+        try:
+            statuses = [
+                row["status"] for row in db.execute(
+                    "SELECT status FROM tenant_repository_grant_reservations ORDER BY created_at,reservation_id"
+                ).fetchall()
+            ]
+        finally:
+            db.close()
+        self.assertCountEqual(statuses, ["completed", "released"])
 
     def test_http_grant_rejects_public_uninstalled_and_renamed_repository_identity(self):
         path = "/api/tenants/" + self.tenant_id + "/repository-grants"
