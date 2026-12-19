@@ -74,17 +74,33 @@ class TenantRoleChangeProtectedWriteRaceTests(unittest.TestCase):
         )
 
         downgrade_attempting = threading.Event()
-        downgrade_statement_started = threading.Event()
+        lock_contention_confirmed = threading.Event()
+        allow_downgrade_retry = threading.Event()
 
         def downgrade_role():
-            connection = sqlite3.connect(self.path, timeout=5)
+            # A short, bounded SQLite busy timeout proves that this second
+            # connection actually attempted (and was blocked from acquiring)
+            # the writer lock held by the protected transaction.
+            connection = sqlite3.connect(self.path, timeout=0.1)
+            connection.execute("PRAGMA busy_timeout = 100")
             try:
-                connection.set_trace_callback(
-                    lambda statement: downgrade_statement_started.set()
-                    if statement.strip().upper() == "BEGIN IMMEDIATE" else None
-                )
                 downgrade_attempting.set()
-                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    connection.execute("BEGIN IMMEDIATE")
+                except sqlite3.OperationalError as exc:
+                    if "locked" not in str(exc).lower():
+                        raise
+                    lock_contention_confirmed.set()
+                    if not allow_downgrade_retry.wait(timeout=5):
+                        raise TimeoutError(
+                            "protected write did not release the SQLite writer lock"
+                        )
+                    connection.execute("BEGIN IMMEDIATE")
+                else:
+                    raise AssertionError(
+                        "role downgrade acquired the writer lock while the "
+                        "protected write transaction was still open"
+                    )
                 cursor = connection.execute(
                     """UPDATE identity_memberships SET role='member'
                        WHERE membership_id=? AND status='active'
@@ -100,8 +116,8 @@ class TenantRoleChangeProtectedWriteRaceTests(unittest.TestCase):
             downgrade_future = pool.submit(downgrade_role)
             self.assertTrue(downgrade_attempting.wait(timeout=5))
             self.assertTrue(
-                downgrade_statement_started.wait(timeout=5),
-                "role downgrade did not enter its write transaction",
+                lock_contention_confirmed.wait(timeout=5),
+                "role downgrade never demonstrated SQLite writer-lock contention",
             )
             self.assertFalse(
                 downgrade_future.done(),
@@ -109,6 +125,7 @@ class TenantRoleChangeProtectedWriteRaceTests(unittest.TestCase):
             )
 
             self.db.commit()
+            allow_downgrade_retry.set()
             self.assertEqual(downgrade_future.result(timeout=5), 1)
 
         # A new transaction must resolve the changed role from canonical rows,
