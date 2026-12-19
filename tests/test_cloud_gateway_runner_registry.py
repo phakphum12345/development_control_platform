@@ -11,7 +11,11 @@ class RunnerRegistryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.registry = RunnerRegistry(self.root / "runners.sqlite3", stale_after_seconds=15)
+        self.registry = RunnerRegistry(
+            self.root / "runners.sqlite3",
+            stale_after_seconds=15,
+            preflight_max_age_seconds=60,
+        )
 
     def tearDown(self):
         self.temp.cleanup()
@@ -151,12 +155,36 @@ class RunnerRegistryTests(unittest.TestCase):
         self.assertEqual(row["preflight_report"]["tools"]["android_sdk"]["version"], "present")
         self.assertNotIn("/home/private-user", str(row["preflight_report"]))
 
+    def test_preflight_freshness_ttl_is_independent_and_bounded(self):
+        defaulted = RunnerRegistry(
+            self.root / "default-preflight-ttl.sqlite3",
+            stale_after_seconds=15,
+        )
+        defaulted_row = defaulted.register(
+            "runner-default-ttl", "linux", ["flutter", "web"], online=False
+        )
+        self.assertEqual(defaulted_row["preflight_max_age_seconds"], 86400)
+
+        with self.assertRaisesRegex(ValueError, "preflight_max_age_seconds"):
+            RunnerRegistry(
+                self.root / "invalid-preflight-ttl.sqlite3",
+                stale_after_seconds=15,
+                preflight_max_age_seconds=59,
+            )
+
+        with self.assertRaisesRegex(ValueError, "preflight_max_age_seconds"):
+            RunnerRegistry(
+                self.root / "boolean-preflight-ttl.sqlite3",
+                stale_after_seconds=15,
+                preflight_max_age_seconds=True,
+            )
+
     def test_preflight_freshness_is_separate_from_runner_connection_state(self):
         self.registry.register("runner-preflight-fresh", "linux", ["flutter", "web"], online=False)
         row = self.registry.record_preflight("runner-preflight-fresh", self._preflight_report())
         self.assertEqual(row["preflight_evidence_state"], "fresh")
         self.assertGreaterEqual(row["preflight_age_seconds"], 0)
-        self.assertEqual(row["preflight_max_age_seconds"], 15)
+        self.assertEqual(row["preflight_max_age_seconds"], 60)
         self.assertEqual(row["connection_state"], "disconnected")
         self.assertIn("status_observed_at", row)
 
