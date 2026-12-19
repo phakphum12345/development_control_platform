@@ -278,7 +278,12 @@ class ResearchOSAgentClient:
     def readiness(self) -> dict[str, Any]:
         value = self._request("GET", "/service/v1/agents/readiness")
         self._require_contract(value)
-        if value.get("state") not in {"ready", "degraded", "unavailable", "unknown"}:
+        if (
+            value.get("state") not in {"ready", "degraded", "unavailable", "unknown"}
+            or not isinstance(value.get("policy_version"), str)
+            or not value["policy_version"].strip()
+            or len(value["policy_version"]) > 80
+        ):
             raise ResearchOSClientError("invalid_agent_readiness", status_code=502)
         return value
 
