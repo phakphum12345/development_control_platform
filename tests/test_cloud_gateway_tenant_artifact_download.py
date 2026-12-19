@@ -363,9 +363,11 @@ class TenantArtifactDownloadHTTPTests(unittest.TestCase):
             token="unused-server-token",
             proxy_secret=self.secret,
             public_origin="https://dcp.example.test",
-            identity_mode="oidc",
-            expected_issuer=self.ISSUER,
-            expected_audience=self.AUDIENCE,
+            # This unit test exercises stream cleanup after authorization has
+            # already succeeded; FakeHandler supplies that authorized identity.
+            # Do not configure OIDC here, which correctly requires a durable
+            # edge-session store and is covered by the HTTP integration fixture.
+            identity_mode="local-owner",
         )
         fake = FakeHandler(TrackingArtifactStore())
 
