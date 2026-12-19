@@ -1,7 +1,7 @@
 # RCEP-0 — Runner Source Mapping
 
 **Status:** PASS — bounded source inventory completed; implementation and host acceptance remain pending  
-**Repository baseline:** `main@249560f1b8a63c1c7f50609149898453afe43eb5`  
+**Repository baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`  
 **Protocol:** DCP Runner Collaboration & Execution Protocol (RCEP)  
 **Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance
 
@@ -48,6 +48,19 @@ Source: `dashboard/index.html` at the repository baseline above.
 5. **Runner tenancy must be reconciled with identity work.** The current registry is globally keyed by worker ID and has no tenant assignment. Do not claim per-tenant Runner isolation until the canonical tenant/principal authority and worker binding are implemented and tested.
 6. **Execution remains opt-in.** Local Agent execution requires explicit host configuration and trusted repository/project allowlisting. Auto-Connect must never set execution flags or modify those allowlists.
 7. **Host acceptance is separate.** GitHub-hosted CI or unit tests do not prove the user's local Windows Runner is installed, connected, isolated, or safe for execution.
+
+### Read-only preflight freshness metadata (implemented in the #506 incremental slice)
+
+The RunnerRegistry response now exposes `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. The connection signal continues to use the heartbeat timeout (default 60 seconds). Preflight evidence has a separate configurable TTL (default 86,400 seconds; accepted range 60–2,592,000 seconds).
+
+- `not_reported`: no preflight report and no receipt time.
+- `fresh`: report and receipt time exist; age is non-negative and within the preflight TTL.
+- `stale`: report exists but exceeds the preflight TTL.
+- `unknown`: receipt time is missing/malformed/future, or report and timestamp disagree.
+
+These are independent signals: a worker can be disconnected while a preflight report is still fresh, and a connected worker can have stale or missing preflight evidence. A fresh report means only that the Gateway received the agent-reported document recently. It does not independently prove installation, device integrity, capability correctness, tenant assignment, authorization or execution readiness. The current UI still renders the simpler reported/not-reported view; #507 must consume these fields before presenting user-facing status labels.
+
+The Runner Registry is still globally keyed by worker ID and is not yet tenant-bound. The new fields do not add an enrollment-generation proof or credential-rotation boundary; those remain explicit gaps under #236/#239 and #506's remaining acceptance. No status read creates a grant or execution authority.
 
 ## 5. RCEP implementation sequence derived from the source map
 
