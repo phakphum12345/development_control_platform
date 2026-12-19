@@ -1,10 +1,10 @@
 # UAC-00 — Current-Main Source and Reuse Inventory
 
-**Baseline:** `main@9e3c77cb2e041ceffc49b50b536bc03ab1bbecae`  
+**Baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`  
 **Snapshot date:** 2026-12-19  
 **Parent:** [Issue #315](https://github.com/phakphum12345/development_control_platform/issues/315)  
 **Program:** [Issue #230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Status:** Source-path inventory verified against the baseline tree; runtime acceptance and complete route-by-route proof remain open.
+**Status:** Source-path inventory verified against `main@501693dbea995ef22628609585f291cd656a2d79`; runtime acceptance and complete route-by-route proof remain open.
 
 ## 1. Evidence boundary
 
@@ -16,13 +16,13 @@ The baseline tree was fetched recursively from GitHub with `truncated=false`. Th
 
 | Concern | Current-main source | Reuse decision and limit |
 |---|---|---|
-| HTTP control plane and route composition | `tools/cloud_gateway/server.py` (blob `78ff01c723ccf13ff829a81983f75dd5d3a54e25`) | Extend existing Gateway dispatch and verified identity boundary. Do not add a second public API server or trust browser-supplied tenant/role fields. |
+| HTTP control plane and route composition | `tools/cloud_gateway/server.py` (blob `5b11b825f7ec39bad539bc1ddf057d56d9a2e73a`) | Extend existing Gateway dispatch and verified identity boundary. Do not add a second public API server or trust browser-supplied tenant/role fields. |
 | Canonical identity database access | `tools/cloud_gateway/identity_store.py` (blob `9feaa526b0a379bca2879949986a1957d207030f`), plus identity migrations/session modules | Reuse the existing identity store and session model. Keep migrations explicit and fail closed when schema validation fails; do not create a second user or tenant database. |
-| Tenant repository grants | `tools/cloud_gateway/tenant_repository_grants.py` (blob `42deb17254883b31d7948ecd544ca332f879b5d2`) and Gateway grant routes | Reuse the canonical tenant + immutable repository + action grant and submission reservation. Platform GitHub App installation access is not tenant authorization. The current PR #387 review has an unresolved idempotent-replay cancellation race; do not treat the submission boundary as fully accepted until fixed. |
-| Authorization audit | `tools/cloud_gateway/authorization_audit_store.py` (blob `ec182d9890d6e45bccdb9698a07efde9edb6ead9`) | Reuse the durable tenant-scoped, hash-chained audit store. Do not introduce a separate plugin or Automation Center audit log. Protected mutations must fail closed on audit failure. |
-| Durable job lifecycle | `tools/cloud_gateway/job_control.py` (blob `22e9a07772dadbb5534a7cd11922e4811b7016ae`) | Reuse JobStore idempotency, owner scoping, lifecycle, leases, checkpoint and cancellation contracts. Do not create a second scheduler, queue, lease authority or job database. |
+| Tenant repository grants | `tools/cloud_gateway/tenant_repository_grants.py` (blob `898b61a007ca5143cf53adc48867807db09fa302`) and Gateway grant routes | Reuse the canonical tenant + immutable repository + action grant and submission reservation. Platform GitHub App installation access is not tenant authorization. PR #387 (merged at `2ae03a2652084aed4208bd7af9006db8af460f01`) adds completion-time revalidation of verified issuer/subject against active tenant membership under the grant-store transaction, with deterministic replay/revocation coverage. Its merge does not close the broader #234–#236 route and concurrency acceptance matrix; see the separate pending-intent expiry/recovery follow-up PR #390. |
+| Authorization audit | `tools/cloud_gateway/authorization_audit_store.py` (blob `4efd8d07f473b609aadd05145896d459992428aa`) | Reuse the durable tenant-scoped, hash-chained audit store. Do not introduce a separate plugin or Automation Center audit log. Protected mutations must fail closed on audit failure. |
+| Durable job lifecycle | `tools/cloud_gateway/job_control.py` (blob `e78f2b3d894b049c530a548ba1eb437f918346d5`) | Reuse JobStore idempotency, owner scoping, lifecycle, leases, checkpoint and cancellation contracts. Do not create a second scheduler, queue, lease authority or job database. |
 | Dry-run worker task ledger | `tools/cloud_gateway/worker_tasks.py` (blob `6caac4f22943e3fd4dc94b9d9eaac0a93dbfa2d7`) | Reuse the existing JobStore-backed task ledger and fencing. It is planning/dry-run infrastructure, not permission to run arbitrary task code or mutate repositories. |
-| Artifact storage | `tools/cloud_gateway/artifacts.py` (blob `fb452c40c5eccb7f9cec62c43034d0ff82b940f2`) | Reuse artifact digest, lease and ownership contracts. Hybrid transfer still needs explicit tenant scope, classification, size/type, retention and provenance acceptance. |
+| Artifact storage | `tools/cloud_gateway/artifacts.py` (blob `071a2ea09e9fa14efd2a9776ee15739423835626`) | Reuse artifact digest, lease and ownership contracts. Hybrid transfer still needs explicit tenant scope, classification, size/type, retention and provenance acceptance. |
 | GitHub App runtime | `tools/cloud_gateway/github_app.py`, `tools/cloud_gateway/github_app_runtime.py` (runtime blob `73b5b580e6fc5f3e97367b17ee5107dba0542c37`) | Existing code is a GitHub App runner bootstrap/online-check/cleanup boundary. It is not, by itself, an accepted general GitHub Actions dispatch/observation adapter for UAC. Keep App installation access separate from tenant grants. |
 | Local Agent | `tools/local_runner_agent/` (client, service, execution, workspace, artifact, heartbeat and platform-isolation modules) | Reuse the existing outbound local agent and its contracts. Local execution stays gated by #237/#238/#240 target-host/isolation acceptance and #239 runner authority; hosted CI does not replace host evidence. |
 | Dashboard | `dashboard/index.html` and existing dashboard contract tests | Extend the existing Dashboard navigation and API client patterns after #242/#252 route and accessibility mapping. UI state is not an authorization boundary. |
@@ -58,7 +58,7 @@ No arbitrary URL proxy, browser-cookie collection, password capture, shell endpo
 
 ## 5. Dependency order and safety gates
 
-- UAC-00 inventory and UAC-01 contracts precede plugin/runtime implementation.
+- UAC-00 current-main inventory is refreshed at this SHA; UAC-01 contract closeout is tracked by #470 and consumes the merged #383 route/method crosswalk plus this inventory. Contract documentation does not make proposed routes implemented.
 - UAC-02 plugin manifest/registry and OpenAPI validation precede provider expansion.
 - UAC-03 account authorization and credential custody require #232/#234 and #243 boundaries.
 - UAC-04 Local runtime discovery must respect #239/#240 and the Windows/Linux host acceptance issues #237/#238.
@@ -78,8 +78,34 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 - [x] Relevant source paths and test families identified.
 - [x] Existing ownership boundaries and reuse decisions documented.
 - [x] Known unaccepted UAC capabilities separated from existing DCP foundations.
-- [ ] Full Gateway/Proxy route collision and permission matrix linked to the latest WP00-A evidence.
+- [x] Merged PR #383 route/method and test-function crosswalk linked as bounded historical/source evidence; broader live route acceptance remains open under #234–#236.
 - [ ] Independent source/security review.
 - [ ] Exact-head CI and post-merge verification.
 
-**Result: IN_PROGRESS.** This inventory is a source-backed starting point, not UAC-00 acceptance or permission to begin blocked runtime work.
+**Result: IN_PROGRESS.** This is a refreshed source inventory at `main@501693dbea995ef22628609585f291cd656a2d79`, not UAC-00 acceptance or permission to begin blocked runtime work.
+
+## 7. Exact-main merge reconciliation — 2026-12-19
+
+**Authoritative baseline:** `main@501693dbea995ef22628609585f291cd656a2d79` (the merge commit for PR #415 and current main at this inventory refresh). The recursive main tree was fetched with `truncated=false`; each source blob in Section 2 was re-read from this exact `main` ref.
+
+### Merged evidence included in this baseline
+
+| PR | Result | Bounded evidence / interpretation |
+|---|---|---|
+| #383 | MERGED at `2e2cf0b1356a0c528c4da400d4a89ebbbdc94430` | WP00-A route/method matrix and test-function crosswalk documentation. It is a documentation crosswalk, not implementation or blanket route acceptance. Its own post-merge push workflows completed 4/4 SUCCESS. |
+| #387 | MERGED at `2ae03a2652084aed4208bd7af9006db8af460f01` | Completion-time verified membership revalidation and deterministic submission/replay race tests. Its post-merge push workflows completed 4/4 SUCCESS. Broader route/revocation matrix remains open. |
+| #388 | MERGED at `0586f0c991e447d76c6e84ba7a459067cdeee81e` | Initial UAC source/reuse inventory; this document refreshes its stale source baseline. Its post-merge push workflows completed 4/4 SUCCESS. |
+| #415 | MERGED at `501693dbea995ef22628609585f291cd656a2d79` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
+
+PR #390 is a distinct open draft for durable `authorization_pending` expiry/reconciliation. It is not the merged PR #387 and remains blocked pending its exact-current-head reconciliation and independent security review. No statement in this inventory treats #390 as accepted.
+
+### Current route and platform acceptance boundaries
+
+- #234–#236 remain OPEN for complete route × method × tenant × role × resource-selector substitution, revocation races, side-effect/audit guarantees and recovery. PR #383 is a crosswalk; PR #387 is one bounded code slice.
+- #368/#370 remain separate tenant-repository-grant integration work. GitHub App installation visibility is not a tenant grant. Do not use platform Owner/Operator scope as proof of tenant resource access.
+- #237/#238 still require actual supported Windows target-host evidence. A hosted Windows CI result or a skipped self-hosted check is not target-host acceptance.
+- UAC-01 source/API/threat-model closeout is tracked by #470. Plugin registry/quarantine, provider consent/vault, general GitHub Actions dispatch, planner, guarded dispatch, Hybrid transfer and Dashboard views remain proposed/unaccepted work tracked by #471–#479.
+- FLOW-01 schema/validator work is in open PR #482 and is not part of this main baseline until merged; even after merge, it will not grant execution authority.
+- No production data, real provider credentials, account connections, Runner enrollment, Terminal enablement, host mutation, cloud provisioning or deployment is authorized by this inventory.
+
+**Disposition:** current-main source/reuse map refreshed; UAC runtime/production acceptance remains `IN_PROGRESS`. Exact PR checks, independent review, target-host gates and post-merge evidence remain separate requirements.
