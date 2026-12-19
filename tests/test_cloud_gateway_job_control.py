@@ -1,11 +1,12 @@
 """Tests for the local-first DCP job queue; no repository code is executed."""
 import hashlib
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event, current_thread
 import json
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timedelta
 from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
@@ -315,6 +316,65 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(reclaimed["worker"], "local-worker-2")
         with self.assertRaises(JobConflict):
             self.store.finish(job["id"], "local-worker-1", self.store.get(job["id"])["lease_generation"], "succeeded")
+
+    def test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry(self):
+        job, _ = self.create("heartbeat-expiry-race-01")
+        heartbeat_store = JobStore(self.store.path)
+        recovery_store = JobStore(self.store.path)
+        claimed = heartbeat_store.claim("heartbeat-worker", lease_seconds=5)
+        self.assertEqual(claimed["id"], job["id"])
+        generation = claimed["lease_generation"]
+        original_expiry = datetime.fromisoformat(claimed["lease_until"])
+        before_expiry = original_expiry - timedelta(microseconds=1)
+        after_expiry = original_expiry + timedelta(seconds=1)
+
+        heartbeat_time_captured = Event()
+        release_heartbeat = Event()
+
+        def controlled_utcnow():
+            if current_thread().name.startswith("heartbeat-racer"):
+                heartbeat_time_captured.set()
+                if not release_heartbeat.wait(timeout=5):
+                    raise TimeoutError("test did not release the in-flight heartbeat")
+                return before_expiry
+            return after_expiry
+
+        # The heartbeat captures a pre-expiry timestamp but pauses before its
+        # SQL UPDATE. A separate JobStore connection then recovers the lease
+        # after expiry. Releasing the stale heartbeat must not revive the job.
+        with patch("tools.cloud_gateway.job_control.utcnow", side_effect=controlled_utcnow):
+            with ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="heartbeat-racer"
+            ) as pool:
+                heartbeat = pool.submit(
+                    heartbeat_store.heartbeat,
+                    job["id"], "heartbeat-worker", generation, 30,
+                )
+                self.assertTrue(
+                    heartbeat_time_captured.wait(timeout=5),
+                    "heartbeat did not reach the controlled pre-update interleaving",
+                )
+                recovered = recovery_store.recover_expired_leases()
+                self.assertEqual(
+                    recovered,
+                    [{"id": job["id"], "state": "unknown", "retry_after": None}],
+                )
+                release_heartbeat.set()
+                with self.assertRaises(JobConflict):
+                    heartbeat.result(timeout=5)
+
+        final = recovery_store.get(job["id"])
+        self.assertEqual(final["state"], "unknown")
+        self.assertIsNone(final["worker"])
+        self.assertIsNone(final["lease_until"])
+        self.assertEqual(final["lease_generation"], generation)
+        self.assertEqual(final["last_worker"], "heartbeat-worker")
+        events = recovery_store.events(job["id"])
+        self.assertEqual(
+            [event["event"] for event in events],
+            ["queued", "running", "lease_expired_unknown"],
+        )
+        self.assertIsNone(heartbeat_store.claim("heartbeat-worker-2"))
 
     def test_expired_worker_lease_retries_are_bounded(self):
         job, _ = self.create("job-retry-limit-01")
