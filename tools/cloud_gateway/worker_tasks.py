@@ -117,6 +117,10 @@ class WorkerTaskStore:
                     prev_hash TEXT NOT NULL,
                     event_hash TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS automation_task_audit_meta (
+                    singleton_id INTEGER PRIMARY KEY CHECK(singleton_id=1),
+                    initialized_at TEXT NOT NULL
+                );
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
             migrations = {
@@ -140,18 +144,43 @@ class WorkerTaskStore:
             )
             db.execute("BEGIN IMMEDIATE")
             try:
-                if db.execute("SELECT COUNT(*) FROM automation_task_audit").fetchone()[0] == 0:
-                    legacy_events = db.execute(
-                        "SELECT * FROM automation_task_events ORDER BY id"
-                    ).fetchall()
-                    for legacy in legacy_events:
-                        detail = json.loads(legacy["detail"])
-                        generation = detail.get("lease_generation", 0) if isinstance(detail, dict) else 0
-                        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
-                            generation = 0
-                        WorkerTaskStore._append_audit(
-                            db, legacy["task_id"], legacy["event"], legacy["detail"],
-                            legacy["created_at"], lease_generation=generation,
+                audit_count = db.execute(
+                    "SELECT COUNT(*) FROM automation_task_audit"
+                ).fetchone()[0]
+                marker = db.execute(
+                    "SELECT initialized_at FROM automation_task_audit_meta WHERE singleton_id=1"
+                ).fetchone()
+                if marker is None:
+                    # One-time migration of legacy events into the first hash
+                    # chain. The marker prevents a later empty/deleted chain
+                    # from being silently reconstructed on every restart.
+                    if audit_count == 0:
+                        legacy_events = db.execute(
+                            "SELECT * FROM automation_task_events ORDER BY id"
+                        ).fetchall()
+                        for legacy in legacy_events:
+                            detail = json.loads(legacy["detail"])
+                            generation = detail.get("lease_generation", 0) if isinstance(detail, dict) else 0
+                            if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+                                generation = 0
+                            WorkerTaskStore._append_audit(
+                                db, legacy["task_id"], legacy["event"], legacy["detail"],
+                                legacy["created_at"], lease_generation=generation,
+                            )
+                    db.execute(
+                        "INSERT INTO automation_task_audit_meta(singleton_id,initialized_at) VALUES(1,?)",
+                        (_now().isoformat(),),
+                    )
+                elif audit_count == 0:
+                    task_count = db.execute(
+                        "SELECT COUNT(*) FROM automation_tasks"
+                    ).fetchone()[0]
+                    legacy_count = db.execute(
+                        "SELECT COUNT(*) FROM automation_task_events"
+                    ).fetchone()[0]
+                    if task_count or legacy_count:
+                        raise WorkerTaskIntegrityError(
+                            "worker task audit chain is missing after initialization"
                         )
                 WorkerTaskStore._verify_audit_chain(db)
                 db.execute("COMMIT")

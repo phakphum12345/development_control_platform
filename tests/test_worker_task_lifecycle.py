@@ -87,6 +87,25 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         with self.assertRaises(WorkerTaskIntegrityError):
             self.tasks.recover_expired_leases()
 
+    def test_deleted_audit_chain_is_not_silently_rebuilt_on_restart(self):
+        with self.jobs.db() as db:
+            audit_count = db.execute(
+                "SELECT COUNT(*) FROM automation_task_audit"
+            ).fetchone()[0]
+            legacy_count = db.execute(
+                "SELECT COUNT(*) FROM automation_task_events"
+            ).fetchone()[0]
+        self.assertGreater(audit_count, 0)
+        self.assertGreater(legacy_count, 0)
+
+        with self.jobs.db() as db:
+            db.execute("DELETE FROM automation_task_audit")
+
+        with self.assertRaisesRegex(
+            WorkerTaskIntegrityError, "audit chain is missing after initialization"
+        ):
+            WorkerTaskStore(self.jobs)
+
     def test_additive_migration_preserves_legacy_task_rows(self):
         legacy_path = str(Path(self.temp.name) / "legacy-jobs.sqlite3")
         legacy_jobs = JobStore(legacy_path)

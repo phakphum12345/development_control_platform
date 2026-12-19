@@ -39,7 +39,7 @@ The artifact is still treated as untrusted input. This validator does not indepe
 - Release/resume: preserves planning state and rotates lease generation on the next claim.
 - Audit: enqueue, claim, heartbeat, transition, checkpoint, release, retry, recovery, cancellation and dead-letter decisions are persisted in the same JobStore database. Event-originated tasks retain the verified delivery ID and actor; every lifecycle audit record binds those values to policy version, source SHA, task ID and lease generation in a hash-chained `automation_task_audit` journal. Reads and appends verify the complete chain.
 
-The lifecycle is fail-closed: expired or ambiguous work is never silently reclaimed unless a verified safe checkpoint permits retry. Every claim consumes one bounded attempt, and stale lease generations cannot commit transitions or checkpoints. The local hash chain detects in-place or partial audit tampering but is not an externally signed attestation and cannot prevent a privileged database administrator from rewriting the entire database and recomputing the chain.
+The lifecycle is fail-closed: expired or ambiguous work is never silently reclaimed unless a verified safe checkpoint permits retry. Every claim consumes one bounded attempt, and stale lease generations cannot commit transitions or checkpoints. The local hash chain detects in-place or partial audit tampering. A durable initialization marker prevents an empty chain from being silently rebuilt from the legacy event table on later restarts. The marker and chain remain in the same SQLite database: this is not an externally signed attestation and cannot prevent a privileged database administrator from rewriting the entire database and recomputing the chain.
 
 ## Authority boundary
 
