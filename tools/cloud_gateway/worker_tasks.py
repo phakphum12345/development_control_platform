@@ -51,6 +51,19 @@ def make_idempotency_key(*, repository: str, issue: int, revision: str,
 class WorkerTaskStore:
     """A durable planning-task table in the existing JobStore SQLite database."""
 
+    DEFAULT_MAX_ATTEMPTS = 3
+    RETRY_BASE_SECONDS = 5
+    RETRY_MAX_SECONDS = 300
+    RETRYABLE_ERROR_CODES = {
+        "github_rate_limited",
+        "github_timeout",
+        "github_unavailable",
+        "provider_timeout",
+        "provider_unavailable",
+        "service_unavailable",
+        "transient_network_error",
+    }
+
     def __init__(self, job_store):
         if not all(hasattr(job_store, name) for name in ("path", "lock", "db")):
             raise TypeError("an existing Gateway JobStore instance is required")
@@ -103,7 +116,7 @@ class WorkerTaskStore:
             migrations = {
                 "checkpoint_seq": "INTEGER NOT NULL DEFAULT 0",
                 "attempt_count": "INTEGER NOT NULL DEFAULT 0",
-                "max_attempts": "INTEGER NOT NULL DEFAULT 3",
+                "max_attempts": f"INTEGER NOT NULL DEFAULT {self.DEFAULT_MAX_ATTEMPTS}",
                 "retry_after": "TEXT",
                 "last_error_code": "TEXT",
                 "blocked_reason": "TEXT",
@@ -576,6 +589,10 @@ class WorkerTaskStore:
             raise ValueError("error_code must be a stable safe error code")
         if not isinstance(retryable, bool):
             raise ValueError("retryable must be boolean")
+        if retryable and error_code not in self.RETRYABLE_ERROR_CODES:
+            raise WorkerTaskPolicyError(
+                "error code is not retryable under the planning-task policy"
+            )
 
         now = _now()
         now_text = now.isoformat()
@@ -596,7 +613,10 @@ class WorkerTaskStore:
             quarantine_reason = None
             delay = None
             if retryable and attempt_count < max_attempts:
-                delay = min(5 * (2 ** max(attempt_count - 1, 0)), 300)
+                delay = min(
+                    self.RETRY_BASE_SECONDS * (2 ** max(attempt_count - 1, 0)),
+                    self.RETRY_MAX_SECONDS,
+                )
                 retry_after = (now + timedelta(seconds=delay)).isoformat()
                 target = "RETRY_WAIT"
                 event = "retry_wait"
