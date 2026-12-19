@@ -88,6 +88,9 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
             self.tasks.recover_expired_leases()
 
     def test_truncated_audit_suffix_is_detected_by_persisted_chain_head(self):
+        # Enqueue creates the initial audit row; claim appends a second row so
+        # this regression specifically proves deletion of a terminal suffix.
+        self.tasks.claim("audit-truncation-seed")
         with self.jobs.db() as db:
             before = db.execute(
                 "SELECT head_id,head_hash FROM automation_task_audit_meta WHERE singleton_id=1"
