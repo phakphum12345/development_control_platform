@@ -112,10 +112,10 @@ class ResearchOSAgentClient:
                 raise ValueError("invalid Research OS hostname allowlist")
             try:
                 ipaddress.ip_address(normalized)
+            except ValueError:
+                pass
+            else:
                 raise ValueError("Research OS hostname allowlist must not use IP literals")
-            except ValueError as exc:
-                if str(exc) == "Research OS hostname allowlist must not use IP literals":
-                    raise
             if normalized == "localhost" or normalized.endswith((".localhost", ".local")):
                 raise ValueError("Research OS hostname allowlist must not use local hostnames")
             normalized_hosts.add(normalized)
