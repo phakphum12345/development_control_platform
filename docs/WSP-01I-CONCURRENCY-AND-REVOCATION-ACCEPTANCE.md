@@ -86,3 +86,16 @@ PR #387 is an in-flight implementation, not merged acceptance. Its current candi
 The latest PR branch restores the merged #385 heartbeat-vs-expired-lease test and excludes stale VRAM document snapshots. Exact-head CI is being rerun after those corrections. The P2 review thread remains open until current-head evidence passes.
 
 Bounded, restart-safe expiry/reconciliation for orphan `authorization_pending` rows remains a separate implementation under #370; PR #387 alone does not close it. #234–#236 remain open for the broader route/revocation matrix.
+
+## Current-main reconciliation after PR #387 and #415 — 2026-12-19
+
+**Current main:** `501693dbea995ef22628609585f291cd656a2d79`  
+**Merged submission hardening:** PR #387 at `2ae03a2652084aed4208bd7af9006db8af460f01`.
+
+The earlier paragraphs describing PR #387 as an open/in-flight candidate are historical and superseded. PR #387 is MERGED. Its current-main implementation revalidates the verified issuer/subject against active tenant membership inside the grant-store completion transaction and includes a deterministic test for a same-key replay remaining accepted when the creator request subsequently loses authorization. Post-merge push workflows on the PR #387 merge commit completed 4/4 SUCCESS.
+
+This is one bounded submission/replay serialization slice. It does not close the full #234–#236 route/revocation matrix, does not prove all resource families, and does not make authorization-pending rows self-expire or recover after process loss.
+
+PR #390 (`feat(authz): durable tenant submission intent expiry and recovery`) is a distinct open draft. At its last observed status it was 37 commits behind current main, so its earlier green checks are stale and are not acceptance evidence. It remains held for current-main reconciliation, exact-head CI and independent security review. Do not describe PR #390 as merged or accepted.
+
+PR #415 subsequently merged DCP-CEEP v2.0 adoption-reference changes at current main SHA `501693dbea995ef22628609585f291cd656a2d79`; this does not change the authorization conclusions above. The #236 race matrix remains OPEN until its remaining membership/revocation, lease, document, session/environment, artifact and restart/migration races have exact-source tests, independent review where required, required CI and post-merge verification.
