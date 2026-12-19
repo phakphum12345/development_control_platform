@@ -152,7 +152,7 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         self.assertEqual(result["agents"][0]["agent_id"], "research")
         self.assertEqual(request.full_url, "https://research-os.example.test/service/v1/agents")
         self.assertEqual(request.get_method(), "GET")
-        self.assertEqual(request.get_header("Authorization"), "Bearer ro_live_test_secret_value")
+        self.assertEqual(request.unredirected_hdrs.get("Authorization"), "Bearer ro_live_test_secret_value")
         self.assertEqual(timeout, 7)
         self.assertNotIn("ro_live_test_secret_value", request.full_url)
         self.assertEqual(self.token_calls, 1)
