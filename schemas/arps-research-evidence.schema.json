@@ -178,7 +178,7 @@
           "const": "untrusted_data"
         }
       },
-      "oneOf": [
+      "anyOf": [
         {
           "required": [
             "source_version"
