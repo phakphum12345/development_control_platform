@@ -184,7 +184,7 @@ class FakeTenantRepositoryGrantStore:
     def reserve_submission(self, **values):
         repository_id = values["repository_id"]
         allowed = self.allow
-        reservation_id = secrets.token_hex(16)
+        reservation_id = str(uuid.uuid4())
         event = {
             "actor_kind": "principal",
             "actor_principal_id": values["verified_subject"],
