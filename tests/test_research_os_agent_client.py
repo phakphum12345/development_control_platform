@@ -132,6 +132,10 @@ class ResearchOSAgentClientTests(unittest.TestCase):
             ("https://research-os.example.test?token=x", ["research-os.example.test"]),
             ("https://research-os.example.test", []),
             ("https://127.0.0.1", ["127.0.0.1"]),
+            ("https://127.1", ["127.1"]),
+            ("https://2130706433", ["2130706433"]),
+            ("https://0177.0.0.1", ["0177.0.0.1"]),
+            ("https://0x7f000001", ["0x7f000001"]),
             ("https://localhost", ["localhost"]),
         ]
         for url, allowed in cases:
@@ -248,6 +252,14 @@ class ResearchOSAgentClientTests(unittest.TestCase):
 
         payload = valid_mission_request()
         payload["context"]["evidence"][0]["source_sha"] = "c" * 40
+        cases.append(payload)
+
+        payload = valid_mission_request()
+        payload["context"]["evidence"][0]["kind"] = []
+        cases.append(payload)
+
+        payload = valid_mission_request()
+        payload["context"]["evidence"][0]["kind"] = {"unexpected": "object"}
         cases.append(payload)
 
         payload = valid_mission_request()
