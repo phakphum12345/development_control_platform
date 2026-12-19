@@ -716,6 +716,7 @@ class TenantRepositoryGrantStore:
                     raise TenantRepositoryGrantDenied("repository not found")
                 intent_id = None
                 intent_expires_at = None
+                intent_state = None
                 if submission_idempotency_digest is not None:
                     intent = db.execute(
                         """SELECT * FROM tenant_repository_submission_intents
@@ -725,6 +726,7 @@ class TenantRepositoryGrantStore:
                     if intent is None:
                         intent_id = str(uuid.uuid4())
                         intent_expires_at = now + SUBMISSION_INTENT_TTL_SECONDS
+                        intent_state = "open"
                         db.execute(
                             """INSERT INTO tenant_repository_submission_intents
                                (intent_id,tenant_id,idempotency_digest,job_id,state,
@@ -738,6 +740,7 @@ class TenantRepositoryGrantStore:
                     else:
                         intent_id = str(intent["intent_id"])
                         intent_expires_at = int(intent["expires_at"])
+                        intent_state = str(intent["state"])
                         if str(intent["job_id"]) != submission_job_id:
                             raise TenantRepositoryGrantConflict(
                                 "idempotency key is already bound to a different job"
@@ -770,13 +773,14 @@ class TenantRepositoryGrantStore:
                                 (intent_id,),
                             ).fetchone()
                             intent_expires_at = int(intent["expires_at"])
+                            intent_state = "accepted"
                         if intent["state"] not in {"open", "accepted"}:
                             raise TenantRepositoryGrantError("submission intent state is invalid")
                     if intent_expires_at is None:
                         raise TenantRepositoryGrantError("submission intent expiry is unavailable")
                 reservation_id = str(uuid.uuid4())
                 expires_at = now + lease_seconds
-                if intent_expires_at is not None:
+                if intent_expires_at is not None and intent_state == "open":
                     expires_at = min(expires_at, intent_expires_at)
                     if expires_at <= now:
                         raise TenantRepositoryGrantConflict(
