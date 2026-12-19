@@ -1,6 +1,6 @@
 # Virtual RAM Current-Main Implementation Traceability
 
-**Baseline:** `main@9e3c77cb2e041ceffc49b50b536bc03ab1bbecae`  
+**Baseline:** `main@a357e608bbf7d96e6bce98cfcbdf9093eebf4bdb`  
 **Snapshot:** 2026-12-19  
 **Authority:** DCP owns the canonical VRAM Core and policy. This register reports repository evidence, not permission to probe or mutate a host.
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | Strict versioned config and typed Core | `schemas/virtual-ram-config.schema.json`; `tools/virtual_ram/contract.py` | `tests/test_virtual_ram_contract.py`, `tests/test_virtual_ram_schema.py` | #301 CLOSED; contract slice only |
 | Isolated configuration persistence, revision history, Custom presets, backup/restore and rollback | `tools/virtual_ram/repository.py` | `tests/test_virtual_ram_repository.py` | #302 CLOSED; config-only repository, not operational database recovery |
-| Read-only Linux/Windows capability evidence | `tools/virtual_ram/discovery.py` | `tests/test_virtual_ram_discovery.py` | #303 OPEN; mocked tests exist, named safe-host acceptance remains separate and is not claimed |
+| Read-only Linux/Windows capability evidence with host-identifier minimization | `tools/virtual_ram/discovery.py` | `tests/test_virtual_ram_discovery.py` (injected telemetry, aggregate-only swap/ZRAM evidence, no process/filesystem mutation APIs) | #303 OPEN; source/test hardening present, named safe-host acceptance and permission/data-minimization review remain separate and are not claimed |
 | Deterministic pure preview | `tools/virtual_ram/preview.py` | `tests/test_virtual_ram_preview.py` | #304 CLOSED; preview has no apply actions or host side effects |
 | Signed capability evidence and anti-forgery verification | `tools/virtual_ram/evidence_trust.py`; `build_preview_from_envelopes` in `preview.py` | `tests/test_virtual_ram_evidence_trust.py`; envelope, replay, stale, wrong-scope and tamper cases in `tests/test_virtual_ram_preview.py` | #330 OPEN; implementation foundation exists, deployment trust lifecycle and dependent acceptance remain gated |
 | Managed collector enrollment, key rotation/revocation and shared replay | No accepted managed lifecycle/shared replay service identified in this source slice | Required synthetic multi-instance/revocation tests not yet evidenced | #332 OPEN; do not provision keys or enroll remote collectors |
@@ -26,8 +26,10 @@
 - `test_windows_discovery_uses_injected_status_and_labels_pagefile_as_estimate`
 - `test_windows_missing_or_invalid_status_returns_unknown_not_guessed_support`
 - `test_evidence_rejects_invalid_state_and_mutable_identity_fields`
+- `test_linux_evidence_does_not_disclose_swap_paths_or_device_names`
+- `test_discovery_does_not_invoke_process_or_filesystem_mutation_apis`
 
-The Windows and Linux tests use injected fixtures/readers. They do not establish that probes were executed on a named supported target host.
+The Windows and Linux tests use injected fixtures/readers. Linux evidence exports aggregate counts and byte totals, not host swap paths or device names. A mocked test asserts that discovery does not invoke process creation or filesystem mutation APIs. These tests do not establish that probes were executed on a named supported target host.
 
 ### Evidence trust — `tests/test_virtual_ram_evidence_trust.py`
 - `test_valid_envelope_returns_verifier_marked_evidence`
