@@ -2435,6 +2435,143 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             for event in preview_events[3:]
         ))
 
+    def test_oidc_preview_reads_recheck_membership_after_parent_lookup(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        class FakePreviews:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def list_for_job(inner_self, job_id):
+                inner_self.calls.append(("list", job_id))
+                return []
+
+            def status(inner_self, requested_runtime_id, job_id):
+                inner_self.calls.append(("status", requested_runtime_id, job_id))
+                return {"state": "running"}
+
+            def get_content(inner_self, requested_runtime_id, job_id, relative_path):
+                inner_self.calls.append(("content", requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        cases = (
+            ("previews", "/api/jobs/{job_id}/previews", ("list",)),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}", ("status",)),
+            ("previews/" + runtime_id + "/content/index.html",
+             "/api/jobs/{job_id}/previews/{runtime_id}", ("content",)),
+        )
+        for suffix, route_template, expected_prefix in cases:
+            with self.subTest(route=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                original_get_for_owner = self.jobs.get_for_owner
+
+                def lookup_then_revoke(job_id, owner):
+                    row = original_get_for_owner(job_id, owner)
+                    self.edge_sessions.active = False
+                    return row
+
+                self.jobs.get_for_owner = lookup_then_revoke
+                fake.calls.clear()
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 401)
+                    finally:
+                        caught.exception.close()
+                    self.assertEqual(fake.calls, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "previews.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "session.revoked_or_membership_changed",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 401)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.edge_sessions.active = True
+
+    def test_oidc_preview_reads_fail_closed_when_revalidation_store_is_unavailable(self):
+        runtime_id = "66666666-6666-4666-8666-666666666666"
+        with self.jobs.db() as db:
+            db.execute(
+                "UPDATE jobs SET state='succeeded', last_worker='worker-owned' WHERE id=?",
+                (self.owned_job["id"],),
+            )
+
+        class FakePreviews:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def list_for_job(inner_self, job_id):
+                inner_self.calls.append(("list", job_id))
+                return []
+
+            def status(inner_self, requested_runtime_id, job_id):
+                inner_self.calls.append(("status", requested_runtime_id, job_id))
+                return {"state": "running"}
+
+            def get_content(inner_self, requested_runtime_id, job_id, relative_path):
+                inner_self.calls.append(("content", requested_runtime_id, job_id, relative_path))
+                return 200, "text/html", b"preview"
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        cases = (
+            ("previews", "/api/jobs/{job_id}/previews"),
+            ("previews/" + runtime_id, "/api/jobs/{job_id}/previews/{runtime_id}"),
+            ("previews/" + runtime_id + "/content/index.html",
+             "/api/jobs/{job_id}/previews/{runtime_id}"),
+        )
+        for suffix, route_template in cases:
+            with self.subTest(route=suffix):
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                self.edge_sessions.fail_on_second_read = True
+                fake.calls.clear()
+                path = "/api/jobs/" + self.owned_job["id"] + "/" + suffix
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 503)
+                    finally:
+                        caught.exception.close()
+                    self.assertEqual(fake.calls, [])
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "previews.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "authorization.session_store_unavailable",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 503)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.edge_sessions.fail_on_second_read = False
+                    self.edge_sessions.active = True
+
     def test_oidc_preview_stop_is_tenant_scoped_and_audited_before_side_effect(self):
         runtime_id = "77777777-7777-4777-8777-777777777777"
         self_outer = self
