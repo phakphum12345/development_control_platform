@@ -287,3 +287,25 @@ A phase is not enabled by merging its design document. Each phase requires its o
 - Phase boundaries and approval requirements are machine-enforceable.
 - Phase 1 dry-run acceptance demonstrates deterministic, fail-closed behavior.
 - No claim of continuous operation or autonomous coding until the corresponding runtime is implemented, enabled and verified.
+
+
+## Phase 1 bounded planning lifecycle reconciliation — 2026-12-18
+
+The current implementation extends only the durable planning-task state machine in the existing JobStore SQLite file. It does not activate the proposed orchestrator, isolated executor, GitHub adapter or event ingress.
+
+- Every successful claim increments `attempt_count` and `lease_generation` atomically. The default attempt ceiling is three; it is persisted per task.
+- A failed planning attempt enters deterministic, bounded `RETRY_WAIT` while budget remains. Exhaustion enters terminal `DEAD_LETTER` with a timestamp and reason code.
+- Expired leases are reconciled before a new claim. A verified checkpoint explicitly marked `safe_to_resume=true` may be retried after a deterministic bounded delay. If checkpoint evidence is absent or invalid, the task enters `UNKNOWN`; it is not automatically replayed. An operator must explicitly record `resume_unknown(task_id, actor)`, subject to remaining attempt budget.
+- Cancellation of an unclaimed/retry-wait/unknown task is terminal `CANCELLED`. Cancellation of an active task becomes `CANCEL_REQUESTED`; only the current worker and fencing generation may acknowledge it. Expiry of that lease finalizes cancellation. Repeated cancellation requests are idempotent.
+- All state and event records remain in the existing JobStore database. Additive migrations preserve existing rows. The new retry/recovery tests cover bounded exhaustion, safe and unsafe checkpoint recovery, cancellation races, stale fencing tokens and restart persistence.
+- Event-created tasks retain the verified origin delivery ID and actor. A hash-chained task audit journal binds each task/lease generation and lifecycle event to origin actor, policy version and source SHA; chain verification fails closed on tampering.
+
+Threat controls retained:
+- Issue text, comments, artifacts and repository files remain untrusted data and cannot change the attempt budget, retry policy, tool permissions or execution authority.
+- A stale worker cannot transition/checkpoint after lease expiry or generation replacement.
+- A missing/invalid checkpoint cannot be treated as safe replay evidence.
+- Retry delay and attempt count are server-derived and persisted; no task-supplied value can increase the budget.
+- Dead-letter is terminal in Phase 1; there is no silent reset or automatic requeue.
+- The event ingress remains disabled by default. No public route, webhook listener, secret provisioning, code execution, subprocess, branch/commit/PR authoring, Runner enrollment, Terminal operation, cloud provisioning, production database mutation or merge capability is introduced.
+
+Operational recovery steps and state inspection guidance are maintained in `docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md`. Issue #327 acceptance remains open until exact-head CI, adversarial/concurrency evidence, disabled-ingress verification and the specifically required security review are complete.
