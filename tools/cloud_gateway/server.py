@@ -1777,7 +1777,59 @@ def make_handler(
                         "csrfToken": verifier.csrf_token(identity),
                         "user": {"displayName": identity["subject"], "role": identity["role"]},
                     })
+                github_repository_read = (
+                    path == "/api/github/repositories"
+                    or path.startswith("/api/github/repositories/")
+                )
+                if (
+                    github_repository_read
+                    and identity.get("identity_version") == 2
+                    and identity.get("role") not in ("owner", "operator")
+                ):
+                    is_catalog = path == "/api/github/repositories"
+                    if not self.record_artifact_authorization(
+                        identity,
+                        resource_kind=(
+                            "github_repository_catalog" if is_catalog
+                            else "github_repository_request"
+                        ),
+                        resource_id="collection" if is_catalog else None,
+                        decision="deny",
+                        reason_code="capability.denied",
+                        route_template=(
+                            "/api/github/repositories" if is_catalog
+                            else "/api/github/repositories/{resource}"
+                        ),
+                        http_status=403,
+                        resource_owner_verified=False,
+                        action="github_repositories.read",
+                        capability="github_repositories.read",
+                    ):
+                        return self.send_json(503, {"error": "authorization audit unavailable"})
+                    return self.send_json(403, {"error": "platform role required"})
                 if path == "/api/github/repositories":
+                    if identity.get("identity_version") == 2:
+                        session_state = self.revalidate_tenant_session(identity)
+                        if session_state not in ("active", "not_applicable"):
+                            unavailable = session_state == "unavailable"
+                            status = 503 if unavailable else 401
+                            reason = (
+                                "authorization.session_store_unavailable"
+                                if unavailable else "session.revoked_or_membership_changed"
+                            )
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="github_repository_catalog",
+                                resource_id="collection", decision="deny",
+                                reason_code=reason,
+                                route_template="/api/github/repositories",
+                                http_status=status, resource_owner_verified=False,
+                                action="github_repositories.read",
+                                capability="github_repositories.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if unavailable:
+                                return self.send_json(503, {"error": "authorization unavailable"})
+                            return self.send_json(401, {"error": "authenticated dashboard session required"})
                     if not self.record_artifact_authorization(
                         identity, resource_kind="github_repository_catalog",
                         resource_id="collection", decision="allow",
@@ -1827,6 +1879,28 @@ def make_handler(
                         service_method = None
                     else:
                         return self.send_json(404, {"error": "not found"})
+
+                    if identity.get("identity_version") == 2:
+                        session_state = self.revalidate_tenant_session(identity)
+                        if session_state not in ("active", "not_applicable"):
+                            unavailable = session_state == "unavailable"
+                            status = 503 if unavailable else 401
+                            reason = (
+                                "authorization.session_store_unavailable"
+                                if unavailable else "session.revoked_or_membership_changed"
+                            )
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind=resource_kind,
+                                resource_id=resource_id, decision="deny",
+                                reason_code=reason, route_template=route_template,
+                                http_status=status, resource_owner_verified=False,
+                                action="github_repositories.read",
+                                capability="github_repositories.read",
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if unavailable:
+                                return self.send_json(503, {"error": "authorization unavailable"})
+                            return self.send_json(401, {"error": "authenticated dashboard session required"})
 
                     # The GitHub App repository allowlist is the current authority
                     # for this platform catalog. It is not a verified tenant-owner
