@@ -232,6 +232,42 @@ class DurableWorkerTaskStoreTests(unittest.TestCase):
             self.tasks.events(old["task_id"])[-1]["event"], "superseded"
         )
 
+    def test_new_verified_revision_supersedes_quarantined_old_plan(self):
+        old = self.enqueue_one()
+        for attempt in range(3):
+            claimed = self.tasks.claim("planner")
+            self.assertEqual(claimed["attempt_count"], attempt + 1)
+            failed = self.tasks.record_failure(
+                old["task_id"], "planner", claimed["lease_generation"],
+                expected_version=claimed["version"],
+                error_code="provider_timeout", retryable=True,
+            )
+            if attempt < 2:
+                self.assertEqual(failed["state"], "RETRY_WAIT")
+                with self.jobs.db() as db:
+                    db.execute(
+                        "UPDATE automation_tasks SET retry_after=? WHERE task_id=?",
+                        ("2000-01-01T00:00:00+00:00", old["task_id"]),
+                    )
+            else:
+                self.assertEqual(failed["state"], "QUARANTINED")
+
+        new_queue = {
+            **self.queue,
+            "ready_queue": [{
+                **self.queue["ready_queue"][0],
+                "revision": "2026-12-20T04:00:00Z",
+            }],
+        }
+        new = self.tasks.enqueue(
+            new_queue, repository="acme/dcp", source_sha="d" * 40
+        )[0]
+        saved = self.tasks.get(old["task_id"])
+        self.assertEqual(saved["state"], "SUPERSEDED")
+        self.assertEqual(saved["superseded_by_task_id"], new["task_id"])
+        self.assertEqual(saved["superseded_by_sha"], "d" * 40)
+        self.assertIsNone(saved["quarantine_reason"])
+
     def test_active_worker_can_supersede_after_source_revalidation(self):
         task = self.enqueue_one()
         claimed = self.tasks.claim("planner")
