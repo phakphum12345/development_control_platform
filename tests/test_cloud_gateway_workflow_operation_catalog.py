@@ -65,6 +65,49 @@ class WorkflowOperationCatalogTests(unittest.TestCase):
         errors = list(Draft202012Validator(SCHEMA).iter_errors(catalog))
         self.assertTrue(errors)
 
+    def test_tenant_scoped_enabled_operation_requires_owner_binding_and_execution_approval(self):
+        catalog = load_workflow_operation_catalog()
+        operation = copy.deepcopy(catalog["operations"][0])
+        operation["status"] = "enabled"
+        operation["runtime_targets"] = ["local"]
+        operation["owner_scope"] = "project"
+        operation["tested_sha"] = "a" * 40
+        operation["acceptance_issue"] = 445
+        operation["independent_review_ref"] = "PR-review-reference"
+        operation["authorization"].update({
+            "actor_required": True,
+            "server_enforced": True,
+            "tenant_owner_required": False,
+            "capability_mapping_status": "verified",
+            "capability_ids": ["project.inspect"],
+            "approval_class": "none",
+            "audit_required": True,
+        })
+        candidate = {"schema_version": 1, "observed_source_sha": catalog["observed_source_sha"], "operations": [operation]}
+        errors = list(Draft202012Validator(SCHEMA).iter_errors(candidate))
+        self.assertTrue(any("True was expected" in error.message for error in errors))
+
+    def test_execution_operation_cannot_be_enabled_without_explicit_approval(self):
+        catalog = load_workflow_operation_catalog()
+        operation = copy.deepcopy(next(item for item in catalog["operations"] if item["risk_class"] == "execution"))
+        operation.update({
+            "status": "enabled",
+            "runtime_targets": ["local"],
+            "tested_sha": "b" * 40,
+            "acceptance_issue": 445,
+            "independent_review_ref": "PR-review-reference",
+        })
+        operation["owner_scope"] = "project"
+        operation["authorization"].update({
+            "actor_required": True, "server_enforced": True,
+            "tenant_owner_required": True, "capability_mapping_status": "verified",
+            "capability_ids": ["terminal.execute"], "approval_class": "none",
+            "audit_required": True,
+        })
+        candidate = {"schema_version": 1, "observed_source_sha": catalog["observed_source_sha"], "operations": [operation]}
+        errors = list(Draft202012Validator(SCHEMA).iter_errors(candidate))
+        self.assertTrue(errors)
+
     def test_disabled_operation_cannot_be_bound_into_a_workflow_graph(self):
         catalog = load_workflow_operation_catalog()
         operation = next(item for item in catalog["operations"] if item["operation_id"] == "project.intelligence.discover")
