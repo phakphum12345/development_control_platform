@@ -226,25 +226,25 @@ The broad backlog packages #253–#261 were reviewed against current source/docs
 | #253 DEVX | #440 | Project-scoped read-only File Explorer and content browsing | Path-safe tenant/project/snapshot reads; #231–#234/#242/#252 |
 | #253 DEVX | #441 | Reviewable project edit proposals and controlled apply | Exact-diff/base approval, stale-SHA fencing, idempotent write recovery; #231–#234/#239/#243 |
 | #253 DEVX | #442 | Visual Git status/history/branch/conflict inspection | Read-only repository/ref-bound UI and route tests; #231–#234/#242/#252 |
-| #253 DEVX | #443 | Scoped Git branch/commit/push/PR lifecycle | Separate mutation capabilities, exact-ref authorization and audit; #231–#234/#239/#244 |
+| #253 DEVX | #443 | Scoped Git branch/commit/push/PR lifecycle | Separate mutation capabilities, exact-ref authorization and audit; #231–#234/#239/#244/#252 |
 | #254 FLOW | #444 | Versioned workflow graph schema/static validator | Deterministic side-effect-free graph validation; #231–#234 |
-| #254 FLOW | #445 | Typed node catalog, bindings and capability policy | All nodes map to existing Gateway operations; no parallel policy engine; #444/#239/#240/#241 |
+| #254 FLOW | #445 | Typed node catalog, bindings and capability policy | All nodes map to existing Gateway operations; no parallel policy engine; #444/#239/#240/#241/#244 |
 | #254 FLOW | #446 | Durable workflow execution via existing JobStore/Runner leases | Checkpoint, retry, cancel and fencing tests; #239/#240/#233–#236 |
 | #254 FLOW | #447 | Visual editor, preview, versioning and recovery UX | Browser/accessibility evidence; #242/#252/#444/#445 |
 | #255 DATA | #448 | Tenant-scoped environment profiles and secret references | Typed/redacted profiles; production target denial; #232–#234/#243/#244 |
-| #255 DATA | #449 | Isolated per-tenant disposable test DB lifecycle | Cross-tenant isolation, cleanup and endpoint denial; #232–#234/#241/#243 |
+| #255 DATA | #449 | Isolated per-tenant disposable test DB lifecycle | Cross-tenant isolation, cleanup and endpoint denial; #232–#234/#241/#243/#426 |
 | #255 DATA | #450 | Safe schema migration and seed dry-run | Side-effect-free dry-run and approved disposable execution; #448/#449 |
-| #255 DATA | #451 | Disposable DB snapshot/restore/schema diff/teardown | New-location digest-verified restore and idempotent cleanup; #421–#423/#449/#450 |
-| #256 OPS-UPGRADE | #452 | Upgrade package provenance/signature/compatibility verifier | Synthetic tamper/revocation/downgrade rejection; #428–#430/#243 |
-| #256 OPS-UPGRADE | #453 | Upgrade preflight and recoverable checkpoint contract | Read-only preflight; immutable verified checkpoint; #421/#423/#428–#430 |
-| #256 OPS-UPGRADE | #454 | Resumable staged upgrade and rollback triggers | Fault-injected state-machine recovery; #452/#453/#243 |
-| #256 OPS-UPGRADE | #455 | Upgrade/rollback adversarial acceptance harness | Disposable matrix, data preservation and recovery evidence; #452–#454 |
+| #255 DATA | #451 | Disposable DB snapshot/restore/schema diff/teardown | New-location digest-verified restore and idempotent cleanup; #421–#423/#449/#450/#243 |
+| #256 OPS-UPGRADE | #452 | Upgrade package provenance/signature/compatibility verifier | Synthetic tamper/revocation/downgrade rejection; #428–#430/#243 (parent #256 is tracking only) |
+| #256 OPS-UPGRADE | #453 | Upgrade preflight and recoverable checkpoint contract | Read-only preflight; immutable verified checkpoint; #421/#423/#428–#430 (parent #256 is tracking only) |
+| #256 OPS-UPGRADE | #454 | Resumable staged upgrade and rollback triggers | Fault-injected state-machine recovery; #452/#453/#243/#430 (parent #256 is tracking only) |
+| #256 OPS-UPGRADE | #455 | Upgrade/rollback adversarial acceptance harness | Disposable matrix, data preservation and recovery evidence; #452–#454/#243/#244; #246 consumes evidence downstream |
 | #258 TERM-AUTHORING | #456 | Strict script-file import and command-pack export | Inert proposals, schema/provenance round trip; no command execution |
 | #258 TERM-AUTHORING | #457 | Inert command-template edit/version/workspace binding/revocation | Stale-review invalidation and immediate deny after revoke; #231–#234/#242/#252 |
-| #259 QA-API-PERF | #458 | Route/schema/authorization contract coverage inventory | Every in-scope route/method maps to tests and policy; #231/#234–#236 |
+| #259 QA-API-PERF | #458 | Route/schema/authorization contract coverage inventory | Every in-scope route/method maps to tests and policy; #231/#234–#236/#242 (parent #259 is tracking only) |
 | #259 QA-API-PERF | #459 | Reproducible bounded performance/capacity baselines | Exact-SHA local benchmark with reproducible workload; #243/#425/#426 |
-| #261 SCALE | #468 | Local multi-runner scheduling, fairness and lease-fencing | Deterministic concurrency invariants; #233–#236/#239/#426 |
-| #261 SCALE | #469 | Typed provider readiness and explicit cloud-denial contracts | No provider call on denial; all cloud actions remain OFF; #243/#244/#245/#426 |
+| #261 SCALE | #468 | Local multi-runner scheduling, fairness and lease-fencing | Deterministic concurrency invariants; #233–#236/#239/#426 (parent #261 is tracking only) |
+| #261 SCALE | #469 | Typed provider readiness and explicit cloud-denial contracts | No provider call on denial; all cloud actions remain OFF; #232–#236/#239/#243/#244/#245/#426 (parent #261 is tracking only) |
 
 ### Remaining package disposition
 
@@ -297,3 +297,8 @@ UAC-00 (#315) already contains 15 design documents and source/reuse inventory. T
 - #481 is a UAC-specific evidence roll-up. #246 remains the repository-wide final integration gate and consumes the UAC report; #246 is not a prerequisite for #481.
 - UAC implementation issues start with mocks, contracts and read-only/preview behavior. Real account connections, third-party execution, Runner enrollment, host mutation, Terminal enablement, cloud provisioning and deployment remain separately gated.
 - Registration does not claim implementation. Every child requires exact-SHA tests, security review where applicable, independent review, required checks and post-merge verification.
+
+
+### Parent/child dependency-cycle audit — 2026-12-19 (DEVX/FLOW/DATA/UPGRADE/QA/SCALE)
+
+Child Issues #443, #445, #449, #451–#455, #458, #468 and #469 were reconciled after cross-package review. A parent ID in the WBS owner column is a tracking relationship, not a blocking prerequisite. Closed duplicate #463 is not a dependency; FLOW-02 #445 depends on canonical FLOW schema #444. Upgrade children #452–#454 do not wait on parent #256, and #455 does not wait on final integration gate #246. The canonical child Issue dependency sections are authoritative; this table is their human-readable mapping.
