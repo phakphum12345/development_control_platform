@@ -186,8 +186,8 @@ Safety remains unchanged: no live identity DB migration, production grant creati
 
 ## Current-main test-function crosswalk — 2026-12-19
 
-**Verified current main:** `main@75aec2c5aac9fe5aff898896c0d1ee04816e586b`  
-**Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
+**Verified current main:** `main@d99a0f4a9dca1a2dbdd011794a2a563ebb956468`  
+**Tree:** `4c170bc8790a4a645c82fe92ed05ec0943d4c30f`
 
 The crosswalk above remains an historical 2026-12-05 snapshot. This section adds concrete test anchors from files present on the current-main tree; it does not retroactively validate older line numbers or expand test assertions beyond what the named functions perform.
 
@@ -263,6 +263,13 @@ File: `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d595
 
 Foreign-owner tenant/principal selectors are submitted alongside forged headers while retaining the real signed caller. The route tests assert non-disclosing 404 responses, no child-log/event query or Preview manager calls, unchanged foreign-job state and deny audits attributed to the signed caller. This is a bounded read-route slice; it does not finish the full #235 matrix.
 
+**WSP-05 cross-tenant idempotency races — merged PR #384**
+
+File: `tests/test_cloud_gateway_job_control.py` (blob `828873486f703da26b37c1ac30b597b6a060117c`):
+- `test_concurrent_cross_tenant_idempotency_keys_are_isolated`
+
+The test submits the same idempotency key concurrently for two different tenants using separate `JobStore` instances over one SQLite database, asserting distinct jobs and owner-scoped results. A second barrier phase repeats the same-tenant request through separate instances and asserts exactly one job row / one shared job ID. This is a bounded store-level race proof, not full HTTP idempotency or complete #236 acceptance.
+
 ### Open, not-yet-merged candidate coverage
 
 - PR #374 adds bounded Worker Phase 1 retry/recovery/cancellation/audit-chain tests. It remains dry-run only and still requires the Issue #327-specific security review.
@@ -278,7 +285,10 @@ File: `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25e
 
 The route re-reads canonical session and membership/role binding after metadata and parent ownership resolution and before opening blob bytes. Revocation or a changed binding before that point denies access; unavailable or malformed session revalidation fails closed. A request already past the open boundary is not claimed to be cancellable mid-stream by this slice.
 
-- PR #384 (`68f37b696f61abf61fe52087594cab3c736fbc7d`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests using separate JobStore instances on one SQLite file. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance; its review finding is addressed/resolved and CI is rerunning after main reconciliation.
+
+
+- **PR #385** (`df78fae67a8ee0566a564ab2dc0a041914b9d848`) adds `test_heartbeat_cannot_revive_lease_recovered_by_concurrent_expiry` in `tests/test_cloud_gateway_job_control.py` (blob `5e27739e269753cbb4bf6705ce48e8d6dd7083f5`). It pauses a heartbeat after its pre-expiry timestamp, recovers the lease through an independent store connection after expiry, then asserts the late heartbeat cannot revive state or append an event. Exact-head CI remains pending.
+- **PR #386** (`b0e4c1431c381a405ecefc7ed278394652db358f`) adds tenant-scoped OIDC preview stop. Tests in `tests/test_cloud_gateway_proxy_authorization.py` (blob `5fbcdb036bb95ea8067da0d7f899221152cec0ae`) cover owned preview stop, foreign-job denial without stop side effects, missing stop capability, session-store outage, audit-store outage and membership revocation after ingress. The route changes in `tools/cloud_gateway/server.py` and capability map in `tools/cloud_gateway/tenant_authorization.py` are proposed, not yet current-main behavior. Exact-head CI/review remains pending.
 
 ### Evidence interpretation
 
@@ -291,4 +301,4 @@ The route re-reads canonical session and membership/role binding after metadata 
 
 ## Current-main verification refresh — 2026-12-19
 
-Verified current-main SHA: `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384's new head is `16450e029fd7e33d477f147f61e1a9683468f2ce`; its contender stores are distinct instances sharing one database, and its Codex review thread has been addressed and resolved. PR #380 is merged at `31c1a813776bc2f57a72d5f4fe60f95874808bdc`; all seven required checks passed after a targeted retry of its infrastructure-only Windows checkout failure. Post-merge workflows are pending. PR #374 remains subject to the separate Issue #327 security review. These items remain open until their exact-head checks and required acceptance are completed.
+Verified current-main SHA: `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384 merged as `d99a0f4a9dca1a2dbdd011794a2a563ebb956468`; the exact current-main test anchor and blob are recorded above. PR #380 is merged at `31c1a813776bc2f57a72d5f4fe60f95874808bdc`; all seven required checks passed after a targeted retry of its infrastructure-only Windows checkout failure. Post-merge workflows are pending. PR #374 remains subject to the separate Issue #327 security review. PR #385 and #386 remain open until exact-head required checks, applicable review, merge and post-merge verification are complete.
