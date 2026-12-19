@@ -4012,10 +4012,15 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.grant()
         original_finish = self.grant_store.finish_submission
 
-        def expire_completion(*, reservation_id, now, completed):
+        def expire_completion(
+            *, reservation_id, now, completed, verified_issuer, verified_subject
+        ):
             if completed:
                 raise TenantRepositoryGrantDenied("reservation expired before completion")
-            return original_finish(reservation_id=reservation_id, now=now, completed=completed)
+            return original_finish(
+                reservation_id=reservation_id, now=now, completed=completed,
+                verified_issuer=verified_issuer, verified_subject=verified_subject,
+            )
 
         self.grant_store.finish_submission = expire_completion
         before = len(self.jobs.list_recent())
@@ -4039,7 +4044,12 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
 
         self.assertEqual(len(self.jobs.list_recent()), before + 1)
         latest = self.jobs.list_recent()[0]
-        self.assertEqual(latest["state"], "cancelled")
+        # A failed reservation must leave the row inert. It is deliberately
+        # not cancelled here because a concurrent same-key replay may already
+        # have accepted the shared row.
+        self.assertEqual(latest["state"], "authorization_pending")
+        tenant_owner = JobOwner.tenant(self.tenant_id, self.principal_id)
+        self.assertEqual(self.jobs.get_for_owner(latest["id"], tenant_owner)["state"], "authorization_pending")
 
     def test_grant_reservation_and_revocation_survive_store_reconstruction(self):
         grant = self.grant()
