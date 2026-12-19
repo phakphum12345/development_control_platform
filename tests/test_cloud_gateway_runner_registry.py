@@ -1,6 +1,7 @@
 """Local Runner registry and capability-aware queue tests."""
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tools.cloud_gateway.job_control import JobStore
@@ -256,6 +257,51 @@ class RunnerRegistryTests(unittest.TestCase):
                     "SELECT owner_kind FROM local_runners WHERE worker_id='runner-legacy'"
                 ).fetchone()[0]
             self.assertEqual(owner, "platform")
+
+    def test_interrupted_runner_migration_rolls_back_and_retries(self):
+        import sqlite3
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "interrupted-runners.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.execute("""CREATE TABLE local_runners (
+                    worker_id TEXT PRIMARY KEY, host_os TEXT NOT NULL,
+                    capabilities TEXT NOT NULL, state TEXT NOT NULL,
+                    registered_at TEXT NOT NULL, last_seen TEXT NOT NULL
+                )""")
+                db.execute(
+                    "INSERT INTO local_runners(worker_id,host_os,capabilities,state,registered_at,last_seen) "
+                    "VALUES(?,?,?,?,?,?)",
+                    ("runner-interrupted", "linux", '["linux"]', "online",
+                     "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"),
+                )
+
+            with mock.patch(
+                "tools.cloud_gateway.runner_registry._ensure_runner_owner_schema",
+                side_effect=RuntimeError("simulated Runner migration interruption"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "simulated Runner migration interruption"):
+                    migrate_runner_registry_ownership(path)
+
+            backup = Path(str(path) + ".pre-platform-owner.bak")
+            self.assertTrue(backup.is_file())
+            with sqlite3.connect(path) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(local_runners)")}
+                self.assertNotIn("owner_kind", columns)
+                self.assertIsNotNone(
+                    db.execute(
+                        "SELECT 1 FROM local_runners WHERE worker_id='runner-interrupted'"
+                    ).fetchone()
+                )
+
+            self.assertTrue(migrate_runner_registry_ownership(path))
+            registry = RunnerRegistry(path)
+            self.assertIsNone(registry.get("runner-interrupted"))
+            with registry.db() as db:
+                owner = db.execute(
+                    "SELECT owner_kind FROM local_runners WHERE worker_id='runner-interrupted'"
+                ).fetchone()[0]
+            self.assertEqual(owner, "quarantined")
 
     def test_platform_owner_scope_is_immutable_and_migration_checksum_is_verified(self):
         import sqlite3
