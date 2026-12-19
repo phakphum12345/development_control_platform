@@ -190,22 +190,22 @@ The following child Issues split the broad acceptance scopes in #241, #243, #244
 |---|---|---|---|
 | #243 OPS | #421 | Cross-store recovery points and consistency reconciliation | #233/#234/#381; verified multi-store manifest, consistency and interrupted restore tests |
 | #243 OPS | #422 | Artifact/object-store backup and isolated restore | #233–#235; metadata/blob digest binding and isolated restore tests |
-| #243 OPS | #423 | Backup encryption, key custody and key-loss recovery | #243/#244; synthetic custody/rotation/revocation/key-loss tests; no live keys |
+| #243 OPS | #423 | Backup encryption, key custody and key-loss recovery | #232–#234; synthetic custody/rotation/revocation/key-loss tests; no live keys |
 | #243 OPS | #424 | Tenant-safe telemetry redaction, retention and cardinality | #232–#235; log/metric/trace redaction and tenant-isolation tests |
 | #243 OPS | #425 | Measurable SLI/SLO, approved RTO/RPO and alert policy | #421–#424; reproducible metrics; targets remain unapproved until an explicit decision |
-| #243 OPS | #426 | Tenant quota, capacity and scheduling fairness | #233–#236/#239/#259/#261; deterministic fairness and bounded-load evidence |
+| #243 OPS | #426 | Tenant quota, capacity and scheduling fairness | #233–#236/#239; deterministic fairness and bounded-load evidence |
 | #243 OPS | #427 | Incident response, recovery exercises and postmortems | #421–#425; tabletop evidence and corrective-action traceability |
 | #244 SEC/REL | #428 | Dependency, workflow permission and action supply-chain hardening | #231/#243; workflow pinning, least privilege and scanning checks |
 | #244 SEC/REL | #429 | Source-bound SBOM and build provenance | #428; exact source SHA/artifact digest binding and tamper rejection |
 | #244 SEC/REL | #430 | Release artifact signing, verification and key rotation | #428/#429/#423; authorized signer and signature/revocation tests |
-| #244 SEC/REL | #431 | Staged release, integrity gate and rollback rehearsal | #243/#428–#430/#256; isolated promotion/rollback evidence |
+| #244 SEC/REL | #431 | Staged release, integrity gate and rollback rehearsal | #243/#428–#430; isolated promotion/rollback evidence |
 | #245 Integration | #432 | Research OS Friend provider/service contract adapter | #232/#234/#243; Research OS retains provider/usage/cost authority |
 | #245 Integration | #433 | VCCC client/adapter boundary | #232/#234/#243; VCCC retains cloud resource/provisioning authority |
 | #245 Integration | #434 | Calendar service adapter and isolated domain authority | #232/#234/#243; Calendar retains its API/database and domain rules |
 | #241 IMP/BUILD/TEST | #435 | Immutable import snapshot and source-revision verification | #231–#234; immutable Git SHA/local fingerprint and path-safety tests |
 | #241 IMP/BUILD/TEST | #436 | Framework/toolchain detection and safe dependency preparation | #231/#233/#234/#239/#240/#244; deterministic detection and install-policy tests |
 | #241 IMP/BUILD/TEST | #437 | Bounded build/preview process lifecycle and artifact integrity | #233/#234/#239/#240/#243; timeout/cancel/revoke/cleanup/provenance tests |
-| #241 IMP/BUILD/TEST | #438 | Authenticated preview, Playwright journey and evidence bundle | #232–#236/#239/#240/#242/#243/#252; traced positive/negative E2E evidence |
+| #241 IMP/BUILD/TEST | #438 | Authenticated preview, Playwright journey and evidence bundle | #232–#236/#239/#240/#242/#243; traced positive/negative E2E evidence |
 
 ### Decomposition rules
 
@@ -228,7 +228,7 @@ The broad backlog packages #253–#261 were reviewed against current source/docs
 | #253 DEVX | #442 | Visual Git status/history/branch/conflict inspection | Read-only repository/ref-bound UI and route tests; #231–#234/#242/#252 |
 | #253 DEVX | #443 | Scoped Git branch/commit/push/PR lifecycle | Separate mutation capabilities, exact-ref authorization and audit; #231–#234/#239/#244 |
 | #254 FLOW | #444 | Versioned workflow graph schema/static validator | Deterministic side-effect-free graph validation; #231–#234 |
-| #254 FLOW | #445 | Typed node catalog, bindings and capability policy | All nodes map to existing Gateway operations; no parallel policy engine; #444/#239–#241 |
+| #254 FLOW | #445 | Typed node catalog, bindings and capability policy | All nodes map to existing Gateway operations; no parallel policy engine; #444/#239/#240/#241 |
 | #254 FLOW | #446 | Durable workflow execution via existing JobStore/Runner leases | Checkpoint, retry, cancel and fencing tests; #239/#240/#233–#236 |
 | #254 FLOW | #447 | Visual editor, preview, versioning and recovery UX | Browser/accessibility evidence; #242/#252/#444/#445 |
 | #255 DATA | #448 | Tenant-scoped environment profiles and secret references | Typed/redacted profiles; production target denial; #232–#234/#243/#244 |
@@ -253,3 +253,16 @@ The broad backlog packages #253–#261 were reviewed against current source/docs
 - #456/#457 cover only command-pack/script-file and template lifecycle gaps; current inert JSON import, owner review and typed preview foundations are not re-opened. All built-in Terminal templates remain disabled until #240 and explicit authorization gates pass.
 - #468/#469 are local/mock contracts only. Cloud provisioning, VM creation, deployment, credentials and automatic provider fallback stay OFF.
 - These registrations do not close parent Issues. Every child needs exact-SHA implementation, tests, security review where applicable, required checks and post-merge verification.
+
+
+### Dependency integrity correction — 2026-12-19
+
+The parent column records program ownership only; a child issue must not list its own parent as a blocking prerequisite. Downstream work must not block an upstream child when the upstream parent cannot close until that child is accepted. The canonical child dependency descriptions were corrected accordingly:
+
+- #421–#427 are independent of parent #243; #423 does not depend on #244, #426 does not depend on downstream #259/#261, and #427 does not depend on #244.
+- #428–#430 are independent of parent #244. #431 depends on OPS evidence and #428–#430, not #256 or final gate #246.
+- #432–#434 are independent of parent #245; #435–#437 are independent of parent #241.
+- #438's own browser/accessibility deliverable can feed #252; #252 is not a blocker because #252 already depends on #241.
+- #426 is an input to #459/#468/#469 rather than waiting on those downstream work packages.
+
+This removes parent/child and upstream/downstream cycles; all exact child descriptions remain the authoritative acceptance source.
