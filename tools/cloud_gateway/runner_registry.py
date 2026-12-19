@@ -275,6 +275,7 @@ class RunnerRegistry:
         if row is None:
             return None
         item = dict(row)
+        item.pop("owner_kind", None)
         item["capabilities"] = json.loads(item["capabilities"])
         item["preflight_report"] = (
             json.loads(item["preflight_json"]) if item.get("preflight_json") else None
