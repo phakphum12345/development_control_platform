@@ -3058,6 +3058,64 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                     self.jobs.list_for_owner = original_list_for_owner
                     self.tenant_role = "tenant_admin"
 
+    def test_oidc_job_collection_and_detail_fail_closed_when_session_store_unavailable(self):
+        for case in ("collection", "detail"):
+            with self.subTest(route=case):
+                self.tenant_role = "tenant_admin"
+                self.edge_sessions.active = True
+                self.edge_sessions.get_calls = 0
+                self.edge_sessions.fail_on_second_read = True
+                original_get_for_owner = self.jobs.get_for_owner
+                original_list_for_owner = self.jobs.list_for_owner
+                reads = []
+                lookups = []
+
+                if case == "collection":
+                    self.jobs.list_for_owner = (
+                        lambda *args: reads.append(args) or original_list_for_owner(*args)
+                    )
+                    path = "/api/jobs"
+                    route_template = "/api/jobs"
+                else:
+                    def record_parent_lookup(job_id, owner):
+                        lookups.append((job_id, owner))
+                        return original_get_for_owner(job_id, owner)
+
+                    self.jobs.get_for_owner = record_parent_lookup
+                    path = "/api/jobs/" + self.owned_job["id"]
+                    route_template = "/api/jobs/{job_id}"
+
+                request = Request(
+                    self.base + path,
+                    headers=self.headers("GET", path, "member"),
+                )
+                try:
+                    with self.assertRaises(HTTPError) as caught:
+                        urlopen(request, timeout=5)
+                    try:
+                        self.assertEqual(caught.exception.code, 503)
+                    finally:
+                        caught.exception.close()
+
+                    self.assertEqual(reads, [])
+                    if case == "detail":
+                        self.assertEqual(len(lookups), 1)
+                    event = self.service.authorization_audit_store.events[-1]
+                    self.assertEqual(event["action"], "jobs.read")
+                    self.assertEqual(event["decision"], "deny")
+                    self.assertEqual(
+                        event["reason_code"],
+                        "authorization.session_store_unavailable",
+                    )
+                    self.assertEqual(event["route_template"], route_template)
+                    self.assertEqual(event["details"]["http_status"], 503)
+                    self.assertFalse(event["details"]["resource_owner_verified"])
+                finally:
+                    self.jobs.get_for_owner = original_get_for_owner
+                    self.jobs.list_for_owner = original_list_for_owner
+                    self.edge_sessions.fail_on_second_read = False
+                    self.tenant_role = "tenant_admin"
+
     def test_oidc_child_reads_reject_membership_role_change_after_parent_lookup(self):
         runtime_id = "66666666-6666-4666-8666-666666666666"
         with self.jobs.db() as db:
