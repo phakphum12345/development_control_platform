@@ -191,6 +191,16 @@ class WorkflowGraphSchemaTests(unittest.TestCase):
         with self.assertRaises(WorkflowGraphValidationError):
             validate_workflow_graph(invalid)
 
+        invalid = valid_graph()
+        invalid["nodes"][1]["depends_on"] = [{}]
+        with self.assertRaises(WorkflowGraphValidationError):
+            validate_workflow_graph(invalid)
+
+        invalid = valid_graph()
+        invalid["cancellation_policy"] = {}
+        with self.assertRaises(WorkflowGraphValidationError):
+            validate_workflow_graph(invalid)
+
     def test_rejects_non_finite_or_non_json_values(self):
         invalid = valid_graph()
         invalid["limits"]["timeout_seconds"] = float("nan")
