@@ -459,7 +459,7 @@ class DocumentWorkflowSymlinkHTTPTests(unittest.TestCase):
   outside=self.base/"outside"
   outside.mkdir()
   protected=outside/"must-remain-unchanged.md"
-  protected.write_text("# outside sentinel\\n",encoding="utf-8")
+  protected.write_text("# outside sentinel\n",encoding="utf-8")
   link=self.base/"approved"/"sample"/"docs"/"escape"
   probe=self.base/"symlink-capability-probe"
   try:
@@ -494,13 +494,13 @@ class DocumentWorkflowSymlinkHTTPTests(unittest.TestCase):
    status,data=self.request("POST","/api/document-workflow/proposals",{
     "project_id":self.project_id,
     "relative_path":"docs/escape/must-remain-unchanged.md",
-    "content":"# attacker write\\n",
+    "content":"# attacker write\n",
     "expected_sha256":None,
    },extra={"Idempotency-Key":"symlink-escape-http-operation-0001"})
 
   self.assertEqual(status,400)
   self.assertEqual(protected.read_bytes(),before)
-  self.assertEqual(protected.read_text(encoding="utf-8"),"# outside sentinel\\n")
+  self.assertEqual(protected.read_text(encoding="utf-8"),"# outside sentinel\n")
   with self.workflow._db() as db:
    after_count=db.execute(
     "SELECT COUNT(*) FROM document_write_proposals"
