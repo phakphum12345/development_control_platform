@@ -181,3 +181,38 @@ The authoritative next task is WP00-A #231. Do not start #232 until #231's full 
 - PR #269 merged main into the audit branch at `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`. PR #247 is now base `main@a9d5896aadb5650add72238f8befe89aff09c3ad`, head `6ca77ad3d2c9a2b13206d6f10682e781c4b4716e`; its fresh exact-head checks are running.
 - PR #264 remains a stacked WP00-A traceability slice and its branch still requires merge-forward synchronization with the latest audit branch before acceptance.
 - WP00-A #231 remains IN_PROGRESS. Do not start #232 until the complete source/API/Dashboard/test/workflow traceability and old-PR reconciliation satisfy #231.
+
+## 2026-12-19 — Atomic child-issue decomposition for remaining broad work packages
+
+The following child Issues split the broad acceptance scopes in #241, #243, #244 and #245 into independently reviewable work. They remain subordinate to their parent work packages; creating them is planning registration, not implementation or acceptance evidence.
+
+| Parent | Child | Atomic scope | Key dependency / exit evidence |
+|---|---|---|---|
+| #243 OPS | #421 | Cross-store recovery points and consistency reconciliation | #233/#234/#381; verified multi-store manifest, consistency and interrupted restore tests |
+| #243 OPS | #422 | Artifact/object-store backup and isolated restore | #233–#235; metadata/blob digest binding and isolated restore tests |
+| #243 OPS | #423 | Backup encryption, key custody and key-loss recovery | #243/#244; synthetic custody/rotation/revocation/key-loss tests; no live keys |
+| #243 OPS | #424 | Tenant-safe telemetry redaction, retention and cardinality | #232–#235; log/metric/trace redaction and tenant-isolation tests |
+| #243 OPS | #425 | Measurable SLI/SLO, approved RTO/RPO and alert policy | #421–#424; reproducible metrics; targets remain unapproved until an explicit decision |
+| #243 OPS | #426 | Tenant quota, capacity and scheduling fairness | #233–#236/#239/#259/#261; deterministic fairness and bounded-load evidence |
+| #243 OPS | #427 | Incident response, recovery exercises and postmortems | #421–#425; tabletop evidence and corrective-action traceability |
+| #244 SEC/REL | #428 | Dependency, workflow permission and action supply-chain hardening | #231/#243; workflow pinning, least privilege and scanning checks |
+| #244 SEC/REL | #429 | Source-bound SBOM and build provenance | #428; exact source SHA/artifact digest binding and tamper rejection |
+| #244 SEC/REL | #430 | Release artifact signing, verification and key rotation | #428/#429/#423; authorized signer and signature/revocation tests |
+| #244 SEC/REL | #431 | Staged release, integrity gate and rollback rehearsal | #243/#428–#430/#256; isolated promotion/rollback evidence |
+| #245 Integration | #432 | Research OS Friend provider/service contract adapter | #232/#234/#243; Research OS retains provider/usage/cost authority |
+| #245 Integration | #433 | VCCC client/adapter boundary | #232/#234/#243; VCCC retains cloud resource/provisioning authority |
+| #245 Integration | #434 | Calendar service adapter and isolated domain authority | #232/#234/#243; Calendar retains its API/database and domain rules |
+| #241 IMP/BUILD/TEST | #435 | Immutable import snapshot and source-revision verification | #231–#234; immutable Git SHA/local fingerprint and path-safety tests |
+| #241 IMP/BUILD/TEST | #436 | Framework/toolchain detection and safe dependency preparation | #231/#233/#234/#239/#240/#244; deterministic detection and install-policy tests |
+| #241 IMP/BUILD/TEST | #437 | Bounded build/preview process lifecycle and artifact integrity | #233/#234/#239/#240/#243; timeout/cancel/revoke/cleanup/provenance tests |
+| #241 IMP/BUILD/TEST | #438 | Authenticated preview, Playwright journey and evidence bundle | #232–#236/#239/#240/#242/#243/#252; traced positive/negative E2E evidence |
+
+### Decomposition rules
+
+- Existing parent Issues remain OPEN until all applicable child acceptance criteria are met or explicitly dispositioned.
+- Child work may prepare designs, contracts and synthetic tests while predecessors are pending, but cannot claim runtime/production acceptance or bypass the dependency graph.
+- #381 remains a single-database backup/restore foundation; it does not close #243 or replace #421/#422.
+- #256 remains the DCP self-upgrade work package; #431 covers the broader release pipeline and its isolated rollback rehearsal.
+- #432–#434 preserve separate application-domain APIs and databases. DCP does not become the AI provider, cloud provisioner or Calendar domain owner.
+- #435–#438 do not authorize arbitrary project-code execution, Terminal enablement, public deployment or production publication.
+- This addendum records issue registration only; every task still requires exact-SHA implementation, tests, review, required CI and post-merge verification.
