@@ -964,6 +964,7 @@ class JobStoreTests(unittest.TestCase):
         )
         self.assertTrue(created)
         self.assertEqual(pending["state"], "authorization_pending")
+        self.assertIsNone(self.store.claim("worker-pending-authorization-01"))
         self.assertEqual(
             self.store.list_for_owner(owner, state="authorization_pending")[0]["id"],
             pending["id"],
