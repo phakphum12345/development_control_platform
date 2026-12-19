@@ -528,7 +528,7 @@ class JobStore:
                 )
                 self._event(db, job_id, "authorization_accepted")
             elif row["state"] not in {
-                "queued", "authorization_pending", "running", "cancel_requested", "retry_wait", "unknown",
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled",
             }:
                 db.execute("ROLLBACK")
