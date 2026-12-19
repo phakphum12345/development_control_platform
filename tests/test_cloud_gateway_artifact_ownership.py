@@ -241,6 +241,8 @@ class ArtifactOwnerScopeTests(unittest.TestCase):
         with sqlite3.connect(backup) as db:
             db.execute("CREATE TABLE unrelated(value TEXT)")
             db.execute("INSERT INTO unrelated(value) VALUES('do-not-overwrite')")
+        if os.name == "posix":
+            os.chmod(backup, 0o600)
 
         with self.assertRaises(FileExistsError):
             migrate_artifact_store_ownership(database)
