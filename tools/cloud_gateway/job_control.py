@@ -542,6 +542,16 @@ class JobStore:
             value = event_detail.get(key)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError("Reservation numeric metadata must be positive integers")
+        if "submission_intent_id" in event_detail:
+            try:
+                intent_id = uuid.UUID(event_detail["submission_intent_id"])
+            except (TypeError, ValueError, AttributeError):
+                raise ValueError("Submission intent ID must be a canonical UUID") from None
+            if str(intent_id) != event_detail["submission_intent_id"]:
+                raise ValueError("Submission intent ID must be a canonical UUID")
+            expires = event_detail.get("submission_intent_expires_at")
+            if isinstance(expires, bool) or not isinstance(expires, int) or expires < 1:
+                raise ValueError("Submission intent expiry must be a positive integer")
         try:
             encoded = json.dumps(event_detail, sort_keys=True, separators=(",", ":")).encode("utf-8")
         except (TypeError, ValueError):
