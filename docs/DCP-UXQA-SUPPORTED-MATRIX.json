@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-12-19T23:28:00+07:00",
+  "source_sha": "501693dbea995ef22628609585f291cd656a2d79",
+  "policy": {
+    "title": "DCP browser and device evidence matrix",
+    "status_vocabulary": [
+      "ci_configured",
+      "observed_pass",
+      "observed_fail",
+      "blocked",
+      "unknown",
+      "not_tested",
+      "out_of_scope"
+    ],
+    "rule": "CI workflow configuration is not a PASS. observed_pass requires a successful exact-SHA run with inspectable artifacts. Missing evidence remains unknown or not_tested.",
+    "production_support_claimed": false,
+    "real_device_certification_claimed": false,
+    "webkit_is_native_safari": false
+  },
+  "engines": [
+    {
+      "engine": "chromium",
+      "coverage_status": "ci_configured",
+      "test_targets": [
+        "static_web_smoke",
+        "authenticated_preview_proxy",
+        "dashboard_shell_smoke"
+      ],
+      "observed_scope": "Workflow defines sandboxed Chromium execution for static web smoke, authenticated Preview Proxy and Dashboard shell tests.",
+      "not_proven": [
+        "complete DCP feature coverage",
+        "physical Android Chrome support",
+        "physical iOS Safari support",
+        "production ingress and multi-tenant acceptance"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "coverage_status": "ci_configured",
+      "test_targets": [
+        "authenticated_preview_proxy"
+      ],
+      "observed_scope": "Workflow defines Firefox for the controlled authenticated Preview Proxy fixture.",
+      "not_proven": [
+        "full Dashboard journey coverage",
+        "static_web smoke parity",
+        "physical mobile Firefox support",
+        "all imported application compatibility"
+      ]
+    },
+    {
+      "engine": "webkit",
+      "coverage_status": "ci_configured",
+      "test_targets": [
+        "authenticated_preview_proxy"
+      ],
+      "observed_scope": "Workflow defines WebKit for the controlled authenticated Preview Proxy fixture.",
+      "not_proven": [
+        "native Safari certification",
+        "physical iOS Safari support",
+        "full Dashboard journey coverage",
+        "all imported application compatibility"
+      ]
+    },
+    {
+      "engine": "safari_native",
+      "coverage_status": "not_tested",
+      "test_targets": [],
+      "observed_scope": "No native Safari browser/device run was identified in the inspected workflow and test sources.",
+      "not_proven": [
+        "macOS Safari",
+        "iOS Safari"
+      ]
+    }
+  ],
+  "viewport_profiles": [
+    {
+      "profile": "mobile_viewport_360",
+      "width_css_px": 360,
+      "coverage_status": "ci_configured",
+      "test_target": "static_web_smoke",
+      "limitation": "Viewport emulation only; not a physical device or mobile browser certification."
+    },
+    {
+      "profile": "tablet_viewport_768",
+      "width_css_px": 768,
+      "coverage_status": "ci_configured",
+      "test_target": "static_web_smoke",
+      "limitation": "Viewport emulation only; not a physical tablet certification."
+    },
+    {
+      "profile": "desktop_viewport_1366",
+      "width_css_px": 1366,
+      "coverage_status": "ci_configured",
+      "test_target": "static_web_smoke",
+      "limitation": "One configured viewport; not a broad desktop resolution matrix."
+    }
+  ],
+  "platform_profiles": [
+    {
+      "platform": "linux_ci",
+      "coverage_status": "ci_configured",
+      "scope": "Ubuntu workflow provisions Chromium, Firefox and WebKit for declared test steps; actual outcomes must be read from each run."
+    },
+    {
+      "platform": "windows_ci",
+      "coverage_status": "ci_configured",
+      "scope": "Windows launcher and Auth Proxy/Gateway integration steps exist; this is not a full browser/device matrix."
+    },
+    {
+      "platform": "macos",
+      "coverage_status": "not_tested",
+      "scope": "No macOS browser E2E profile identified in the inspected current workflow."
+    },
+    {
+      "platform": "android_physical",
+      "coverage_status": "not_tested",
+      "scope": "No physical Android device run identified."
+    },
+    {
+      "platform": "ios_physical",
+      "coverage_status": "not_tested",
+      "scope": "No physical iOS device run identified."
+    }
+  ],
+  "journey_profiles": [
+    {
+      "journey": "dashboard_shell",
+      "owner_issue": 242,
+      "coverage_status": "ci_configured",
+      "target": "Chromium browser_smoke.mjs",
+      "limitation": "Static shell smoke includes navigation, local UI state, controls and browser errors; it does not prove all authenticated server journeys."
+    },
+    {
+      "journey": "authenticated_preview",
+      "owner_issue": 241,
+      "coverage_status": "ci_configured",
+      "target": "Chromium, Firefox and WebKit Preview Proxy fixtures",
+      "limitation": "Controlled local-owner preview fixture; does not prove multi-tenant production ingress."
+    },
+    {
+      "journey": "static_project_browser_test",
+      "owner_issue": 241,
+      "coverage_status": "ci_configured",
+      "target": "Chromium static_web smoke",
+      "limitation": "Only detected dependency-free static HTML/CSS/JS targets; does not run project test scripts."
+    },
+    {
+      "journey": "identity_tenant_switch_and_revocation",
+      "owner_issue": 232,
+      "coverage_status": "not_tested",
+      "target": "Future two-tenant browser E2E",
+      "limitation": "Local-owner preview denial tests do not prove multi-account tenant-switch isolation."
+    },
+    {
+      "journey": "runner_discovery_and_connection_modes",
+      "owner_issue": 251,
+      "coverage_status": "not_tested",
+      "target": "Future Runner UI browser E2E",
+      "limitation": "API/Runner CI must not be interpreted as browser journey acceptance."
+    },
+    {
+      "journey": "application_control_lifecycle",
+      "owner_issue": 249,
+      "coverage_status": "not_tested",
+      "target": "Future application lifecycle browser E2E",
+      "limitation": "Runtime registry/adoption and UI journeys are not evidenced on main."
+    },
+    {
+      "journey": "terminal_safe_disabled_states",
+      "owner_issue": 240,
+      "coverage_status": "not_tested",
+      "target": "Future Terminal safety UI E2E",
+      "limitation": "Terminal remains disabled until OS isolation and target-host gates pass."
+    },
+    {
+      "journey": "vram_read_only_preview",
+      "owner_issue": 298,
+      "coverage_status": "not_tested",
+      "target": "Future VRAM UI/preview E2E",
+      "limitation": "No host memory apply is authorized by this matrix."
+    }
+  ],
+  "accessibility_profiles": {
+    "coverage_status": "partial_smoke_only",
+    "implemented_signals": [
+      "document_title_and_language_presence",
+      "image_alt_presence",
+      "button_and_link_accessible_names",
+      "selected_dashboard_keyboard_shortcuts"
+    ],
+    "not_tested": [
+      "axe_core_full_audit",
+      "screen_reader_manual_review",
+      "full_keyboard_only_critical_journeys",
+      "WCAG_conformance",
+      "focus_order_and_modal_trap_matrix",
+      "contrast_audit"
+    ]
+  },
+  "evidence_requirements": [
+    "exact source SHA",
+    "workflow name and run ID",
+    "job and test identifier",
+    "browser engine and exact version",
+    "OS image and version",
+    "viewport CSS dimensions or physical device model and OS version",
+    "test result including skipped/blocked reason",
+    "screenshots and Playwright trace where applicable",
+    "console/page/network errors",
+    "artifact digest and retention reference"
+  ],
+  "limitations": [
+    "Configured CI steps are not proof of a successful exact-SHA execution.",
+    "A WebKit engine test is not native Safari certification.",
+    "A simulated viewport is not physical Android or iOS acceptance.",
+    "The current accessibility smoke subset is not WCAG or axe-core conformance.",
+    "One successful CI runner cannot establish support across all OS, browser and device combinations."
+  ]
+}
