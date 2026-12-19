@@ -1,5 +1,6 @@
 """Artifact owner scoping and quarantine-first offline migration tests."""
 
+import io
 import sqlite3
 import tempfile
 import unittest
