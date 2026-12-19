@@ -252,10 +252,20 @@ File: `tests/test_dcp_store_backup.py` (blob `485a3471dc7794c2b9971dcd4c0f3201fc
 
 This proves local single-database backup/restore behavior against disposable SQLite files. It is not multi-store disaster-recovery acceptance.
 
+**WSP-04 foreign-job selector substitution — merged PR #380**
+
+File: `tests/test_cloud_gateway_tenant_selector_substitution.py` (blob `bd75d59510244caa1d372163e4e5cb277763fca5`):
+- `test_job_collection_ignores_forged_scope_headers_and_query_selectors`
+- `test_foreign_job_logs_ignore_forged_owner_and_scope_selectors`
+- `test_foreign_job_events_ignore_forged_owner_and_scope_selectors`
+- `test_foreign_job_detail_ignores_forged_owner_and_scope_selectors`
+- `test_foreign_job_previews_ignore_forged_owner_and_scope_selectors`
+
+Foreign-owner tenant/principal selectors are submitted alongside forged headers while retaining the real signed caller. The route tests assert non-disclosing 404 responses, no child-log/event query or Preview manager calls, unchanged foreign-job state and deny audits attributed to the signed caller. This is a bounded read-route slice; it does not finish the full #235 matrix.
+
 ### Open, not-yet-merged candidate coverage
 
 - PR #374 adds bounded Worker Phase 1 retry/recovery/cancellation/audit-chain tests. It remains dry-run only and still requires the Issue #327-specific security review.
-- PR #380 (`1ade9d52d3e98b6a6d5628a530c2e6982ccf1baf`) adds foreign-job detail/logs/events and preview list/status/content selector tests with forged values equal to the foreign owner. It is still open; its Windows dynamic-port job failed on a transient GitHub checkout connection error and needs a retry.
 **Artifact download session/membership revalidation — merged PR #382**
 
 File: `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25eae76297fc0fc3cfa4af1658`):
@@ -268,7 +278,7 @@ File: `tests/test_cloud_gateway_proxy_authorization.py` (blob `8f399ac9a3858a25e
 
 The route re-reads canonical session and membership/role binding after metadata and parent ownership resolution and before opening blob bytes. Revocation or a changed binding before that point denies access; unavailable or malformed session revalidation fails closed. A request already past the open boundary is not claimed to be cancellable mid-stream by this slice.
 
-- PR #384 (`16450e029fd7e33d477f147f61e1a9683468f2ce`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests using separate JobStore instances on one SQLite file. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance; its review finding is addressed/resolved and exact-head CI is pending.
+- PR #384 (`68f37b696f61abf61fe52087594cab3c736fbc7d`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests using separate JobStore instances on one SQLite file. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance; its review finding is addressed/resolved and CI is rerunning after main reconciliation.
 
 ### Evidence interpretation
 
@@ -281,4 +291,4 @@ The route re-reads canonical session and membership/role binding after metadata 
 
 ## Current-main verification refresh — 2026-12-19
 
-Verified current-main SHA: `2a0952fa6f0d3ad81baf099c70e0ee6c301541be`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384's new head is `16450e029fd7e33d477f147f61e1a9683468f2ce`; its contender stores are distinct instances sharing one database, and its Codex review thread has been addressed and resolved. PR #380 remains open with one infrastructure-only Windows checkout failure pending retry. PR #374 remains subject to the separate Issue #327 security review. These items remain open until their exact-head checks and required acceptance are completed.
+Verified current-main SHA: `31c1a813776bc2f57a72d5f4fe60f95874808bdc`. The artifact membership/session revalidation function anchors above are present at this exact main tree. PR #384's new head is `16450e029fd7e33d477f147f61e1a9683468f2ce`; its contender stores are distinct instances sharing one database, and its Codex review thread has been addressed and resolved. PR #380 is merged at `31c1a813776bc2f57a72d5f4fe60f95874808bdc`; all seven required checks passed after a targeted retry of its infrastructure-only Windows checkout failure. Post-merge workflows are pending. PR #374 remains subject to the separate Issue #327 security review. These items remain open until their exact-head checks and required acceptance are completed.
