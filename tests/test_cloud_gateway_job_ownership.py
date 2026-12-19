@@ -63,6 +63,8 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             path = self.make_legacy_database(directory)
             backup = Path(str(path) + ".pre-tenant-ownership.bak")
             backup.write_text("preserve existing backup", encoding="utf-8")
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
             with self.assertRaises(FileExistsError):
                 migrate_job_store_ownership(str(path))
             with closing(sqlite3.connect(path)) as db, db:
@@ -98,6 +100,8 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             with closing(sqlite3.connect(backup)) as db, db:
                 db.execute("CREATE TABLE unrelated (value TEXT NOT NULL)")
                 db.execute("INSERT INTO unrelated(value) VALUES('preserve')")
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
             with self.assertRaises(FileExistsError):
                 migrate_job_store_ownership(str(path))
             with closing(sqlite3.connect(path)) as db, db:
