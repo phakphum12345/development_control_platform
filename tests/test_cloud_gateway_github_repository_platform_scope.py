@@ -38,13 +38,17 @@ class FakeAuthorizationAuditStore:
 class EdgeSessionStore:
     def __init__(self):
         self.platform_role = "member"
+        self.get_calls = 0
+        self.revoke_on_call = None
 
     def get_session(self, session_id, issuer, audience, subject, now):
+        self.get_calls += 1
         if (
             issuer != ISSUER
             or audience != AUDIENCE
             or subject != "repository-user"
             or session_id != "repository-session-123456789"
+            or self.get_calls == self.revoke_on_call
         ):
             return None
         return {
@@ -202,6 +206,26 @@ class GitHubRepositoryPlatformScopeHTTPTests(unittest.TestCase):
                 self.assertEqual(len(self.audit.events), before + 1)
                 self.assert_tenant_member_denied(self.audit.events[-1], collection=collection)
         self.assertEqual(self.calls, [])
+
+    def test_membership_revoked_after_ingress_denies_before_repository_catalog_read(self):
+        self.session_store.platform_role = "owner"
+        self.session_store.get_calls = 0
+        self.session_store.revoke_on_call = 2
+        status, body = self.request(
+            "GET", "/api/github/repositories", platform_role="owner",
+        )
+        self.assertEqual(status, 401)
+        self.assertEqual(body["error"], "authenticated dashboard session required")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(len(self.audit.events), 1)
+        event = self.audit.events[0]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(event["reason_code"], "session.revoked_or_membership_changed")
+        self.assertEqual(event["resource_kind"], "github_repository_catalog")
+        self.assertEqual(event["resource_id"], "collection")
+        self.assertEqual(event["route_template"], "/api/github/repositories")
+        self.assertEqual(event["details"]["http_status"], 401)
+        self.assertFalse(event["details"]["resource_owner_verified"])
 
     def test_audit_outage_fails_closed_before_repository_catalog_or_source_calls(self):
         self.audit.fail_writes = True
