@@ -3,6 +3,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 import uuid
 from pathlib import Path
@@ -16,6 +17,27 @@ from tools.cloud_gateway.artifacts import (
 )
 from tools.cloud_gateway.job_ownership import JobOwner
 
+
+
+
+class SequenceJobStore:
+    """Return the canonical owner observed at each fenced lease boundary."""
+
+    def __init__(self, owners):
+        self.owners = list(owners)
+        self.calls = 0
+
+    @contextmanager
+    def lease_guard(self, job_id, worker_id, lease_generation):
+        if self.calls >= len(self.owners):
+            raise AssertionError("unexpected extra lease validation")
+        owner = self.owners[self.calls]
+        self.calls += 1
+        yield dict(
+            owner_kind=owner.owner_kind,
+            tenant_id=owner.tenant_id,
+            principal_id=owner.principal_id,
+        )
 
 class ArtifactOwnerScopeTests(unittest.TestCase):
     def setUp(self):
@@ -75,6 +97,36 @@ class ArtifactOwnerScopeTests(unittest.TestCase):
         with handle:
             self.assertEqual(handle.read(), b"scoped-artifact")
         self.assertEqual(metadata["job_id"], job_id)
+
+    def test_store_derives_owner_from_fenced_parent_job_and_rechecks_before_commit(self):
+        job_id = str(uuid.uuid4())
+        stable_jobs = SequenceJobStore([JobOwner.platform(), JobOwner.platform()])
+        metadata = self.store.store(
+            stable_jobs, job_id, "test-worker", 1,
+            "platform-build.zip", io.BytesIO(b"platform-payload"), len(b"platform-payload"),
+        )
+        self.assertEqual(stable_jobs.calls, 2)
+        with self.store._db() as db:
+            row = db.execute(
+                "SELECT owner_kind,tenant_id,principal_id FROM artifacts WHERE id=?",
+                (metadata["id"],),
+            ).fetchone()
+        self.assertEqual(tuple(row), ("platform", None, None))
+        self.assertEqual(self.store.get_for_owner(metadata["id"], JobOwner.platform())[0]["id"], metadata["id"])
+        with self.assertRaises(ArtifactError):
+            self.store.get_for_owner(metadata["id"], self.tenant_a)
+
+        changed_job_id = str(uuid.uuid4())
+        changed_jobs = SequenceJobStore([JobOwner.platform(), self.tenant_a])
+        with self.assertRaises(ArtifactError):
+            self.store.store(
+                changed_jobs, changed_job_id, "test-worker", 1,
+                "must-not-publish.zip", io.BytesIO(b"uncommitted"), len(b"uncommitted"),
+            )
+        self.assertEqual(changed_jobs.calls, 2)
+        self.assertEqual(self.store.list_for_job(changed_job_id), [])
+        self.assertFalse(list((self.root / changed_job_id).glob("*.tmp")))
+        self.assertFalse(list((self.root / changed_job_id).glob("*.blob")))
 
     def test_owner_scope_is_immutable_and_database_validated(self):
         artifact_id, _ = self.insert_artifact(self.tenant_a)
