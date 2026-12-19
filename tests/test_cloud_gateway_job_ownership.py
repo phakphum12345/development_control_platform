@@ -1,4 +1,5 @@
 """Offline JobStore ownership migration tests using disposable SQLite databases."""
+import os
 import sqlite3
 from contextlib import closing
 import tempfile
