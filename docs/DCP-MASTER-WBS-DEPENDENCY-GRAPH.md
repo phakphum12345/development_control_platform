@@ -302,3 +302,38 @@ UAC-00 (#315) already contains 15 design documents and source/reuse inventory. T
 ### Parent/child dependency-cycle audit — 2026-12-19 (DEVX/FLOW/DATA/UPGRADE/QA/SCALE)
 
 Child Issues #443, #445, #449, #451–#455, #458, #468 and #469 were reconciled after cross-package review. A parent ID in the WBS owner column is a tracking relationship, not a blocking prerequisite. Closed duplicate #463 is not a dependency; FLOW-02 #445 depends on canonical FLOW schema #444. Upgrade children #452–#454 do not wait on parent #256, and #455 does not wait on final integration gate #246. The canonical child Issue dependency sections are authoritative; this table is their human-readable mapping.
+
+
+## 2026-12-19 — Atomic decomposition of remaining application, ARPS, UXQA and compatibility workstreams
+
+The live open-Issue audit found four broad acceptance workstreams without registered atomic child Issues. The following children are registered as execution slices. Parent IDs are ownership/tracking relationships only and are not blocking prerequisites.
+
+| Parent | Child | Atomic scope | Dependency / exit evidence |
+|---|---|---|---|
+| #249 APPCTRL | #483 | Current-main inventory, reconcile #180/#181 candidates and define canonical manifest/lifecycle contract | #231/#232; source-backed inventory, versioned manifest, state-transition contract |
+| #249 APPCTRL | #484 | Tenant-owned application registry, lifecycle persistence and authorization | #483; #232–#234; tenant/resource ownership, audit, migration and concurrency tests |
+| #249 APPCTRL | #485 | Application import, validation, configuration, version history and revoke | #483/#484; #241; immutable source provenance and idempotent lifecycle tests |
+| #249 APPCTRL | #486 | Preview/test evidence and publish-eligibility gates | #483–#485; #239–#241; #243/#244; exact source/job/artifact provenance and fail-closed publish eligibility |
+| #249 APPCTRL | #487 | Dashboard application journeys and end-to-end acceptance | #483–#486; #242/#252; authorization, account-switch, denied and recovery E2E evidence |
+| #250 ARPS | #488 | Reconcile #205–#209 and define versioned reasoning task contract | #231/#232/#234; bounded task schema and candidate disposition |
+| #250 ARPS | #489 | Evidence-bound diagnosis and strategy proposal evaluation | #488; #231/#232/#234/#241; provenance, uncertainty, alternatives and adversarial tests |
+| #250 ARPS | #490 | Bounded experiment planning, budgets and deterministic anti-loop controls | #488/#489; #239/#240/#241; #444/#445; bounded retry, cancellation and no-side-effect planning tests |
+| #250 ARPS | #491 | Scoped approval, authorized apply adapter and workflow acceptance | #488–#490; #232–#236/#239/#241; approval-bound exact proposal and audited Gateway/Runner execution tests |
+| #252 UXQA | #492 | Supported browser/OS/device matrix and acceptance strategy | #231/#241/#242/#251; versioned support matrix and evidence policy |
+| #252 UXQA | #493 | Deterministic Playwright critical journeys and recovery-state evidence | #492; #232/#234/#241/#242/#251; exact-SHA positive/negative journey artifacts |
+| #252 UXQA | #494 | Keyboard, screen-reader semantics, focus and accessibility acceptance | #492; #242 and owning feature routes; automated plus documented manual accessibility evidence |
+| #252 UXQA | #495 | Responsive layout, reviewed visual baselines and regression reporting | #492; #242 and owning feature routes; responsive matrix, reviewed baselines and reproducible reports |
+| #343 COMPAT | #496 | Reconcile project detection sources and define provenance-bound analysis contract | #231/#241; read-only inventory and no duplicate project detector |
+| #343 COMPAT | #497 | Versioned target profiles and dependency/toolchain compatibility matrix | #496; #241/#244; exact-SHA/profile/tool-version evidence and conflict fixtures |
+| #343 COMPAT | #498 | API, authentication, data-format and provider integration compatibility contracts | #496; #232/#234/#245/#428–#430; typed schema/auth/data mismatch findings |
+| #343 COMPAT | #499 | Evidence-based feasibility assessment, installation preflight and revalidation | #496–#498; #239/#240/#241/#243–#245/#252; read-only preflight and freshness-bound support decisions |
+
+### Decomposition boundaries and dependency integrity
+
+- #249, #250, #252 and #343 remain OPEN until their applicable child acceptance criteria are satisfied or explicitly dispositioned. Child Issues do not depend on their own parent.
+- #483–#487 reuse the existing application manifest, store, Gateway, project pipeline, Dashboard and supply-chain authorities. No second registry, scheduler, executor or release system is created.
+- #488–#491 preserve ARPS as a bounded planning/diagnostic capability. Proposal text never grants authority; any future apply path must use existing explicit approval and Gateway/Runner controls.
+- #492–#495 own browser/device support policy, deterministic journey evidence, accessibility and visual/responsive quality. Feature work owns its API and domain acceptance; UXQA consumes those contracts without making feature completion depend on a circular parent gate.
+- #496–#499 reuse #241 project/toolchain detection and #244 dependency/SBOM controls. Static analysis remains read-only; dynamic checks require existing #239/#240/#241 isolation and authority.
+- #260 remains Phase A GO/DEFER only. No Phase B implementation child is created before an explicit GO decision.
+- This register is planning traceability, not implementation or acceptance evidence. Every child requires exact-head tests, independent review where applicable, required CI and post-merge verification. Production changes, secret provisioning, cloud spend/deployment, Terminal execution and host mutation remain separately gated.
