@@ -11,7 +11,7 @@ from unittest.mock import patch
 from contextlib import closing
 from pathlib import Path
 from tools.cloud_gateway.job_control import JobConflict, JobNotFound, JobStore, JobStoreOwnershipMigrationRequired
-from tools.cloud_gateway.job_ownership import JobOwner
+from tools.cloud_gateway.job_ownership import JobOwner, tenant_submission_identity
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
 from tools.cloud_gateway.terminal_grants import TerminalGrantStore
@@ -953,6 +953,29 @@ class JobStoreTests(unittest.TestCase):
             self.store.cancel_for_owner(foreign["id"], owner_a)
         self.assertEqual(self.store.count_for_owner(owner_a, state="cancelled"), 1)
         self.assertEqual(self.store.get_for_owner(foreign["id"], owner_b)["id"], foreign["id"])
+
+    def test_tenant_submission_identity_is_stable_and_tenant_scoped(self):
+        owner_a = JobOwner.tenant(
+            "12121212-1212-4212-8212-121212121212",
+            "abababab-abab-4bab-8bab-abababababab",
+        )
+        owner_b = JobOwner.tenant(
+            "34343434-3434-4434-8434-343434343434",
+            "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+        )
+        digest_a, job_a = tenant_submission_identity(owner_a, "same-key-123456")
+        digest_a_again, job_a_again = tenant_submission_identity(owner_a, "same-key-123456")
+        digest_b, job_b = tenant_submission_identity(owner_b, "same-key-123456")
+        self.assertEqual((digest_a, job_a), (digest_a_again, job_a_again))
+        self.assertNotEqual(digest_a, digest_b)
+        self.assertNotEqual(job_a, job_b)
+        self.assertEqual(str(uuid.UUID(job_a)), job_a)
+        self.assertEqual(str(uuid.UUID(job_b)), job_b)
+        with self.assertRaises(ValueError):
+            tenant_submission_identity(owner_a, "short")
+        with self.assertRaises(ValueError):
+            tenant_submission_identity(JobOwner.platform(), "same-key-123456")
+
 
     def test_tenant_job_waits_for_authorization_before_activation(self):
         owner = JobOwner.tenant(
