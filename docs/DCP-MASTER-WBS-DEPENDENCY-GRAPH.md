@@ -366,3 +366,33 @@ The atomic APPCTRL, ARPS, UXQA and COMPAT workstream mappings are already regist
 - COMPAT #343 children reuse #241, #243–#245 and #252; no second project detector, installer, scheduler, or provider authority is permitted.
 - #248 is already closed for the OIDC producer/session boundary; no duplicate OIDC child work is added here.
 - These mappings are task registration/traceability only. Parent closure requires accepted child evidence, independent review where required, exact-SHA CI, and post-merge verification.
+
+
+## 2026-12-19 — WSP residual atomic acceptance decomposition (#511–#525)
+
+These children cover only residual WSP store, Gateway-route, adversarial HTTP and race gaps. Existing merged PRs and open PR candidates are cited as partial evidence, not duplicated.
+
+| Parent | Child | Atomic work package | Dependencies and exit evidence |
+|---|---|---|---|
+| #233 WSP-02 | #511 | Tenant-first JobStore, job events and logs ownership | #232/#233; owner-scoped parent/child SQL APIs, tenant tests, quarantine and backup restore |
+| #233 WSP-02 | #512 | Document Workflow store owner scope and lifecycle integrity | #232/#248/#233; extend—not duplicate—#391 revoke-vs-approval race |
+| #233 WSP-02 | #513 | Local Project Registry owner binding and safe tenant access | #232/#234/#241/#233; retain #409 fail-closed until positive owner binding is accepted |
+| #233 WSP-02 | #514 | Cross-store migration, ownership reconciliation and recovery | #412/#414/#511–#513; checksum, backup, quarantine, replay and restore matrix |
+| #234 WSP-03 | #515 | Job/artifact/preview/stream Gateway authorization completion | #232/#233/#376–#382/#235/#236; route/method owner/capability and no-side-effect evidence |
+| #234 WSP-03 | #516 | External integration, infrastructure and host-local route authorization | #232/#248/#233/#239/#243; link #404/#407–#411/#413; no provider/host side effects |
+| #234 WSP-03 | #517 | Document Workflow, Local Project and remaining Gateway authorization matrix | #512/#513/#409/#410; only actual routes, fail closed before store/filesystem calls |
+| #235 WSP-04 | #518 | Two-tenant selector and resource-substitution HTTP matrix | #232/#233/#234; path/body/query/header/cursor/parent-child IDs, no count or data disclosure |
+| #235 WSP-04 | #519 | Artifact upload/download/Range/preview lifecycle adversarial tests | #233/#234/#236; extend #392/#393/#420 without duplicate assertions |
+| #235 WSP-04 | #520 | External integration, infrastructure and host-local HTTP denial tests | #232/#233/#234/#243; link #404/#407–#411; zero service/provider/filesystem calls |
+| #235 WSP-04 | #521 | Route-matrix completeness report and fail-closed CI gate | #234/#518–#520; exact-SHA evidence, skipped tests never count PASS |
+| #236 WSP-05 | #522 | Membership revocation races at artifact open/upload commit/protected write | #232/#233/#234; extend #392/#420 with deterministic fences |
+| #236 WSP-05 | #523 | Role downgrade/capability revocation races across Gateway mutations | #232/#233/#234; extend #404 beyond infrastructure |
+| #236 WSP-05 | #524 | Runner heartbeat, lease expiry/reassignment and stale-generation race matrix | #239/#233/#234; reuse #378/#379/#385; distinct preflight/heartbeat TTLs |
+| #236 WSP-05 | #525 | Cross-store migration interruption, replay, recovery and idempotency races | #233/#234/#235; reuse #384/#391/#412/#414, disposable DB copies only |
+
+### WSP work-order and non-duplication rules
+- #511–#514 are WSP-02 store prerequisites. #412 (ArtifactStore) and #414 (RunnerRegistry/InfrastructureStore) are bounded candidates only.
+- #515–#517 are WSP-03 route gaps. #404/#407–#411/#413 are bounded route slices, not full route-matrix acceptance.
+- #518–#521 are adversarial tests distinct from route implementation. Do not invent SSE or unavailable cloud routes.
+- #522–#525 cover remaining race cases. Reuse existing #379/#384/#385/#391/#392/#404 evidence; add only missing interleavings.
+- Dependency order remains #233 → #234 → #235, with #236 consuming store/authorization and adversarial contracts. No child depends on its own parent. No production DB migration, live Runner, host mutation, Terminal execution, provider credentials or cloud spend is authorized.
