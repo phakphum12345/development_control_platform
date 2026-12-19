@@ -14,8 +14,10 @@ from tools.cloud_gateway.identity_migrations import apply_identity_migrations
 from tools.cloud_gateway.tenant_repository_grant_migrations import (
     MIGRATION_TABLE,
     _CHECKSUM_V1,
+    _CHECKSUM_V2,
     _LEDGER_SQL,
     _MIGRATION_V1_STATEMENTS,
+    _MIGRATION_V2_STATEMENTS,
     TenantRepositoryGrantMigrationError,
     apply_tenant_repository_grant_migrations,
     validate_tenant_repository_grant_schema,
@@ -130,15 +132,15 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
     def test_explicit_grant_migration_is_validated_and_idempotent(self):
         db = self.connect()
         try:
-            self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
+            self.assertEqual(validate_tenant_repository_grant_schema(db), 3)
             self.assertEqual(
-                apply_tenant_repository_grant_migrations(db, now=NOW + 3), 2
+                apply_tenant_repository_grant_migrations(db, now=NOW + 3), 3
             )
-            self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
+            self.assertEqual(validate_tenant_repository_grant_schema(db), 3)
         finally:
             db.close()
 
-    def test_explicit_v1_extension_is_upgraded_additively_to_v2(self):
+    def test_explicit_v1_extension_is_upgraded_additively_to_v3(self):
         with tempfile.TemporaryDirectory() as temp:
             path = str(Path(temp) / "identity.sqlite")
             db = sqlite3.connect(path)
@@ -159,7 +161,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                 with self.assertRaises(TenantRepositoryGrantMigrationError):
                     validate_tenant_repository_grant_schema(db)
                 self.assertEqual(
-                    apply_tenant_repository_grant_migrations(db, now=NOW + 3), 2
+                    apply_tenant_repository_grant_migrations(db, now=NOW + 3), 3
                 )
                 self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
                 columns = {
@@ -168,8 +170,60 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                     )
                 }
                 self.assertTrue({
-                    "reserved_by_principal_id", "reserved_issuer", "reserved_audience"
+                    "reserved_by_principal_id", "reserved_issuer", "reserved_audience",
+                    "submission_intent_id",
                 }.issubset(columns))
+                self.assertEqual(
+                    db.execute(
+                        f"SELECT version,checksum FROM {MIGRATION_TABLE} ORDER BY version"
+                    ).fetchall(),
+                    [
+                        (1, _CHECKSUM_V1),
+                        (2, _CHECKSUM_V2),
+                        (3, _CHECKSUM_V3),
+                    ],
+                )
+            finally:
+                db.close()
+
+    def test_explicit_v2_extension_is_upgraded_additively_to_v3(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = str(Path(temp) / "identity.sqlite")
+            db = sqlite3.connect(path)
+            try:
+                apply_identity_migrations(db, now=NOW)
+                apply_authorization_audit_migrations(db, now=NOW + 1)
+                db.execute(_LEDGER_SQL)
+                for statement in _MIGRATION_V1_STATEMENTS:
+                    db.execute(statement)
+                db.execute(
+                    f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(1,?,?)",
+                    (_CHECKSUM_V1, NOW + 2),
+                )
+                for statement in _MIGRATION_V2_STATEMENTS:
+                    db.execute(statement)
+                db.execute(
+                    f"INSERT INTO {MIGRATION_TABLE}(version,checksum,applied_at) VALUES(2,?,?)",
+                    (_CHECKSUM_V2, NOW + 3),
+                )
+                db.commit()
+                self.assertEqual(
+                    validate_tenant_repository_grant_schema(db, require_latest=False), 2
+                )
+                with self.assertRaises(TenantRepositoryGrantMigrationError):
+                    validate_tenant_repository_grant_schema(db)
+                self.assertEqual(
+                    apply_tenant_repository_grant_migrations(db, now=NOW + 4), 3
+                )
+                self.assertEqual(validate_tenant_repository_grant_schema(db), 3)
+                objects = {
+                    (row[0], row[1]) for row in db.execute(
+                        "SELECT type,name FROM sqlite_master WHERE type IN ('table','index')"
+                    )
+                }
+                self.assertIn(("table", "tenant_repository_submission_intents"), objects)
+                self.assertIn(("index", "tenant_repository_submission_intents_expiry"), objects)
+                self.assertIn(("index", "tenant_repository_grant_reservations_intent"), objects)
             finally:
                 db.close()
 
