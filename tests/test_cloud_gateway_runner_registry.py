@@ -311,7 +311,7 @@ class RunnerRegistryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "scoped-runners.sqlite3"
             registry = RunnerRegistry(path)
-            registry.register("runner-platform", "linux", ["linux"], online=True)
+            registry.register("runner-platform", "linux", ["flutter", "linux"], online=True)
             with registry.db() as conn:
                 with self.assertRaises(sqlite3.IntegrityError):
                     conn.execute(
