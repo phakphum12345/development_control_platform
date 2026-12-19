@@ -5,7 +5,7 @@
 **Design baseline:** main at 911ce6147e7c08a6e782bbb85ee8a90e91a99051 (2026-11-30)  
 **Status:** PLAN / NOT ACCEPTED FOR PRODUCTION — this document changes no runtime behavior.  
 **Scope authorized:** DCP-managed applications and explicitly enrolled applications installed on Windows PCs; local PC control plus remote browser/iPhone control; per-user authorization and audit.  
-**Operating protocol:** DCP-CEEP v1.0.
+**Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance.
 
 ## 1. Product outcome
 
