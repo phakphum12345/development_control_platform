@@ -507,6 +507,121 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
 
 
 
+    def test_submission_intent_reuses_job_identity_and_records_first_acceptance(self):
+        self.grant()
+        digest = "a" * 64
+        job_id = "44444444-4444-4444-8444-444444444444"
+        first = self.reserve(
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        replay = self.reserve(
+            now=NOW + 21,
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        self.assertEqual(first["submission_intent_id"], replay["submission_intent_id"])
+        self.assertEqual(first["submission_job_id"], job_id)
+        self.assertEqual(replay["submission_job_id"], job_id)
+        self.assertNotEqual(first["reservation_id"], replay["reservation_id"])
+
+        accepted = self.store.finish_submission(
+            reservation_id=replay["reservation_id"],
+            now=NOW + 22,
+            completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+        )
+        self.assertEqual(accepted["status"], "completed")
+        self.store.finish_submission(
+            reservation_id=first["reservation_id"],
+            now=NOW + 23,
+            completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+        )
+        db = self.connect()
+        try:
+            intent = db.execute(
+                "SELECT state,job_id,accepted_reservation_id,job_reconciled_at "
+                "FROM tenant_repository_submission_intents WHERE intent_id=?",
+                (first["submission_intent_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(intent["state"], "accepted")
+        self.assertEqual(intent["job_id"], job_id)
+        self.assertEqual(intent["accepted_reservation_id"], replay["reservation_id"])
+        self.assertIsNone(intent["job_reconciled_at"])
+
+        recovery = self.store.reconcile_pending_submission_intents(now=NOW + 24)
+        self.assertEqual(len(recovery), 1)
+        self.assertEqual(recovery[0]["state"], "accepted")
+        self.assertEqual(recovery[0]["job_id"], job_id)
+        self.assertEqual(recovery[0]["reservation_id"], replay["reservation_id"])
+        self.store.mark_submission_intent_reconciled(
+            intent_id=first["submission_intent_id"], now=NOW + 25
+        )
+        self.assertEqual(
+            self.store.reconcile_pending_submission_intents(now=NOW + 26), []
+        )
+
+    def test_expired_submission_intent_tombstone_blocks_late_idempotent_replay(self):
+        self.grant()
+        digest = "b" * 64
+        job_id = "55555555-5555-4555-8555-555555555555"
+        reservation = self.reserve(
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+            lease_seconds=300,
+        )
+        intent_expiry = reservation["submission_intent_expires_at"]
+        recovered = self.store.reconcile_pending_submission_intents(now=intent_expiry)
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0]["state"], "expired")
+        self.assertEqual(recovered[0]["job_id"], job_id)
+        repeated = self.store.reconcile_pending_submission_intents(now=intent_expiry + 1)
+        self.assertEqual(repeated, recovered)
+
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT status,finished_at FROM tenant_repository_grant_reservations WHERE reservation_id=?",
+                (reservation["reservation_id"],),
+            ).fetchone()
+            intent = db.execute(
+                "SELECT state,finished_at,job_reconciled_at FROM tenant_repository_submission_intents WHERE intent_id=?",
+                (reservation["submission_intent_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "released")
+        self.assertEqual(row["finished_at"], intent_expiry)
+        self.assertEqual(intent["state"], "expired")
+        self.assertIsNotNone(intent["finished_at"])
+        self.assertIsNone(intent["job_reconciled_at"])
+
+        self.store.mark_submission_intent_reconciled(
+            intent_id=reservation["submission_intent_id"], now=intent_expiry + 2
+        )
+        with self.assertRaises(TenantRepositoryGrantConflict):
+            self.reserve(
+                now=intent_expiry + 3,
+                submission_idempotency_digest=digest,
+                submission_job_id=job_id,
+            )
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT COUNT(*) FROM tenant_repository_grant_reservations WHERE submission_intent_id=?",
+                (reservation["submission_intent_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row[0], 1)
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["reason_code"], "idempotency.pending_expired")
+
     def test_finish_submission_rechecks_membership_after_reservation(self):
         self.grant()
         reservation = self.reserve()
