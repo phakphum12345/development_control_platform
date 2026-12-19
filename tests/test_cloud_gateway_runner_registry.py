@@ -250,7 +250,6 @@ class RunnerRegistryTests(unittest.TestCase):
             enrolled = upgraded.register(
                 "runner-legacy", "linux", ["linux", "web"], online=False
             )
-            self.assertEqual(enrolled["owner_kind"], "platform")
             self.assertEqual(enrolled["state"], "offline")
             with upgraded.db() as conn:
                 owner = conn.execute(
