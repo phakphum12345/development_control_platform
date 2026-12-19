@@ -287,6 +287,31 @@ class InfrastructureManagerTests(unittest.TestCase):
                 "preserve-me",
             )
 
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission check")
+    def test_infrastructure_migration_rejects_permissive_matching_backup(self):
+        path = Path(self.temp.name) / "legacy-permissive-backup.sqlite3"
+        with sqlite3.connect(path) as source:
+            source.execute("""CREATE TABLE infrastructure_resources (
+                id TEXT PRIMARY KEY,idempotency_key TEXT UNIQUE NOT NULL,
+                provider_id TEXT NOT NULL,provider_resource_id TEXT NOT NULL,
+                target_os TEXT NOT NULL,image_id TEXT NOT NULL,template_id TEXT NOT NULL,
+                state TEXT NOT NULL,metadata_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+            )""")
+        backup = Path(str(path) + ".pre-platform-owner.bak")
+        with sqlite3.connect(path) as source, sqlite3.connect(backup) as target:
+            source.backup(target)
+        os.chmod(backup, 0o644)
+
+        with self.assertRaisesRegex(PermissionError, "owner-only permissions"):
+            migrate_infrastructure_store_ownership(path)
+
+        self.assertEqual(os.stat(backup).st_mode & 0o777, 0o644)
+        with sqlite3.connect(path) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(infrastructure_resources)")}
+        self.assertNotIn("owner_kind", columns)
+
     def test_external_provider_fails_closed_when_provisioning_disabled(self):
         class External(FakeInfrastructureProvider):
             provider_id = "external"
