@@ -262,6 +262,14 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         payload["steps"][0]["depends_on"] = [{"not": "hashable"}]
         cases.append(payload)
 
+        payload = valid_mission_request()
+        payload["steps"][0]["output_contract"] = []
+        cases.append(payload)
+
+        payload = valid_mission_request()
+        payload["steps"][0]["output_contract"] = {"unexpected": "object"}
+        cases.append(payload)
+
         for payload in cases:
             with self.subTest(payload=payload):
                 with self.assertRaises(ResearchOSClientError):
@@ -286,8 +294,12 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         self.assertIn("cursor=cursor+%2F+with+spaces", request.full_url)
 
     def test_mission_reads_reject_path_traversal_and_accept_only_contract_shapes(self):
-        with self.assertRaises(ResearchOSClientError):
-            self.client.get_mission("../escape")
+        for mission_id in ("../escape", ".", ".."):
+            with self.subTest(mission_id=mission_id):
+                with self.assertRaises(ResearchOSClientError):
+                    self.client.get_mission(mission_id)
+                with self.assertRaises(ResearchOSClientError):
+                    self.client.get_timeline(mission_id)
         self.assertEqual(self.requests, [])
 
         self.responses.append(FakeResponse({
