@@ -19,15 +19,15 @@
 ## Operating and execution control
 - [Work Playlist — Durable Planning Controls](DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md) — current-main server-verified planning-only behavior and remaining worker boundary.
 - [Unified Execution Coordinator Architecture](architecture/unified-execution-coordinator.md) — Manual/Automatic dispatch over one control plane, project DAG, lifecycle/lease/recovery controls and dependency-ordered delivery; design only.
-- [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — mandatory execution, evidence, resilience, reporting, continuity and merge gates.
+- [DCP-CEEP v2.0 Protocol](DCP-CEEP-UNIVERSAL-v2.0.md) — ACTIVE operational protocol; mandatory parallel workstreams, dependency DAG dispatch, no-idle CI waiting, exact-head evidence and merge safety.
+- [DCP-CEEP v1.0 Protocol](DCP-CEEP-PROTOCOL.md) — superseded historical protocol; retained for traceability.
 - [Failure Triage, Web Research and Documentation Quality](DCP-CEEP-PROTOCOL.md#6a-failure-triage-web-research-and-documentation-quality-protocol) — mandatory failure evidence, root-cause analysis, version-matched primary-source research, remediation Issue quality and truthful docs-site correction.
 - [Failure / Remediation Issue Form](../.github/ISSUE_TEMPLATE/failure-remediation.yml) — structured evidence, root-cause confidence, primary-source research, dependencies, acceptance criteria, tests, documentation and safety fields.
 > Website publishing boundary: the inspected GitHub Pages workflow publishes `dashboard/` only; Markdown under `docs/` remains repository documentation unless a separately reviewed docs-site publishing workflow is added.
 - [Continuity Ledger](../checkpoints/DCP-CEEP-CONTINUITY.md) — latest resumable work checkpoint.
 - [CEEP Command Reference](DCP-CEEP-COMMAND-REFERENCE.md)
 - [CEEP Project Profile Template](templates/DCP-CEEP-PROJECT-PROFILE.md)
-- [CEEP v2.0 Proposal](DCP-CEEP-UNIVERSAL-v2.0.md) — proposal only; not adopted.
-- [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md)
+- [CEEP v2.0 Migration](DCP-CEEP-V2-MIGRATION.md) — completed adoption record, 2026-12-19.
 
 ## Operations and persistence recovery
 
