@@ -1,5 +1,10 @@
 """Mocked tests for read-only VRAM capability discovery; no host probes are run."""
+import json
+import os
+import subprocess
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from tools.virtual_ram.discovery import (
     AVAILABLE,
@@ -49,10 +54,15 @@ class VirtualRAMDiscoveryTests(unittest.TestCase):
         self.assertEqual(by_id["physical_ram_monitor"].availability, AVAILABLE)
         self.assertEqual(by_id["physical_ram_monitor"].value["total_bytes"], 16384000 * 1024)
         self.assertEqual(by_id["linux_zram"].availability, AVAILABLE)
-        self.assertEqual(by_id["linux_zram"].value["devices"][0]["device"], "zram0")
+        self.assertEqual(by_id["linux_zram"].value["device_count"], 1)
+        self.assertNotIn("devices", by_id["linux_zram"].value)
         self.assertEqual(by_id["linux_ssd_swap"].availability, UNKNOWN)
-        self.assertEqual(len(by_id["linux_ssd_swap"].value["entries"]), 1)
-        self.assertEqual(by_id["linux_ssd_swap"].value["entries"][0]["filename"], "/swapfile")
+        self.assertEqual(by_id["linux_ssd_swap"].value["entry_count"], 1)
+        self.assertEqual(
+            by_id["linux_ssd_swap"].value["total_size_bytes"], 2097152 * 1024
+        )
+        self.assertEqual(by_id["linux_ssd_swap"].value["total_used_bytes"], 0)
+        self.assertNotIn("entries", by_id["linux_ssd_swap"].value)
         self.assertEqual(by_id["linux_ssd_swap"].value["zram_swap_entries_excluded"], 1)
         self.assertEqual(by_id["memory_pressure_analysis"].availability, AVAILABLE)
         self.assertEqual(by_id["ssd_health_monitoring"].availability, UNKNOWN)
@@ -61,6 +71,80 @@ class VirtualRAMDiscoveryTests(unittest.TestCase):
         self.assertTrue(all(item.platform == "Linux" for item in evidence))
         self.assertTrue(all(item.platform_version == "6.8.0-test" for item in evidence))
         self.assertTrue(all(item.observed_at_utc == self.observed for item in evidence))
+
+    def test_linux_evidence_does_not_disclose_swap_paths_or_device_names(self):
+        private_swap = "/home/alice/private-project/cache.swap"
+        encrypted_device = "/dev/mapper/tenant-a-root"
+        files = {
+            "/proc/meminfo": "MemTotal: 4096 kB\nMemAvailable: 1024 kB\n",
+            "/sys/block/zram0/disksize": "1024\n",
+            "/proc/swaps": (
+                "Filename Type Size Used Priority\n"
+                + private_swap + " file 2048 16 -2\n"
+                + encrypted_device + " partition 4096 32 -3\n"
+                + "/dev/zram0 partition 1024 8 100\n"
+            ),
+            "/proc/pressure/memory": "some avg10=0 avg60=0 avg300=0 total=0\n",
+        }
+        evidence = discover_linux(
+            read_text=lambda path: files[path],
+            list_paths=lambda _: ["/sys/block/zram0/disksize"],
+            platform_version="test-kernel",
+            observed_at_utc=self.observed,
+        )
+        public_payload = json.dumps(
+            [item.__dict__ for item in evidence], sort_keys=True
+        )
+        self.assertNotIn(private_swap, public_payload)
+        self.assertNotIn(encrypted_device, public_payload)
+        self.assertNotIn("/dev/zram0", public_payload)
+        by_id = {item.capability_id: item for item in evidence}
+        self.assertEqual(by_id["linux_ssd_swap"].value["entry_count"], 2)
+        self.assertEqual(
+            by_id["linux_ssd_swap"].value["total_size_bytes"],
+            (2048 + 4096) * 1024,
+        )
+        self.assertEqual(
+            by_id["linux_ssd_swap"].value["total_used_bytes"],
+            (16 + 32) * 1024,
+        )
+        self.assertEqual(by_id["linux_zram"].value["device_count"], 1)
+
+    def test_discovery_does_not_invoke_process_or_filesystem_mutation_apis(self):
+        linux_files = {
+            "/proc/meminfo": "MemTotal: 4096 kB\nMemAvailable: 1024 kB\n",
+            "/proc/swaps": "Filename Type Size Used Priority\n",
+            "/proc/pressure/memory": "some avg10=0 avg60=0 avg300=0 total=0\n",
+        }
+        forbidden = AssertionError("discovery attempted a process or filesystem mutation")
+        with (
+            patch.object(subprocess, "Popen", side_effect=forbidden) as popen,
+            patch.object(subprocess, "run", side_effect=forbidden) as run,
+            patch.object(os, "system", side_effect=forbidden) as system,
+            patch.object(Path, "write_text", side_effect=forbidden) as write_text,
+            patch.object(Path, "write_bytes", side_effect=forbidden) as write_bytes,
+            patch.object(Path, "mkdir", side_effect=forbidden) as mkdir,
+            patch.object(Path, "unlink", side_effect=forbidden) as unlink,
+            patch.object(Path, "replace", side_effect=forbidden) as replace,
+        ):
+            discover_linux(
+                read_text=lambda path: linux_files[path],
+                list_paths=lambda _: [],
+                platform_version="test-kernel",
+                observed_at_utc=self.observed,
+            )
+            discover_windows(
+                memory_status=lambda: {
+                    "total_physical_bytes": 4096,
+                    "available_physical_bytes": 2048,
+                    "total_pagefile_commit_bytes": 8192,
+                    "available_pagefile_commit_bytes": 4096,
+                },
+                platform_version="test-windows",
+                observed_at_utc=self.observed,
+            )
+        for mock in (popen, run, system, write_text, write_bytes, mkdir, unlink, replace):
+            mock.assert_not_called()
 
     def test_linux_absence_is_unavailable_but_missing_evidence_is_unknown(self):
         files = {
