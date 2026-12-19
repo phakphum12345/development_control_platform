@@ -16,7 +16,7 @@ A graph has a stable `workflow_id`, display name, one or more root `entrypoints`
 
 Version 1 bounds the graph to 50 nodes, 200 artifact edges, 10 entrypoints, a 3,600-second graph timeout, 10 parallel steps, 1 MiB per artifact and at most 3 attempts. Node timeouts are bounded to 1,800 seconds and node output to 1 MiB. These are schema ceilings, not default resource grants; server policy may impose lower limits.
 
-The graph must be a DAG. Entrypoints must exist and be roots. Every node must be reachable from a declared entrypoint. Every artifact edge must bind a declared source output to a declared destination input of the same type; the destination must directly depend on the source. An input may have at most one artifact-edge source.
+The graph must be a DAG. Entrypoints must exist and be roots. Every node must be reachable from a declared entrypoint. Every artifact edge must bind a declared source output to a declared destination input of the same type; the destination must directly depend on the source. Every required operation input must have exactly one declared artifact-edge source in schema version 1 (external workflow inputs are not part of this version). An input may have at most one artifact-edge source.
 
 ## Authority separation
 
@@ -28,7 +28,7 @@ The planner and Gateway must separately resolve verified identity, tenant member
 
 ## Validation behavior
 
-`validate_workflow_graph()` uses only the Python standard library. It rejects non-JSON/non-finite input, unknown fields, malformed IDs, unsupported enums, boolean-as-integer values, duplicate nodes/ports, unknown/self dependencies, cycles, disconnected nodes, malformed entrypoints, invalid port bindings, type mismatches, unbounded limits and oversized artifact edges. Diagnostics are deterministically ordered.
+`validate_workflow_graph()` uses only the Python standard library. It rejects non-JSON/non-finite input, unknown fields, malformed IDs, unsupported enums, boolean-as-integer values, duplicate nodes/ports, unknown/self dependencies, cycles, disconnected nodes, malformed entrypoints, invalid port bindings, type mismatches, unbounded limits and oversized artifact edges. JSON Schema integer semantics are matched, including finite integral JSON numbers such as 1.0, while booleans are rejected as integers. Diagnostics are deterministically ordered.
 
 `workflow_graph_digest()` validates before producing SHA-256 over canonical JSON (sorted object keys, compact separators, UTF-8). Array order remains meaningful. The digest is an integrity identifier for the exact graph representation, not an authorization token or signature.
 
