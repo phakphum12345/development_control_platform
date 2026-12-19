@@ -207,25 +207,59 @@ class GitHubRepositoryPlatformScopeHTTPTests(unittest.TestCase):
                 self.assert_tenant_member_denied(self.audit.events[-1], collection=collection)
         self.assertEqual(self.calls, [])
 
-    def test_membership_revoked_after_ingress_denies_before_repository_catalog_read(self):
-        self.session_store.platform_role = "owner"
-        self.session_store.get_calls = 0
-        self.session_store.revoke_on_call = 2
-        status, body = self.request(
-            "GET", "/api/github/repositories", platform_role="owner",
+    def test_membership_revoked_after_ingress_denies_before_every_repository_read(self):
+        sha = "a" * 40
+        cases = (
+            (
+                "/api/github/repositories",
+                "github_repository_catalog",
+                "collection",
+                "/api/github/repositories",
+            ),
+            (
+                "/api/github/repositories/org/private-app/refs?kind=branches",
+                "github_repository_refs",
+                "org/private-app",
+                "/api/github/repositories/{owner}/{repo}/refs",
+            ),
+            (
+                f"/api/github/repositories/org/private-app/commits/{sha}",
+                "github_repository_commit",
+                "org/private-app@" + sha,
+                "/api/github/repositories/{owner}/{repo}/commits/{commit_sha}",
+            ),
+            (
+                f"/api/github/repositories/org/private-app/projects/{sha}",
+                "github_repository_project",
+                "org/private-app@" + sha,
+                "/api/github/repositories/{owner}/{repo}/projects/{commit_sha}",
+            ),
         )
-        self.assertEqual(status, 401)
-        self.assertEqual(body["error"], "authenticated dashboard session required")
-        self.assertEqual(self.calls, [])
-        self.assertEqual(len(self.audit.events), 1)
-        event = self.audit.events[0]
-        self.assertEqual(event["decision"], "deny")
-        self.assertEqual(event["reason_code"], "session.revoked_or_membership_changed")
-        self.assertEqual(event["resource_kind"], "github_repository_catalog")
-        self.assertEqual(event["resource_id"], "collection")
-        self.assertEqual(event["route_template"], "/api/github/repositories")
-        self.assertEqual(event["details"]["http_status"], 401)
-        self.assertFalse(event["details"]["resource_owner_verified"])
+        for path, resource_kind, resource_id, route in cases:
+            with self.subTest(path=path):
+                self.session_store.platform_role = "owner"
+                self.session_store.get_calls = 0
+                self.session_store.revoke_on_call = 2
+                before = len(self.audit.events)
+                status, body = self.request(
+                    "GET", path, platform_role="owner",
+                )
+                self.assertEqual(status, 401)
+                self.assertEqual(body["error"], "authenticated dashboard session required")
+                self.assertEqual(self.calls, [])
+                self.assertEqual(len(self.audit.events), before + 1)
+                event = self.audit.events[-1]
+                self.assertEqual(event["decision"], "deny")
+                self.assertEqual(
+                    event["reason_code"], "session.revoked_or_membership_changed"
+                )
+                self.assertEqual(event["resource_kind"], resource_kind)
+                self.assertEqual(event["resource_id"], resource_id)
+                self.assertEqual(event["route_template"], route)
+                self.assertEqual(event["action"], "github_repositories.read")
+                self.assertEqual(event["http_method"], "GET")
+                self.assertEqual(event["details"]["http_status"], 401)
+                self.assertFalse(event["details"]["resource_owner_verified"])
 
     def test_audit_outage_fails_closed_before_repository_catalog_or_source_calls(self):
         self.audit.fail_writes = True
