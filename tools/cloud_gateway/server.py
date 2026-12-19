@@ -391,6 +391,7 @@ def make_handler(
 
         def serve_artifact_download(self, artifact_id, head_only=False):
             identity = self.proxy_identity()
+            artifact_owner = JobOwner.platform()
             if not identity:
                 if not self.record_artifact_authorization(
                     None, resource_kind="artifact", resource_id=artifact_id,
@@ -423,7 +424,9 @@ def make_handler(
                     tenant_owner = JobOwner.tenant(
                         identity["tenant_id"], identity["principal_id"]
                     )
-                    metadata, _ = artifacts.get(artifact_id)
+                    artifact_owner = tenant_owner
+                    # The artifact ID is not authority: scope the metadata lookup in SQL.
+                    metadata, _ = artifacts.get_for_owner(artifact_id, tenant_owner)
                     jobs = self.job_store()
                     if jobs is None:
                         return self.send_json(503, {"error": "job control plane unavailable"})
@@ -478,7 +481,7 @@ def make_handler(
                 return self.send_json(401, {"error": "authenticated dashboard session required"})
 
             try:
-                metadata, handle = artifacts.open(artifact_id)
+                metadata, handle = artifacts.open_for_owner(artifact_id, artifact_owner)
             except ArtifactError:
                 return self.send_json(404, {"error": "artifact not found"})
 
@@ -1460,7 +1463,7 @@ def make_handler(
                             return self.send_json(503, {"error": "artifact storage unavailable"})
                         try:
                             return self.send_json(200, {
-                                "artifacts": artifacts.list_for_job(job_id)
+                                "artifacts": artifacts.list_for_owner(job_id, tenant_owner)
                             })
                         except ArtifactError:
                             return self.send_json(404, {"error": "artifact not found"})
