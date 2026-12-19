@@ -1,7 +1,7 @@
 # DCP Change Management Policy
 
 **Status:** GOVERNANCE / IN_PROGRESS  
-**Protocol:** DCP-CEEP v1.0
+**Protocol:** DCP-CEEP v2.0 — active from 2026-12-19; v1.0 retained as historical record
 
 ## 1. Change classes
 

@@ -5,7 +5,7 @@
 **Implementation tracking:** #274  
 **Baseline:** main `bce968198d623c6c95924616ed7f3b5d7662bdb4` (2026-12-11)  
 **Related foundation:** merged read-only queue planner PR #267  
-**Authority:** DCP-CEEP v1.0 and existing repository protection remain authoritative.
+**Authority:** Active DCP-CEEP v2.0 (adopted 2026-12-19) and existing repository protection remain authoritative; v1.0 is historical.
 
 > This document defines a proposed architecture. It does not enable a worker, grant credentials, authorize repository writes, or claim that autonomous execution exists.
 
