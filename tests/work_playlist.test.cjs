@@ -142,3 +142,50 @@ test("playlist checkpoint restores local pause and selection without dispatching
   assert.equal(restored.elements["wp-mode"].textContent, "PLANNING");
   assert.equal(restored.calls.length, 0, "local Resume must not dispatch or execute work");
 });
+
+
+test("durable task view exposes retry, quarantine, and review reasons without lease internals", async () => {
+  const { elements } = harness([], [
+    {
+      task_id: "task-retry",
+      issue_number: 42,
+      state: "RETRY_WAIT",
+      source_sha: "b".repeat(40),
+      attempt_count: 2,
+      max_attempts: 3,
+      last_error_code: "provider_timeout",
+      retry_after: "2026-12-20T03:10:00Z",
+      updated_at: "2026-12-20T03:05:00Z"
+    },
+    {
+      task_id: "task-review",
+      issue_number: 43,
+      state: "NEEDS_REVIEW",
+      source_sha: "b".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      updated_at: "2026-12-20T03:06:00Z"
+    },
+    {
+      task_id: "task-quarantine",
+      issue_number: 44,
+      state: "QUARANTINED",
+      source_sha: "b".repeat(40),
+      attempt_count: 3,
+      max_attempts: 3,
+      quarantine_reason: "retry_budget_exhausted",
+      updated_at: "2026-12-20T03:07:00Z"
+    }
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const status = elements["wp-durable-state"].textContent;
+  assert.match(status, /RETRY_WAIT/);
+  assert.match(status, /provider_timeout/);
+  assert.match(status, /2\/3 attempts/);
+  assert.match(status, /NEEDS_REVIEW/);
+  assert.match(status, /QUARANTINED/);
+  assert.match(status, /retry_budget_exhausted/);
+  assert.match(status, /3\/3 attempts/);
+  assert.match(status, /retry after/);
+  assert.equal(elements["wp-durable-tasks"].textContent, "3");
+});
