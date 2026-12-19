@@ -216,3 +216,40 @@ The following child Issues split the broad acceptance scopes in #241, #243, #244
 - #432–#434 preserve separate application-domain APIs and databases. DCP does not become the AI provider, cloud provisioner or Calendar domain owner.
 - #435–#438 do not authorize arbitrary project-code execution, Terminal enablement, public deployment or production publication.
 - This addendum records issue registration only; every task still requires exact-SHA implementation, tests, review, required CI and post-merge verification.
+
+## 2026-12-19 — Atomic decomposition of remaining product backlog packages
+
+The broad backlog packages #253–#261 were reviewed against current source/docs. The following child Issues split the outstanding scopes. Existing implementation checkpoints were treated as partial foundations, not repeated as new work.
+
+| Parent | Child | Atomic scope | Exit evidence / dependency |
+|---|---|---|---|
+| #253 DEVX | #440 | Project-scoped read-only File Explorer and content browsing | Path-safe tenant/project/snapshot reads; #231–#234/#242/#252 |
+| #253 DEVX | #441 | Reviewable project edit proposals and controlled apply | Exact-diff/base approval, stale-SHA fencing, idempotent write recovery; #231–#234/#239/#243 |
+| #253 DEVX | #442 | Visual Git status/history/branch/conflict inspection | Read-only repository/ref-bound UI and route tests; #231–#234/#242/#252 |
+| #253 DEVX | #443 | Scoped Git branch/commit/push/PR lifecycle | Separate mutation capabilities, exact-ref authorization and audit; #231–#234/#239/#244 |
+| #254 FLOW | #444 | Versioned workflow graph schema/static validator | Deterministic side-effect-free graph validation; #231–#234 |
+| #254 FLOW | #445 | Typed node catalog, bindings and capability policy | All nodes map to existing Gateway operations; no parallel policy engine; #444/#239–#241 |
+| #254 FLOW | #446 | Durable workflow execution via existing JobStore/Runner leases | Checkpoint, retry, cancel and fencing tests; #239/#240/#233–#236 |
+| #254 FLOW | #447 | Visual editor, preview, versioning and recovery UX | Browser/accessibility evidence; #242/#252/#444/#445 |
+| #255 DATA | #448 | Tenant-scoped environment profiles and secret references | Typed/redacted profiles; production target denial; #232–#234/#243/#244 |
+| #255 DATA | #449 | Isolated per-tenant disposable test DB lifecycle | Cross-tenant isolation, cleanup and endpoint denial; #232–#234/#241/#243 |
+| #255 DATA | #450 | Safe schema migration and seed dry-run | Side-effect-free dry-run and approved disposable execution; #448/#449 |
+| #255 DATA | #451 | Disposable DB snapshot/restore/schema diff/teardown | New-location digest-verified restore and idempotent cleanup; #421–#423/#449/#450 |
+| #256 OPS-UPGRADE | #452 | Upgrade package provenance/signature/compatibility verifier | Synthetic tamper/revocation/downgrade rejection; #428–#430/#243 |
+| #256 OPS-UPGRADE | #453 | Upgrade preflight and recoverable checkpoint contract | Read-only preflight; immutable verified checkpoint; #421/#423/#428–#430 |
+| #256 OPS-UPGRADE | #454 | Resumable staged upgrade and rollback triggers | Fault-injected state-machine recovery; #452/#453/#243 |
+| #256 OPS-UPGRADE | #455 | Upgrade/rollback adversarial acceptance harness | Disposable matrix, data preservation and recovery evidence; #452–#454 |
+| #258 TERM-AUTHORING | #456 | Strict script-file import and command-pack export | Inert proposals, schema/provenance round trip; no command execution |
+| #258 TERM-AUTHORING | #457 | Inert command-template edit/version/workspace binding/revocation | Stale-review invalidation and immediate deny after revoke; #231–#234/#242/#252 |
+| #259 QA-API-PERF | #458 | Route/schema/authorization contract coverage inventory | Every in-scope route/method maps to tests and policy; #231/#234–#236 |
+| #259 QA-API-PERF | #459 | Reproducible bounded performance/capacity baselines | Exact-SHA local benchmark with reproducible workload; #243/#425/#426 |
+| #261 SCALE | #468 | Local multi-runner scheduling, fairness and lease-fencing | Deterministic concurrency invariants; #233–#236/#239/#426 |
+| #261 SCALE | #469 | Typed provider readiness and explicit cloud-denial contracts | No provider call on denial; all cloud actions remain OFF; #243/#244/#245/#426 |
+
+### Remaining package disposition
+
+- #257 EXT overlaps the shared UAC-00 plugin/provider architecture in docs/automation-center/PLUGIN_FRAMEWORK.md; keep one canonical plugin trust/manifest model and reconcile the EXT scope against UAC-00 before creating duplicate child work. #428–#430 supply shared dependency, SBOM, provenance and signing controls.
+- #260 COLLAB remains a Phase A GO/DEFER decision. Do not create Phase B implementation work until a decision is recorded.
+- #456/#457 cover only command-pack/script-file and template lifecycle gaps; current inert JSON import, owner review and typed preview foundations are not re-opened. All built-in Terminal templates remain disabled until #240 and explicit authorization gates pass.
+- #468/#469 are local/mock contracts only. Cloud provisioning, VM creation, deployment, credentials and automatic provider fallback stay OFF.
+- These registrations do not close parent Issues. Every child needs exact-SHA implementation, tests, security review where applicable, required checks and post-merge verification.
