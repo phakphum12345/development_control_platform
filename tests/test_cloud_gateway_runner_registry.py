@@ -151,6 +151,50 @@ class RunnerRegistryTests(unittest.TestCase):
         self.assertEqual(row["preflight_report"]["tools"]["android_sdk"]["version"], "present")
         self.assertNotIn("/home/private-user", str(row["preflight_report"]))
 
+    def test_preflight_freshness_is_separate_from_runner_connection_state(self):
+        self.registry.register("runner-preflight-fresh", "linux", ["flutter", "web"], online=False)
+        row = self.registry.record_preflight("runner-preflight-fresh", self._preflight_report())
+        self.assertEqual(row["preflight_evidence_state"], "fresh")
+        self.assertGreaterEqual(row["preflight_age_seconds"], 0)
+        self.assertEqual(row["preflight_max_age_seconds"], 15)
+        self.assertEqual(row["connection_state"], "disconnected")
+        self.assertIn("status_observed_at", row)
+
+        with self.registry.db() as conn:
+            conn.execute(
+                "UPDATE local_runners SET preflight_reported_at=? WHERE worker_id=?",
+                ("2000-01-01T00:00:00+00:00", "runner-preflight-fresh"),
+            )
+        stale = self.registry.get("runner-preflight-fresh")
+        self.assertEqual(stale["preflight_evidence_state"], "stale")
+        self.assertGreater(stale["preflight_age_seconds"], stale["preflight_max_age_seconds"])
+        self.assertEqual(stale["connection_state"], "disconnected")
+
+    def test_preflight_freshness_is_unknown_for_missing_malformed_or_future_receipt(self):
+        self.registry.register("runner-preflight-unknown", "linux", ["flutter", "web"], online=False)
+        missing = self.registry.get("runner-preflight-unknown")
+        self.assertEqual(missing["preflight_evidence_state"], "not_reported")
+        self.assertIsNone(missing["preflight_age_seconds"])
+
+        self.registry.record_preflight("runner-preflight-unknown", self._preflight_report())
+        with self.registry.db() as conn:
+            conn.execute(
+                "UPDATE local_runners SET preflight_reported_at=? WHERE worker_id=?",
+                ("not-a-timestamp", "runner-preflight-unknown"),
+            )
+        malformed = self.registry.get("runner-preflight-unknown")
+        self.assertEqual(malformed["preflight_evidence_state"], "unknown")
+        self.assertIsNone(malformed["preflight_age_seconds"])
+
+        with self.registry.db() as conn:
+            conn.execute(
+                "UPDATE local_runners SET preflight_reported_at=? WHERE worker_id=?",
+                ("2999-01-01T00:00:00+00:00", "runner-preflight-unknown"),
+            )
+        future = self.registry.get("runner-preflight-unknown")
+        self.assertEqual(future["preflight_evidence_state"], "unknown")
+        self.assertIsNone(future["preflight_age_seconds"])
+
     def test_preflight_storage_redacts_path_like_versions_from_all_tools(self):
         self.registry.register("runner-private-paths", "linux", ["flutter", "web"], online=False)
         report = self._preflight_report()
