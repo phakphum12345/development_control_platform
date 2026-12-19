@@ -186,8 +186,8 @@ Safety remains unchanged: no live identity DB migration, production grant creati
 
 ## Current-main test-function crosswalk — 2026-12-19
 
-**Verified current main:** `208b49f497c58fc782e4053c0c0963889167ad36`  
-**Tree:** `d7a667f5ac1ec9987a39130832215fff10d559ba`
+**Verified current main:** `main@75aec2c5aac9fe5aff898896c0d1ee04816e586b`  
+**Tree:** `baf67ebdbb898c5aa6719ea74f4c937a1745b728`
 
 The crosswalk above remains an historical 2026-12-05 snapshot. This section adds concrete test anchors from files present on the current-main tree; it does not retroactively validate older line numbers or expand test assertions beyond what the named functions perform.
 
@@ -226,6 +226,14 @@ File: `tests/test_runner_agent_gateway_e2e.py` (blob `807363e6c5c26e7a68f9ea62f3
 
 These demonstrate fail-closed denial without a separate execution grant. They are not positive tenant Runner execution acceptance.
 
+**WSP-05 concurrency and terminal-state races — PR #379**
+
+File: `tests/test_cloud_gateway_job_concurrency.py` (blob `6e6a54333cd9f6e9a34ff5a2c2fedf8e71122f48`):
+- `test_inflight_artifact_upload_cannot_publish_after_lease_reclaim`
+- `test_cancel_vs_success_race_has_one_terminal_authority`
+
+The first test forces a lease expiration/reclaim while an artifact stream is in flight and asserts the stale generation cannot publish; the second races cancellation against success and asserts one terminal authority/event. These are two bounded #236 race cases, not full revocation/role/heartbeat/document-grant/migration acceptance.
+
 **Single-database SQLite recovery — PR #381**
 
 File: `tests/test_dcp_store_backup.py` (blob `485a3471dc7794c2b9971dcd4c0f3201fc1f8f9b`):
@@ -246,10 +254,10 @@ This proves local single-database backup/restore behavior against disposable SQL
 
 ### Open, not-yet-merged candidate coverage
 
-- PR #379 adds deterministic artifact upload-vs-lease-reassignment and cancellation-vs-finish race tests. It is not current-main evidence.
 - PR #374 adds bounded Worker Phase 1 retry/recovery/cancellation/audit-chain tests. It remains dry-run only and still requires the Issue #327-specific security review.
-- PR #380 adds foreign-job detail/logs/events selector tests with forged values equal to the foreign owner. It must not be counted until merged.
+- PR #380 adds foreign-job detail/logs/events and preview list/status/content selector tests with forged values equal to the foreign owner. It must not be counted until merged.
 - PR #382 adds artifact-download session/membership/role revalidation before blob open, including revoked, changed-role, unavailable and malformed session-store cases. It must not be counted until merged.
+- PR #384 (`c5c90038e00991d3200d65516d0f080422db4bb0`) adds concurrent cross-tenant same-key isolation and same-tenant duplicate replay tests in JobStore. It is a narrow SQLite store test candidate, not complete Gateway/API idempotency acceptance.
 
 ### Evidence interpretation
 
