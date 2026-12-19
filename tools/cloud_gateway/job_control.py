@@ -587,6 +587,103 @@ class JobStore:
             db.execute("COMMIT")
         return self.get_for_owner(job_id, owner)
 
+    def expire_authorization_pending(self, job_id, owner, *, intent_id, expired_at):
+        """Terminalize only an inert pending job after the canonical intent tombstone exists."""
+        self._require_owner_scope(owner)
+        if owner.owner_kind != "tenant":
+            raise ValueError("Only tenant submissions can expire authorization-pending jobs")
+        if not isinstance(intent_id, str) or not intent_id:
+            raise ValueError("A durable submission intent ID is required")
+        if isinstance(expired_at, bool) or not isinstance(expired_at, int) or expired_at < 0:
+            raise ValueError("expired_at must be a non-negative integer")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM jobs WHERE id=? AND owner_kind='tenant' AND tenant_id=?",
+                (job_id, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] == "authorization_pending":
+                db.execute(
+                    """UPDATE jobs SET state='cancelled',updated_at=?
+                       WHERE id=? AND owner_kind='tenant' AND tenant_id=?
+                         AND state='authorization_pending'""",
+                    (utcnow().isoformat(), job_id, owner.tenant_id),
+                )
+                self._event(
+                    db, job_id, "authorization_expired",
+                    {"intent_id": intent_id, "expired_at": expired_at},
+                )
+            elif row["state"] not in {
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "succeeded", "failed", "cancelled",
+            }:
+                db.execute("ROLLBACK")
+                raise JobConflict("Job is not in a recognized authorization state")
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
+    def reconcile_authorization_pending(self, grant_store, *, now: int, limit: int = 50):
+        """Reconcile a bounded batch after the canonical grant-store fence is durable."""
+        if isinstance(now, bool) or not isinstance(now, int) or now < 0:
+            raise ValueError("now must be a non-negative integer")
+        intents = grant_store.reconcile_pending_submission_intents(now=now, limit=limit)
+        reconciled = []
+        for intent in intents:
+            with self.db() as db:
+                job = db.execute(
+                    "SELECT state,owner_kind,tenant_id,principal_id FROM jobs WHERE id=?",
+                    (intent["job_id"],),
+                ).fetchone()
+            if job is None:
+                grant_store.mark_submission_intent_reconciled(
+                    intent_id=intent["intent_id"], now=now
+                )
+                reconciled.append({**intent, "job_state": "missing"})
+                continue
+            if (
+                job["owner_kind"] != "tenant"
+                or str(job["tenant_id"]) != intent["tenant_id"]
+                or not job["principal_id"]
+            ):
+                raise JobConflict("Submission intent does not match the stored tenant job owner")
+            owner = JobOwner.tenant(str(job["tenant_id"]), str(job["principal_id"]))
+            if intent["state"] == "accepted":
+                if job["state"] == "authorization_pending":
+                    events = self.events_for_owner(intent["job_id"], owner)
+                    accepted = next(
+                        (
+                            event["detail"] for event in events
+                            if event["event"] in {"authorization_pending", "authorization_reservation"}
+                            and isinstance(event.get("detail"), dict)
+                            and event["detail"].get("reservation_id") == intent["reservation_id"]
+                        ),
+                        None,
+                    )
+                    if accepted is None:
+                        raise JobConflict("Accepted reservation provenance is missing from the pending job")
+                    job = self.activate_authorized_for_owner(
+                        intent["job_id"], owner, event_detail=accepted
+                    )
+                    job_state = job["state"]
+                else:
+                    job_state = str(job["state"])
+            elif intent["state"] == "expired":
+                job = self.expire_authorization_pending(
+                    intent["job_id"], owner,
+                    intent_id=intent["intent_id"], expired_at=now,
+                )
+                job_state = job["state"]
+            else:
+                raise JobConflict("Unknown submission intent recovery state")
+            grant_store.mark_submission_intent_reconciled(
+                intent_id=intent["intent_id"], now=now
+            )
+            reconciled.append({**intent, "job_state": job_state})
+        return reconciled
+
     def activate_authorized_for_owner(self, job_id, owner, *, event_detail=None):
         """Make a tenant job runnable only after its repository reservation commits.
 
