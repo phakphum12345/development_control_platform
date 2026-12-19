@@ -223,7 +223,9 @@ class FakeTenantRepositoryGrantStore:
             "expires_at": int(time.time()) + 900,
         }
 
-    def finish_submission(self, *, reservation_id, now, completed):
+    def finish_submission(
+        self, *, reservation_id, now, completed, verified_issuer, verified_subject
+    ):
         if self.reservations.get(reservation_id) != "reserved":
             raise TenantRepositoryGrantDenied("reservation is no longer active")
         self.reservations[reservation_id] = "completed" if completed else "released"
@@ -3727,6 +3729,174 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
 
 
 
+    def test_membership_revocation_after_job_insert_keeps_job_non_runnable_pending(self):
+        self.grant()
+        original_create = self.jobs.create
+        entered = threading.Event()
+        release = threading.Event()
+        captured = {}
+
+        def blocking_create(*args, **kwargs):
+            row, created = original_create(*args, **kwargs)
+            captured["row"] = row
+            captured["created"] = created
+            entered.set()
+            if not release.wait(timeout=8):
+                raise TimeoutError("test did not release the pending job submission")
+            return row, created
+
+        self.jobs.create = blocking_create
+        path = "/api/jobs"
+
+        def submit():
+            request = Request(
+                self.base + path,
+                data=json.dumps(self.job_payload("9" * 40)).encode(),
+                method="POST",
+                headers={
+                    **self.headers("POST", path, include_csrf=True),
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": "grant-submit-membership-race-01",
+                },
+            )
+            try:
+                with urlopen(request, timeout=10) as response:
+                    return response.status, json.loads(response.read())
+            except HTTPError as exc:
+                try:
+                    return exc.code, json.loads(exc.read())
+                finally:
+                    exc.close()
+
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(submit)
+                self.assertTrue(
+                    entered.wait(timeout=5),
+                    "job insert was not reached before membership revocation",
+                )
+                db = self._connect_identity()
+                try:
+                    db.execute(
+                        "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                        (int(time.time()), self.membership_id),
+                    )
+                finally:
+                    db.close()
+                release.set()
+                status, payload = future.result(timeout=10)
+        finally:
+            release.set()
+            self.jobs.create = original_create
+
+        self.assertEqual(status, 503)
+        self.assertTrue(captured.get("created"))
+        job_id = captured["row"]["id"]
+        job = self.jobs.get_for_owner(
+            job_id, JobOwner.tenant(self.tenant_id, self.principal_id)
+        )
+        self.assertEqual(job["state"], "authorization_pending")
+
+        db = self._connect_identity()
+        try:
+            reservation = db.execute(
+                "SELECT status,finished_at FROM tenant_repository_grant_reservations",
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(reservation["status"], "released")
+        self.assertIsNotNone(reservation["finished_at"])
+
+        events = self.audit_store.list_for_tenant(self.tenant_id, limit=10)
+        finish = [
+            event for event in events
+            if event["action"] == "jobs.submit.reservation_finish"
+        ]
+        self.assertEqual(len(finish), 1)
+        self.assertEqual(finish[0]["decision"], "deny")
+        self.assertEqual(
+            finish[0]["reason_code"],
+            "reservation.membership_revoked_or_role_changed",
+        )
+        self.assertEqual(finish[0]["actor_principal_id"], self.principal_id)
+
+    def test_idempotent_replay_acceptance_is_not_cancelled_by_creator_revocation(self):
+        self.grant()
+        original_create = self.jobs.create
+        entered = threading.Event()
+        release = threading.Event()
+        captured = {}
+
+        def blocking_creator_create(*args, **kwargs):
+            row, created = original_create(*args, **kwargs)
+            if created:
+                captured["row"] = row
+                entered.set()
+                if not release.wait(timeout=8):
+                    raise TimeoutError("test did not release the first idempotent submission")
+            return row, created
+
+        self.jobs.create = blocking_creator_create
+        path = "/api/jobs"
+        key = "grant-submit-replay-revocation-race-01"
+
+        def submit():
+            request = Request(
+                self.base + path,
+                data=json.dumps(self.job_payload("a" * 40)).encode(),
+                method="POST",
+                headers={
+                    **self.headers("POST", path, include_csrf=True),
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": key,
+                },
+            )
+            try:
+                with urlopen(request, timeout=10) as response:
+                    return response.status, json.loads(response.read())
+            except HTTPError as exc:
+                try:
+                    return exc.code, json.loads(exc.read())
+                finally:
+                    exc.close()
+
+        try:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                creator = pool.submit(submit)
+                self.assertTrue(entered.wait(timeout=5), "creator did not insert the pending job")
+                replay_status, replay_payload = submit()
+                self.assertEqual(replay_status, 200)
+                self.assertEqual(replay_payload["id"], captured["row"]["id"])
+                db = self._connect_identity()
+                try:
+                    db.execute(
+                        "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                        (int(time.time()), self.membership_id),
+                    )
+                finally:
+                    db.close()
+                release.set()
+                creator_status, _ = creator.result(timeout=10)
+        finally:
+            release.set()
+            self.jobs.create = original_create
+
+        self.assertEqual(creator_status, 503)
+        job = self.jobs.get_for_owner(
+            captured["row"]["id"], JobOwner.tenant(self.tenant_id, self.principal_id)
+        )
+        self.assertEqual(job["state"], "queued")
+        db = self._connect_identity()
+        try:
+            statuses = [
+                row["status"] for row in db.execute(
+                    "SELECT status FROM tenant_repository_grant_reservations ORDER BY created_at,reservation_id"
+                ).fetchall()
+            ]
+        finally:
+            db.close()
+        self.assertCountEqual(statuses, ["completed", "released"])
+
     def test_http_grant_rejects_public_uninstalled_and_renamed_repository_identity(self):
         path = "/api/tenants/" + self.tenant_id + "/repository-grants"
         cases = (
@@ -3842,10 +4012,15 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
         self.grant()
         original_finish = self.grant_store.finish_submission
 
-        def expire_completion(*, reservation_id, now, completed):
+        def expire_completion(
+            *, reservation_id, now, completed, verified_issuer, verified_subject
+        ):
             if completed:
                 raise TenantRepositoryGrantDenied("reservation expired before completion")
-            return original_finish(reservation_id=reservation_id, now=now, completed=completed)
+            return original_finish(
+                reservation_id=reservation_id, now=now, completed=completed,
+                verified_issuer=verified_issuer, verified_subject=verified_subject,
+            )
 
         self.grant_store.finish_submission = expire_completion
         before = len(self.jobs.list_recent())
@@ -3869,7 +4044,12 @@ class TenantRepositoryGrantHTTPIntegrationTests(unittest.TestCase):
 
         self.assertEqual(len(self.jobs.list_recent()), before + 1)
         latest = self.jobs.list_recent()[0]
-        self.assertEqual(latest["state"], "cancelled")
+        # A failed reservation must leave the row inert. It is deliberately
+        # not cancelled here because a concurrent same-key replay may already
+        # have accepted the shared row.
+        self.assertEqual(latest["state"], "authorization_pending")
+        tenant_owner = JobOwner.tenant(self.tenant_id, self.principal_id)
+        self.assertEqual(self.jobs.get_for_owner(latest["id"], tenant_owner)["state"], "authorization_pending")
 
     def test_grant_reservation_and_revocation_survive_store_reconstruction(self):
         grant = self.grant()
