@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/project-intelligence-result.schema.json",
+  "title": "DCP Project Intelligence Read-only Discovery Result v1",
+  "description": "Strict contract for static inventory and inferred runner proposals. Inventory status PASS is not compatibility, toolchain readiness, build, test, install or execution success.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "workspace",
+    "inventory",
+    "task",
+    "runner_profile",
+    "gaps",
+    "notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "pass",
+        "unknown",
+        "fail"
+      ]
+    },
+    "workspace": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "inventory": {
+      "$ref": "#/$defs/inventory"
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "detected_topics"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "detected_topics": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "runner",
+              "dashboard",
+              "api",
+              "authentication",
+              "security",
+              "mobile",
+              "deployment",
+              "testing",
+              "documentation"
+            ]
+          }
+        }
+      }
+    },
+    "runner_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_version",
+        "stack",
+        "required_tools",
+        "build_commands",
+        "test_commands",
+        "execution_mode",
+        "network",
+        "workspace_isolation",
+        "secrets",
+        "approval_required_for_execution"
+      ],
+      "properties": {
+        "profile_version": {
+          "const": 1
+        },
+        "stack": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "required_tools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "build_commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/argv"
+          }
+        },
+        "test_commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/argv"
+          }
+        },
+        "execution_mode": {
+          "const": "dry-run"
+        },
+        "network": {
+          "const": "disabled-by-default"
+        },
+        "workspace_isolation": {
+          "const": "required"
+        },
+        "secrets": {
+          "const": "never-injected-by-discovery"
+        },
+        "approval_required_for_execution": {
+          "const": true
+        }
+      }
+    },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "error",
+              "critical"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      }
+    },
+    "framework_detection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "framework",
+        "language",
+        "project_type",
+        "confidence",
+        "package_manager",
+        "toolchain_requirements",
+        "available_scripts",
+        "build_scripts",
+        "test_scripts",
+        "evidence",
+        "warnings",
+        "toolchain_readiness",
+        "execution_performed"
+      ],
+      "properties": {
+        "framework": {
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1
+        },
+        "project_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "unknown"
+          ]
+        },
+        "package_manager": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toolchain_requirements": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "available_scripts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "build_scripts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "test_scripts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolchain_readiness": {
+          "const": "NOT_CHECKED"
+        },
+        "execution_performed": {
+          "const": false
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file_count",
+        "truncated",
+        "languages",
+        "architecture_areas",
+        "manifests",
+        "frameworks",
+        "framework_detection",
+        "sample_paths"
+      ],
+      "properties": {
+        "file_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "languages": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "architecture_areas": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "manifests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/manifest"
+          }
+        },
+        "frameworks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "framework_detection": {
+          "$ref": "#/$defs/framework_detection"
+        },
+        "sample_paths": {
+          "type": "array",
+          "maxItems": 80,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
