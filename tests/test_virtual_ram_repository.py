@@ -1,5 +1,6 @@
 """Tests for isolated Virtual RAM configuration persistence and recovery."""
 import copy
+import os
 from contextlib import closing
 import sqlite3
 import tempfile
@@ -135,6 +136,15 @@ class VirtualRAMRepositoryTests(unittest.TestCase):
         self.assertEqual(restored.load(VALID["config_id"]), self.repository.load(VALID["config_id"]))
         self.assertEqual(restored.list_history(VALID["config_id"]), self.repository.list_history(VALID["config_id"]))
         self.assertEqual(restored.load_preset("Recovery profile"), self.repository.load_preset("Recovery profile"))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file mode check")
+    def test_backup_and_restored_database_keep_owner_only_permissions(self):
+        backup = self.repository.backup(self.root / "private-vram.backup.sqlite3")
+        self.assertEqual(os.stat(backup).st_mode & 0o777, 0o600)
+
+        restored_path = self.root / "private-vram-restored.sqlite3"
+        VirtualRAMConfigRepository.restore_backup(backup, restored_path)
+        self.assertEqual(os.stat(restored_path).st_mode & 0o777, 0o600)
 
     def test_backup_refuses_overwrite_and_repository_self_target(self):
         self.repository.save(self.config(1), expected_revision=0)
