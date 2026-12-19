@@ -987,6 +987,89 @@ class TenantRepositoryGrantStore:
                     db.rollback()
                 raise
 
+    def reconcile_pending_submission_intents(
+        self, *, now: int, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """Expire orphan intents or surface accepted intents whose JobStore activation needs replay.
+
+        The tombstone is committed in the canonical identity database before
+        JobStore cancellation. A retry with the same idempotency digest is
+        rejected after this fence, even if the process crashes before the
+        corresponding JobStore row is reconciled.
+        """
+        now = _timestamp(now, "now")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        recovered: list[dict[str, Any]] = []
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                intents = db.execute(
+                    """SELECT * FROM tenant_repository_submission_intents
+                       WHERE (state='open' AND expires_at<=?)
+                          OR (state IN ('accepted','expired') AND job_reconciled_at IS NULL)
+                       ORDER BY expires_at,intent_id LIMIT ?""",
+                    (now, limit),
+                ).fetchall()
+                for intent in intents:
+                    state = self._expire_submission_intent_in_transaction(
+                        db, intent, now=now
+                    )
+                    if state == "active":
+                        continue
+                    item = {
+                        "intent_id": str(intent["intent_id"]),
+                        "tenant_id": str(intent["tenant_id"]),
+                        "job_id": str(intent["job_id"]),
+                        "state": state,
+                        "reservation_id": None,
+                    }
+                    if state == "accepted":
+                        completed = db.execute(
+                            """SELECT reservation_id FROM tenant_repository_grant_reservations
+                               WHERE submission_intent_id=? AND status='completed'
+                               ORDER BY finished_at,reservation_id LIMIT 1""",
+                            (intent["intent_id"],),
+                        ).fetchone()
+                        if completed is None:
+                            raise TenantRepositoryGrantError(
+                                "accepted submission intent has no completed reservation"
+                            )
+                        item["reservation_id"] = str(completed["reservation_id"])
+                    recovered.append(item)
+                db.commit()
+                return recovered
+            except Exception:
+                if db.in_transaction:
+                    db.rollback()
+                raise
+
+    def mark_submission_intent_reconciled(self, *, intent_id: str, now: int) -> None:
+        intent_id = _uuid(intent_id, "intent_id")
+        now = _timestamp(now, "now")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute(
+                    "SELECT state FROM tenant_repository_submission_intents WHERE intent_id=?",
+                    (intent_id,),
+                ).fetchone()
+                if row is None or row["state"] not in {"accepted", "expired"}:
+                    raise TenantRepositoryGrantError(
+                        "submission intent is not ready for JobStore reconciliation"
+                    )
+                db.execute(
+                    """UPDATE tenant_repository_submission_intents
+                       SET job_reconciled_at=COALESCE(job_reconciled_at,?)
+                       WHERE intent_id=? AND state IN ('accepted','expired')""",
+                    (now, intent_id),
+                )
+                db.commit()
+            except Exception:
+                if db.in_transaction:
+                    db.rollback()
+                raise
+
     def list_for_tenant(
         self, *, verified_issuer: str, verified_subject: str, verified_audience: str,
         tenant_id: str, now: int
