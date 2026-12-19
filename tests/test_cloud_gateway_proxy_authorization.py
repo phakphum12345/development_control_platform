@@ -223,7 +223,9 @@ class FakeTenantRepositoryGrantStore:
             "expires_at": int(time.time()) + 900,
         }
 
-    def finish_submission(self, *, reservation_id, now, completed):
+    def finish_submission(
+        self, *, reservation_id, now, completed, verified_issuer, verified_subject
+    ):
         if self.reservations.get(reservation_id) != "reserved":
             raise TenantRepositoryGrantDenied("reservation is no longer active")
         self.reservations[reservation_id] = "completed" if completed else "released"
