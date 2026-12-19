@@ -2,6 +2,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tools.cloud_gateway.infrastructure import (
@@ -189,6 +190,68 @@ class InfrastructureManagerTests(unittest.TestCase):
                 idempotency_key="legacy-key-001",
             )
         self.assertEqual(provider.calls, [])
+
+    def test_infrastructure_owner_scope_is_immutable_and_checksum_is_verified(self):
+        row = self.create()
+        with self.store.db() as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE infrastructure_resources SET owner_kind='quarantined' WHERE id=?",
+                    (row["id"],),
+                )
+        with self.store.db() as conn:
+            conn.execute(
+                "UPDATE infrastructure_migrations SET checksum='wrong' "
+                "WHERE migration_id='infrastructure-platform-owner-v1'"
+            )
+        with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+            InfrastructureStore(self.database)
+
+    def test_interrupted_infrastructure_migration_rolls_back_and_retries(self):
+        path = Path(self.temp.name) / "interrupted-infra.sqlite3"
+        resource_id = "legacy-resource-interrupted"
+        with sqlite3.connect(path) as conn:
+            conn.execute("""
+                CREATE TABLE infrastructure_resources (
+                    id TEXT PRIMARY KEY,idempotency_key TEXT UNIQUE NOT NULL,
+                    provider_id TEXT NOT NULL,provider_resource_id TEXT NOT NULL,
+                    target_os TEXT NOT NULL,image_id TEXT NOT NULL,template_id TEXT NOT NULL,
+                    state TEXT NOT NULL,metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,updated_at TEXT NOT NULL
+                )
+            """)
+            conn.execute("""
+                INSERT INTO infrastructure_resources VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """, (resource_id, "legacy-interrupted-key", "fake", "fake-legacy", "linux",
+                  "dcp-linux-ubuntu-24.04", "flutter-linux-small", "running", "{}",
+                  "2026-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"))
+
+        with mock.patch(
+            "tools.cloud_gateway.infrastructure._ensure_infra_owner_schema",
+            side_effect=RuntimeError("simulated migration interruption"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated migration interruption"):
+                migrate_infrastructure_store_ownership(path)
+
+        backup = Path(str(path) + ".pre-platform-owner.bak")
+        self.assertTrue(backup.is_file())
+        with sqlite3.connect(path) as conn:
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(infrastructure_resources)")}
+            self.assertNotIn("owner_kind", columns)
+            self.assertIsNotNone(
+                conn.execute(
+                    "SELECT 1 FROM infrastructure_resources WHERE id=?", (resource_id,)
+                ).fetchone()
+            )
+
+        self.assertTrue(migrate_infrastructure_store_ownership(path))
+        store = InfrastructureStore(path)
+        with store.db() as conn:
+            owner = conn.execute(
+                "SELECT owner_kind FROM infrastructure_resources WHERE id=?", (resource_id,)
+            ).fetchone()[0]
+        self.assertEqual(owner, "quarantined")
+        self.assertIsNone(store.get(resource_id))
 
     def test_infrastructure_migration_refuses_to_overwrite_mismatched_backup(self):
         path = Path(self.temp.name) / "backup-conflict.sqlite3"
