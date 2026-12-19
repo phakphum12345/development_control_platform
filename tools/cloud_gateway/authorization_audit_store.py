@@ -171,7 +171,7 @@ class AuthorizationAuditStore:
         action = _safe_text(action, "action", 96, r"[a-z][a-z0-9_.-]*")
         reason_code = _safe_text(reason_code, "reason_code", 96, r"[a-z][a-z0-9_.-]*")
         route_template = _safe_text(
-            route_template, "route_template", 240, r"/api/[A-Za-z0-9_{}./-]+"
+            route_template, "route_template", 240, r"/(?:api|v1)/[A-Za-z0-9_{}./-]+"
         )
         policy_version = _safe_text(policy_version, "policy_version", 64, r"[A-Za-z0-9_.-]+")
         request_id = str(uuid.uuid4()) if request_id is None else _uuid(request_id, "request_id")
