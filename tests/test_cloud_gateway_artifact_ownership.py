@@ -1,6 +1,7 @@
 """Artifact owner scoping and quarantine-first offline migration tests."""
 
 import io
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -253,6 +254,24 @@ class ArtifactOwnerScopeTests(unittest.TestCase):
                 db.execute("SELECT value FROM unrelated").fetchone()[0],
                 "do-not-overwrite",
             )
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission check")
+    def test_artifact_migration_rejects_permissive_matching_backup(self):
+        root = Path(self.temp.name) / "permissive-backup"
+        database, artifact_id, _ = self.create_legacy_database(root)
+        backup = Path(str(database) + ".pre-tenant-ownership.bak")
+        with sqlite3.connect(database) as source, sqlite3.connect(backup) as target:
+            source.backup(target)
+        os.chmod(backup, 0o644)
+
+        with self.assertRaisesRegex(PermissionError, "owner-only permissions"):
+            migrate_artifact_store_ownership(database)
+
+        self.assertEqual(os.stat(backup).st_mode & 0o777, 0o644)
+        with sqlite3.connect(database) as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(artifacts)")}
+        self.assertNotIn("owner_kind", columns)
+
 
     def test_constructor_rejects_owner_migration_checksum_mismatch(self):
         root = Path(self.temp.name) / "checksum"
