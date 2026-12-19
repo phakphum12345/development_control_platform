@@ -1,30 +1,32 @@
-# WSP-03 follow-up — Tenant-scoped job event reads
+# WSP-03 follow-up — Tenant-scoped Job child reads
 
-**Status:** Implementation candidate; exact-head CI and review pending. The current branch also adds post-parent-lookup session revalidation for logs and events; these additions are not accepted until their new exact-head checks pass.  
+**Status:** Implementation candidate; exact-head CI and review pending. The current branch covers artifact-list, logs, events, and preview list/status/content child reads; post-parent-lookup session revalidation is not accepted until exact-head checks and independent security review complete.  
 **Parent:** #234 Gateway and Local Auth Proxy authorization coverage  
 **Related acceptance:** #235 adversarial HTTP tests; #236 revocation and concurrency races
 
 ## Route and authority
 
-OIDC identity v2 requests to `GET /api/jobs/{job_id}/events` are handled only under the authenticated tenant-scoped JobOwner path. The Gateway:
+OIDC identity v2 child reads are handled only under the authenticated tenant-scoped JobOwner path. The Gateway applies the following pattern to `GET /api/jobs/{job_id}/artifacts`, `/logs`, `/events`, `/previews`, `/previews/{runtime_id}`, and `/previews/{runtime_id}/content/{path}`:
 
 1. Derives `JobOwner.tenant(tenant_id, principal_id)` from the verified OIDC session; browser-supplied owner, principal or tenant selectors are not accepted.
-2. Resolves the parent Job with `JobStore.get_for_owner` before accessing logs or event history.
+2. Resolves the parent Job with `JobStore.get_for_owner` before accessing child data.
 3. Returns the same non-disclosing 404 for a missing Job and a Job owned by another tenant.
-4. Revalidates the canonical durable session and current membership after parent ownership succeeds and immediately before the allow audit plus child-record query. A revoked/changed session is denied with audited 401; unavailable session authority is denied with audited 503.
-5. Records an actor-attributed `jobs.read` authorization decision with `resource_owner_verified=true` before returning child records.
-6. Calls `JobStore.logs_for_owner` / `JobStore.events_for_owner` so each child query retains the parent owner predicate.
+4. Revalidates the canonical durable session and current membership after parent ownership succeeds and immediately before the allow audit plus child-store/PreviewManager read. A revoked/changed session is denied with audited 401; unavailable session authority is denied with audited 503.
+5. Records an actor-attributed `jobs.read` / `previews.read` authorization decision with `resource_owner_verified=true` before returning child records.
+6. Uses `JobStore.logs_for_owner`, `JobStore.events_for_owner`, tenant-scoped `ArtifactStore.list_for_job`, and parent-job-bound PreviewManager operations.
 7. Fails closed with 503 if the authorization audit cannot be persisted.
 
 Legacy non-OIDC Owner/Operator behavior remains separate. This does not grant a Dashboard user access to Runner credentials, other tenants' jobs, or provider APIs.
 
 ## Tests
 
-- An authenticated member can read events for a Job in their tenant.
-- A foreign tenant Job's events return non-disclosing 404 and a denied audit event.
-- Audit-store failure returns 503 and does not call the scoped event query.
-- The current PR #399 branch revokes membership after parent ownership lookup for both `/logs` and `/events`; each request returns audited 401 and neither child-record reader is called.
-- Session-store unavailability at the post-parent revalidation point must remain fail-closed (503) before a child-record read.
+- An authenticated member can read events and previews for a Job in their tenant.
+- A foreign tenant Job's events/previews return non-disclosing 404 and a denied audit event.
+- Audit-store failure returns 503 and does not call the scoped child query.
+- The current PR #399 branch revokes membership after parent ownership lookup for `/logs` and `/events`; each request returns audited 401 and neither child-record reader is called.
+- For preview list/status/content, revoke-after-parent-lookup returns audited 401 and never calls `PreviewManager.list_for_job`, `status`, or `get_content`.
+- Session-store unavailability at the post-parent revalidation point returns audited 503 before a child-record or PreviewManager read.
+- Regression anchors added on the PR branch: `test_oidc_job_logs_and_events_recheck_membership_after_parent_lookup`, `test_oidc_job_logs_and_events_fail_closed_when_revalidation_store_is_unavailable`, `test_oidc_preview_reads_recheck_membership_after_parent_lookup`, and `test_oidc_preview_reads_fail_closed_when_revalidation_store_is_unavailable`.
 
 The tests use the existing disposable JobStore, signed OIDC test session and ephemeral HTTP server. No production data or identity database is modified.
 
