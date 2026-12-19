@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,10 @@ def validate_research_evidence_bundle(
     if bundle["proposal_sha256"] != _canonical_sha256(proposal):
         raise ResearchEvidenceValidationError("research bundle proposal digest mismatch")
 
+    def timestamp(value: str) -> datetime:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    recorded_at = timestamp(bundle["recorded_at"])
     task_evidence = {item["id"]: item for item in task_contract["evidence"]}
     proposal_claim_ids = {
         item["id"] for item in task_contract["acceptance_criteria"]
@@ -78,6 +83,7 @@ def validate_research_evidence_bundle(
     proposal_claim_ids.update(item["id"] for item in proposal["strategies"])
 
     source_ids: set[str] = set()
+    current_claim_relations: dict[str, set[str]] = {}
     for source in bundle["sources"]:
         if source["id"] in source_ids:
             raise ResearchEvidenceValidationError(f"duplicate research source ID: {source['id']}")
@@ -103,6 +109,16 @@ def validate_research_evidence_bundle(
             raise ResearchEvidenceValidationError(
                 f"source {source['id']} requires a version or content digest"
             )
+        retrieved_at = timestamp(source["retrieved_at"])
+        freshness_checked_at = timestamp(source["freshness_checked_at"])
+        if retrieved_at > freshness_checked_at:
+            raise ResearchEvidenceValidationError(
+                f"source {source['id']} freshness check predates retrieval"
+            )
+        if freshness_checked_at > recorded_at:
+            raise ResearchEvidenceValidationError(
+                f"source {source['id']} freshness check occurs after bundle recording"
+            )
         claim_ids: set[str] = set()
         for claim in source["claims"]:
             claim_id = claim["claim_id"]
@@ -119,4 +135,12 @@ def validate_research_evidence_bundle(
                 raise ResearchEvidenceValidationError(
                     f"non-current source {source['id']} cannot assert current support; use context_only, contradicts or uncertain"
                 )
+            if source["freshness_status"] == "current":
+                current_claim_relations.setdefault(claim_id, set()).add(claim["relation"])
+
+    for claim_id, relations in current_claim_relations.items():
+        if "supports" in relations and relations.intersection({"contradicts", "uncertain"}):
+            raise ResearchEvidenceValidationError(
+                f"claim {claim_id} has conflicting or uncertain current-source evidence; keep the claim UNKNOWN/BLOCKED"
+            )
     return bundle
