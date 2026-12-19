@@ -156,9 +156,11 @@ This mapping reviewed the exact source files and tests listed above on main SHA 
 No runtime code was changed in ARPS-0. No tests are claimed as newly executed by this source-mapping pass. The next authorized engineering slice is ARPS-1 schema and contract tests on a feature branch, after the mapping review.
 
 
-## 8. Current-main ARPS-2 implementation checkpoint — 2026-12-18
+## 8. HISTORICAL — ARPS-2 implementation checkpoint (2026-12-18; superseded by section 9)
 
-**Current main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
+**Historical note:** The statements in this section were accurate only at the 2026-12-18 checkpoint. PRs #207, #208 and #209 are now merged; ARPS-1 through ARPS-4 are complete on main. Section 9 is the authoritative current-main status.
+
+**Historical main baseline:** `cf8a314b9fc41d7353d4ba67d5efe774733d1b99` (includes WSP-01C design/index PR #190).
 
 ARPS-1 Task Contract is now present on current main:
 - `schemas/arps-task-contract.schema.json`
@@ -175,3 +177,54 @@ The validator binds each proposal to the exact task ID and canonical SHA-256 dig
 PR #207 was reconciled onto current main on 2026-12-18 without force-push. The branch was updated with a merge commit whose tree preserves current main and only the three ARPS-2 files not already present. Stale workflow, dashboard and worker-document copies from the old stacked base were intentionally discarded in favor of current main. The PR now targets main directly; exact-head CI and a fresh review are pending.
 
 Remaining ARPS-2/ARPS program gates are unchanged: ARPS-3 evidence-based evaluation, ARPS-4 bounded experiment/anti-loop safeguards, ARPS-5 research provenance and independent criticism, and ARPS-6 AI-01 integration. Integration with tenant authorization, Runner authority and project import/build/test remains governed by #234, #239 and #241. No autonomous execution, approval, merge, deployment, secret access or policy override is enabled.
+
+
+## 9. Current-main reconciliation — 2026-12-19
+
+**Verified source baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`. Sections 1–7 above remain useful historical source/design context but were written against `main@249560f1b8a63c1c7f50609149898453afe43eb5`; the status in this section supersedes earlier "next action" and "remaining ARPS-1–4" statements.
+
+### 9.1 Candidate PR disposition and exact merge evidence
+
+| PR | Capability delivered | Merge commit | Merged on | Exact original PR-head CI | Review disposition |
+|---|---|---|---|---|---|
+| #205 | ARPS design and source map | `cfa34998924027227af811e693ea84b37fe70075` | 2026-12-05 | 3/3 required workflows SUCCESS | Independent APPROVED; 0 unresolved threads |
+| #206 | ARPS-1 Task Contract schema and validator | `8838becb03666e848403af41566c656984cdfcfa` | 2026-12-14 | 5/5 required workflows SUCCESS | Independent APPROVED review observed; 0 unresolved threads |
+| #207 | ARPS-2 diagnosis and strategy proposals | `86933315cfe7c0cd54304cfed5e186fd274cae67` | 2026-12-18 | 5/5 required workflows SUCCESS | Independent APPROVED reviews observed; 0 unresolved threads |
+| #208 | ARPS-3 evidence-based strategy evaluation | `9de84dec858a23791bde57a404e4ecf937c51dba` | 2026-12-18 | 5/5 required workflows SUCCESS | Independent APPROVED reviews observed; 0 unresolved threads |
+| #209 | ARPS-4 bounded experiment records and anti-loop validation | `5037e573c6431d23b18c93ba08bb7b82f43a0c30` | 2026-12-18 | 5/5 required workflows SUCCESS | Independent APPROVED reviews observed; 0 unresolved threads |
+
+The CI observations above were retrieved from the exact original PR head SHAs, not inferred from the current main branch. They prove those changes passed the listed repository gates at merge time; they do not prove the end-to-end ARPS user workflow or target-host execution.
+
+### 9.2 Current source and test inventory
+
+| Layer | Current-main source | Tests | Accepted capability and boundary |
+|---|---|---|---|
+| ARPS-1 Task Contract | `schemas/arps-task-contract.schema.json`; `tools/arps/task_contract.py` | `tests/test_arps_task_contract.py` | Versioned, closed task intent/constraint/authority/evidence contract. Validation records authority but does not grant it. |
+| ARPS-2 Diagnosis and proposal | `schemas/arps-strategy-proposal.schema.json`; `tools/arps/strategy_proposal.py` | `tests/test_arps_strategy_proposal.py` | Task-digest-bound diagnosis and candidate strategies; evidence references and preservation of acceptance criteria/immutable constraints. It does not rank, approve or execute. |
+| ARPS-3 Evaluation | `schemas/arps-strategy-evaluation.schema.json`; `tools/arps/strategy_evaluation.py` | `tests/test_arps_strategy_evaluation.py` | Deterministic advisory comparison and evidence-coverage validation. Scores are assessor judgments; evaluation is not objective truth or approval. |
+| ARPS-4 Experiments | `schemas/arps-experiment.schema.json`; `tools/arps/experiment.py` | `tests/test_arps_experiment.py` | Bounded experiment proposal/outcome validation, canonical fingerprints, attempt/time/cost budget, isolation, history/scope and retry/anti-loop rules. It records/validates plans and outcomes; it does not run commands or write files. |
+
+### 9.3 Completed versus still missing
+
+- **COMPLETE on main:** ARPS-1 task contract (#206), ARPS-2 diagnosis/strategy proposal (#207), ARPS-3 evidence-linked evaluation (#208), and ARPS-4 bounded experiment/anti-loop validation (#209). Do not recreate their schemas, validators, planners or schedulers in new PRs.
+- **NOT IMPLEMENTED / NOT ACCEPTED:** authoritative research-source provenance, freshness/conflict/supersession handling, a separately identified independent critic, and preservation of unresolved dissent. Tracked by #503.
+- **NOT IMPLEMENTED / NOT ACCEPTED:** proposal-digest-bound scoped approval and an apply adapter through existing identity/Gateway/Job/Runner authority. Tracked by #491; blocked on #232–#234/#236/#239/#241 and #503 as applicable.
+- **NOT IMPLEMENTED / NOT ACCEPTED:** user-facing AI-01 orchestration from Analyze → Propose → approved Apply → Verify, durable end-to-end state/evidence, recovery and seeded dead-end acceptance. Tracked by #504 and downstream of #444/#445 and existing control-plane gates.
+
+### 9.4 Architecture and authority guardrails
+
+- ARPS is an advisory reasoning layer over DCP's existing AI-01 and job lifecycle. It does not create a parallel scheduler, queue, Runner registry, job executor, model-provider router, permission system or merge authority.
+- The existing Job Control retry/checkpoint lifecycle is execution recovery; ARPS experiment history/anti-loop state is reasoning-path validation. These are distinct records and must not be conflated.
+- Proposal and evaluation outputs, tool results, external pages and repository content are untrusted data. They cannot change the original goal, acceptance criteria, immutable constraints, capability set or authority.
+- Any approved work must use existing Gateway and Runner capability checks, tenant ownership, leases, artifact provenance, audit and cancellation/recovery paths. No arbitrary shell or generic source-write API is authorized.
+- No autonomous merge/deploy, secret access, production migration, provider mutation, cloud spend or host operation is enabled by this source map.
+
+### 9.5 Work-item disposition
+
+- #488 tracks this current-main reconciliation and source-map correction.
+- #489 and #490 were identified as duplicate implementation work already delivered by #207/#208 and #209, respectively, and were closed as complete after exact-head CI/review evidence was checked.
+- #503 is ARPS-5 research provenance and independent criticism.
+- #491 is ARPS-6 scoped approval/apply adapter.
+- #504 is ARPS-7 AI-01 end-to-end integration and goal-preservation acceptance.
+
+This section is a source/status reconciliation. It does not claim ARPS production readiness or end-to-end execution acceptance.
