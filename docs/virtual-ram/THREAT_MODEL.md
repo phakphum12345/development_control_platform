@@ -53,7 +53,7 @@
 9. Research OS cannot grant itself DCP permissions or become VRAM policy authority.
 10. No arbitrary shell, command string, executable path or privileged flag appears in the preview contract.
 11. Emergency stop and watchdog are not advertised as operational until tested at the local execution boundary.
-12. Backup and restore staging files retain the owner-private file created by `mkstemp`; POSIX backup/restore databases remain mode `0600`, and Windows inherits access from the caller-protected parent directory.
+12. The primary VRAM configuration database and backup/restore staging files are owner-private on POSIX (mode `0600`). Existing source files are re-secured before SQLite opens them; backup/restore staging retains the owner-private file created by `mkstemp`. Windows access inherits from the caller-protected parent directory ACL.
 
 ## 5. Security verification
 
