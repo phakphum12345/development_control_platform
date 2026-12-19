@@ -522,11 +522,29 @@ class JobStore:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
             if row["state"] == "authorization_pending":
+                pending_event = db.execute(
+                    "SELECT detail FROM job_events "
+                    "WHERE job_id=? AND event='authorization_pending' ORDER BY id LIMIT 1",
+                    (job_id,),
+                ).fetchone()
+                if pending_event is None:
+                    db.execute("ROLLBACK")
+                    raise JobConflict("authorization-pending job provenance is unavailable")
+                try:
+                    accepted_detail = json.loads(pending_event["detail"])
+                except (TypeError, ValueError):
+                    db.execute("ROLLBACK")
+                    raise JobConflict("authorization-pending job provenance is invalid") from None
+                if not isinstance(accepted_detail, dict):
+                    db.execute("ROLLBACK")
+                    raise JobConflict("authorization-pending job provenance is invalid")
                 db.execute(
                     "UPDATE jobs SET state='queued',updated_at=? WHERE id=? AND owner_kind=? AND tenant_id IS ? AND state='authorization_pending'",
                     (utcnow().isoformat(), job_id, owner.owner_kind, owner.tenant_id),
                 )
-                self._event(db, job_id, "authorization_accepted")
+                # Carry the verified submission actor/grant context forward
+                # so the authorization-accepted event remains attributable.
+                self._event(db, job_id, "authorization_accepted", accepted_detail)
             elif row["state"] not in {
                 "queued", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled",
