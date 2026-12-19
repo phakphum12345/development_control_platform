@@ -191,7 +191,7 @@ class JobStore:
             (job_id, event, json.dumps(detail or {}, sort_keys=True), utcnow().isoformat()),
         )
 
-    def create(self, payload, idempotency_key, *, owner: JobOwner, job_id=None, event_detail=None):
+    def create(self, payload, idempotency_key, *, owner: JobOwner, job_id=None, event_detail=None, initial_state="queued"):
         if not isinstance(owner, JobOwner):
             raise ValueError("Explicit JobOwner is required")
         owner.validate()
@@ -212,6 +212,10 @@ class JobStore:
                 raise ValueError("Job event detail must be JSON serializable") from None
             if len(encoded_event_detail) > 4096:
                 raise ValueError("Job event detail exceeds the allowed size")
+        if initial_state not in {"queued", "authorization_pending"}:
+            raise ValueError("Invalid initial job state")
+        if initial_state == "authorization_pending" and owner.owner_kind != "tenant":
+            raise ValueError("Authorization-pending jobs must be tenant-owned")
         source_type = payload.get("source_type", "github")
         target = payload.get("target", "test")
         if target not in ("test", "build", "package", "build_android", "build_web", "build_windows",
@@ -344,14 +348,14 @@ class JobStore:
                 return self._decode(old), False
             max_attempts = 1 if source_type == "terminal_script" else 3
             db.execute(
-                "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at,max_attempts,owner_kind,tenant_id,principal_id) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?)",
-                (job_id, scoped_idem, fingerprint, repository, sha, target,
+                "INSERT INTO jobs(id,idem,fingerprint,repository,commit_sha,target,state,payload,created_at,updated_at,max_attempts,owner_kind,tenant_id,principal_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (job_id, scoped_idem, fingerprint, repository, sha, target, initial_state,
                  json.dumps(normalized), timestamp, timestamp, max_attempts,
                  owner.owner_kind, owner.tenant_id, owner.principal_id),
             )
             queued_detail = dict(event_detail or {})
             queued_detail["source_type"] = normalized["source_type"]
-            self._event(db, job_id, "queued", queued_detail)
+            self._event(db, job_id, initial_state, queued_detail)
             db.execute("COMMIT")
         return self.get_for_owner(job_id, owner), True
 
@@ -415,7 +419,7 @@ class JobStore:
         params = [owner.owner_kind, owner.tenant_id]
         if state is not None:
             if not isinstance(state, str) or state not in {
-                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "queued", "authorization_pending", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled"
             }:
                 raise ValueError("Invalid state filter")
@@ -451,7 +455,7 @@ class JobStore:
         params = [owner.owner_kind, owner.tenant_id]
         if state is not None:
             if not isinstance(state, str) or state not in {
-                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "queued", "authorization_pending", "running", "cancel_requested", "retry_wait", "unknown",
                 "succeeded", "failed", "cancelled"
             }:
                 raise ValueError("Invalid state filter")
@@ -500,6 +504,158 @@ class JobStore:
                 raise JobNotFound(job_id)
             return [dict(row) for row in rows if row["id"] is not None]
 
+    def record_authorization_reservation(self, job_id, owner, event_detail):
+        """Journal each tenant submission reservation while its job remains inert."""
+        self._require_owner_scope(owner)
+        if owner.owner_kind != "tenant":
+            raise ValueError("Only tenant jobs can record repository authorization reservations")
+        if not isinstance(event_detail, dict) or len(event_detail) > 16:
+            raise ValueError("Reservation event detail must be a bounded object")
+        required = {
+            "actor_principal_id", "issuer", "audience", "tenant_id", "action",
+            "grant_id", "grant_version", "repository_id", "installation_id",
+            "reservation_id", "reservation_expires_at",
+        }
+        if not required.issubset(event_detail):
+            raise ValueError("Reservation event detail is incomplete")
+        if event_detail.get("tenant_id") != owner.tenant_id or event_detail.get("action") != "jobs.submit":
+            raise ValueError("Reservation event detail does not match the tenant submission scope")
+        actor_id = event_detail.get("actor_principal_id")
+        try:
+            parsed_actor = uuid.UUID(actor_id) if isinstance(actor_id, str) else None
+        except (TypeError, ValueError, AttributeError):
+            parsed_actor = None
+        if parsed_actor is None or str(parsed_actor) != actor_id:
+            raise ValueError("Reservation actor must be a canonical principal UUID")
+        for key in ("issuer", "audience"):
+            if not isinstance(event_detail.get(key), str) or not event_detail[key]:
+                raise ValueError("Verified reservation identity is required")
+        for key in ("grant_id", "reservation_id"):
+            value = event_detail.get(key)
+            try:
+                parsed = uuid.UUID(value) if isinstance(value, str) else None
+            except (ValueError, TypeError, AttributeError):
+                parsed = None
+            if parsed is None or str(parsed) != value:
+                raise ValueError("Reservation identifiers must be canonical UUIDs")
+        for key in ("grant_version", "repository_id", "installation_id", "reservation_expires_at"):
+            value = event_detail.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError("Reservation numeric metadata must be positive integers")
+        try:
+            encoded = json.dumps(event_detail, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError):
+            raise ValueError("Reservation event detail must be JSON serializable") from None
+        if len(encoded) > 4096:
+            raise ValueError("Reservation event detail exceeds the allowed size")
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM jobs WHERE id=? AND owner_kind='tenant' AND tenant_id=?",
+                (job_id, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] == "authorization_pending":
+                existing = db.execute(
+                    "SELECT detail FROM job_events WHERE job_id=? AND event='authorization_reservation'",
+                    (job_id,),
+                ).fetchall()
+                for item in existing:
+                    try:
+                        recorded = json.loads(item["detail"])
+                    except (TypeError, ValueError):
+                        db.execute("ROLLBACK")
+                        raise JobConflict("Recorded reservation provenance is invalid") from None
+                    if not isinstance(recorded, dict):
+                        db.execute("ROLLBACK")
+                        raise JobConflict("Recorded reservation provenance is invalid")
+                    if recorded.get("reservation_id") == event_detail["reservation_id"]:
+                        if recorded != event_detail:
+                            db.execute("ROLLBACK")
+                            raise JobConflict("Reservation ID was replayed with different provenance")
+                        db.execute("COMMIT")
+                        return self.get_for_owner(job_id, owner)
+                self._event(db, job_id, "authorization_reservation", event_detail)
+            elif row["state"] not in {
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "succeeded", "failed", "cancelled",
+            }:
+                db.execute("ROLLBACK")
+                raise JobConflict("Job is not in a recognized authorization state")
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
+    def activate_authorized_for_owner(self, job_id, owner, *, event_detail=None):
+        """Make a tenant job runnable only after its repository reservation commits.
+
+        A replay may have already activated the same idempotent job. In that
+        case activation is a no-op; a failed sibling reservation must never
+        cancel or downgrade work accepted by another request.
+        """
+        self._require_owner_scope(owner)
+        with self.lock, self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT state FROM jobs WHERE id=? AND owner_kind=? AND tenant_id IS ?",
+                (job_id, owner.owner_kind, owner.tenant_id),
+            ).fetchone()
+            if row is None:
+                db.execute("ROLLBACK")
+                raise JobNotFound(job_id)
+            if row["state"] == "authorization_pending":
+                if event_detail is not None:
+                    if not isinstance(event_detail, dict) or len(event_detail) > 16:
+                        db.execute("ROLLBACK")
+                        raise ValueError("Accepted job event detail must be a bounded object")
+                    try:
+                        encoded_detail = json.dumps(
+                            event_detail, sort_keys=True, separators=(",", ":")
+                        ).encode("utf-8")
+                    except (TypeError, ValueError):
+                        db.execute("ROLLBACK")
+                        raise ValueError("Accepted job event detail must be JSON serializable") from None
+                    if len(encoded_detail) > 4096:
+                        db.execute("ROLLBACK")
+                        raise ValueError("Accepted job event detail exceeds the allowed size")
+                    accepted_detail = dict(event_detail)
+                else:
+                    # Legacy callers can omit the override; route integrations
+                    # must pass the actor/grant context of the reservation that
+                    # actually committed acceptance, not the original creator.
+                    pending_event = db.execute(
+                        "SELECT detail FROM job_events "
+                        "WHERE job_id=? AND event='authorization_pending' ORDER BY id LIMIT 1",
+                        (job_id,),
+                    ).fetchone()
+                    if pending_event is None:
+                        db.execute("ROLLBACK")
+                        raise JobConflict("authorization-pending job provenance is unavailable")
+                    try:
+                        accepted_detail = json.loads(pending_event["detail"])
+                    except (TypeError, ValueError):
+                        db.execute("ROLLBACK")
+                        raise JobConflict("authorization-pending job provenance is invalid") from None
+                    if not isinstance(accepted_detail, dict):
+                        db.execute("ROLLBACK")
+                        raise JobConflict("authorization-pending job provenance is invalid")
+                db.execute(
+                    "UPDATE jobs SET state='queued',updated_at=? WHERE id=? AND owner_kind=? AND tenant_id IS ? AND state='authorization_pending'",
+                    (utcnow().isoformat(), job_id, owner.owner_kind, owner.tenant_id),
+                )
+                # Carry the verified submission actor/grant context forward
+                # so the authorization-accepted event remains attributable.
+                self._event(db, job_id, "authorization_accepted", accepted_detail)
+            elif row["state"] not in {
+                "queued", "running", "cancel_requested", "retry_wait", "unknown",
+                "succeeded", "failed", "cancelled",
+            }:
+                db.execute("ROLLBACK")
+                raise JobConflict("Job is not in a recognized authorization state")
+            db.execute("COMMIT")
+        return self.get_for_owner(job_id, owner)
+
     def cancel_for_owner(self, job_id, owner):
         self._require_owner_scope(owner)
         with self.lock, self.db() as db:
@@ -511,7 +667,7 @@ class JobStore:
             if row is None:
                 db.execute("ROLLBACK")
                 raise JobNotFound(job_id)
-            if row["state"] in ("queued", "retry_wait"):
+            if row["state"] in ("queued", "authorization_pending", "retry_wait"):
                 db.execute(
                     "UPDATE jobs SET state='cancelled',retry_after=NULL,updated_at=? "
                     "WHERE id=? AND owner_kind=? AND tenant_id IS ?",

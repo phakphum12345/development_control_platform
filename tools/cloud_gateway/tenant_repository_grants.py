@@ -658,16 +658,28 @@ class TenantRepositoryGrantStore:
                     db.rollback()
                 raise
 
-    def finish_submission(self, *, reservation_id: str, now: int, completed: bool) -> dict[str, Any]:
-        """Complete or release a reservation with an actor-bound audit event.
+    def finish_submission(
+        self, *, reservation_id: str, now: int, completed: bool,
+        verified_issuer: str, verified_subject: str,
+    ) -> dict[str, Any]:
+        """Complete or release a reservation with a fresh membership check.
 
-        The verified OIDC actor is captured when the reservation is created;
-        the completion/release audit and state transition commit atomically.
+        On completion, the current principal, tenant and membership are
+        re-authorized inside the same BEGIN IMMEDIATE transaction that marks
+        the reservation completed. A revocation/role change that commits
+        first fences submission; a completion that commits first is the
+        documented authorization linearization point. Release does not
+        require current membership because it only relinquishes a reservation.
         """
         reservation_id = _uuid(reservation_id, "reservation_id")
         now = _timestamp(now, "now")
         if not isinstance(completed, bool):
             raise ValueError("completed must be a boolean")
+        if (
+            not isinstance(verified_issuer, str) or not verified_issuer
+            or not isinstance(verified_subject, str) or not verified_subject
+        ):
+            raise ValueError("verified issuer and subject are required")
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -735,6 +747,50 @@ class TenantRepositoryGrantStore:
                     )
                     db.commit()
                     raise TenantRepositoryGrantDenied("reservation is no longer active")
+
+                if completed:
+                    try:
+                        current_principal_id = authorize_verified_tenant_action(
+                            db,
+                            verified_issuer=verified_issuer,
+                            verified_subject=verified_subject,
+                            tenant_id=str(row["tenant_id"]),
+                            action=str(row["action"]),
+                            resource_tenant_id=str(row["tenant_id"]),
+                        )
+                        if current_principal_id != str(principal_id):
+                            raise TenantAuthorizationDenied("not found")
+                    except TenantAuthorizationDenied:
+                        self._audit(
+                            db,
+                            principal_id=str(principal_id),
+                            issuer=str(issuer),
+                            audience=str(audience),
+                            tenant_id=str(row["tenant_id"]),
+                            resource_id=str(row["repository_id"]),
+                            action="jobs.submit.reservation_finish",
+                            decision="deny",
+                            reason_code="reservation.membership_revoked_or_role_changed",
+                            route_template="/api/jobs",
+                            http_method="POST",
+                            capability=str(row["action"]),
+                            occurred_at=now,
+                            owner_verified=False,
+                            http_status=503,
+                        )
+                        # Release the reservation in the same transaction as
+                        # the denial audit so a revoked actor cannot leave a
+                        # stale reservation blocking later grant administration.
+                        db.execute(
+                            """UPDATE tenant_repository_grant_reservations
+                               SET status='released', finished_at=?
+                               WHERE reservation_id=? AND status='reserved'""",
+                            (now, reservation_id),
+                        )
+                        db.commit()
+                        raise TenantRepositoryGrantDenied(
+                            "reservation is no longer authorized"
+                        )
 
                 status = "completed" if completed else "released"
                 self._audit(

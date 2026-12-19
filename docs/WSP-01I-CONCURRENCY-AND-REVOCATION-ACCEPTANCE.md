@@ -71,3 +71,18 @@ Verified current-main baseline for the merged race slices: `main@2a0952fa6f0d3ad
 - **Cancellation vs successful completion:** two workers race `cancel()` and `finish(..., 'succeeded')` from the same active generation behind a barrier. Exactly one terminal outcome wins: `succeeded` without a `cancel_requested` event, or `cancel_requested` with successful completion rejected. The state/event log must never contain both outcomes.
 
 These are bounded JobStore/ArtifactStore race slices. PR #384 is still awaiting exact-head CI and merge; its review finding about shared instance locks is addressed and resolved. They do not close membership revocation vs protected write, heartbeat/expiry interleavings, document grant revocation, session/environment crossover or migration/restart races. #236 remains OPEN until every applicable row in the race matrix has current source, deterministic tests, exact-head CI and recorded acceptance.
+
+
+## Current-main submission follow-up — 2026-12-19
+
+Current main baseline at this update: `2e2cf0b1356a0c528c4da400d4a89ebbbdc94430`.
+
+PR #387 is an in-flight implementation, not merged acceptance. Its current candidate adds:
+- Tenant submissions first create an inert, non-claimable `authorization_pending` JobStore row.
+- Completion revalidates the verified issuer/subject against the canonical active tenant membership inside the identity-store `BEGIN IMMEDIATE` transaction.
+- A same-key replay journals its own reservation; the `authorization_accepted` event is attributed to the reservation whose transaction commits. A failed sibling request cannot cancel or downgrade a shared accepted job.
+- The deterministic HTTP race verifies that an accepted replay remains queued after the creator request later loses authorization.
+
+The latest PR branch restores the merged #385 heartbeat-vs-expired-lease test and excludes stale VRAM document snapshots. Exact-head CI is being rerun after those corrections. The P2 review thread remains open until current-head evidence passes.
+
+Bounded, restart-safe expiry/reconciliation for orphan `authorization_pending` rows remains a separate implementation under #370; PR #387 alone does not close it. #234–#236 remain open for the broader route/revocation matrix.

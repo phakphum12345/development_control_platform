@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from pathlib import Path
 
 from tools.cloud_gateway.authorization_audit_migrations import apply_authorization_audit_migrations
@@ -285,6 +285,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         self.store.finish_submission(
             reservation_id=reservation["reservation_id"],
             now=NOW + 22, completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
 
     def test_repository_rename_keeps_immutable_repository_id_binding(self):
@@ -295,6 +297,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         self.store.finish_submission(
             reservation_id=reservation["reservation_id"],
             now=NOW + 22, completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
 
     def test_revoke_is_serialized_behind_an_active_submission_reservation(self):
@@ -309,6 +313,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
         self.store.finish_submission(
             reservation_id=reservation["reservation_id"],
             now=NOW + 25, completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
         revoked = self.revoke(grant["grant_id"], now=NOW + 31)
         self.assertEqual(revoked["status"], "revoked")
@@ -401,6 +407,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                 reservation_id=reservation["reservation_id"],
                 now=reservation["expires_at"] + 1,
                 completed=True,
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
             )
         revoked = self.revoke(new_grant["grant_id"], now=reservation["expires_at"] + 2)
         self.assertEqual(revoked["status"], "revoked")
@@ -444,6 +452,119 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
 
 
 
+    def test_finish_submission_rechecks_membership_after_reservation(self):
+        self.grant()
+        reservation = self.reserve()
+
+        db = self.connect()
+        try:
+            db.execute(
+                "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                (NOW + 20, MEMBERSHIP,),
+            )
+        finally:
+            db.close()
+
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.store.finish_submission(
+                reservation_id=reservation["reservation_id"],
+                now=NOW + 21,
+                completed=True,
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+            )
+
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT status,finished_at FROM tenant_repository_grant_reservations WHERE reservation_id=?",
+                (reservation["reservation_id"],),
+            ).fetchone()
+            active = db.execute(
+                """SELECT COUNT(*) FROM tenant_repository_grant_reservations
+                   WHERE grant_id=? AND status='reserved' AND expires_at>?""",
+                (reservation["grant_id"], NOW + 21),
+            ).fetchone()[0]
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "released")
+        self.assertEqual(row["finished_at"], NOW + 21)
+        self.assertEqual(active, 0)
+
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["action"], "jobs.submit.reservation_finish")
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(
+            event["reason_code"],
+            "reservation.membership_revoked_or_role_changed",
+        )
+        self.assertEqual(event["details"]["http_status"], 503)
+        self.assertEqual(event["actor_principal_id"], PRINCIPAL)
+
+    def test_membership_revocation_winning_submission_finish_race_fences_completion(self):
+        self.grant()
+        reservation = self.reserve()
+        revocation_locked = Event()
+        allow_revocation_commit = Event()
+        finish_attempting = Event()
+
+        def revoke_membership():
+            db = self.connect()
+            try:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute(
+                    "UPDATE identity_memberships SET status='revoked',revoked_at=? WHERE membership_id=?",
+                    (NOW + 20, MEMBERSHIP,),
+                )
+                revocation_locked.set()
+                if not finish_attempting.wait(timeout=5):
+                    raise TimeoutError("submission finish did not start")
+                if not allow_revocation_commit.wait(timeout=5):
+                    raise TimeoutError("test did not release membership revocation")
+                db.commit()
+            finally:
+                db.close()
+
+        def finish():
+            finish_attempting.set()
+            try:
+                return self.store.finish_submission(
+                    reservation_id=reservation["reservation_id"],
+                    now=NOW + 21,
+                    completed=True,
+                    verified_issuer=ISSUER,
+                    verified_subject=SUBJECT,
+                )
+            except TenantRepositoryGrantDenied:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            revoke_future = pool.submit(revoke_membership)
+            self.assertTrue(revocation_locked.wait(timeout=5))
+            finish_future = pool.submit(finish)
+            self.assertTrue(finish_attempting.wait(timeout=5))
+            allow_revocation_commit.set()
+            revoke_future.result(timeout=10)
+            result = finish_future.result(timeout=10)
+
+        self.assertIsNone(result)
+        db = self.connect()
+        try:
+            row = db.execute(
+                "SELECT status,finished_at FROM tenant_repository_grant_reservations WHERE reservation_id=?",
+                (reservation["reservation_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        self.assertEqual(row["status"], "released")
+        self.assertEqual(row["finished_at"], NOW + 21)
+        event = self.audit.list_for_tenant(TENANT, limit=1)[0]
+        self.assertEqual(event["decision"], "deny")
+        self.assertEqual(
+            event["reason_code"],
+            "reservation.membership_revoked_or_role_changed",
+        )
+
     def test_reservation_completion_and_release_are_audited_with_the_verified_actor(self):
         self.grant()
         completed = self.reserve()
@@ -451,6 +572,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             reservation_id=completed["reservation_id"],
             now=NOW + 21,
             completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
         self.assertEqual(completed_row["status"], "completed")
         self.assertEqual(completed_row["reserved_by_principal_id"], PRINCIPAL)
@@ -468,6 +591,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             reservation_id=released["reservation_id"],
             now=NOW + 23,
             completed=False,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
         self.assertEqual(released_row["status"], "released")
         event = self.audit.list_for_tenant(TENANT, limit=1)[0]
@@ -489,6 +614,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                     reservation_id=reservation["reservation_id"],
                     now=NOW + 21,
                     completed=True,
+                    verified_issuer=ISSUER,
+                    verified_subject=SUBJECT,
                 )
         finally:
             self.audit.append_decision = original
@@ -536,6 +663,8 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
             reservation_id=reservation["reservation_id"],
             now=NOW + 23,
             completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
         )
         self.assertEqual(completed["status"], "completed")
         revoked = reopened.revoke_repository(
