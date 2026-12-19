@@ -6,6 +6,7 @@ Work Playlist state, issue proposals, and all GitHub mutations.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from collections import deque
@@ -109,6 +110,14 @@ class ResearchOSAgentClient:
             normalized = host.rstrip(".").lower()
             if not normalized or "/" in normalized or ":" in normalized or "@" in normalized:
                 raise ValueError("invalid Research OS hostname allowlist")
+            try:
+                ipaddress.ip_address(normalized)
+                raise ValueError("Research OS hostname allowlist must not use IP literals")
+            except ValueError as exc:
+                if str(exc) == "Research OS hostname allowlist must not use IP literals":
+                    raise
+            if normalized == "localhost" or normalized.endswith((".localhost", ".local")):
+                raise ValueError("Research OS hostname allowlist must not use local hostnames")
             normalized_hosts.add(normalized)
 
         try:
@@ -287,8 +296,10 @@ class ResearchOSAgentClient:
             or not _REPOSITORY.fullmatch(repo)
             or repo.split("/", 1)[0] in {".", ".."}
             or repo.split("/", 1)[1] in {".", ".."}
+            or len(repo) > 200
             or not isinstance(ref, str)
             or not ref.strip()
+            or ref != ref.strip()
             or len(ref) > 255
             or not isinstance(sha, str)
             or not _SHA1.fullmatch(sha)
@@ -334,10 +345,19 @@ class ResearchOSAgentClient:
                 not isinstance(item["excerpt"], str) or len(item["excerpt"]) > 4000
             ):
                 raise ResearchOSClientError("invalid_evidence_item", status_code=400)
-            if "url" in item and item["url"] is not None and (
-                not isinstance(item["url"], str) or len(item["url"]) > 2048
-            ):
-                raise ResearchOSClientError("invalid_evidence_item", status_code=400)
+            if "url" in item and item["url"] is not None:
+                if not isinstance(item["url"], str) or len(item["url"]) > 2048:
+                    raise ResearchOSClientError("invalid_evidence_item", status_code=400)
+                parsed_url = urlsplit(item["url"])
+                if (
+                    parsed_url.scheme != "https"
+                    or not parsed_url.hostname
+                    or parsed_url.username is not None
+                    or parsed_url.password is not None
+                    or parsed_url.query
+                    or parsed_url.fragment
+                ):
+                    raise ResearchOSClientError("invalid_evidence_item", status_code=400)
 
     @staticmethod
     def _validate_steps(steps: Any) -> None:
@@ -367,8 +387,8 @@ class ResearchOSAgentClient:
                 or len(agent) > 80
                 or not isinstance(deps, list)
                 or len(deps) > 12
-                or len(set(deps)) != len(deps)
                 or any(not isinstance(dep, str) for dep in deps)
+                or len(set(deps)) != len(deps)
                 or item.get("output_contract", "findings") not in _ALLOWED_OUTPUTS
             ):
                 raise ResearchOSClientError("invalid_analysis_steps", status_code=400)
