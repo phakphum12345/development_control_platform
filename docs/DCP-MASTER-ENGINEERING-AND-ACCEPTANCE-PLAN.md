@@ -1,7 +1,7 @@
 # DCP Master Engineering and Acceptance Plan
 
 **Repository:** `phakphum12345/development_control_platform`  
-**Protocol:** DCP-CEEP v1.0 (adopted)  
+**Protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance  
 **Status:** GOVERNANCE PLAN / IN_PROGRESS — not implementation or production acceptance evidence  
 **Initial baseline:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
 **Scope:** DCP Control Plane, identity, tenant isolation, Gateway, runners, artifacts, operations, and cross-repository contracts.
