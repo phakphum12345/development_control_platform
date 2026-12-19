@@ -119,9 +119,28 @@ class WorkerTaskStore:
                 );
                 CREATE TABLE IF NOT EXISTS automation_task_audit_meta (
                     singleton_id INTEGER PRIMARY KEY CHECK(singleton_id=1),
-                    initialized_at TEXT NOT NULL
+                    initialized_at TEXT NOT NULL,
+                    head_id INTEGER NOT NULL DEFAULT 0,
+                    head_hash TEXT NOT NULL DEFAULT '0000000000000000000000000000000000000000000000000000000000000000'
                 );
             """)
+            audit_meta_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(automation_task_audit_meta)")
+            }
+            audit_head_migrated = False
+            if "head_id" not in audit_meta_columns:
+                db.execute(
+                    "ALTER TABLE automation_task_audit_meta "
+                    "ADD COLUMN head_id INTEGER NOT NULL DEFAULT 0"
+                )
+                audit_head_migrated = True
+            if "head_hash" not in audit_meta_columns:
+                db.execute(
+                    "ALTER TABLE automation_task_audit_meta "
+                    "ADD COLUMN head_hash TEXT NOT NULL DEFAULT '0000000000000000000000000000000000000000000000000000000000000000'"
+                )
+                audit_head_migrated = True
+
             columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
             migrations = {
                 "checkpoint_seq": "INTEGER NOT NULL DEFAULT 0",
@@ -171,6 +190,7 @@ class WorkerTaskStore:
                         "INSERT INTO automation_task_audit_meta(singleton_id,initialized_at) VALUES(1,?)",
                         (_now().isoformat(),),
                     )
+                    audit_head_migrated = True
                 elif audit_count == 0:
                     task_count = db.execute(
                         "SELECT COUNT(*) FROM automation_tasks"
@@ -182,6 +202,18 @@ class WorkerTaskStore:
                         raise WorkerTaskIntegrityError(
                             "worker task audit chain is missing after initialization"
                         )
+                if audit_head_migrated:
+                    # Bootstrap a separate persisted head once for stores
+                    # predating this anchor. This detects future suffix deletion.
+                    last = db.execute(
+                        "SELECT id,event_hash FROM automation_task_audit ORDER BY id DESC LIMIT 1"
+                    ).fetchone()
+                    head_id = last["id"] if last is not None else 0
+                    head_hash = last["event_hash"] if last is not None else "0000000000000000000000000000000000000000000000000000000000000000"
+                    db.execute(
+                        "UPDATE automation_task_audit_meta SET head_id=?,head_hash=? WHERE singleton_id=1",
+                        (head_id, head_hash),
+                    )
                 WorkerTaskStore._verify_audit_chain(db)
                 db.execute("COMMIT")
             except Exception:
@@ -229,6 +261,15 @@ class WorkerTaskStore:
                 raise WorkerTaskIntegrityError("worker task audit hash chain is invalid")
             previous = row["event_hash"]
 
+        meta = db.execute(
+            "SELECT head_id,head_hash FROM automation_task_audit_meta WHERE singleton_id=1"
+        ).fetchone()
+        if meta is None:
+            raise WorkerTaskIntegrityError("worker task audit head metadata is missing")
+        last_id = rows[-1]["id"] if rows else 0
+        if meta["head_id"] != last_id or meta["head_hash"] != previous:
+            raise WorkerTaskIntegrityError("worker task audit chain head does not match persisted anchor")
+
     @staticmethod
     def _append_audit(db, task_id, event, encoded, created, *, lease_generation=None):
         task = db.execute(
@@ -262,6 +303,10 @@ class WorkerTaskStore:
             (audit_id, task_id, event, encoded, created, task["origin_delivery_id"],
              task["origin_actor_id"], task["origin_actor_login"], task["policy_version"],
              task["source_sha"], generation, previous, digest),
+        )
+        db.execute(
+            "UPDATE automation_task_audit_meta SET head_id=?,head_hash=? WHERE singleton_id=1",
+            (audit_id, digest),
         )
 
     @staticmethod
@@ -464,16 +509,26 @@ class WorkerTaskStore:
                         state, event, dead_at = "RETRY_WAIT", "lease_expired_retry_wait", None
                     else:
                         state, event, retry_after, dead_at = "UNKNOWN", "lease_expired_unknown", None, None
+                if state == "DEAD_LETTER":
+                    error_code = "LEASE_EXPIRED_RETRY_BUDGET_EXHAUSTED"
+                elif state == "UNKNOWN":
+                    error_code = "LEASE_EXPIRED_WITHOUT_SAFE_CHECKPOINT"
+                else:
+                    error_code = None
                 db.execute(
                     """UPDATE automation_tasks SET state=?,worker=NULL,lease_until=NULL,
-                           retry_after=?,dead_lettered_at=?,version=version+1,updated_at=?
+                           retry_after=?,dead_lettered_at=?,last_error_code=?,
+                           version=version+1,updated_at=?
                        WHERE task_id=? AND lease_generation=?""",
-                    (state, retry_after, dead_at, current, row["task_id"], row["lease_generation"]),
+                    (
+                        state, retry_after, dead_at, error_code, current,
+                        row["task_id"], row["lease_generation"],
+                    ),
                 )
                 self._event(db, row["task_id"], event, {
                     "attempt_count": row["attempt_count"], "max_attempts": row["max_attempts"],
                     "lease_generation": row["lease_generation"], "checkpoint_seq": row["checkpoint_seq"],
-                    "retry_after": retry_after,
+                    "retry_after": retry_after, "last_error_code": error_code,
                 })
                 recovered.append({"task_id": row["task_id"], "state": state, "retry_after": retry_after})
             db.execute("COMMIT")
@@ -649,11 +704,29 @@ class WorkerTaskStore:
             db.execute("BEGIN IMMEDIATE")
             self._verify_audit_chain(db)
             row = self._assert_lease(db, task_id, worker, lease_generation)
-            db.execute(
-                "UPDATE automation_tasks SET worker=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE task_id=?",
-                (now, task_id),
-            )
-            self._event(db, task_id, "lease_released", {"lease_generation": lease_generation})
+            if row["attempt_count"] >= row["max_attempts"]:
+                db.execute(
+                    """UPDATE automation_tasks
+                       SET state='DEAD_LETTER',worker=NULL,lease_until=NULL,
+                           retry_after=NULL,dead_lettered_at=?,
+                           last_error_code='RETRY_BUDGET_EXHAUSTED',
+                           version=version+1,updated_at=?
+                       WHERE task_id=? AND version=?""",
+                    (now, now, task_id, row["version"]),
+                )
+                self._event(db, task_id, "dead_lettered", {
+                    "reason_code": "RETRY_BUDGET_EXHAUSTED",
+                    "lease_generation": lease_generation,
+                    "attempt_count": row["attempt_count"],
+                    "max_attempts": row["max_attempts"],
+                    "release_reason": "worker_released_final_attempt",
+                })
+            else:
+                db.execute(
+                    "UPDATE automation_tasks SET worker=NULL,lease_until=NULL,version=version+1,updated_at=? WHERE task_id=?",
+                    (now, task_id),
+                )
+                self._event(db, task_id, "lease_released", {"lease_generation": lease_generation})
             updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
             db.execute("COMMIT")
             return self._decode(updated)
