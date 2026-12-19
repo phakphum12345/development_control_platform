@@ -336,6 +336,7 @@ class InfrastructureStore:
         if row is None:
             return None
         result = dict(row)
+        result.pop("owner_kind", None)
         result["metadata"] = json.loads(result.pop("metadata_json"))
         return result
 
