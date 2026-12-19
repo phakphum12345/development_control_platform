@@ -240,3 +240,5 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.
 
 - [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@9e3c77c`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
+
+- [COMPAT-01 Project Detection Source Map](DCP-COMPAT-01-SOURCE-MAPPING.md) — existing read-only discovery contract, detection limits, and the boundary between inventory PASS and target compatibility.
