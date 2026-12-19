@@ -560,6 +560,62 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
 
 
 
+    def test_first_accepted_submission_releases_all_sibling_reservations(self):
+        self.grant()
+        digest = "c" * 64
+        job_id = "66666666-6666-4666-8666-666666666666"
+        first = self.reserve(
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        sibling = self.reserve(
+            now=NOW + 21,
+            submission_idempotency_digest=digest,
+            submission_job_id=job_id,
+        )
+        self.assertNotEqual(first["reservation_id"], sibling["reservation_id"])
+        accepted = self.store.finish_submission(
+            reservation_id=sibling["reservation_id"],
+            now=NOW + 22,
+            completed=True,
+            verified_issuer=ISSUER,
+            verified_subject=SUBJECT,
+        )
+        self.assertEqual(accepted["status"], "completed")
+        db = self.connect()
+        try:
+            rows = db.execute(
+                """SELECT reservation_id,status,finished_at
+                   FROM tenant_repository_grant_reservations
+                   WHERE submission_intent_id=? ORDER BY reservation_id""",
+                (first["submission_intent_id"],),
+            ).fetchall()
+            intent = db.execute(
+                """SELECT state,accepted_reservation_id
+                   FROM tenant_repository_submission_intents WHERE intent_id=?""",
+                (first["submission_intent_id"],),
+            ).fetchone()
+        finally:
+            db.close()
+        statuses = {row["reservation_id"]: row["status"] for row in rows}
+        self.assertEqual(statuses[first["reservation_id"]], "released")
+        self.assertEqual(statuses[sibling["reservation_id"]], "completed")
+        self.assertEqual(intent["state"], "accepted")
+        self.assertEqual(intent["accepted_reservation_id"], sibling["reservation_id"])
+        with self.assertRaises(TenantRepositoryGrantDenied):
+            self.store.finish_submission(
+                reservation_id=first["reservation_id"],
+                now=NOW + 23,
+                completed=True,
+                verified_issuer=ISSUER,
+                verified_subject=SUBJECT,
+            )
+        superseded = self.audit.list_for_tenant(TENANT, limit=10)
+        self.assertTrue(any(
+            event["reason_code"] == "reservation.superseded_by_acceptance"
+            for event in superseded
+        ))
+
     def test_submission_intent_reuses_job_identity_and_records_first_acceptance(self):
         self.grant()
         digest = "a" * 64
