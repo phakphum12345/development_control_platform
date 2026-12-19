@@ -15,6 +15,8 @@ The Universal Automation Center is a DCP product surface and orchestration polic
 
 ## Detailed table of contents
 
+- [Current-main source and reuse inventory (2026-12-19)](CURRENT_MAIN_INVENTORY_2026-12-19.md) — exact baseline SHA, reusable DCP components, source/test anchors, missing UAC capabilities and acceptance blockers.
+
 1. [Product requirements](PRODUCT_REQUIREMENTS.md)
    - Goals, non-goals, personas, user journeys
    - Functional requirements and measurable acceptance
@@ -82,6 +84,8 @@ The Universal Automation Center is a DCP product surface and orchestration polic
 - **VRAM remains separate:** the Automation Center is a client of VRAM contracts; it does not own memory policy or host-memory execution.
 
 ## Current delivery boundary
+
+The source-backed UAC-00 inventory is recorded in [Current-Main Source and Reuse Inventory](CURRENT_MAIN_INVENTORY_2026-12-19.md). It is an implementation starting point, not proof that the listed runtime capabilities are accepted.
 
 This document set specifies the target architecture and acceptance requirements. It does not assert that Local Agent, OAuth providers, arbitrary website plugins, Hybrid artifact transfer or the UI are already implemented. Existing DCP code and open PRs must be re-inspected before implementation. Existing VRAM issues #302–#304 remain independently tracked.
 
