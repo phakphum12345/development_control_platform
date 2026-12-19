@@ -194,9 +194,15 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
 
         revoke_attempting = threading.Event()
 
+        revoke_statement_started = threading.Event()
+
         def revoke_membership():
-            connection = sqlite3.connect(self.path, timeout=0.2)
+            connection = sqlite3.connect(self.path, timeout=5)
             try:
+                connection.set_trace_callback(
+                    lambda statement: revoke_statement_started.set()
+                    if statement.strip().upper() == "BEGIN IMMEDIATE" else None
+                )
                 revoke_attempting.set()
                 connection.execute("BEGIN IMMEDIATE")
                 cursor = connection.execute(
@@ -211,14 +217,18 @@ class TenantAuthorizationRevocationRaceTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             revoke_future = pool.submit(revoke_membership)
             self.assertTrue(revoke_attempting.wait(timeout=5))
-            # Observe SQLite's actual writer-lock failure. A Future timeout alone
-            # could pass merely because the worker had not yet been scheduled.
-            with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
-                revoke_future.result(timeout=5)
+            self.assertTrue(revoke_statement_started.wait(timeout=5))
+            # SQLite has entered BEGIN IMMEDIATE but must wait for the first
+            # transaction's writer lock to be released.
+            self.assertFalse(
+                revoke_future.done(),
+                "membership revoke completed before the protected write committed",
+            )
 
-        # Once the authorized write commits, the revoke must complete.
-        self.db.commit()
-        self.assertEqual(revoke_membership(), 1)
+            # Once the protected transaction commits, the pending revoke must
+            # finish on its own connection without an application-level retry.
+            self.db.commit()
+            self.assertEqual(revoke_future.result(timeout=5), 1)
 
         # A fresh protected transaction after revoke must observe the new state.
         self.db.execute("BEGIN")
