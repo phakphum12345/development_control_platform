@@ -1257,6 +1257,28 @@ def make_handler(
                             ):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(404, {"error": "artifact not found"})
+                        # Listing artifact metadata is a protected read just like
+                        # opening artifact bytes. Revalidate the durable OIDC session
+                        # after parent ownership lookup so a concurrent membership
+                        # revocation cannot authorize a stale metadata read.
+                        session_state = self.revalidate_tenant_session(identity)
+                        if session_state not in ("active", "not_applicable"):
+                            unavailable = session_state == "unavailable"
+                            status = 503 if unavailable else 401
+                            reason_code = (
+                                "authorization.session_store_unavailable"
+                                if unavailable else "session.revoked_or_membership_changed"
+                            )
+                            if not self.record_artifact_authorization(
+                                identity, resource_kind="job", resource_id=job_id,
+                                decision="deny", reason_code=reason_code,
+                                route_template="/api/jobs/{job_id}/artifacts",
+                                http_status=status, resource_owner_verified=False,
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            if unavailable:
+                                return self.send_json(503, {"error": "authorization unavailable"})
+                            return self.send_json(401, {"error": "authenticated dashboard session required"})
                         if not self.record_artifact_authorization(
                             identity, resource_kind="job", resource_id=job_id,
                             decision="allow", reason_code="capability.granted",
