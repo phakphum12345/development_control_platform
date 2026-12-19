@@ -58,6 +58,8 @@ def validate_independent_critique(
         raise IndependentCritiqueValidationError("proposer identity is required")
     if not isinstance(evaluator_id, str) or not evaluator_id.strip():
         raise IndependentCritiqueValidationError("evaluator identity is required")
+    if proposer_id == evaluator_id:
+        raise IndependentCritiqueValidationError("proposer and evaluator identities must be distinct")
     if critique["task_id"] != task_contract["task_id"]:
         raise IndependentCritiqueValidationError("critique task_id does not match task contract")
     if critique["task_contract_sha256"] != task_contract_sha256(task_contract):
@@ -70,6 +72,15 @@ def validate_independent_critique(
         raise IndependentCritiqueValidationError("critique proposer/evaluator identity mismatch")
     if critique["critic_id"] in {proposer_id, evaluator_id}:
         raise IndependentCritiqueValidationError("independent critic must differ from proposer and evaluator")
+
+    fact_ids = [item["id"] for item in proposal["diagnosis"]["facts"]]
+    hypothesis_ids = [item["id"] for item in proposal["diagnosis"]["hypotheses"]]
+    if len(fact_ids) != len(set(fact_ids)):
+        raise IndependentCritiqueValidationError("proposal contains duplicate fact IDs")
+    if len(hypothesis_ids) != len(set(hypothesis_ids)):
+        raise IndependentCritiqueValidationError("proposal contains duplicate hypothesis IDs")
+    if set(fact_ids) & set(hypothesis_ids):
+        raise IndependentCritiqueValidationError("proposal reuses an ID across facts and hypotheses")
 
     targets = {
         "task_contract": {task_contract["task_id"]},
