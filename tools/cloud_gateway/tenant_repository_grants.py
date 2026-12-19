@@ -551,9 +551,14 @@ class TenantRepositoryGrantStore:
         if completed is not None:
             db.execute(
                 """UPDATE tenant_repository_submission_intents
-                   SET state='accepted',finished_at=COALESCE(finished_at,?)
+                   SET state='accepted',finished_at=COALESCE(finished_at,?),
+                       accepted_reservation_id=COALESCE(accepted_reservation_id,?)
                    WHERE intent_id=? AND state='open'""",
-                (int(completed["finished_at"] or now), intent["intent_id"]),
+                (
+                    int(completed["finished_at"] or now),
+                    str(completed["reservation_id"]),
+                    intent["intent_id"],
+                ),
             )
             return "accepted"
 
@@ -1016,9 +1021,10 @@ class TenantRepositoryGrantStore:
                 if completed and submission_intent is not None:
                     db.execute(
                         """UPDATE tenant_repository_submission_intents
-                           SET state='accepted',finished_at=COALESCE(finished_at,?)
+                           SET state='accepted',finished_at=COALESCE(finished_at,?),
+                               accepted_reservation_id=COALESCE(accepted_reservation_id,?)
                            WHERE intent_id=? AND state='open'""",
-                        (now, submission_intent["intent_id"]),
+                        (now, reservation_id, submission_intent["intent_id"]),
                     )
                 updated = db.execute(
                     "SELECT * FROM tenant_repository_grant_reservations WHERE reservation_id=?",
@@ -1069,15 +1075,15 @@ class TenantRepositoryGrantStore:
                         "reservation_id": None,
                     }
                     if state == "accepted":
+                        accepted_reservation_id = intent["accepted_reservation_id"]
                         completed = db.execute(
                             """SELECT reservation_id FROM tenant_repository_grant_reservations
-                               WHERE submission_intent_id=? AND status='completed'
-                               ORDER BY finished_at,reservation_id LIMIT 1""",
-                            (intent["intent_id"],),
+                               WHERE reservation_id=? AND submission_intent_id=? AND status='completed'""",
+                            (accepted_reservation_id, intent["intent_id"]),
                         ).fetchone()
                         if completed is None:
                             raise TenantRepositoryGrantError(
-                                "accepted submission intent has no completed reservation"
+                                "accepted submission intent has no matching completed reservation"
                             )
                         item["reservation_id"] = str(completed["reservation_id"])
                     recovered.append(item)
