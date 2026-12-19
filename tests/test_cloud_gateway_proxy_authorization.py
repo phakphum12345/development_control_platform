@@ -3224,11 +3224,11 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 self.asserted_id = requested_id
                 return {"id": requested_id, "job_id": self_outer.foreign_job["id"],
                         "name": "private.zip", "size": 7, "sha256": "b" * 64}, None
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return ({"id": requested_id, "job_id": self_outer.foreign_job["id"],
                          "name": "private.zip", "size": 7, "sha256": "b" * 64},
@@ -3261,12 +3261,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
                 self.open_calls = 0
                 self.get_calls = 0
 
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 self.get_calls += 1
                 self_outer.edge_sessions.active = False
                 return metadata, None
 
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
 
@@ -3320,10 +3320,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.open_calls = 0
 
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return metadata, None
 
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
 
@@ -3373,13 +3373,13 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.open_calls = 0
 
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 # The ingress assertion was issued under tenant_admin, then the
                 # canonical membership role is downgraded before the open boundary.
                 self_outer.tenant_role = "viewer"
                 return metadata, None
 
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
 
@@ -3427,10 +3427,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.open_calls = 0
 
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return metadata, None
 
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
 
@@ -3468,10 +3468,10 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return {"id": requested_id, "job_id": self_outer.owned_job["id"],
                         "name": "owned.zip", "size": 6, "sha256": "c" * 64}, None
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return ({"id": requested_id, "job_id": self_outer.owned_job["id"],
                          "name": "owned.zip", "size": 6, "sha256": "c" * 64},
@@ -3495,7 +3495,7 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.list_calls = []
                 self.audit_before_list = []
-            def list_for_job(self, job_id):
+            def list_for_owner(self, job_id, owner):
                 self.list_calls.append(job_id)
                 events = self_outer.service.authorization_audit_store.events
                 self.audit_before_list.append(bool(events and events[-1]["decision"] == "allow"))
@@ -3547,9 +3547,9 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.open_calls = 0
                 self.audit_before_open = []
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return metadata, None
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 events = self_outer.service.authorization_audit_store.events
                 self.audit_before_open.append(bool(events and events[-1]["decision"] == "allow"))
@@ -3598,9 +3598,9 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
         class FakeArtifacts:
             def __init__(self):
                 self.open_calls = 0
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return metadata, None
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
         fake = FakeArtifacts()
@@ -3666,12 +3666,12 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             def __init__(self):
                 self.open_calls = 0
                 self.list_calls = []
-            def get(self, requested_id):
+            def get_for_owner(self, requested_id, owner):
                 return metadata, None
-            def open(self, requested_id):
+            def open_for_owner(self, requested_id, owner):
                 self.open_calls += 1
                 return metadata, io.BytesIO(payload)
-            def list_for_job(self, job_id):
+            def list_for_owner(self, job_id, owner):
                 self.list_calls.append(job_id)
                 return []
         fake = FakeArtifacts()
