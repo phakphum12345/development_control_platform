@@ -841,7 +841,44 @@ class TenantRepositoryGrantStore:
                             ).fetchone()
                             intent_expires_at = int(intent["expires_at"])
                             intent_state = "accepted"
-                        if intent["state"] not in {"open", "accepted"}:
+                        if intent["state"] == "accepted":
+                            accepted_reservation_id = intent["accepted_reservation_id"]
+                            accepted_reservation = db.execute(
+                                """SELECT * FROM tenant_repository_grant_reservations
+                                   WHERE reservation_id=? AND submission_intent_id=?
+                                     AND tenant_id=? AND status='completed'""",
+                                (accepted_reservation_id, intent_id, tenant_id),
+                            ).fetchone()
+                            if accepted_reservation is None:
+                                raise TenantRepositoryGrantError(
+                                    "accepted submission intent has no matching completed reservation"
+                                )
+                            self._audit(
+                                db, principal_id=principal_id, issuer=verified_issuer,
+                                audience=verified_audience, tenant_id=tenant_id,
+                                resource_id=str(repository_id), action="jobs.submit.idempotency",
+                                decision="allow", reason_code="idempotency.accepted_replay",
+                                route_template="/api/jobs", http_method="POST",
+                                capability=action, occurred_at=now, owner_verified=True,
+                                http_status=200,
+                            )
+                            db.commit()
+                            return {
+                                "already_accepted": True,
+                                "reservation_id": str(accepted_reservation["reservation_id"]),
+                                "grant_id": str(accepted_reservation["grant_id"]),
+                                "grant_version": int(accepted_reservation["grant_version"]),
+                                "tenant_id": tenant_id,
+                                "installation_id": int(accepted_reservation["installation_id"]),
+                                "repository_id": int(accepted_reservation["repository_id"]),
+                                "action": action,
+                                "expires_at": int(accepted_reservation["expires_at"]),
+                                "submission_intent_id": intent_id,
+                                "submission_job_id": str(intent["job_id"]),
+                                "submission_intent_expires_at": int(intent["expires_at"]),
+                                "status": "completed",
+                            }
+                        if intent["state"] != "open":
                             raise TenantRepositoryGrantError("submission intent state is invalid")
                     if intent_expires_at is None:
                         raise TenantRepositoryGrantError("submission intent expiry is unavailable")
