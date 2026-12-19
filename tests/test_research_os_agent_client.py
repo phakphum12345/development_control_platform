@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import json
 import unittest
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from urllib.error import HTTPError, URLError
 
 from tools.cloud_gateway.research_os_agent_client import (
@@ -141,6 +143,24 @@ class ResearchOSAgentClientTests(unittest.TestCase):
                         token_provider=lambda: "ro_live_test",
                         enabled=True,
                     )
+
+    def test_token_provider_exception_is_not_retained_as_a_cause(self):
+        def broken_token_provider():
+            raise RuntimeError("secret manager returned ro_live_DO_NOT_LEAK")
+
+        client = ResearchOSAgentClient(
+            "https://research-os.example.test",
+            allowed_hosts=["research-os.example.test"],
+            token_provider=broken_token_provider,
+            enabled=True,
+            opener=self.opener,
+        )
+        with self.assertRaises(ResearchOSClientError) as caught:
+            client.list_agents()
+        self.assertEqual(caught.exception.code, "research_os_credential_unavailable")
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertNotIn("ro_live_DO_NOT_LEAK", repr(caught.exception))
+        self.assertEqual(self.requests, [])
 
     def test_catalog_uses_only_the_server_side_bearer_and_exact_service_path(self):
         self.responses.append(FakeResponse({
@@ -310,6 +330,36 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         self.assertEqual(caught.exception.retry_after_seconds, 30)
         self.assertNotIn("ro_live_DO_NOT_LEAK", str(caught.exception))
         self.assertNotIn("provider token", str(caught.exception))
+
+    def test_remote_retry_after_http_date_is_parsed(self):
+        future = datetime.now(timezone.utc) + timedelta(seconds=25)
+        headers = {
+            "Content-Type": "application/json",
+            "Retry-After": format_datetime(future, usegmt=True),
+        }
+        body = json.dumps({
+            "contract_version": "1",
+            "error": {
+                "code": "provider.unavailable",
+                "message": "temporarily unavailable",
+                "retryable": True,
+                "correlation_id": "dcp-correlation-2026-0001",
+            },
+        }).encode()
+        error = HTTPError(
+            "https://research-os.example.test/service/v1/agents",
+            503,
+            "Service Unavailable",
+            headers,
+            io.BytesIO(body),
+        )
+        self.responses.append(error)
+        with self.assertRaises(ResearchOSClientError) as caught:
+            self.client.list_agents()
+        self.assertTrue(caught.exception.retryable)
+        self.assertIsNotNone(caught.exception.retry_after_seconds)
+        self.assertGreaterEqual(caught.exception.retry_after_seconds, 1)
+        self.assertLessEqual(caught.exception.retry_after_seconds, 25)
 
     def test_transport_failure_is_not_retried_automatically(self):
         self.responses.append(URLError("contains no safe diagnostic"))
