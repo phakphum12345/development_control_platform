@@ -22,8 +22,7 @@
     "status": {
       "enum": [
         "pass",
-        "unknown",
-        "fail"
+        "unknown"
       ]
     },
     "workspace": {
