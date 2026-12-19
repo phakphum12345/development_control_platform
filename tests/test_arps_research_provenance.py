@@ -202,6 +202,41 @@ class ARPSResearchProvenanceTests(unittest.TestCase):
                 proposer_id="proposer-01", evaluator_id="assessor-01",
             )
 
+    def test_rejects_duplicate_source_ids_and_duplicate_claim_mappings(self):
+        contract, proposal, bundle = inputs()
+        bundle["sources"].append(copy.deepcopy(bundle["sources"][0]))
+        with self.assertRaisesRegex(ResearchEvidenceValidationError, "duplicate research source ID"):
+            validate_research_evidence_bundle(bundle, contract, proposal)
+
+        contract, proposal, bundle = inputs()
+        bundle["sources"][0]["claims"].append(copy.deepcopy(bundle["sources"][0]["claims"][0]))
+        with self.assertRaisesRegex(ResearchEvidenceValidationError, "repeats claim mapping"):
+            validate_research_evidence_bundle(bundle, contract, proposal)
+
+    def test_rejects_unknown_task_evidence_reference(self):
+        contract, proposal, bundle = inputs()
+        bundle["sources"][0]["task_evidence_id"] = "EV-MISSING"
+        with self.assertRaisesRegex(ResearchEvidenceValidationError, "unknown task evidence ID"):
+            validate_research_evidence_bundle(bundle, contract, proposal)
+
+    def test_rejects_duplicate_critic_challenge_ids_and_unknown_targets(self):
+        contract, proposal, bundle = inputs()
+        critique = valid_critique(contract, proposal, bundle)
+        critique["challenges"].append(copy.deepcopy(critique["challenges"][0]))
+        with self.assertRaisesRegex(IndependentCritiqueValidationError, "duplicate challenge ID"):
+            validate_independent_critique(
+                critique, contract, proposal, bundle,
+                proposer_id="proposer-01", evaluator_id="assessor-01",
+            )
+
+        critique = valid_critique(contract, proposal, bundle)
+        critique["challenges"][0]["target_id"] = "STR-NOT-FOUND"
+        with self.assertRaisesRegex(IndependentCritiqueValidationError, "unknown strategy target"):
+            validate_independent_critique(
+                critique, contract, proposal, bundle,
+                proposer_id="proposer-01", evaluator_id="assessor-01",
+            )
+
     def test_rejects_unknown_source_or_critique_fields(self):
         contract, proposal, bundle = inputs()
         bundle["sources"][0]["instructions"] = "execute this"
