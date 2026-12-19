@@ -77,6 +77,15 @@ class WorkerTaskStore:
                     checkpoint_json TEXT,
                     checkpoint_seq INTEGER NOT NULL DEFAULT 0,
                     checkpoint_sha256 TEXT,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    retry_after TEXT,
+                    last_error_code TEXT,
+                    blocked_reason TEXT,
+                    quarantine_reason TEXT,
+                    superseded_by_task_id TEXT,
+                    superseded_by_sha TEXT,
+                    superseded_by_revision TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -91,8 +100,23 @@ class WorkerTaskStore:
                 );
             """)
             columns = {row["name"] for row in db.execute("PRAGMA table_info(automation_tasks)")}
-            if "checkpoint_seq" not in columns:
-                db.execute("ALTER TABLE automation_tasks ADD COLUMN checkpoint_seq INTEGER NOT NULL DEFAULT 0")
+            migrations = {
+                "checkpoint_seq": "INTEGER NOT NULL DEFAULT 0",
+                "attempt_count": "INTEGER NOT NULL DEFAULT 0",
+                "max_attempts": "INTEGER NOT NULL DEFAULT 3",
+                "retry_after": "TEXT",
+                "last_error_code": "TEXT",
+                "blocked_reason": "TEXT",
+                "quarantine_reason": "TEXT",
+                "superseded_by_task_id": "TEXT",
+                "superseded_by_sha": "TEXT",
+                "superseded_by_revision": "TEXT",
+            }
+            for name, definition in migrations.items():
+                if name not in columns:
+                    db.execute(
+                        f"ALTER TABLE automation_tasks ADD COLUMN {name} {definition}"
+                    )
 
     @staticmethod
     def _decode(row):
@@ -163,11 +187,25 @@ class WorkerTaskStore:
                     or item.get("missingDependencies") != []
                     or item.get("pullRequests") != []):
                 raise WorkerTaskPolicyError(f"Issue #{issue} does not meet the explicit automation-ready gate")
-            revision = str(item.get("revision") or item.get("updated_at") or "")
+            revision = str(
+                item.get("revision") or item.get("updated_at") or item.get("updatedAt") or ""
+            )
+            if not revision.strip() or len(revision) > 200:
+                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid task revision")
+            if item.get("hasAcceptanceCriteria") is not True:
+                raise WorkerTaskPolicyError(
+                    f"Issue #{issue} does not have verified Acceptance Criteria"
+                )
             dependencies = item.get("dependencies") or []
-            if (not isinstance(dependencies, list)
-                    or any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in dependencies)):
-                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid dependencies")
+            if (
+                not isinstance(dependencies, list)
+                or any(
+                    isinstance(x, bool) or not isinstance(x, int) or x < 1
+                    for x in dependencies
+                )
+                or len(set(dependencies)) != len(dependencies)
+            ):
+                raise WorkerTaskPolicyError(f"Issue #{issue} has invalid or duplicate dependencies")
             idem = make_idempotency_key(
                 repository=repository, issue=issue, revision=revision,
                 source_sha=source_sha, policy_version=policy_version,
@@ -214,6 +252,44 @@ class WorkerTaskStore:
                     "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
                 ).fetchone()
                 created.append(self._decode(row))
+
+                # A new verified revision supersedes stale plans that are not
+                # currently held by a worker lease. Active workers must call
+                # supersede() after their own source revalidation.
+                stale_rows = db.execute(
+                    """SELECT task_id FROM automation_tasks
+                       WHERE repository=? AND issue_number=? AND task_id<>?
+                         AND state IN (
+                           'ELIGIBLE','BLOCKED','FAILED','RETRY_WAIT',
+                           'NEEDS_REVIEW'
+                         )
+                         AND (
+                           revision<>? OR source_sha<>? OR policy_version<>?
+                         )""",
+                    (
+                        values["repository"], values["issue_number"], task_id,
+                        values["revision"], values["source_sha"], values["policy_version"],
+                    ),
+                ).fetchall()
+                for stale in stale_rows:
+                    stale_id = stale["task_id"]
+                    db.execute(
+                        """UPDATE automation_tasks
+                           SET state='SUPERSEDED',worker=NULL,lease_until=NULL,
+                               retry_after=NULL,superseded_by_task_id=?,
+                               superseded_by_sha=?,superseded_by_revision=?,
+                               version=version+1,updated_at=?
+                           WHERE task_id=?""",
+                        (
+                            task_id, values["source_sha"], values["revision"],
+                            timestamp, stale_id,
+                        ),
+                    )
+                    self._event(db, stale_id, "superseded", {
+                        "superseded_by_task_id": task_id,
+                        "replacement_source_sha": values["source_sha"],
+                        "replacement_revision": values["revision"],
+                    })
             db.execute("COMMIT")
         return created
 
