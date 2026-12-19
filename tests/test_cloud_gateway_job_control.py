@@ -958,9 +958,15 @@ class JobStoreTests(unittest.TestCase):
             "12121212-1212-4212-8212-121212121212",
             "abababab-abab-4bab-8bab-abababababab",
         )
+        creator_detail = {
+            "actor_principal_id": owner.principal_id,
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "request_role": "member",
+        }
         pending, created = self.store.create(
             self.payload, "tenant-auth-pending-01", owner=owner,
-            initial_state="authorization_pending",
+            initial_state="authorization_pending", event_detail=creator_detail,
         )
         self.assertTrue(created)
         self.assertEqual(pending["state"], "authorization_pending")
@@ -969,13 +975,33 @@ class JobStoreTests(unittest.TestCase):
             self.store.list_for_owner(owner, state="authorization_pending")[0]["id"],
             pending["id"],
         )
-        accepted = self.store.activate_authorized_for_owner(pending["id"], owner)
+        # A different verified member may complete the tenant-scoped replay.
+        # The accepted audit event must record that member, not the creator.
+        accepted_detail = {
+            "actor_principal_id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd",
+            "tenant_id": owner.tenant_id,
+            "action": "jobs.submit",
+            "grant_id": "dededede-dede-4ded-8ded-dededededede",
+            "reservation_id": "efefefef-efef-4fef-8fef-efefefefefef",
+        }
+        accepted = self.store.activate_authorized_for_owner(
+            pending["id"], owner, event_detail=accepted_detail
+        )
         self.assertEqual(accepted["state"], "queued")
-        # Activation is idempotent for a replay of an already accepted job.
-        replayed = self.store.activate_authorized_for_owner(pending["id"], owner)
+        events = self.store.events(pending["id"])
+        self.assertEqual(events[-1]["event"], "authorization_accepted")
+        self.assertEqual(events[-1]["detail"], accepted_detail)
+        # Activation is idempotent for a replay of an already accepted job;
+        # another replay cannot overwrite the actual accepting actor.
+        replayed = self.store.activate_authorized_for_owner(
+            pending["id"], owner,
+            event_detail={"actor_principal_id": "ffffffff-ffff-4fff-8fff-ffffffffffff"},
+        )
         self.assertEqual(replayed["state"], "queued")
+        events = self.store.events(pending["id"])
+        self.assertEqual(events[-1]["detail"], accepted_detail)
         self.assertEqual(
-            [event["event"] for event in self.store.events(pending["id"])],
+            [event["event"] for event in events],
             ["authorization_pending", "authorization_accepted"],
         )
 
