@@ -304,8 +304,9 @@ class VirtualRAMConfigRepository:
         target.parent.mkdir(parents=True, exist_ok=True)
         target = _safe_path(target, "backup destination")
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        # Keep the mkstemp-created file in place: it already has private
+        # permissions on POSIX and the intended inherited ACL on Windows.
         os.close(fd)
-        os.unlink(temporary_name)
         temporary = Path(temporary_name)
         try:
             with closing(self._connect()) as source, closing(sqlite3.connect(temporary)) as backup:
@@ -381,8 +382,9 @@ class VirtualRAMConfigRepository:
         target = _safe_path(target, "restore destination")
         source_path = _safe_path(source_path, "backup source")
         fd, temporary_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".restore", dir=target.parent)
+        # Keep the mkstemp-created file in place: it already has private
+        # permissions on POSIX and the intended inherited ACL on Windows.
         os.close(fd)
-        os.unlink(temporary_name)
         temporary = Path(temporary_name)
         try:
             with closing(sqlite3.connect(source_path.as_uri() + "?mode=ro", uri=True)) as source:
