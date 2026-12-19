@@ -90,7 +90,7 @@ class TenantRunnerArtifactUploadHTTPTests(unittest.TestCase):
 
         self.assertEqual(status, 409)
         self.assertIn(
-            b"Tenant-owned jobs require an explicit tenant Runner execution grant",
+            b"Runner does not own the current fenced Job lease",
             body,
         )
         with self.artifacts._db() as db:
