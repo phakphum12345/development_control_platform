@@ -15,6 +15,7 @@ from tools.cloud_gateway.tenant_repository_grant_migrations import (
     MIGRATION_TABLE,
     _CHECKSUM_V1,
     _CHECKSUM_V2,
+    _CHECKSUM_V3,
     _LEDGER_SQL,
     _MIGRATION_V1_STATEMENTS,
     _MIGRATION_V2_STATEMENTS,
@@ -163,7 +164,7 @@ class TenantRepositoryGrantStoreTests(unittest.TestCase):
                 self.assertEqual(
                     apply_tenant_repository_grant_migrations(db, now=NOW + 3), 3
                 )
-                self.assertEqual(validate_tenant_repository_grant_schema(db), 2)
+                self.assertEqual(validate_tenant_repository_grant_schema(db), 3)
                 columns = {
                     row[1] for row in db.execute(
                         "PRAGMA table_info(tenant_repository_grant_reservations)"
