@@ -333,6 +333,12 @@
                   },
                   "capability_ids": {
                     "minItems": 1
+                  },
+                  "actor_required": {
+                    "const": true
+                  },
+                  "audit_required": {
+                    "const": true
                   }
                 },
                 "required": [
@@ -346,6 +352,68 @@
                   "tenant",
                   "project",
                   "platform"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "owner_scope": {
+                "enum": [
+                  "tenant",
+                  "project"
+                ]
+              }
+            },
+            "required": [
+              "owner_scope"
+            ]
+          },
+          "then": {
+            "properties": {
+              "authorization": {
+                "properties": {
+                  "tenant_owner_required": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "tenant_owner_required"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "risk_class": {
+                "enum": [
+                  "execution",
+                  "provider_mutation",
+                  "cloud_resource"
+                ]
+              }
+            },
+            "required": [
+              "risk_class"
+            ]
+          },
+          "then": {
+            "properties": {
+              "authorization": {
+                "properties": {
+                  "approval_class": {
+                    "enum": [
+                      "explicit",
+                      "high_risk"
+                    ]
+                  }
+                },
+                "required": [
+                  "approval_class"
                 ]
               }
             }
