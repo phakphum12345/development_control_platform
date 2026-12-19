@@ -2559,6 +2559,60 @@ class ProxyReadAuthorizationTests(unittest.TestCase):
             preview_events[0]["details"]["resource_owner_verified"]
         )
 
+    def test_oidc_preview_stop_denies_when_membership_is_revoked_after_ingress(self):
+        runtime_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        original_get_session = self.edge_sessions.get_session
+        reads = {"count": 0}
+
+        def revoke_after_ingress(session_id, issuer, audience, subject, now):
+            reads["count"] += 1
+            if reads["count"] == 1:
+                return original_get_session(session_id, issuer, audience, subject, now)
+            return None
+
+        self.edge_sessions.get_session = revoke_after_ingress
+        self_outer = self
+
+        class FakePreviews:
+            def __init__(self):
+                self.stop_calls = []
+
+            def stop(self, requested_runtime_id, job_id):
+                self.stop_calls.append((requested_runtime_id, job_id))
+                return {"state": "stopped"}
+
+        fake = FakePreviews()
+        self.service.preview_manager = fake
+        path = "/api/jobs/" + self.owned_job["id"] + "/previews/" + runtime_id
+        request = Request(
+            self.base + path,
+            method="DELETE",
+            headers=self.headers("DELETE", path, "member", include_csrf=True),
+        )
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        try:
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            caught.exception.close()
+
+        self.assertEqual(reads["count"], 2)
+        self.assertEqual(fake.stop_calls, [])
+        preview_events = [
+            event for event in self.service.authorization_audit_store.events
+            if event["action"] == "previews.stop"
+        ]
+        self.assertEqual(len(preview_events), 1)
+        self.assertEqual(preview_events[0]["decision"], "deny")
+        self.assertEqual(
+            preview_events[0]["reason_code"],
+            "session.revoked_or_membership_changed",
+        )
+        self.assertEqual(preview_events[0]["details"]["http_status"], 401)
+        self.assertFalse(
+            preview_events[0]["details"]["resource_owner_verified"]
+        )
+
     def test_oidc_preview_stop_denies_members_without_stop_capability(self):
         runtime_id = "99999999-9999-4999-8999-999999999999"
         self.tenant_role = "member"
