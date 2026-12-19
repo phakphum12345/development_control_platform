@@ -1,4 +1,5 @@
 """Contract tests for DCP Infrastructure Manager; fake provider only."""
+import os
 import sqlite3
 import tempfile
 import unittest
