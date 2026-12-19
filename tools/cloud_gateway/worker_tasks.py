@@ -453,26 +453,239 @@ class WorkerTaskStore:
             db.execute("COMMIT")
             return self._decode(updated)
 
-    def transition(self, task_id: str, worker: str, lease_generation: int,
-                   target: str, *, expected_version: int):
-        allowed = {"CLAIMED": {"PLANNING", "BLOCKED", "FAILED", "CANCELLED"},
-                   "PLANNING": {"BLOCKED", "FAILED", "CANCELLED"}}
+    def transition(
+        self, task_id: str, worker: str, lease_generation: int,
+        target: str, *, expected_version: int, reason_code: str | None = None,
+    ):
+        allowed = {
+            "CLAIMED": {"PLANNING", "BLOCKED", "FAILED", "CANCELLED"},
+            "PLANNING": {
+                "BLOCKED", "FAILED", "CANCELLED", "NEEDS_REVIEW", "SUPERSEDED",
+            },
+        }
+        if reason_code is not None and not re.fullmatch(
+            r"[a-z0-9_.-]{1,120}", reason_code
+        ):
+            raise ValueError("reason_code must be a stable safe error code")
+
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
             row = self._assert_lease(db, task_id, worker, lease_generation)
-            if isinstance(expected_version, bool) or not isinstance(expected_version, int) or expected_version != row["version"]:
+            if (
+                isinstance(expected_version, bool)
+                or not isinstance(expected_version, int)
+                or expected_version != row["version"]
+            ):
                 db.execute("ROLLBACK")
                 raise JobConflict("stale worker task version")
             if target not in allowed.get(row["state"], set()):
                 db.execute("ROLLBACK")
-                raise WorkerTaskPolicyError(f"transition {row['state']} -> {target} is not allowed")
+                raise WorkerTaskPolicyError(
+                    f"transition {row['state']} -> {target} is not allowed"
+                )
+
+            plan_evidence = None
+            if target == "NEEDS_REVIEW":
+                decoded = self._decode(row)
+                checkpoint = decoded.get("checkpoint")
+                if (
+                    decoded.get("checkpoint_integrity") != "verified"
+                    or not isinstance(checkpoint, dict)
+                    or checkpoint.get("step") != "plan-created"
+                ):
+                    db.execute("ROLLBACK")
+                    raise WorkerTaskPolicyError(
+                        "NEEDS_REVIEW requires a verified plan-created checkpoint"
+                    )
+                data = checkpoint.get("data")
+                if not isinstance(data, dict):
+                    db.execute("ROLLBACK")
+                    raise WorkerTaskPolicyError("plan checkpoint data is invalid")
+                plan_hash = data.get("plan_sha256")
+                evidence_refs = data.get("evidence_refs")
+                if (
+                    not isinstance(plan_hash, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", plan_hash)
+                    or not isinstance(evidence_refs, list)
+                    or not evidence_refs
+                    or len(evidence_refs) > 50
+                    or any(
+                        not isinstance(ref, str) or not ref or len(ref) > 300
+                        for ref in evidence_refs
+                    )
+                ):
+                    db.execute("ROLLBACK")
+                    raise WorkerTaskPolicyError(
+                        "plan checkpoint requires a SHA-256 and evidence references"
+                    )
+                plan_evidence = {
+                    "plan_sha256": plan_hash,
+                    "evidence_refs": evidence_refs,
+                }
+
+            if target == "BLOCKED" and reason_code is None:
+                db.execute("ROLLBACK")
+                raise WorkerTaskPolicyError("BLOCKED requires an auditable reason_code")
+
+            terminal = target in {
+                "BLOCKED", "FAILED", "CANCELLED", "NEEDS_REVIEW", "SUPERSEDED",
+            }
             db.execute(
-                "UPDATE automation_tasks SET state=?,version=version+1,updated_at=? WHERE task_id=? AND version=?",
-                (target, now, task_id, expected_version),
+                """UPDATE automation_tasks
+                   SET state=?,worker=?,lease_until=?,retry_after=NULL,
+                       blocked_reason=?,last_error_code=?,version=version+1,
+                       updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (
+                    target,
+                    None if terminal else worker,
+                    None if terminal else row["lease_until"],
+                    reason_code if target == "BLOCKED" else None,
+                    reason_code if target == "FAILED" else row["last_error_code"],
+                    now, task_id, expected_version,
+                ),
             )
-            self._event(db, task_id, target.lower(), {"worker": worker, "lease_generation": lease_generation})
-            updated = db.execute("SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if target == "NEEDS_REVIEW":
+                self._event(db, task_id, "plan_created", {
+                    "worker": worker,
+                    "lease_generation": lease_generation,
+                    **plan_evidence,
+                })
+            self._event(db, task_id, target.lower(), {
+                "worker": worker,
+                "lease_generation": lease_generation,
+                **({"reason_code": reason_code} if reason_code else {}),
+                **(plan_evidence or {}),
+            })
+            updated = db.execute(
+                "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def record_failure(
+        self, task_id: str, worker: str, lease_generation: int, *,
+        expected_version: int, error_code: str, retryable: bool,
+    ):
+        if not isinstance(error_code, str) or not re.fullmatch(
+            r"[a-z0-9_.-]{1,120}", error_code
+        ):
+            raise ValueError("error_code must be a stable safe error code")
+        if not isinstance(retryable, bool):
+            raise ValueError("retryable must be boolean")
+
+        now = _now()
+        now_text = now.isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._assert_lease(db, task_id, worker, lease_generation)
+            if (
+                isinstance(expected_version, bool)
+                or not isinstance(expected_version, int)
+                or expected_version != row["version"]
+            ):
+                db.execute("ROLLBACK")
+                raise JobConflict("stale worker task version")
+
+            attempt_count = row["attempt_count"]
+            max_attempts = row["max_attempts"]
+            retry_after = None
+            quarantine_reason = None
+            delay = None
+            if retryable and attempt_count < max_attempts:
+                delay = min(5 * (2 ** max(attempt_count - 1, 0)), 300)
+                retry_after = (now + timedelta(seconds=delay)).isoformat()
+                target = "RETRY_WAIT"
+                event = "retry_wait"
+            elif retryable:
+                target = "QUARANTINED"
+                event = "quarantined"
+                quarantine_reason = "retry_budget_exhausted"
+            else:
+                target = "FAILED"
+                event = "failed"
+
+            db.execute(
+                """UPDATE automation_tasks
+                   SET state=?,worker=NULL,lease_until=NULL,retry_after=?,
+                       last_error_code=?,quarantine_reason=?,version=version+1,
+                       updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (
+                    target, retry_after, error_code, quarantine_reason,
+                    now_text, task_id, expected_version,
+                ),
+            )
+            self._event(db, task_id, event, {
+                "error_code": error_code,
+                "retryable": retryable,
+                "attempt_count": attempt_count,
+                "max_attempts": max_attempts,
+                **({"retry_after": retry_after, "backoff_seconds": delay} if delay else {}),
+                **({"quarantine_reason": quarantine_reason} if quarantine_reason else {}),
+            })
+            updated = db.execute(
+                "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            db.execute("COMMIT")
+            return self._decode(updated)
+
+    def supersede(
+        self, task_id: str, worker: str, lease_generation: int, *,
+        expected_version: int, replacement_source_sha: str,
+        replacement_revision: str,
+    ):
+        if not isinstance(replacement_source_sha, str) or not re.fullmatch(
+            r"[0-9a-f]{40}", replacement_source_sha
+        ):
+            raise ValueError("replacement source SHA is invalid")
+        if (
+            not isinstance(replacement_revision, str)
+            or not replacement_revision.strip()
+            or len(replacement_revision) > 200
+        ):
+            raise ValueError("replacement revision is invalid")
+
+        now = _now().isoformat()
+        with self.job_store.lock, self.job_store.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._assert_lease(db, task_id, worker, lease_generation)
+            if (
+                isinstance(expected_version, bool)
+                or not isinstance(expected_version, int)
+                or expected_version != row["version"]
+            ):
+                db.execute("ROLLBACK")
+                raise JobConflict("stale worker task version")
+            if (
+                row["source_sha"] == replacement_source_sha
+                and row["revision"] == replacement_revision
+            ):
+                db.execute("ROLLBACK")
+                raise WorkerTaskPolicyError(
+                    "replacement source and revision do not supersede this task"
+                )
+            db.execute(
+                """UPDATE automation_tasks
+                   SET state='SUPERSEDED',worker=NULL,lease_until=NULL,
+                       retry_after=NULL,superseded_by_sha=?,
+                       superseded_by_revision=?,version=version+1,updated_at=?
+                   WHERE task_id=? AND version=?""",
+                (
+                    replacement_source_sha, replacement_revision,
+                    now, task_id, expected_version,
+                ),
+            )
+            self._event(db, task_id, "superseded", {
+                "worker": worker,
+                "lease_generation": lease_generation,
+                "replacement_source_sha": replacement_source_sha,
+                "replacement_revision": replacement_revision,
+            })
+            updated = db.execute(
+                "SELECT * FROM automation_tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
             db.execute("COMMIT")
             return self._decode(updated)
 
