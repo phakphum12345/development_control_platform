@@ -442,7 +442,7 @@
   }
   function resume() {
     if (state.mode !== "PAUSED") return;
-    state.mode = "PLAYING"; persist(); render();
+    state.mode = "PLANNING"; persist(); render();
     setMessage("Local playlist resumed from its saved selection. This does not dispatch or execute work.", "ready");
   }
   function stop() {
