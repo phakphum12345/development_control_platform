@@ -88,9 +88,9 @@ The latest PR branch restores the merged #385 heartbeat-vs-expired-lease test an
 Bounded, restart-safe expiry/reconciliation for orphan `authorization_pending` rows remains a separate implementation under #370; PR #387 alone does not close it. #234–#236 remain open for the broader route/revocation matrix.
 
 
-## Current-main reconciliation after PR #387 and PRs #417–#418 — 2026-12-22
+## Current-main reconciliation after PR #387 and PRs #417–#420 — 2026-12-22
 
-**Current main:** `ec3280d726aa92adb8456b4155682e42304bbb0c`.
+**Current main:** `7e5a39e7ee9d27c5668aaf094ef9b07624f51a13`.
 
 The earlier section describing PR #387 as an in-flight candidate is historical and superseded. PR #387 is MERGED at `2ae03a2652084aed4208bd7af9006db8af460f01`. Its completion-time membership revalidation and deterministic replay/revocation coverage are one bounded slice; the full #234–#236 route and concurrency matrix remains OPEN.
 
