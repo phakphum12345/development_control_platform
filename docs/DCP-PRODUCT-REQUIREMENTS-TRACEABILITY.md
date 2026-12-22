@@ -38,7 +38,7 @@
 | DCP-BUILD-001 | Build Center | `tools/local_runner_agent/web_build.py`, `execution.py`, `pipeline.py` | `tests/test_local_web_build.py`, `tests/test_local_runner_pipeline_e2e.py` | PARTIAL | Verified framework matrix, artifact provenance and target-host acceptance |
 | DCP-TEST-001 | Automated Testing Studio | Python suites, CI workflows, browser test adapters | Validate, Recovery, browser tests | PARTIAL | Product-level test profiles, visual regression, WCAG, security and performance acceptance |
 | DCP-PREVIEW-001 | Preview and live development | `tools/local_runner_agent/runtime.py`, Gateway `preview.py`, Auth Proxy preview routes | `tests/test_local_runtime.py`, `tests/test_authenticated_preview.py` | PARTIAL | Full imported-app preview; dev server/SSR/HMR/WebSocket only where verified |
-| DCP-APPCTRL-001 | Application Control Center | PR #180 plan; PR #181 schema candidate; no runtime handlers or PC agent on main | PR #181 `tests/test_application_control_schema.py` is on Draft branch, not main | PLANNED | App registry/adoption/agent/typed operations/tenant authorization/reconciliation/audit and Windows E2E |
+| DCP-APPCTRL-001 | Application Control Center | PR #180 plan merged 2026-12-05; PR #181 typed contract merged 2026-12-14; schema and tests present on main@501693d | `schemas/application-control.schema.json`; `tests/test_application_control_schema.py`; current-main reconciliation addendum in `DCP-APPLICATION-CONTROL-CENTER-PLAN.md` | PARTIAL | Registry API/store, adoption enforcement, device/agent, app operation handlers, tenant authorization/audit and Windows/E2E evidence remain unimplemented or unverified |
 | DCP-OPS-001 | Live app operations | Runtime Manager static process lifecycle | `tests/test_local_runtime.py`, Runner lifecycle suites | PARTIAL | Generic application/service/worker adapters and health/resource controls |
 | DCP-REL-001 | Release Center | `.github/workflows/package-release.yml`, artifact/provenance modules | `tests/test_release_packaging.py`, artifact tests | PARTIAL | Release approval, signing, SBOM, provenance and rollback |
 | DCP-DEPLOY-001 | Deployment Center | `.github/workflows/deploy-pages.yml`, cloud infrastructure gates | Pages run 46379424153; infrastructure tests | PARTIAL / BLOCKED | Pages is static only; application/backend deployment requires explicit approval and live target acceptance |
@@ -73,8 +73,8 @@
 | Issue #174 UB-02 tenancy | Open; runtime isolation not accepted | DCP-IAM-001, DCP-COLLAB-001, DCP-APPCTRL-001 |
 | PR #172 WP-06 rebase | Draft; based on older main; mergeable=false at audit | WP-06 only; reconcile against merged #179 before further action |
 | PR #173 PSEC runtime | Draft; exact-head CI green; target-host issue #166 remains | DCP-TERM-001, DCP-SEC-001 |
-| PR #180 Application Control plan | Draft; documentation only | DCP-APPCTRL-001 |
-| PR #181 typed contracts | Draft; schema/tests only, no runtime | DCP-APPCTRL-001 |
+| PR #180 Application Control plan | Merged 2026-12-05; design plan only | DCP-APPCTRL-001 |
+| PR #181 typed contracts | Merged 2026-12-14; schema/tests are on main, runtime remains separate | DCP-APPCTRL-001 |
 
 ## Required next traceability increment
 
@@ -165,3 +165,13 @@ This append-only overlay supersedes the earlier “next deliverable is WSP-01A�
 | WSP-029 | Persist principal/external identity/tenant/membership in Gateway control-plane DB | Candidate `DCP_GATEWAY_DATABASE`; ADR #186 | Future migration/rollback and two-tenant adversarial tests | BLOCKED — target-host backup/restore and independent review required |
 
 **Dependency order:** WSP-021..024 contracts → WSP-025 target-host inventory → WSP-026 verified backup/restore rehearsal → WSP-028 trusted issuer-bound assertion v2 → WSP-029 additive identity migration → Workspace persistence/API/UI. Project Studio runtime remains downstream of accepted Workspace ownership.
+
+
+## 2026-12-19 current-main reconciliation correction
+
+The earlier APPCTRL rows described PR #180/#181 as Draft candidates. GitHub confirms both were merged: #180 on 2026-12-05 (merge `3e4b325e`) and #181 on 2026-12-14 (merge `9f6d062b`). The typed schema and its contract tests are present on main. This corrects the candidate status only; it does not claim registry/API/agent/runtime delivery. See the current-main evidence addendum in `DCP-APPLICATION-CONTROL-CENTER-PLAN.md` and child Issues #483–#487.
+
+
+## 2026-12-22 current-main reconciliation correction
+
+Current main is `d3b073cb11d29f917e7912f652ee5684726de9d2`. The prior APPCTRL trace row's `main@501693d` reference is a historical source anchor, not a claim that the row was re-audited at that SHA. Comparing that source anchor to current main found no changes to `schemas/application-control.schema.json` or `tests/test_application_control_schema.py`; PR #501 adds a closed-record regression test on its own branch. APPCTRL remains PARTIAL: schema/design foundation is present, while tenant-owned registry/API, adoption enforcement, device/agent trust and app operation handlers remain unimplemented or unverified. No runtime or Windows/E2E acceptance is claimed; Issues #484–#487 remain open.
