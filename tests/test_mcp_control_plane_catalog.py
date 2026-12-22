@@ -1,6 +1,5 @@
 """Tests for the DCP MCP control-plane capability catalog."""
 import unittest
-from copy import deepcopy
 
 from tools.mcp_control_plane.catalog import (
     CATALOG_VERSION,
