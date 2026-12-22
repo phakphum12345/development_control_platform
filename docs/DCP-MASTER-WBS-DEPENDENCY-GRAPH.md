@@ -2,7 +2,7 @@
 
 **Status:** ACTIVE DELIVERY REGISTER  
 **Parent program:** [#230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Baseline for planning:** `main@b805b4acad967116d124ed0b8b4ef49e451c4d6a`  
+**Baseline for planning:** `main@d3b073cb11d29f917e7912f652ee5684726de9d2`  
 **Rule:** This register tracks work and dependencies; it does not claim that any open PR or planned acceptance is complete.
 
 ## 1. Work package register
@@ -405,3 +405,11 @@ These children cover only residual WSP store, Gateway-route, adversarial HTTP an
 | #230 | #537 DOCS-01 | Complete current-main documentation inventory, freshness classification, index/cross-link validation and source-to-test/workflow/acceptance traceability | Builds on the historical WP00-A #231 snapshot and current-main inventory PRs #500–#502; exact-main recursive tree, every tracked document classified, all relative links resolved, contradictory current-state claims reconciled, critical requirements mapped to exact source/test/workflow/evidence or explicit UNKNOWN/BLOCKED, documentation checks and post-merge SHA recorded. |
 
 DOCS-01 is a follow-up to the closed WP00-A snapshot, not a reopening of historical evidence. It preserves archived audits and dated checkpoints, and does not convert documentation presence or hosted CI into implementation or target-host acceptance. Parent #230 and final integration gate #246 remain open until their complete acceptance criteria are satisfied.
+
+
+## 2026-12-22 — Current-main WBS baseline refresh
+
+- Active planning baseline: `main@d3b073cb11d29f917e7912f652ee5684726de9d2` (post-#500 merge).
+- #537 DOCS-01 is registered as a child of #230. PR #538 records that registration; PR #539 provides the initial exact-main census and automated inventory/index checks. Census classification remains provisional and every document remains CONTENT_REVIEW_REQUIRED until the content/source/evidence audit is completed.
+- PR #538 was synchronized to current main using non-force two-parent commit `4670902ac72f68057d542a0583dd12bddcc3bd75`; exact-head CI is required after this checkpoint.
+- Issue registration and documentation checks do not close #537, #230 or final integration gate #246, and do not establish implementation or target-host acceptance.
