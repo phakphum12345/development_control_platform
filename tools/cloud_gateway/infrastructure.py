@@ -6,12 +6,15 @@ containers, cloud resources, or billable capacity.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import sqlite3
+import stat
 import threading
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,6 +44,157 @@ class LifecycleConflict(InfrastructureError):
 
 class ProviderUnavailable(InfrastructureError):
     pass
+
+
+class InfrastructureStoreOwnershipMigrationRequired(RuntimeError):
+    """A legacy InfrastructureStore needs an explicit offline owner migration."""
+
+
+INFRA_OWNER_MIGRATION_ID = "infrastructure-platform-owner-v1"
+_INFRA_OWNER_MIGRATION_SPEC = (
+    "infrastructure_resources.owner_kind:platform|quarantined;"
+    "legacy_rows=quarantined; new_resources=platform;"
+    "owner_kind_immutable; all_inventory_and_audit_reads_filter_platform"
+)
+INFRA_OWNER_MIGRATION_CHECKSUM = hashlib.sha256(
+    _INFRA_OWNER_MIGRATION_SPEC.encode("utf-8")
+).hexdigest()
+
+
+def _infra_db_digest(db):
+    digest = hashlib.sha256()
+    for statement in db.iterdump():
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def _ensure_infra_owner_schema(db, *, initialize_ledger=False):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(infrastructure_resources)")}
+    if "owner_kind" not in columns:
+        raise InfrastructureStoreOwnershipMigrationRequired(
+            "InfrastructureStore platform-owner migration is required"
+        )
+    ledger_exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='infrastructure_migrations'"
+    ).fetchone()
+    if ledger_exists is None:
+        if not initialize_ledger:
+            raise InfrastructureStoreOwnershipMigrationRequired(
+                "InfrastructureStore migration ledger is missing"
+            )
+        db.execute(
+            "CREATE TABLE infrastructure_migrations("
+            "migration_id TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)"
+        )
+    row = db.execute(
+        "SELECT checksum FROM infrastructure_migrations WHERE migration_id=?",
+        (INFRA_OWNER_MIGRATION_ID,),
+    ).fetchone()
+    if row is None:
+        if not initialize_ledger:
+            raise InfrastructureStoreOwnershipMigrationRequired(
+                "InfrastructureStore owner migration is not recorded"
+            )
+        db.execute(
+            "INSERT INTO infrastructure_migrations(migration_id,checksum,applied_at) "
+            "VALUES(?,?,datetime('now'))",
+            (INFRA_OWNER_MIGRATION_ID, INFRA_OWNER_MIGRATION_CHECKSUM),
+        )
+    elif row[0] != INFRA_OWNER_MIGRATION_CHECKSUM:
+        raise RuntimeError("InfrastructureStore owner migration checksum mismatch")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS infra_owner_state_idx "
+        "ON infrastructure_resources(owner_kind,state,created_at,id)"
+    )
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS infrastructure_owner_insert
+        BEFORE INSERT ON infrastructure_resources
+        WHEN NEW.owner_kind NOT IN ('platform','quarantined')
+        BEGIN SELECT RAISE(ABORT,'invalid InfrastructureStore owner scope'); END
+    """)
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS infrastructure_owner_immutable
+        BEFORE UPDATE OF owner_kind ON infrastructure_resources
+        WHEN OLD.owner_kind IS NOT NEW.owner_kind
+        BEGIN SELECT RAISE(ABORT,'InfrastructureStore owner scope is immutable'); END
+    """)
+
+
+def migrate_infrastructure_store_ownership(database):
+    """Explicit offline migration; every legacy resource is quarantined."""
+    if not isinstance(database, (str, os.PathLike)) or str(database) in ("", ":memory:"):
+        raise ValueError("A durable InfrastructureStore database path is required")
+    path = Path(database).expanduser()
+    if not path.is_file() or path.is_symlink():
+        raise FileNotFoundError("InfrastructureStore database must be an existing regular file")
+    prepare_private_sqlite_file(str(path))
+    with closing(sqlite3.connect(str(path), timeout=10, isolation_level=None)) as db:
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("BEGIN IMMEDIATE")
+        backup_path = Path(str(path) + ".pre-platform-owner.bak")
+        backup_created = False
+        backup_complete = False
+        try:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(infrastructure_resources)")}
+            if not columns:
+                raise RuntimeError("InfrastructureStore infrastructure_resources table does not exist")
+            if "owner_kind" in columns:
+                _ensure_infra_owner_schema(db, initialize_ledger=False)
+                db.commit()
+                return False
+            if columns.intersection({"tenant_id", "principal_id"}):
+                raise RuntimeError("Partial InfrastructureStore owner schema; manual recovery required")
+
+            if backup_path.exists() or backup_path.is_symlink():
+                info = backup_path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise FileExistsError("Existing InfrastructureStore backup is not a regular file")
+                if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+                    raise PermissionError(
+                        "Existing InfrastructureStore backup must have owner-only permissions"
+                    )
+                try:
+                    with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
+                        if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                                or _infra_db_digest(db) != _infra_db_digest(backup)):
+                            raise FileExistsError(
+                                "Existing InfrastructureStore backup does not match source"
+                            )
+                except sqlite3.DatabaseError as exc:
+                    raise FileExistsError("Existing InfrastructureStore backup is invalid") from exc
+                backup_complete = True
+            else:
+                flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(str(backup_path), flags, 0o600)
+                backup_created = True
+                os.close(fd)
+                with closing(sqlite3.connect(str(path), timeout=10)) as source, closing(
+                    sqlite3.connect(str(backup_path), timeout=10)
+                ) as backup:
+                    source.backup(backup)
+                    if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                            or _infra_db_digest(db) != _infra_db_digest(backup)):
+                        raise RuntimeError("InfrastructureStore pre-migration backup verification failed")
+                backup_complete = True
+
+            db.execute(
+                "ALTER TABLE infrastructure_resources ADD COLUMN owner_kind TEXT NOT NULL "
+                "DEFAULT 'quarantined' CHECK(owner_kind IN ('platform','quarantined'))"
+            )
+            _ensure_infra_owner_schema(db, initialize_ledger=True)
+            db.commit()
+        except Exception:
+            db.rollback()
+            if backup_created and not backup_complete:
+                try:
+                    backup_path.unlink()
+                except OSError:
+                    pass
+            raise
+    return True
 
 
 class InfrastructureProvider(Protocol):
@@ -113,7 +267,18 @@ class InfrastructureStore:
         self.lock = threading.RLock()
         prepare_private_sqlite_file(self.path)
         with self.db() as conn:
-            conn.executescript("""
+            existing = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='infrastructure_resources'"
+            ).fetchone()
+            if existing is not None:
+                existing_columns = {
+                    row["name"] for row in conn.execute("PRAGMA table_info(infrastructure_resources)")
+                }
+                if "owner_kind" not in existing_columns:
+                    raise InfrastructureStoreOwnershipMigrationRequired(
+                        "Existing InfrastructureStore requires migrate_infrastructure_store_ownership() before startup"
+                    )
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS infrastructure_resources (
                     id TEXT PRIMARY KEY,
                     idempotency_key TEXT UNIQUE NOT NULL,
@@ -125,18 +290,21 @@ class InfrastructureStore:
                     state TEXT NOT NULL,
                     metadata_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS infra_state_idx
-                    ON infrastructure_resources(state);
+                    updated_at TEXT NOT NULL,
+                    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('platform','quarantined'))
+                )
+            """)
+            conn.execute("""
                 CREATE TABLE IF NOT EXISTS infrastructure_audit (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     resource_id TEXT NOT NULL,
                     event TEXT NOT NULL,
                     detail_json TEXT NOT NULL,
                     created_at TEXT NOT NULL
-                );
+                )
             """)
+            _ensure_infra_owner_schema(conn, initialize_ledger=existing is None)
+            conn.execute("CREATE INDEX IF NOT EXISTS infra_state_idx ON infrastructure_resources(owner_kind,state)")
 
     @contextmanager
     def db(self):
@@ -154,7 +322,7 @@ class InfrastructureStore:
     def get(self, resource_id: str):
         with self.lock, self.db() as conn:
             row = conn.execute(
-                "SELECT * FROM infrastructure_resources WHERE id=?", (resource_id,)
+                "SELECT * FROM infrastructure_resources WHERE id=? AND owner_kind='platform'", (resource_id,)
             ).fetchone()
         return self._decode(row)
 
@@ -163,6 +331,8 @@ class InfrastructureStore:
             row = conn.execute(
                 "SELECT * FROM infrastructure_resources WHERE idempotency_key=?", (key,)
             ).fetchone()
+        if row is not None and row["owner_kind"] != "platform":
+            raise LifecycleConflict("Idempotency key is bound to a quarantined infrastructure resource")
         return self._decode(row)
 
     @staticmethod
@@ -170,6 +340,7 @@ class InfrastructureStore:
         if row is None:
             return None
         result = dict(row)
+        result.pop("owner_kind", None)
         result["metadata"] = json.loads(result.pop("metadata_json"))
         return result
 
@@ -182,12 +353,14 @@ class InfrastructureStore:
                 (row["idempotency_key"],),
             ).fetchone()
             if old:
+                if old["owner_kind"] != "platform":
+                    raise LifecycleConflict("Idempotency key is bound to a quarantined infrastructure resource")
                 return self._decode(old), False
             conn.execute("""
                 INSERT INTO infrastructure_resources
                 (id,idempotency_key,provider_id,provider_resource_id,target_os,
-                 image_id,template_id,state,metadata_json,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                 image_id,template_id,state,metadata_json,created_at,updated_at,owner_kind)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,'platform')
             """, (row["id"], row["idempotency_key"], row["provider_id"],
                   row["provider_resource_id"], row["target_os"], row["image_id"],
                   row["template_id"], row["state"], json.dumps(row.get("metadata", {})),
@@ -208,7 +381,7 @@ class InfrastructureStore:
         }
         with self.lock, self.db() as conn:
             row = conn.execute(
-                "SELECT state,metadata_json FROM infrastructure_resources WHERE id=?",
+                "SELECT state,metadata_json FROM infrastructure_resources WHERE id=? AND owner_kind='platform'",
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -223,7 +396,7 @@ class InfrastructureStore:
             now = _now()
             conn.execute("""
                 UPDATE infrastructure_resources SET state=?,metadata_json=?,updated_at=?
-                WHERE id=?
+                WHERE id=? AND owner_kind='platform'
             """, (state, json.dumps(merged), now, resource_id))
             conn.execute("""
                 INSERT INTO infrastructure_audit(resource_id,event,detail_json,created_at)
@@ -234,15 +407,16 @@ class InfrastructureStore:
     def list_resources(self):
         with self.lock, self.db() as conn:
             rows = conn.execute(
-                "SELECT * FROM infrastructure_resources ORDER BY created_at DESC"
+                "SELECT * FROM infrastructure_resources WHERE owner_kind='platform' ORDER BY created_at DESC"
             ).fetchall()
         return [self._decode(row) for row in rows]
 
     def events(self, resource_id: str):
         with self.lock, self.db() as conn:
             rows = conn.execute("""
-                SELECT event,detail_json,created_at FROM infrastructure_audit
-                WHERE resource_id=? ORDER BY id
+                SELECT a.event,a.detail_json,a.created_at FROM infrastructure_audit a
+                JOIN infrastructure_resources r ON r.id=a.resource_id
+                WHERE a.resource_id=? AND r.owner_kind='platform' ORDER BY a.id
             """, (resource_id,)).fetchall()
         return [{"event": r["event"], "detail": json.loads(r["detail_json"]),
                  "created_at": r["created_at"]} for r in rows]
