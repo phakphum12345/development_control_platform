@@ -97,7 +97,8 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 | #388 | MERGED at `0586f0c991e447d76c6e84ba7a459067cdeee81e` | Initial UAC source/reuse inventory; this document refreshes its stale source baseline. Its post-merge push workflows completed 4/4 SUCCESS. |
 | #415 | MERGED at `501693dbea995ef22628609585f291cd656a2d79` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
 | #417 | MERGED at `9a5bbdf82deedd0994654d43342302241d4ac52f` | VRAM collector trust inventory reconciliation; current-main source reuse and trust boundaries remain distinct from target-host acceptance. |
-| #418 | MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c` | OIDC session migration backup integrity verification and rollback tests; does not close the broader tenant authorization/revocation matrix. |\n| #420 | MERGED at `7e5a39e7ee9d27c5668aaf094ef9b07624f51a13` | Artifact upload abort/truncation cleanup regression coverage; no partial artifact files are retained. |
+| #418 | MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c` | OIDC session migration backup integrity verification and rollback tests; does not close the broader tenant authorization/revocation matrix. |
+| #420 | MERGED at `7e5a39e7ee9d27c5668aaf094ef9b07624f51a13` | Artifact upload abort/truncation cleanup regression coverage; no partial artifact files are retained. |
 
 PR #390 remains a distinct open draft for durable `authorization_pending` expiry/reconciliation. It is not the merged PR #387 and remains blocked pending current-main reconciliation, exact-head CI and independent security review. No statement in this inventory treats #390 as accepted.
 
