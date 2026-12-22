@@ -277,6 +277,33 @@ def make_handler(
                     matched = worker
             return matched
 
+        def reject_runner_request(self):
+            # Drain only a small, explicitly framed body before rejecting
+            # unauthenticated POST requests. Never parse or trust its contents.
+            lengths = self.headers.get_all("Content-Length", [])
+            transfer_encoding = self.headers.get("Transfer-Encoding")
+            drained = False
+
+            if len(lengths) == 1 and not transfer_encoding:
+                try:
+                    size = int(lengths[0])
+                    if 0 <= size <= 65536:
+                        previous_timeout = self.connection.gettimeout()
+                        try:
+                            self.connection.settimeout(0.5)
+                            drained = len(self.rfile.read(size)) == size
+                        finally:
+                            self.connection.settimeout(previous_timeout)
+                except (OSError, ValueError):
+                    drained = False
+
+            if not drained:
+                self.close_connection = True
+
+            return self.send_json(
+                401, {"error": "runner credentials required"}
+            )
+
         def job_store(self):
             return getattr(service, "job_store", None)
 
@@ -3392,7 +3419,7 @@ def make_handler(
             if path.startswith("/v1/runner/"):
                 worker = self.runner_identity()
                 if not worker:
-                    return self.send_json(401, {"error": "runner credentials required"})
+                    return self.reject_runner_request()
                 if path == "/v1/runner/preflight":
                     registry = self.runner_registry()
                     if registry is None:
