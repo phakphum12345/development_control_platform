@@ -168,11 +168,16 @@ def validate_capability(capability: Capability) -> None:
         raise ValueError("Capability status is not recognized.")
     if capability.tool_class not in _TOOL_CLASSES:
         raise ValueError("Capability class is not recognized.")
-    if not capability.required_scopes or any(
-        not isinstance(scope, str) or not scope.strip()
-        for scope in capability.required_scopes
+    if (
+        not isinstance(capability.required_scopes, (tuple, list))
+        or not capability.required_scopes
+        or any(
+            not isinstance(scope, str) or not scope.strip()
+            for scope in capability.required_scopes
+        )
+        or len(set(capability.required_scopes)) != len(capability.required_scopes)
     ):
-        raise ValueError("Every capability requires explicit authorization scopes.")
+        raise ValueError("Every capability requires unique explicit authorization scopes.")
     if not _AUDIT_PATTERN.fullmatch(capability.audit_action):
         raise ValueError("Capability requires a namespaced audit action.")
     if not isinstance(capability.evidence, str) or not capability.evidence.strip():
@@ -192,8 +197,18 @@ def validate_capability(capability: Capability) -> None:
         for key, value in schema["properties"].items()
     ):
         raise ValueError("MCP input properties must have named object schemas.")
-    if any(key not in schema["properties"] for key in schema["required"]):
-        raise ValueError("Required MCP inputs must be declared properties.")
+    if (
+        any(not isinstance(key, str) for key in schema["required"])
+        or len(set(schema["required"])) != len(schema["required"])
+        or any(key not in schema["properties"] for key in schema["required"])
+    ):
+        raise ValueError("Required MCP inputs must be unique declared properties.")
+    supported_property_types = {"string", "integer", "number", "boolean", "array", "object"}
+    if any(
+        value.get("type") not in supported_property_types
+        for value in schema["properties"].values()
+    ):
+        raise ValueError("MCP input properties require supported JSON Schema types.")
 
     if capability.tool_class == "read_only":
         if capability.side_effect != "none" or capability.idempotency != "read_only":
@@ -225,19 +240,28 @@ def list_capabilities() -> dict[str, Any]:
     }
 
 
+def _copy_capability(item: Capability) -> Capability:
+    """Return an independent capability object with detached schema data."""
+    return Capability(
+        **{
+            **item.to_dict(),
+            "required_scopes": tuple(item.required_scopes),
+        }
+    )
+
+
 def enabled_capabilities() -> tuple[Capability, ...]:
-    """Return only implemented entries; disabled placeholders are never callable."""
-    return tuple(item for item in _READ_ONLY_CAPABILITIES if item.status == "implemented")
+    """Return detached implemented entries; disabled placeholders are never callable."""
+    return tuple(
+        _copy_capability(item)
+        for item in _READ_ONLY_CAPABILITIES
+        if item.status == "implemented"
+    )
 
 
 def get_capability(name: str) -> Capability | None:
     """Look up one catalog entry without exposing mutable catalog state."""
     for item in _READ_ONLY_CAPABILITIES:
         if item.name == name:
-            return Capability(
-                **{
-                    **item.to_dict(),
-                    "required_scopes": tuple(item.required_scopes),
-                }
-            )
+            return _copy_capability(item)
     return None
