@@ -2,7 +2,7 @@
 
 **Status:** ACTIVE DELIVERY REGISTER  
 **Parent program:** [#230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Baseline for planning:** `main@d3b073cb11d29f917e7912f652ee5684726de9d2`  
+**Baseline for planning:** `main@d46fb8aafcb1a05614646008c811a2b006e8febf`  
 **Rule:** This register tracks work and dependencies; it does not claim that any open PR or planned acceptance is complete.
 
 ## 1. Work package register
@@ -409,7 +409,7 @@ DOCS-01 is a follow-up to the closed WP00-A snapshot, not a reopening of histori
 
 ## 2026-12-22 — Current-main WBS baseline refresh
 
-- Active planning baseline: `main@d3b073cb11d29f917e7912f652ee5684726de9d2` (post-#500 merge).
+- Active planning baseline: `main@d46fb8aafcb1a05614646008c811a2b006e8febf` (post-#500 merge).
 - #537 DOCS-01 is registered as a child of #230. PR #538 records that registration; PR #539 provides the initial exact-main census and automated inventory/index checks. Census classification remains provisional and every document remains CONTENT_REVIEW_REQUIRED until the content/source/evidence audit is completed.
-- PR #538 was synchronized to current main using non-force two-parent commit `4670902ac72f68057d542a0583dd12bddcc3bd75`; exact-head CI is required after this checkpoint.
+- PR #538 was synchronized after PR #501 merged as `d46fb8aafcb1a05614646008c811a2b006e8febf`, using non-force two-parent commit `fe920097092352f4d8d41bb126c8389a6ad75a8c` (prior branch head `c70f8fe73d9d7a0aa0268c3eaed0a78045430043` plus current main); exact-head CI is required after this checkpoint.
 - Issue registration and documentation checks do not close #537, #230 or final integration gate #246, and do not establish implementation or target-host acceptance.
