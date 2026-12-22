@@ -143,3 +143,16 @@ Official references:
 A real-browser test exercises the owner-authenticated browser-facing preview URL, not the RuntimeManager upstream port. The same acceptance flow runs in Chromium (with sandboxing enabled), Firefox and WebKit when those engines are installed. It checks HTML/CSS, browser request/error behavior, screenshot capture, and denial after preview stop. A short-lived HttpOnly/Secure cookie is scoped to the job runtime content path and revoked on stop, logout or expiry. Runtime capability tokens and upstream ports stay server-side.
 
 The Firefox/WebKit checks are limited to this controlled preview fixture and the tested browser-facing session contract. They do not establish full application compatibility across browsers, visual regression, keyboard accessibility, or WCAG/axe conformance. CI installs these browser engines explicitly; DCP Runner jobs do not download browsers automatically.
+
+
+## Current UXQA source baseline — 2026-12-22
+
+Observed source baseline: `main@d3b073cb11d29f917e7912f652ee5684726de9d2` (2026-12-22). See [DCP-UXQA-SUPPORTED-MATRIX.json](DCP-UXQA-SUPPORTED-MATRIX.json) for the source-backed browser/device matrix and its machine-validated schema/tests.
+
+Current source/configuration distinction:
+- Chromium is configured for the static-project smoke, authenticated Preview Proxy and Dashboard shell smoke.
+- Firefox and WebKit are configured for the controlled authenticated Preview Proxy fixture only.
+- WebKit is not native Safari acceptance. No native Safari, physical Android or physical iOS device run was identified in the inspected current workflow.
+- The 360/768/1366 CSS-pixel checks are viewport emulation for the static-project smoke, not physical-device certification.
+- Existing accessibility checks cover selected smoke signals (document title/language, image alt, button/link names and selected keyboard shortcuts). They do not establish axe-core, full keyboard-only journeys, screen-reader or WCAG conformance.
+- CI configuration is recorded as `ci_configured`, never `observed_pass`; exact-SHA run evidence and artifacts are required before a PASS claim.
