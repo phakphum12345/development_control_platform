@@ -22,7 +22,8 @@ from jsonschema import Draft202012Validator
 
 
 def inputs():
-    now = datetime.now(timezone.utc).isoformat()
+    now = "2026-12-20T00:00:00+00:00"
+    retrieved_at = "2026-12-19T00:00:00+00:00"
     contract = valid_contract()
     contract["evidence"][0].update({
         "kind": "external_source",
@@ -46,7 +47,7 @@ def inputs():
             "publication_date": "2026-12-18",
             "source_version": "v1",
             "language": "en",
-            "retrieved_at": now,
+            "retrieved_at": retrieved_at,
             "freshness_checked_at": now,
             "freshness_status": "current",
             "claims": [{
@@ -308,7 +309,7 @@ class ARPSResearchProvenanceTests(unittest.TestCase):
 
     def test_rejects_freshness_check_after_bundle_recording(self):
         contract, proposal, bundle = inputs()
-        bundle["sources"][0]["freshness_checked_at"] = "2026-12-20T00:00:00Z"
+        bundle["sources"][0]["freshness_checked_at"] = "2026-12-21T00:00:00Z"
         with self.assertRaisesRegex(ResearchEvidenceValidationError, "after bundle recording"):
             validate_research_evidence_bundle(bundle, contract, proposal)
 
