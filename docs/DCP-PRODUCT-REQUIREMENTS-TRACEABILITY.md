@@ -170,3 +170,8 @@ This append-only overlay supersedes the earlier “next deliverable is WSP-01A�
 ## 2026-12-19 current-main reconciliation correction
 
 The earlier APPCTRL rows described PR #180/#181 as Draft candidates. GitHub confirms both were merged: #180 on 2026-12-05 (merge `3e4b325e`) and #181 on 2026-12-14 (merge `9f6d062b`). The typed schema and its contract tests are present on main. This corrects the candidate status only; it does not claim registry/API/agent/runtime delivery. See the current-main evidence addendum in `DCP-APPLICATION-CONTROL-CENTER-PLAN.md` and child Issues #483–#487.
+
+
+## 2026-12-22 current-main reconciliation correction
+
+Current main is `d3b073cb11d29f917e7912f652ee5684726de9d2`. The prior APPCTRL trace row's `main@501693d` reference is a historical source anchor, not a claim that the row was re-audited at that SHA. Comparing that source anchor to current main found no changes to `schemas/application-control.schema.json` or `tests/test_application_control_schema.py`; PR #501 adds a closed-record regression test on its own branch. APPCTRL remains PARTIAL: schema/design foundation is present, while tenant-owned registry/API, adoption enforcement, device/agent trust and app operation handlers remain unimplemented or unverified. No runtime or Windows/E2E acceptance is claimed; Issues #484–#487 remain open.
