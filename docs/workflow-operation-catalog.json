@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "observed_source_sha": "f519deb4fe1b80b9a80f540fe7a672520f208963",
+  "operations": [
+    {
+      "operation_id": "project.intelligence.discover",
+      "domain": "project",
+      "status": "disabled",
+      "handler": {
+        "kind": "python_function",
+        "reference": "tools/project_intelligence.py",
+        "handler_symbol": "discover_project"
+      },
+      "runtime_targets": [],
+      "inputs": [
+        {
+          "name": "workspace_root",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "inventory",
+          "type": "object",
+          "required": true
+        }
+      ],
+      "risk_class": "read_only",
+      "owner_scope": "unknown",
+      "authorization": {
+        "actor_required": true,
+        "server_enforced": false,
+        "tenant_owner_required": true,
+        "capability_mapping_status": "unknown",
+        "capability_ids": [],
+        "approval_class": "unknown",
+        "audit_required": true
+      },
+      "side_effects": [
+        "filesystem_read"
+      ],
+      "evidence": {
+        "source_paths": [
+          "tools/project_intelligence.py::discover_project",
+          "tools/dcp_project_intelligence.py"
+        ],
+        "test_paths": [
+          "tests/test_project_intelligence.py"
+        ],
+        "acceptance_issues": [
+          241,
+          496
+        ]
+      },
+      "availability_reason": "Static discovery exists as a library/CLI, but no accepted server-owned tenant-bound workflow handler or immutable source-snapshot binding is present. Keep DISABLED pending #241 and #496."
+    },
+    {
+      "operation_id": "runner.status.read",
+      "domain": "runner",
+      "status": "unknown",
+      "handler": {
+        "kind": "gateway_route",
+        "reference": "/api/runners",
+        "method": "GET",
+        "handler_symbol": "tools/cloud_gateway/server.py::Handler.do_GET"
+      },
+      "runtime_targets": [],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "runners",
+          "type": "array",
+          "required": true
+        }
+      ],
+      "risk_class": "read_only",
+      "owner_scope": "unknown",
+      "authorization": {
+        "actor_required": true,
+        "server_enforced": true,
+        "tenant_owner_required": true,
+        "capability_mapping_status": "partial",
+        "capability_ids": [],
+        "approval_class": "unknown",
+        "audit_required": true
+      },
+      "side_effects": [
+        "database_read"
+      ],
+      "evidence": {
+        "source_paths": [
+          "tools/cloud_gateway/server.py::Handler.do_GET",
+          "tools/cloud_gateway/runner_registry.py"
+        ],
+        "test_paths": [
+          "tests/test_cloud_gateway_runner_registry.py"
+        ],
+        "acceptance_issues": [
+          233,
+          234,
+          251,
+          506
+        ]
+      },
+      "availability_reason": "A read route and registry exist, but tenant/worker owner binding and complete route-level capability acceptance remain open (#233/#234/#414/#506). Unknown is not callable."
+    },
+    {
+      "operation_id": "artifact.content.read",
+      "domain": "artifact",
+      "status": "unknown",
+      "handler": {
+        "kind": "gateway_route",
+        "reference": "/api/artifacts/{artifact_id}/download",
+        "method": "GET",
+        "handler_symbol": "tools/cloud_gateway/server.py::Handler.do_GET"
+      },
+      "runtime_targets": [],
+      "inputs": [
+        {
+          "name": "artifact_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "content",
+          "type": "artifact",
+          "required": true
+        }
+      ],
+      "risk_class": "read_only",
+      "owner_scope": "unknown",
+      "authorization": {
+        "actor_required": true,
+        "server_enforced": true,
+        "tenant_owner_required": true,
+        "capability_mapping_status": "partial",
+        "capability_ids": [],
+        "approval_class": "unknown",
+        "audit_required": true
+      },
+      "side_effects": [
+        "database_read",
+        "filesystem_read"
+      ],
+      "evidence": {
+        "source_paths": [
+          "tools/cloud_gateway/server.py::Handler.do_GET",
+          "tools/cloud_gateway/artifact_store.py"
+        ],
+        "test_paths": [
+          "tests/test_cloud_gateway_artifact_download.py",
+          "tests/test_cloud_gateway_artifacts.py"
+        ],
+        "acceptance_issues": [
+          233,
+          234,
+          235,
+          519
+        ]
+      },
+      "availability_reason": "Artifact and download handlers exist, but artifact-to-job-to-tenant owner proof and full GET/HEAD/Range/download isolation matrix remain open. Unknown is not callable."
+    },
+    {
+      "operation_id": "terminal.job.submit",
+      "domain": "terminal",
+      "status": "disabled",
+      "handler": {
+        "kind": "gateway_route",
+        "reference": "/api/terminal/jobs",
+        "method": "POST",
+        "handler_symbol": "tools/cloud_gateway/server.py::Handler.do_POST"
+      },
+      "runtime_targets": [],
+      "inputs": [
+        {
+          "name": "project_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "workspace_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "template_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "parameters",
+          "type": "object",
+          "required": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "job_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "risk_class": "execution",
+      "owner_scope": "project",
+      "authorization": {
+        "actor_required": true,
+        "server_enforced": true,
+        "tenant_owner_required": true,
+        "capability_mapping_status": "partial",
+        "capability_ids": [],
+        "approval_class": "high_risk",
+        "audit_required": true
+      },
+      "side_effects": [
+        "database_write",
+        "runner_job",
+        "process_execution"
+      ],
+      "evidence": {
+        "source_paths": [
+          "tools/cloud_gateway/server.py::Handler.do_POST",
+          "tools/cloud_gateway/terminal_authorization.py",
+          "tools/cloud_gateway/terminal_catalog.py"
+        ],
+        "test_paths": [
+          "tests/test_cloud_gateway_runner_terminal_grant.py",
+          "tests/test_terminal_grants.py"
+        ],
+        "acceptance_issues": [
+          237,
+          238,
+          239,
+          240
+        ]
+      },
+      "availability_reason": "The typed route exists, but built-in templates remain disabled until OS isolation and target-host acceptance. Catalog visibility is not execution authority."
+    }
+  ]
+}
