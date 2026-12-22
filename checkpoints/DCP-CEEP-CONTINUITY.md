@@ -501,3 +501,13 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - Documentation completeness follow-up: issue #537 DOCS-01 was opened under #230 because the closed #231 WP00-A snapshot is historical and does not establish current documentation freshness. PR #538 registers this follow-up in the WBS; it is not yet merged.
 - Current delivery lanes: (1) docs/CEEP and WBS; (2) UAC/APPCTRL/UXQA documentation and contracts; (3) Research OS client; (4) Worker lifecycle/tenant recovery reconciliation; (5) repository-wide docs freshness and traceability. Parallel work must preserve explicit file ownership and dependency gates.
 - No branch-protection bypass, force-push, production deployment, secret change, database migration, cloud provisioning, Terminal enablement or Runner execution enablement was performed. Skipped Windows runner acceptance remains NOT_TESTED, not PASS.
+
+
+## 2026-12-22 — Post-#500 current-main correction
+
+- **Exact current main:** `d3b073cb11d29f917e7912f652ee5684726de9d2` (PR #500 merged after #439).
+- The prior checkpoint at `c1f7d958c4cc3eecf98979ddd60e335d5ab97585` is historical. PR #527 was advanced to current main with non-force two-parent commit `94ee5af1c9290459763e69753d1d156131f605f9`; its intended change remains this continuity ledger only.
+- PR #501, #538 and #539 were also synchronized to current main with non-force two-parent commits; #539 additionally refreshes its manifest hashes and test contract to the d3b073 baseline. PR #502's UXQA matrix is being re-anchored to d3b073. Exact-head CI after these updates is the only current evidence.
+- PR #530 remains Draft: its disabled server-side Research OS client has exact-head required checks passing, but Research OS API/provider acceptance and live integration remain blocked by the documented #165/#166/#147 gates.
+- PR #374 remains subject to its #327-specific independent security review; PR #390 remains Draft pending #370-specific review; PR #217 remains Draft/HOLD for real PSEC-specific Windows target-host acceptance. Do not convert hosted checks or skipped Windows runner checks into host acceptance.
+- No branch protection bypass, force-push, production mutation, secret change, migration, cloud provisioning, Terminal enablement or Runner execution enablement occurred.
