@@ -33,7 +33,7 @@
 | 16 | Build Center | PARTIAL | Static web, Vite, Next and Angular build paths; Flutter executor and artifact upload | Complete target matrix, reproducibility, signed/provenance-bound outputs and user-facing build profiles |
 | 17 | Automated Testing Studio | PARTIAL | Python tests, CI, Playwright/browser tests, Windows/Linux recovery suites | User-configurable test profiles, complete UI/API/DB/E2E, visual, accessibility and performance evidence |
 | 18 | Preview & Live Development | PARTIAL | Static Runtime Manager and authenticated Preview Proxy | Framework dev servers, SSR/HMR/WebSocket where supported, remote/mobile preview and full imported-app acceptance |
-| 19 | Application Control Center | PLANNED / CONTRACT CANDIDATE | PR #180 plan and PR #181 typed schema are Draft; no runtime handlers, persistence, PC agent or app-control UI | Registry, explicit adoption, agent, typed operations, authorization, reconciliation, audit and Windows acceptance |
+| 19 | Application Control Center | CONTRACT FOUNDATION MERGED / RUNTIME GAP | PR #180 plan and PR #181 typed schema/tests are merged (#180: 2026-12-05; #181: 2026-12-14); schema and contract tests are on main. Current-main source reconciliation in `DCP-APPLICATION-CONTROL-CENTER-PLAN.md` finds no dedicated registry API/store, adoption handler or app operation runtime in the bounded search. | Tenant-owned registry/API, explicit adoption/grants, device/agent trust, typed operation adapters, reconciliation, audit and Windows acceptance remain open (#484–#487). |
 | 20 | Live Development & Application Operations | PARTIAL | Static runtime/process lifecycle for preview sessions | General app/service/worker operations, metrics, crash detection and safe recovery adapters |
 | 21 | Release Center | PARTIAL | Package workflow, artifacts and provenance foundations | Release candidates, approvals, signatures, SBOM, release history and rollback |
 | 22 | Deployment Center | PARTIAL / BLOCKED | GitHub Pages publishes static Dashboard; cloud provider gates/adapters exist | Approved internal/external application deployment, backend deployment, health checks and rollback |
@@ -104,3 +104,13 @@
 | Backup & Recovery Center | Durable Job checkpoints plus PR #187 one-database backup/restore rehearsal utility | PARTIAL / IN PROGRESS | Target-host run, coordinated multi-store recovery point and full restore drill |
 
 These are current execution overlays. They do not retroactively change the baseline audit or imply that the full Workspace, IAM or Backup & Recovery capabilities are accepted.
+
+
+## Current-main status correction — 2026-12-19
+
+The prior capability table above was audited against the older baseline `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`. Current observed `main@f519deb4fe1b80b9a80f540fe7a672520f208963` includes merged PR #180 (plan) and #181 (typed contract/schema/tests). The former Draft wording is superseded: these are merged contract/design foundations, not runtime delivery. The row for Application Control Center is updated to distinguish those merged foundations from still-missing registry/adoption/agent/operation runtime acceptance. The repository-wide module statuses elsewhere in this historical first-pass catalog are not re-certified by this focused correction.
+
+
+## Current-main status correction — 2026-12-22
+
+The current repository baseline is `main@d3b073cb11d29f917e7912f652ee5684726de9d2`. The previous focused APPCTRL correction was observed at `main@f519deb4fe1b80b9a80f540fe7a672520f208963`; a comparison through current main shows no intervening change to `schemas/application-control.schema.json` or `tests/test_application_control_schema.py`. This does not re-certify the entire capability catalog. Application Control remains **CONTRACT FOUNDATION MERGED / RUNTIME GAP**: no new registry/adoption/operation runtime acceptance is established by the intervening Work Playlist, Gateway, ARPS, COMPAT, RCEP, workflow or VRAM changes. Issues #484–#487 remain open.
