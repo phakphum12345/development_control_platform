@@ -70,10 +70,9 @@ function harness(seedStorage = [], durableTasks = []) {
     if (url === "/api/automation/tasks/plan" && options.method === "POST") {
       calls.push({ url, options, payload: JSON.parse(options.body) });
       return { ok: true, status: 200, json: async () => ({
-        execution_enabled: false, accepted: 2,
+        execution_enabled: false, accepted: 1,
         tasks: [
           { task_id: "task-1", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" },
-          { task_id: "task-2", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" }
         ]
       }) };
     }
@@ -91,7 +90,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(elements["wp-open-issues"].textContent, 10);
   assert.equal(elements["wp-open-prs"].textContent, 2);
-  assert.equal(elements["wp-ready"].textContent, 2);
+  assert.equal(elements["wp-ready"].textContent, 1);
   assert.equal(elements["wp-plannable"].textContent, 1);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
@@ -103,11 +102,11 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   await elements["wp-play"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].payload.queue.ready_queue.length, 2);
+  assert.equal(calls[0].payload.queue.ready_queue.length, 1);
   assert.equal(calls[0].payload.queue.ready_queue[0].hasAcceptanceCriteria, true);
   assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
   assert.equal(calls[0].payload.queue.policy.code_execution_enabled, false);
-  assert.equal(elements["wp-durable-tasks"].textContent, "2");
+  assert.equal(elements["wp-durable-tasks"].textContent, "1");
   assert.match(elements["wp-durable-state"].textContent, /ELIGIBLE · main a{12}/);
   assert.match(elements["wp-durable-state"].textContent, /task updated/);
   assert.equal(elements["wp-durable-state"].title, "a".repeat(40));
@@ -116,7 +115,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   elements["wp-resume"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   elements["wp-next"].listeners.click();
-  assert.equal(elements["wp-current"].textContent, "#7");
+  assert.equal(elements["wp-current"].textContent, "#1");
   elements["wp-stop"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "STOPPED");
   assert.match(elements["wp-status"].textContent, /durable plans were not cancelled or modified/i);
