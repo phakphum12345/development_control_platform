@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/arps-research-evidence.schema.json",
+  "title": "DCP ARPS Research Evidence Bundle",
+  "description": "Source provenance attached to task-contract evidence; source content is untrusted data and this record grants no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "task_contract_sha256",
+    "proposal_sha256",
+    "recorded_at",
+    "sources"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "task_contract_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "proposal_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/source"
+      }
+    }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "task_evidence_id",
+        "canonical_uri",
+        "publisher",
+        "authority_class",
+        "title",
+        "language",
+        "retrieved_at",
+        "freshness_checked_at",
+        "freshness_status",
+        "claims",
+        "trust_boundary"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^RE-[A-Z0-9_-]{2,30}$"
+        },
+        "task_evidence_id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+        },
+        "canonical_uri": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "authority_class": {
+          "enum": [
+            "official_primary",
+            "standards_body",
+            "vendor_official",
+            "peer_reviewed",
+            "secondary_reporting",
+            "community_discussion",
+            "repository_source",
+            "local_artifact"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "publication_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "source_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+          "maxLength": 35
+        },
+        "content_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "retrieved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "freshness_checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "freshness_status": {
+          "enum": [
+            "current",
+            "stale",
+            "superseded",
+            "conflicting",
+            "inaccessible",
+            "unknown"
+          ]
+        },
+        "claims": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "claim_id",
+              "claim_text",
+              "relation",
+              "limitations"
+            ],
+            "properties": {
+              "claim_id": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_-]{1,31}$"
+              },
+              "claim_text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "relation": {
+                "enum": [
+                  "supports",
+                  "contradicts",
+                  "context_only",
+                  "uncertain"
+                ]
+              },
+              "limitations": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              }
+            }
+          }
+        },
+        "trust_boundary": {
+          "const": "untrusted_data"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "source_version"
+          ]
+        },
+        {
+          "required": [
+            "content_sha256"
+          ]
+        }
+      ]
+    }
+  }
+}
