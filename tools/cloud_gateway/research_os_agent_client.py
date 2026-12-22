@@ -522,7 +522,8 @@ class ResearchOSAgentClient:
         if (
             not isinstance(response.get("mission_id"), str)
             or not _MISSION_ID.fullmatch(response["mission_id"])
-            or not isinstance(response.get("status"), str)\n            or response.get("status") not in {"accepted", "planned", "queued", "running", "blocked", "failed"}
+            or not isinstance(response.get("status"), str)
+            or response.get("status") not in {"accepted", "planned", "queued", "running", "blocked", "failed"}
             or response.get("policy_version") != payload["expected_policy_version"]
             or response.get("correlation_id") != correlation_id
             or not isinstance(response.get("source"), dict)
