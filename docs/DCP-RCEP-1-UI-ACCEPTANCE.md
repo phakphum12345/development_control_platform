@@ -1,7 +1,7 @@
 # RCEP-1 — Runner Status and Mode Selector
 
 **Status:** IMPLEMENTED — UI-only slice; server authorization and host discovery remain NOT IMPLEMENTED  
-**Baseline:** `main@249560f1b8a63c1c7f50609149898453afe43eb5`  
+**Baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`  
 **Protocol:** DCP Runner Collaboration & Execution Protocol (RCEP)  
 **Operating protocol:** DCP-CEEP v2.0 (active from 2026-12-19); v1.0 is superseded historical guidance
 
@@ -37,3 +37,11 @@ No new Gateway route, Local Auth Proxy route, schema, persistence, Runner Agent 
 - RCEP-2 must implement server-side connect/inspect, project-write and typed-job authorization bound to canonical principal/tenant/worker/project/source SHA and expiry/replay controls.
 - RCEP-3 scoped writes and RCEP-4 backend execution remain blocked until those server-side gates and adversarial tests pass.
 - RCEP-5 requires real supported-host acceptance, including disconnect/revocation/cancellation and cleanup evidence.
+
+## Current-main status payload follow-up (2026-12-19)
+
+PR #510 proposes adding read-only freshness metadata to each Gateway Runner Registry worker row: `status_observed_at`, `connection_age_seconds`, `preflight_evidence_state`, `preflight_age_seconds` and `preflight_max_age_seconds`. Heartbeat liveness and preflight report freshness use separate TTLs (60-second default heartbeat threshold vs 24-hour default preflight threshold).
+
+This UI-only slice still does not render those freshness states yet. Until #507 consumes the fields, the existing UI's `REPORTED` label must not be interpreted as fresh, independently verified installation or authorization. The new `fresh` state only means that an authenticated Runner route stored an agent-reported document within the configured receipt TTL. `stale`, `not_reported` and `unknown` are explicit; malformed/future receipt timestamps fail to UNKNOWN. Authorization remains `NO GRANT`, and the selector remains presentation-only.
+
+The payload does not establish enrollment generation, credential freshness or per-tenant worker ownership. Those gaps remain under #236/#239/#506 and must pass independent security review before actual mode transitions or execution are enabled.

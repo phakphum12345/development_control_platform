@@ -1,5 +1,6 @@
 """Gateway policy, budget, lifecycle, idempotency, and HTTP contract tests."""
 import hashlib,hmac,json,tempfile,threading,time,unittest,uuid
+import socket
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -212,6 +213,65 @@ class RunnerPreflightHTTPTests(unittest.TestCase):
    "missing_required_tools":[],"minimum_agent_prerequisites_met":True,
    "execution_enabled":False,"gateway_contacted":False,
   }
+
+ def _raw_runner_request(self, raw_request):
+  with socket.create_connection(
+   ("127.0.0.1", self.server.server_port), timeout=3
+  ) as client:
+   client.settimeout(3)
+   client.sendall(raw_request)
+   response = bytearray()
+
+   while True:
+    try:
+     chunk = client.recv(4096)
+    except socket.timeout:
+     self.fail("server did not close malformed runner request")
+    if not chunk:
+     break
+    response.extend(chunk)
+
+   return bytes(response)
+
+ def test_unauthenticated_runner_rejects_duplicate_content_length(self):
+  response = self._raw_runner_request(
+   b"POST /v1/runner/preflight HTTP/1.1\r\n"
+   b"Host: localhost\r\n"
+   b"Content-Length: 2\r\n"
+   b"Content-Length: 2\r\n"
+   b"Connection: keep-alive\r\n\r\n{}"
+  )
+  self.assertIn(b" 401 ", response.split(b"\r\n", 1)[0])
+
+ def test_unauthenticated_runner_rejects_transfer_encoding(self):
+  response = self._raw_runner_request(
+   b"POST /v1/runner/preflight HTTP/1.1\r\n"
+   b"Host: localhost\r\n"
+   b"Transfer-Encoding: chunked\r\n"
+   b"Connection: keep-alive\r\n\r\n"
+   b"0\r\n\r\n"
+  )
+  self.assertIn(b" 401 ", response.split(b"\r\n", 1)[0])
+
+ def test_unauthenticated_runner_rejects_oversized_body(self):
+  response = self._raw_runner_request(
+   b"POST /v1/runner/preflight HTTP/1.1\r\n"
+   b"Host: localhost\r\n"
+   b"Content-Length: 65537\r\n"
+   b"Connection: keep-alive\r\n\r\n"
+  )
+  self.assertIn(b" 401 ", response.split(b"\r\n", 1)[0])
+
+ def test_unauthenticated_runner_rejects_incomplete_body(self):
+  response = self._raw_runner_request(
+   b"POST /v1/runner/preflight HTTP/1.1\r\n"
+   b"Host: localhost\r\n"
+   b"Content-Length: 100\r\n"
+   b"Connection: keep-alive\r\n\r\n"
+   b"{}"
+  )
+  self.assertIn(b" 401 ", response.split(b"\r\n", 1)[0])
+
  def test_preflight_requires_runner_credential_and_prior_enrollment(self):
   status,_=self.request("/v1/runner/preflight",{"report":self.report()})
   self.assertEqual(status,401)
@@ -232,6 +292,10 @@ class RunnerPreflightHTTPTests(unittest.TestCase):
   self.assertNotIn("/home/private-user",json.dumps(runner))
   self.assertEqual(runner["state"],"offline")
   self.assertEqual(runner["connection_state"],"disconnected")
+  self.assertEqual(runner["preflight_evidence_state"],"fresh")
+  self.assertGreaterEqual(runner["preflight_age_seconds"],0)
+  self.assertEqual(runner["preflight_max_age_seconds"],86400)
+  self.assertIn("status_observed_at",runner)
   self.assertNotIn("authorization",runner)
  def test_preflight_rejects_execution_enabled_claim(self):
   self.request(
