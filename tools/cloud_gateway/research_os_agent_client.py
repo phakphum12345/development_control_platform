@@ -527,7 +527,9 @@ class ResearchOSAgentClient:
             or response.get("policy_version") != payload["expected_policy_version"]
             or response.get("correlation_id") != correlation_id
             or not isinstance(response.get("source"), dict)
-            or response["source"].get("repository") != payload["source"]["repository"]\n            or response["source"].get("ref") != payload["source"]["ref"]\n            or response["source"].get("source_sha") != payload["source"]["source_sha"]
+            or response["source"].get("repository") != payload["source"]["repository"]
+            or response["source"].get("ref") != payload["source"]["ref"]
+            or response["source"].get("source_sha") != payload["source"]["source_sha"]
         ):
             raise ResearchOSClientError("invalid_mission_acceptance", status_code=502)
         return response
