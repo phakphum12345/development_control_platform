@@ -100,6 +100,29 @@ class CapabilityCatalogTests(unittest.TestCase):
                 )
             )
 
+    def test_malformed_scope_and_property_schema_types_are_rejected(self):
+        capability = get_capability("issue_get")
+        with self.assertRaisesRegex(ValueError, "authorization scopes"):
+            validate_capability(
+                Capability(
+                    **{
+                        **capability.to_dict(),
+                        "required_scopes": "issue:read",
+                    }
+                )
+            )
+
+        capability = get_capability("issue_get")
+        capability.input_schema["properties"]["repo"]["type"] = "callable"
+        with self.assertRaisesRegex(ValueError, "JSON Schema types"):
+            validate_capability(capability)
+
+    def test_duplicate_required_fields_are_rejected(self):
+        capability = get_capability("issue_get")
+        capability.input_schema["required"] = ["owner", "owner"]
+        with self.assertRaisesRegex(ValueError, "unique declared properties"):
+            validate_capability(capability)
+
     def test_read_only_capability_cannot_claim_a_side_effect(self):
         capability = get_capability("issue_get")
         with self.assertRaisesRegex(ValueError, "side effects"):
