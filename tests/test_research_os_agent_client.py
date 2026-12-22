@@ -224,6 +224,39 @@ class ResearchOSAgentClientTests(unittest.TestCase):
         self.assertNotIn("provider", sent)
         self.assertNotIn("model", sent)
 
+    def test_submit_rejects_acceptance_bound_to_another_repository_or_ref(self):
+        for field, mismatch in (("repository", "other/repository"), ("ref", "release")):
+            with self.subTest(field=field):
+                payload = valid_mission_request()
+                response_source = dict(payload["source"])
+                response_source[field] = mismatch
+                self.responses.append(FakeResponse({
+                    "contract_version": "1",
+                    "mission_id": "mission-0123456789",
+                    "status": "accepted",
+                    "source": response_source,
+                    "policy_version": payload["expected_policy_version"],
+                    "accepted_at": "2026-12-20T00:00:00Z",
+                    "correlation_id": "dcp-correlation-2026-0001",
+                    "replayed": False,
+                }, status=202))
+                with self.assertRaises(ResearchOSClientError) as caught:
+                    self.client.submit_analysis(
+                        payload,
+                        idempotency_key="dcp-playlist-task-000000001",
+                        correlation_id="dcp-correlation-2026-0001",
+                    )
+                self.assertEqual(caught.exception.code, "invalid_mission_acceptance")
+
+    def test_list_missions_rejects_non_string_status_before_network(self):
+        for status in ([], {}):
+            with self.subTest(status=status):
+                with self.assertRaises(ResearchOSClientError) as caught:
+                    self.client.list_missions(status=status)
+                self.assertEqual(caught.exception.code, "invalid_mission_status")
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.token_calls, 0)
+
     def test_submit_rejects_forged_authority_fields_before_network(self):
         for field in ("owner_id", "tenant_id", "principal_id", "provider", "model", "scopes", "permissions", "api_key"):
             with self.subTest(field=field):
