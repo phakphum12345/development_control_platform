@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function harness() {
+function harness(seedStorage = []) {
   const ids = [
     "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
     "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
@@ -21,7 +21,7 @@ function harness() {
     getElementById(id) { return elements[id] || null; },
     addEventListener(type, callback) { documentListeners[type] = callback; }
   };
-  const storage = new Map();
+  const storage = new Map(seedStorage);
   const localStorage = {
     getItem(key) { return storage.get(key) ?? null; },
     setItem(key, value) { storage.set(key, value); }
@@ -101,7 +101,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   assert.match(elements["wp-worker-note"].textContent, /durable planning tasks only/i);
 
   await elements["wp-play"].listeners.click();
-  assert.equal(elements["wp-mode"].textContent, "PLAYING");
+  assert.equal(elements["wp-mode"].textContent, "PLANNING");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].payload.queue.ready_queue.length, 2);
   assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
@@ -113,10 +113,31 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   elements["wp-pause"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PAUSED");
   elements["wp-resume"].listeners.click();
-  assert.equal(elements["wp-mode"].textContent, "PLAYING");
+  assert.equal(elements["wp-mode"].textContent, "PLANNING");
   elements["wp-next"].listeners.click();
   assert.equal(elements["wp-current"].textContent, "#7");
   elements["wp-stop"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "STOPPED");
+  assert.match(elements["wp-status"].textContent, /durable plans were not cancelled or modified/i);
+  assert.equal(calls.length, 1, "local Stop must not mutate or cancel durable plans");
   assert.ok(storage.has("dcp.work-playlist.v1"));
+});
+
+
+test("playlist checkpoint restores local pause and selection without dispatching work", async () => {
+  const first = harness();
+  await new Promise((resolve) => setImmediate(resolve));
+  await first.elements["wp-play"].listeners.click();
+  first.elements["wp-pause"].listeners.click();
+  assert.equal(first.elements["wp-mode"].textContent, "PAUSED");
+
+  const restored = harness(first.storage);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(restored.elements["wp-mode"].textContent, "PAUSED");
+  assert.equal(restored.elements["wp-current"].textContent, "#1");
+  assert.equal(restored.calls.length, 0, "page recovery must not enqueue or dispatch work");
+
+  restored.elements["wp-resume"].listeners.click();
+  assert.equal(restored.elements["wp-mode"].textContent, "PLANNING");
+  assert.equal(restored.calls.length, 0, "local Resume must not dispatch or execute work");
 });
