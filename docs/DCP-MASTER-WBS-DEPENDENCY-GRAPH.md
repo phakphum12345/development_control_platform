@@ -396,3 +396,12 @@ These children cover only residual WSP store, Gateway-route, adversarial HTTP an
 - #518–#521 are adversarial tests distinct from route implementation. Do not invent SSE or unavailable cloud routes.
 - #522–#525 cover remaining race cases. Reuse existing #379/#384/#385/#391/#392/#404 evidence; add only missing interleavings.
 - Dependency order remains #233 → #234 → #235, with #236 consuming store/authorization and adversarial contracts. No child depends on its own parent. No production DB migration, live Runner, host mutation, Terminal execution, provider credentials or cloud spend is authorized.
+
+
+## 2026-12-22 — Repository-wide documentation completeness follow-up
+
+| Parent | Child | Atomic scope | Dependencies and exit evidence |
+|---|---|---|---|
+| #230 | #537 DOCS-01 | Complete current-main documentation inventory, freshness classification, index/cross-link validation and source-to-test/workflow/acceptance traceability | Builds on the historical WP00-A #231 snapshot and current-main inventory PRs #500–#502; exact-main recursive tree, every tracked document classified, all relative links resolved, contradictory current-state claims reconciled, critical requirements mapped to exact source/test/workflow/evidence or explicit UNKNOWN/BLOCKED, documentation checks and post-merge SHA recorded. |
+
+DOCS-01 is a follow-up to the closed WP00-A snapshot, not a reopening of historical evidence. It preserves archived audits and dated checkpoints, and does not convert documentation presence or hosted CI into implementation or target-host acceptance. Parent #230 and final integration gate #246 remain open until their complete acceptance criteria are satisfied.
