@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sqlite3
 import stat
 import uuid
@@ -61,6 +62,18 @@ def scoped_idempotency_key(owner: JobOwner, key: str) -> str:
     owner.validate()
     scope = owner.owner_kind + "\\0" + (owner.tenant_id or "")
     return hashlib.sha256((scope + "\\0" + key).encode("utf-8")).hexdigest()
+
+
+def tenant_submission_identity(owner: JobOwner, key: str) -> tuple[str, str]:
+    """Return a tenant-scoped digest and stable JobStore ID for one API key."""
+    owner.validate()
+    if owner.owner_kind != "tenant":
+        raise ValueError("Tenant submission identity requires a tenant job owner")
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{8,200}", key):
+        raise ValueError("Invalid Idempotency-Key")
+    digest = scoped_idempotency_key(owner, key)
+    job_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "urn:dcp:tenant-submission:" + digest))
+    return digest, job_id
 
 
 

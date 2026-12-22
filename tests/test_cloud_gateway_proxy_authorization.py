@@ -222,7 +222,16 @@ class FakeTenantRepositoryGrantStore:
             "repository_id": repository_id,
             "action": values["action"],
             "expires_at": int(time.time()) + 900,
+            "submission_intent_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            "submission_job_id": values["submission_job_id"],
+            "submission_intent_expires_at": int(time.time()) + 1800,
         }
+
+    def reconcile_pending_submission_intents(self, *, now, limit=50):
+        return []
+
+    def mark_submission_intent_reconciled(self, *, intent_id, now):
+        return None
 
     def finish_submission(
         self, *, reservation_id, now, completed, verified_issuer, verified_subject

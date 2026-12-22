@@ -28,6 +28,7 @@ from .github_app_runtime import build_github_app_runtime
 from .public_github import PublicGitHubRepositoryCatalog
 from .recon_api import ReconAPIError, fetch_recon_resource
 from .job_control import JobConflict, JobNotFound, JobOwner, JobStore
+from .job_ownership import tenant_submission_identity
 from .tenant_authorization import (
     TenantAuthorizationContext, TenantAuthorizationDenied, authorize_tenant_action,
 )
@@ -57,7 +58,7 @@ from .terminal_authorization import TerminalAuthorizationError, issue_terminal_g
 from .identity_store import open_identity_database
 from .edge_session_store import EdgeSessionStore
 from .authorization_audit_store import AuthorizationAuditStore
-from .tenant_repository_grants import TenantRepositoryGrantDenied
+from .tenant_repository_grants import TenantRepositoryGrantConflict, TenantRepositoryGrantDenied
 from .tenant_repository_routes import handle_tenant_repository_grant_request
 
 
@@ -3126,6 +3127,22 @@ def make_handler(
                             return self.send_json(404, {"error": "repository revision not found"})
 
                         try:
+                            idempotency_key = self.headers.get("Idempotency-Key", "")
+                            idempotency_digest, stable_job_id = tenant_submission_identity(
+                                tenant_owner, idempotency_key
+                            )
+                            # Reconcile a bounded batch before accepting new
+                            # work. Expiry is fenced in the canonical grant DB
+                            # before the corresponding JobStore row is changed.
+                            recovery_now = int(time.time())
+                            jobs.reconcile_authorization_pending(
+                                grant_store, now=recovery_now, limit=25
+                            )
+                            existing_job = jobs.get_by_idempotency_key_for_owner(
+                                idempotency_key, tenant_owner
+                            )
+                            if existing_job is not None:
+                                stable_job_id = existing_job["id"]
                             reservation = grant_store.reserve_submission(
                                 verified_issuer=identity["issuer"],
                                 verified_subject=identity["subject"],
@@ -3137,11 +3154,21 @@ def make_handler(
                                 platform_repository_verified=True,
                                 now=int(time.time()),
                                 lease_seconds=900,
+                                submission_idempotency_digest=idempotency_digest,
+                                submission_job_id=stable_job_id,
                             )
                         except TenantRepositoryGrantDenied:
                             # The grant store records the durable denial in the
                             # same transaction as its live membership/grant check.
                             return self.send_json(404, {"error": "repository not found"})
+                        except TenantRepositoryGrantConflict:
+                            if not record_job_submission(
+                                "deny", "idempotency.submission_intent_expired", 409
+                            ):
+                                return self.send_json(503, {"error": "authorization audit unavailable"})
+                            return self.send_json(
+                                409, {"error": "submission intent expired or is already fenced"}
+                            )
                         except ValueError as exc:
                             if not record_job_submission("deny", "request.invalid", 400):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
@@ -3150,6 +3177,14 @@ def make_handler(
                             if not record_job_submission("deny", "repository.grant_store_unavailable", 503):
                                 return self.send_json(503, {"error": "authorization audit unavailable"})
                             return self.send_json(503, {"error": "tenant repository authorization unavailable"})
+
+                        if reservation.get("already_accepted") is True:
+                            # An accepted idempotency intent is immutable. Return
+                            # its existing JobStore row without creating a new
+                            # reservation that could renew a grant-revocation fence.
+                            if existing_job is None or existing_job.get("state") == "authorization_pending":
+                                return self.send_json(503, {"error": "accepted submission requires JobStore recovery"})
+                            return self.send_json(200, self.public_job(existing_job))
 
                         def finish_reservation(completed):
                             return grant_store.finish_submission(
@@ -3175,10 +3210,13 @@ def make_handler(
                             "reservation_expires_at": reservation["expires_at"],
                         }
                         try:
+                            submission_detail["submission_intent_id"] = reservation["submission_intent_id"]
+                            submission_detail["submission_intent_expires_at"] = reservation["submission_intent_expires_at"]
                             row, created = jobs.create(
                                 payload,
-                                self.headers.get("Idempotency-Key", ""),
+                                idempotency_key,
                                 owner=tenant_owner,
+                                job_id=reservation["submission_job_id"],
                                 initial_state="authorization_pending",
                                 event_detail=submission_detail,
                             )
@@ -3215,6 +3253,10 @@ def make_handler(
                             # losing reservation must never cancel accepted work.
                             row = jobs.activate_authorized_for_owner(
                                 row["id"], tenant_owner, event_detail=submission_detail
+                            )
+                            grant_store.mark_submission_intent_reconciled(
+                                intent_id=reservation["submission_intent_id"],
+                                now=int(time.time()),
                             )
                         except Exception:
                             # Leave an authorization_pending row non-runnable.

@@ -242,3 +242,8 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.
 
 - [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@9e3c77c`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
+
+
+## Tenant repository submission and recovery
+
+- [WSP-03R2 Durable Tenant Submission Intent and Recovery](WSP-03R2-PENDING-SUBMISSION-RECOVERY.md) — explicit V3 intent/tombstone schema, reservation winner fencing, bounded restart-safe reconciliation and operational acceptance gates; no live migration authorized.
