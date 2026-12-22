@@ -13,7 +13,7 @@
       ".github/ISSUE_TEMPLATE/"
     ],
     "tracked_document_count": 239,
-    "docs_directory_count": 215,
+    "docs_directory_count": 216,
     "inventory_document_count": 238,
     "self_reference_excluded": "docs/DCP-DOCUMENT-INVENTORY-2026-12-22.json",
     "self_reference_reason": "The inventory cannot include its own blob SHA without a recursive self-reference; the manifest itself is counted in tracked_document_count but excluded from documents."
