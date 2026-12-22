@@ -86,3 +86,14 @@ PR #387 is an in-flight implementation, not merged acceptance. Its current candi
 The latest PR branch restores the merged #385 heartbeat-vs-expired-lease test and excludes stale VRAM document snapshots. Exact-head CI is being rerun after those corrections. The P2 review thread remains open until current-head evidence passes.
 
 Bounded, restart-safe expiry/reconciliation for orphan `authorization_pending` rows remains a separate implementation under #370; PR #387 alone does not close it. #234–#236 remain open for the broader route/revocation matrix.
+
+
+## Current-main reconciliation after PR #387 and PRs #417–#418 — 2026-12-22
+
+**Current main:** `ec3280d726aa92adb8456b4155682e42304bbb0c`.
+
+The earlier section describing PR #387 as an in-flight candidate is historical and superseded. PR #387 is MERGED at `2ae03a2652084aed4208bd7af9006db8af460f01`. Its completion-time membership revalidation and deterministic replay/revocation coverage are one bounded slice; the full #234–#236 route and concurrency matrix remains OPEN.
+
+PR #417 is MERGED at `9a5bbdf82deedd0994654d43342302241d4ac52f`. PR #418 is MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c`, adding OIDC session migration backup integrity verification and rollback tests. Neither merge constitutes target-host acceptance for #237/#238 or closes the remaining membership/revocation, lease, artifact and restart/migration races.
+
+PR #390 remains a separate open draft for durable `authorization_pending` expiry and recovery. It is not merged or accepted. Its exact-current-main reconciliation, exact-head required CI and independent security review remain outstanding.
