@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import sqlite3
@@ -175,6 +176,34 @@ def validate_oidc_sessions_schema(db: sqlite3.Connection, *, require_issuer: boo
         raise RuntimeError("oidc_sessions role constraint does not match the supported contract")
 
 
+def _sqlite_dump_digest(db: sqlite3.Connection) -> str:
+    """Hash a stable logical SQLite dump without exposing database contents."""
+    digest = hashlib.sha256()
+    for statement in db.iterdump():
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def _verify_sqlite_backup(source: sqlite3.Connection, backup: sqlite3.Connection) -> None:
+    """Require both SQLite integrity and exact logical snapshot equality."""
+    integrity = backup.execute("PRAGMA integrity_check").fetchall()
+    if integrity != [("ok",)]:
+        raise RuntimeError("OIDC session migration backup failed integrity_check")
+    if _sqlite_dump_digest(source) != _sqlite_dump_digest(backup):
+        raise RuntimeError("OIDC session migration backup does not match source snapshot")
+
+
+def _create_verified_backup(source: sqlite3.Connection, backup_path: Path) -> None:
+    """Create a new private backup and verify it before the migration may commit."""
+    with closing(
+        sqlite3.connect(str(backup_path), timeout=10, isolation_level=None)
+    ) as backup:
+        source.backup(backup)
+        backup.commit()
+        _verify_sqlite_backup(source, backup)
+
+
 def migrate_oidc_session_database(database: str) -> bool:
     """Add nullable issuer column only to the exact supported legacy schema."""
     if not isinstance(database, str) or not database or database == ":memory:":
@@ -213,10 +242,8 @@ def migrate_oidc_session_database(database: str) -> bool:
             backup_created = True
             os.close(backup_fd)
 
-            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
-                sqlite3.connect(str(backup_path), timeout=10)
-            ) as backup:
-                source.backup(backup)
+            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source:
+                _create_verified_backup(source, backup_path)
             backup_complete = True
 
             db.execute("ALTER TABLE oidc_sessions ADD COLUMN issuer TEXT")
@@ -270,10 +297,8 @@ def migrate_oidc_session_audience_database(database: str) -> bool:
             backup_fd = os.open(str(backup_path), flags, 0o600)
             backup_created = True
             os.close(backup_fd)
-            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
-                sqlite3.connect(str(backup_path), timeout=10)
-            ) as backup:
-                source.backup(backup)
+            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source:
+                _create_verified_backup(source, backup_path)
             backup_complete = True
             db.execute("ALTER TABLE oidc_sessions ADD COLUMN audience TEXT")
             validate_oidc_sessions_schema(db, require_issuer=True, require_audience=True)
@@ -319,10 +344,8 @@ def migrate_oidc_session_identity_database(database: str) -> bool:
             fd = os.open(str(backup_path), flags, 0o600)
             backup_created = True
             os.close(fd)
-            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source, closing(
-                sqlite3.connect(str(backup_path), timeout=10)
-            ) as backup:
-                source.backup(backup)
+            with closing(sqlite3.connect(database, timeout=10, isolation_level=None)) as source:
+                _create_verified_backup(source, backup_path)
             backup_complete = True
             db.execute("ALTER TABLE oidc_sessions ADD COLUMN principal_id TEXT")
             db.execute("ALTER TABLE oidc_sessions ADD COLUMN tenant_id TEXT")
