@@ -109,3 +109,8 @@ These are current execution overlays. They do not retroactively change the basel
 ## Current-main status correction — 2026-12-19
 
 The prior capability table above was audited against the older baseline `main@911ce6147e7c08a6e782bbb85ee8a90e91a99051`. Current observed `main@f519deb4fe1b80b9a80f540fe7a672520f208963` includes merged PR #180 (plan) and #181 (typed contract/schema/tests). The former Draft wording is superseded: these are merged contract/design foundations, not runtime delivery. The row for Application Control Center is updated to distinguish those merged foundations from still-missing registry/adoption/agent/operation runtime acceptance. The repository-wide module statuses elsewhere in this historical first-pass catalog are not re-certified by this focused correction.
+
+
+## Current-main status correction — 2026-12-22
+
+The current repository baseline is `main@d3b073cb11d29f917e7912f652ee5684726de9d2`. The previous focused APPCTRL correction was observed at `main@f519deb4fe1b80b9a80f540fe7a672520f208963`; a comparison through current main shows no intervening change to `schemas/application-control.schema.json` or `tests/test_application_control_schema.py`. This does not re-certify the entire capability catalog. Application Control remains **CONTRACT FOUNDATION MERGED / RUNTIME GAP**: no new registry/adoption/operation runtime acceptance is established by the intervening Work Playlist, Gateway, ARPS, COMPAT, RCEP, workflow or VRAM changes. Issues #484–#487 remain open.
