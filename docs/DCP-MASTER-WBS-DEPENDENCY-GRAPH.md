@@ -2,7 +2,7 @@
 
 **Status:** ACTIVE DELIVERY REGISTER  
 **Parent program:** [#230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Baseline for planning:** `main@d46fb8aafcb1a05614646008c811a2b006e8febf`  
+**Baseline for planning:** `main@75b6a8b1d90251c2969e3899a78396e8673fae73`  
 **Rule:** This register tracks work and dependencies; it does not claim that any open PR or planned acceptance is complete.
 
 ## 1. Work package register
@@ -409,7 +409,14 @@ DOCS-01 is a follow-up to the closed WP00-A snapshot, not a reopening of histori
 
 ## 2026-12-22 — Current-main WBS baseline refresh
 
-- Active planning baseline: `main@d46fb8aafcb1a05614646008c811a2b006e8febf` (post-#500 merge).
+- Active planning baseline: `main@75b6a8b1d90251c2969e3899a78396e8673fae73` (post-#500 merge).
 - #537 DOCS-01 is registered as a child of #230. PR #538 records that registration; PR #539 provides the initial exact-main census and automated inventory/index checks. Census classification remains provisional and every document remains CONTENT_REVIEW_REQUIRED until the content/source/evidence audit is completed.
 - PR #538 was synchronized after PR #501 merged as `d46fb8aafcb1a05614646008c811a2b006e8febf`, using non-force two-parent commit `fe920097092352f4d8d41bb126c8389a6ad75a8c` (prior branch head `c70f8fe73d9d7a0aa0268c3eaed0a78045430043` plus current main); exact-head CI is required after this checkpoint.
 - Issue registration and documentation checks do not close #537, #230 or final integration gate #246, and do not establish implementation or target-host acceptance.
+
+
+## 2026-12-22 — UXQA matrix merge baseline refresh
+
+- PR #502 merged as `75b6a8b1d90251c2969e3899a78396e8673fae73` after all seven required checks and both additional repository/automation checks passed; its UXQA matrix and schema are now on main.
+- The active DOCS-01 planning baseline is refreshed to `main@75b6a8b1d90251c2969e3899a78396e8673fae73`. This WBS entry remains registration only; #537 content review, classification and source-to-evidence acceptance are still open.
+- PR #538 branch is synchronized from prior head `b878083fa0ec8628a8364c3db375ef0a00d6a699` to the new main using a non-force two-parent commit; exact-head CI is required.
