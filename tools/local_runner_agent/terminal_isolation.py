@@ -142,16 +142,11 @@ def assess_isolation_backend(
 
 
 def require_verified_isolation(assessment: IsolationAssessment) -> None:
-    """Reject execution unless a future trusted verifier returns VERIFIED."""
+    """Block execution until trusted host-level verification is implemented."""
     if not isinstance(assessment, IsolationAssessment):
         raise TypeError("isolation assessment must be an IsolationAssessment")
-    if (
-        assessment.state != "VERIFIED"
-        or not assessment.available
-        or not assessment.network_isolated
-        or not assessment.filesystem_isolated
-        or not assessment.process_tree_contained
-    ):
-        raise RuntimeError(
-            "Terminal execution is blocked: verified OS isolation is unavailable"
-        )
+
+    raise RuntimeError(
+        "Terminal execution is blocked: trusted host-level isolation verification "
+        "is not implemented"
+    )

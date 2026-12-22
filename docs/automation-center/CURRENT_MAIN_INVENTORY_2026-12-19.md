@@ -1,10 +1,10 @@
 # UAC-00 — Current-Main Source and Reuse Inventory
 
-**Baseline:** `main@501693dbea995ef22628609585f291cd656a2d79`  
-**Snapshot date:** 2026-12-19  
+**Baseline:** `main@ec3280d726aa92adb8456b4155682e42304bbb0c`  
+**Snapshot date:** 2026-12-22  
 **Parent:** [Issue #315](https://github.com/phakphum12345/development_control_platform/issues/315)  
 **Program:** [Issue #230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Status:** Source-path inventory verified against `main@501693dbea995ef22628609585f291cd656a2d79`; runtime acceptance and complete route-by-route proof remain open.
+**Status:** Source-path inventory verified against `main@ec3280d726aa92adb8456b4155682e42304bbb0c`; runtime acceptance and complete route-by-route proof remain open.
 
 ## 1. Evidence boundary
 
@@ -16,7 +16,7 @@ The baseline tree was fetched recursively from GitHub with `truncated=false`. Th
 
 | Concern | Current-main source | Reuse decision and limit |
 |---|---|---|
-| HTTP control plane and route composition | `tools/cloud_gateway/server.py` (blob `5b11b825f7ec39bad539bc1ddf057d56d9a2e73a`) | Extend existing Gateway dispatch and verified identity boundary. Do not add a second public API server or trust browser-supplied tenant/role fields. |
+| HTTP control plane and route composition | `tools/cloud_gateway/server.py` (blob `49785e3aac8379fda9b940d6049669eece1a61e0`) | Extend existing Gateway dispatch and verified identity boundary. Do not add a second public API server or trust browser-supplied tenant/role fields. |
 | Canonical identity database access | `tools/cloud_gateway/identity_store.py` (blob `9feaa526b0a379bca2879949986a1957d207030f`), plus identity migrations/session modules | Reuse the existing identity store and session model. Keep migrations explicit and fail closed when schema validation fails; do not create a second user or tenant database. |
 | Tenant repository grants | `tools/cloud_gateway/tenant_repository_grants.py` (blob `898b61a007ca5143cf53adc48867807db09fa302`) and Gateway grant routes | Reuse the canonical tenant + immutable repository + action grant and submission reservation. Platform GitHub App installation access is not tenant authorization. PR #387 (merged at `2ae03a2652084aed4208bd7af9006db8af460f01`) adds completion-time revalidation of verified issuer/subject against active tenant membership under the grant-store transaction, with deterministic replay/revocation coverage. Its merge does not close the broader #234–#236 route and concurrency acceptance matrix; see the separate pending-intent expiry/recovery follow-up PR #390. |
 | Authorization audit | `tools/cloud_gateway/authorization_audit_store.py` (blob `4efd8d07f473b609aadd05145896d459992428aa`) | Reuse the durable tenant-scoped, hash-chained audit store. Do not introduce a separate plugin or Automation Center audit log. Protected mutations must fail closed on audit failure. |
@@ -82,11 +82,11 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 - [ ] Independent source/security review.
 - [ ] Exact-head CI and post-merge verification.
 
-**Result: IN_PROGRESS.** This is a refreshed source inventory at `main@501693dbea995ef22628609585f291cd656a2d79`, not UAC-00 acceptance or permission to begin blocked runtime work.
+**Result: IN_PROGRESS.** This is a refreshed source inventory at `main@ec3280d726aa92adb8456b4155682e42304bbb0c`, not UAC-00 acceptance or permission to begin blocked runtime work.
 
-## 7. Exact-main merge reconciliation — 2026-12-19
+## 7. Exact-main merge reconciliation — 2026-12-22
 
-**Authoritative baseline:** `main@501693dbea995ef22628609585f291cd656a2d79` (the merge commit for PR #415 and current main at this inventory refresh). The recursive main tree was fetched with `truncated=false`; each source blob in Section 2 was re-read from this exact `main` ref.
+**Authoritative baseline:** `main@ec3280d726aa92adb8456b4155682e42304bbb0c` (the merge commit for PR #415 and current main at this inventory refresh). The recursive main tree was fetched with `truncated=false`; each source blob in Section 2 was re-read from this exact `main` ref.
 
 ### Merged evidence included in this baseline
 
@@ -95,9 +95,9 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 | #383 | MERGED at `2e2cf0b1356a0c528c4da400d4a89ebbbdc94430` | WP00-A route/method matrix and test-function crosswalk documentation. It is a documentation crosswalk, not implementation or blanket route acceptance. Its own post-merge push workflows completed 4/4 SUCCESS. |
 | #387 | MERGED at `2ae03a2652084aed4208bd7af9006db8af460f01` | Completion-time verified membership revalidation and deterministic submission/replay race tests. Its post-merge push workflows completed 4/4 SUCCESS. Broader route/revocation matrix remains open. |
 | #388 | MERGED at `0586f0c991e447d76c6e84ba7a459067cdeee81e` | Initial UAC source/reuse inventory; this document refreshes its stale source baseline. Its post-merge push workflows completed 4/4 SUCCESS. |
-| #415 | MERGED at `501693dbea995ef22628609585f291cd656a2d79` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
+| #415 | MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
 
-PR #390 is a distinct open draft for durable `authorization_pending` expiry/reconciliation. It is not the merged PR #387 and remains blocked pending its exact-current-head reconciliation and independent security review. No statement in this inventory treats #390 as accepted.
+PR #390 remains a distinct open draft for durable `authorization_pending` expiry/reconciliation. It is not the merged PR #387 and remains blocked pending current-main reconciliation, exact-head CI and independent security review. No statement in this inventory treats #390 as accepted.
 
 ### Current route and platform acceptance boundaries
 

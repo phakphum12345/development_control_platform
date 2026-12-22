@@ -1,6 +1,8 @@
 # DCP Documentation Index
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
+- [Declarative Workflow Graph Contract](workflow-graph-contract.md) — bounded DAG schema, pure validator, typed artifact edges and authorization/execution boundaries.
+- [Workflow Operation Catalog Contract](workflow-operation-catalog-contract.md) — server-owned typed operation metadata, capability/owner/risk gates and disabled/unknown enforcement; no execution authority.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
 - [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
@@ -136,6 +138,7 @@
 
 ## AI-assisted engineering and adaptive problem solving
 - [DCP ARPS-0 Source Mapping](DCP-ARPS-0-SOURCE-MAPPING.md) — source/test audit of existing project discovery, deterministic planning, job retries, checkpoints and the remaining adaptive-reasoning gaps.
+- [ARPS-5 Research Provenance and Independent Criticism](DCP-ARPS-5-RESEARCH-PROVENANCE.md) — source evidence bindings, freshness/conflict states, critic identity and preserved dissent; no approval or execution authority.
 - [DCP Adaptive Reasoning & Problem-Solving System (ARPS)](DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md) — goal-preserving multi-path strategy selection, bounded experiments, anti-loop recovery and approval boundaries; design requirements, not implementation proof.
 
 ## Runner collaboration and execution control
@@ -239,4 +242,4 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
 - [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.
 
-- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — exact baseline `main@501693d`, refreshed canonical source blobs, merged PR evidence, test anchors and unaccepted runtime capabilities.
+- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@ec3280d`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
