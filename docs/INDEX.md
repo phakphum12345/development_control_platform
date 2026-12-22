@@ -242,7 +242,7 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
 - [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.
 
-- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@9e3c77c`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
+- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@c1f7d958c4cc3eecf98979ddd60e335d5ab97585`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
 
 
 - [UXQA Browser and Device Evidence Matrix](DCP-UXQA-SUPPORTED-MATRIX.json) — machine-readable current-main browser engine, viewport, platform, journey and accessibility evidence boundaries; configured is not PASS.
