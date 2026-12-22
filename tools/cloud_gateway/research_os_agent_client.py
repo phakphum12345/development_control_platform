@@ -522,11 +522,11 @@ class ResearchOSAgentClient:
         if (
             not isinstance(response.get("mission_id"), str)
             or not _MISSION_ID.fullmatch(response["mission_id"])
-            or response.get("status") not in {"accepted", "planned", "queued", "running", "blocked", "failed"}
+            or not isinstance(response.get("status"), str)\n            or response.get("status") not in {"accepted", "planned", "queued", "running", "blocked", "failed"}
             or response.get("policy_version") != payload["expected_policy_version"]
             or response.get("correlation_id") != correlation_id
             or not isinstance(response.get("source"), dict)
-            or response["source"].get("source_sha") != payload["source"]["source_sha"]
+            or response["source"].get("repository") != payload["source"]["repository"]\n            or response["source"].get("ref") != payload["source"]["ref"]\n            or response["source"].get("source_sha") != payload["source"]["source_sha"]
         ):
             raise ResearchOSClientError("invalid_mission_acceptance", status_code=502)
         return response
@@ -538,7 +538,7 @@ class ResearchOSAgentClient:
             raise ResearchOSClientError("invalid_mission_limit", status_code=400)
         params: dict[str, str] = {"limit": str(limit)}
         if status is not None:
-            if status not in _ALLOWED_MISSION_STATES:
+            if not isinstance(status, str) or status not in _ALLOWED_MISSION_STATES:
                 raise ResearchOSClientError("invalid_mission_status", status_code=400)
             params["status"] = status
         if cursor is not None:
@@ -563,7 +563,7 @@ class ResearchOSAgentClient:
             "GET", "/service/v1/analysis/missions/" + quote(mission_id, safe="")
         )
         self._require_contract(value)
-        if value.get("mission_id") != mission_id or value.get("status") not in _ALLOWED_MISSION_STATES:
+        if value.get("mission_id") != mission_id or not isinstance(value.get("status"), str) or value.get("status") not in _ALLOWED_MISSION_STATES:
             raise ResearchOSClientError("invalid_mission_response", status_code=502)
         return value
 
