@@ -488,3 +488,16 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - PR #528 merged after 10 successful exact-head checks; Windows runner acceptance was SKIPPED. The Codex advisory review could not complete because the review usage limit was reached; it did not produce code findings. No required approval was imposed by the effective ruleset at the time checked, and no unresolved inline review threads were present.
 - PR #528 is a bounded Work Playlist #288 UI clarity/reload-recovery slice only. Issue #288 remains OPEN; server-side lifecycle, retry/quarantine, adversarial E2E and remaining acceptance evidence are still required.
 - This correction supersedes the earlier statement that PR #526 was merely pending merge. It does not convert any skipped host-acceptance check into PASS.
+
+
+## 2026-12-22 — Current-main and parallel delivery reconciliation
+
+- **Exact main baseline:** `c1f7d958c4cc3eecf98979ddd60e335d5ab97585`.
+- PR #439 merged as `c1f7d958c4cc3eecf98979ddd60e335d5ab97585`; it registers atomic WBS children and corrects dependency relationships. Its merge changed the WBS dependency graph only.
+- PRs #527, #500, #501 and #502 were reconciled onto this exact main with non-force two-parent commits. Their exact-head required CI is running; prior-head checks are historical and do not count. PR #500 and #502 both touch `docs/INDEX.md`; their branch copies were reconciled so #500 links only to files it supplies and #502 includes both UAC and UXQA references.
+- PR #527 was audited for scope drift: its old branch diff would have removed current-main ARPS/Workflow Operation Catalog files and reverted Work Playlist changes. Those unrelated paths were restored from exact current main. Its remaining intended change is this append-only continuity checkpoint; no implementation deletion is proposed.
+- PR #530 was synchronized with current main, including the latest WBS and artifact regression test. The two remaining outdated review findings for mission-status type validation and complete repository/ref/source binding were verified against current source and resolved. Fresh exact-head CI is running; prior-head failures remain historical until the new run completes.
+- PRs #374 and #390 are not blindly synchronized: both have material overlapping changes with current-main authorization, server and test files. They require path-by-path three-way reconciliation, preserving worker lifecycle implementation and current Gateway security changes.
+- Documentation completeness follow-up: issue #537 DOCS-01 was opened under #230 because the closed #231 WP00-A snapshot is historical and does not establish current documentation freshness. PR #538 registers this follow-up in the WBS; it is not yet merged.
+- Current delivery lanes: (1) docs/CEEP and WBS; (2) UAC/APPCTRL/UXQA documentation and contracts; (3) Research OS client; (4) Worker lifecycle/tenant recovery reconciliation; (5) repository-wide docs freshness and traceability. Parallel work must preserve explicit file ownership and dependency gates.
+- No branch-protection bypass, force-push, production deployment, secret change, database migration, cloud provisioning, Terminal enablement or Runner execution enablement was performed. Skipped Windows runner acceptance remains NOT_TESTED, not PASS.
