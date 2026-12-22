@@ -466,3 +466,48 @@ The PR register and per-PR exact head/base/check/review/thread details are in DC
 - PR #395 was synchronized with the new main by a non-force-forward merge commit `0dcb4f0f29da5070fc9efd36ae09b3a06803c99b` (parents: prior PR head `bbe2e1433e94810e5df51b289c8fae4d9985096e` and merged main `4f140c681c18c99710e45a93b53363d0941a8582`). Exact-head CI must be re-established after this sync before merge.
 - PR #396 WSP-05 first CI run identified a fixture defect: unsupported action `project.write` and missing `threading` import. Corrected on the same branch in `e7d109d591a5c844935412ddc95d35b1bf283d99`; five exact-head workflows are running. The test remains one SQLite revocation serialization slice; broader race coverage remains open.
 - Current operating rule: no merge based on historical CI. Use exact current PR head, all required contexts, resolved review threads and dependency gates. Continue independent lanes during CI waits.
+
+
+## 2026-12-20 — DCP-CEEP v2.0 current-main reconciliation
+
+- **Exact repository baseline:** `main@f519deb4fe1b80b9a80f540fe7a672520f208963` (verified from `refs/heads/main`).
+- **Active protocol:** DCP-CEEP v2.0, adopted 2026-12-19. The 2026-11-14 header and earlier v1.0 entries remain historical; they must not be read as the current operating protocol.
+- **Current live inventory snapshot:** GitHub search returned 20 open PRs and a first page of 100 open Issues (the issue search is capped at 100 in this query; this is not the total open-Issue count).
+- **PR ancestry finding:** PR #526 is based on the current main SHA above. Multiple other open PRs in the observed set are based on older main snapshots (including base SHA `501693dbea995ef22628609585f291cd656a2d79`); they require diff/dependency reconciliation and fresh exact-head CI after synchronization. Older branches are not merge-ready merely because their previous checks were green.
+- **Work Playlist:** Issue #288 remains OPEN. Current-main `docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md` describes the merged #283 → #286 → #287 planning-only stack and records the remaining #288 acceptance boundary. Play remains planning-only; no worker execution, repository writes, Runner/Terminal authority, deployment or autonomous merge is enabled by this flow.
+- **Workflow catalog:** PR #526 implements the FLOW-02 server-owned operation catalog on current main; all candidate operations remain DISABLED/UNKNOWN. Its checks are green on the observed head, while the Windows self-hosted acceptance matrix is SKIPPED (not PASS). Review/merge gates must be reconciled against the active repository rules and exact current head before merge.
+- **Next actions:** (1) reconcile each open PR against current main and dependency order; (2) resolve review findings and rerun exact-head checks after any branch update; (3) advance independent ready implementation/security/documentation lanes without waiting idly; (4) keep target-host, production, secrets, Terminal and cloud boundaries unchanged; (5) append a new exact-SHA checkpoint after subsequent merges.
+- This is an append-only evidence checkpoint. No main branch, production service, secret, host, database or cloud resource was modified by this checkpoint.
+
+
+## 2026-12-20 — Post-merge continuity correction
+
+- The prior 2026-12-20 inventory snapshot above is historical, not the current baseline: PR #526 merged as `12cc9c884ff4ce1e470be5a37efda8289e74e9ad`, then PR #528 merged as `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- Current `main` at this checkpoint: `79c5d48a44de61c66ba0ce1d5f616e7a610bf006`.
+- PR #526 post-merge checks: 8 successful checks; Windows runner acceptance was SKIPPED, not target-host acceptance.
+- PR #528 merged after 10 successful exact-head checks; Windows runner acceptance was SKIPPED. The Codex advisory review could not complete because the review usage limit was reached; it did not produce code findings. No required approval was imposed by the effective ruleset at the time checked, and no unresolved inline review threads were present.
+- PR #528 is a bounded Work Playlist #288 UI clarity/reload-recovery slice only. Issue #288 remains OPEN; server-side lifecycle, retry/quarantine, adversarial E2E and remaining acceptance evidence are still required.
+- This correction supersedes the earlier statement that PR #526 was merely pending merge. It does not convert any skipped host-acceptance check into PASS.
+
+
+## 2026-12-22 — Current-main and parallel delivery reconciliation
+
+- **Exact main baseline:** `c1f7d958c4cc3eecf98979ddd60e335d5ab97585`.
+- PR #439 merged as `c1f7d958c4cc3eecf98979ddd60e335d5ab97585`; it registers atomic WBS children and corrects dependency relationships. Its merge changed the WBS dependency graph only.
+- PRs #527, #500, #501 and #502 were reconciled onto this exact main with non-force two-parent commits. Their exact-head required CI is running; prior-head checks are historical and do not count. PR #500 and #502 both touch `docs/INDEX.md`; their branch copies were reconciled so #500 links only to files it supplies and #502 includes both UAC and UXQA references.
+- PR #527 was audited for scope drift: its old branch diff would have removed current-main ARPS/Workflow Operation Catalog files and reverted Work Playlist changes. Those unrelated paths were restored from exact current main. Its remaining intended change is this append-only continuity checkpoint; no implementation deletion is proposed.
+- PR #530 was synchronized with current main, including the latest WBS and artifact regression test. The two remaining outdated review findings for mission-status type validation and complete repository/ref/source binding were verified against current source and resolved. Fresh exact-head CI is running; prior-head failures remain historical until the new run completes.
+- PRs #374 and #390 are not blindly synchronized: both have material overlapping changes with current-main authorization, server and test files. They require path-by-path three-way reconciliation, preserving worker lifecycle implementation and current Gateway security changes.
+- Documentation completeness follow-up: issue #537 DOCS-01 was opened under #230 because the closed #231 WP00-A snapshot is historical and does not establish current documentation freshness. PR #538 registers this follow-up in the WBS; it is not yet merged.
+- Current delivery lanes: (1) docs/CEEP and WBS; (2) UAC/APPCTRL/UXQA documentation and contracts; (3) Research OS client; (4) Worker lifecycle/tenant recovery reconciliation; (5) repository-wide docs freshness and traceability. Parallel work must preserve explicit file ownership and dependency gates.
+- No branch-protection bypass, force-push, production deployment, secret change, database migration, cloud provisioning, Terminal enablement or Runner execution enablement was performed. Skipped Windows runner acceptance remains NOT_TESTED, not PASS.
+
+
+## 2026-12-22 — Post-#500 current-main correction
+
+- **Exact current main:** `d3b073cb11d29f917e7912f652ee5684726de9d2` (PR #500 merged after #439).
+- The prior checkpoint at `c1f7d958c4cc3eecf98979ddd60e335d5ab97585` is historical. PR #527 was advanced to current main with non-force two-parent commit `94ee5af1c9290459763e69753d1d156131f605f9`; its intended change remains this continuity ledger only.
+- PR #501, #538 and #539 were also synchronized to current main with non-force two-parent commits; #539 additionally refreshes its manifest hashes and test contract to the d3b073 baseline. PR #502's UXQA matrix is being re-anchored to d3b073. Exact-head CI after these updates is the only current evidence.
+- PR #530 remains Draft: its disabled server-side Research OS client has exact-head required checks passing, but Research OS API/provider acceptance and live integration remain blocked by the documented #165/#166/#147 gates.
+- PR #374 remains subject to its #327-specific independent security review; PR #390 remains Draft pending #370-specific review; PR #217 remains Draft/HOLD for real PSEC-specific Windows target-host acceptance. Do not convert hosted checks or skipped Windows runner checks into host acceptance.
+- No branch protection bypass, force-push, production mutation, secret change, migration, cloud provisioning, Terminal enablement or Runner execution enablement occurred.
