@@ -248,7 +248,7 @@
     $("wp-current").textContent = state.selected ? "#" + state.selected : "None";
     $("wp-refreshed").textContent = state.refreshedAt ? new Date(state.refreshedAt).toLocaleString() : "Not refreshed";
     $("wp-play").disabled = refreshing || !summary || !summary.ready;
-    $("wp-pause").disabled = state.mode !== "PLAYING";
+    $("wp-pause").disabled = state.mode !== "PLANNING";
     $("wp-resume").disabled = state.mode !== "PAUSED";
     $("wp-stop").disabled = state.mode === "STOPPED";
     $("wp-next").disabled = refreshing || !summary || !(summary.ready + summary.plannable);
@@ -416,7 +416,7 @@
       if (data.execution_enabled !== false || !Array.isArray(data.tasks)) {
         throw new Error("Dashboard did not confirm planning-only mode");
       }
-      state.mode = "PLAYING";
+      state.mode = "PLANNING";
       if (!state.selected || !state.readyOrder.includes(state.selected)) {
         state.cursor = state.readyOrder.indexOf(readyRows[0].number);
         state.selected = readyRows[0].number;
@@ -428,7 +428,7 @@
         $("wp-durable-state").textContent = durableStatus(data.tasks);
         $("wp-durable-state").title = [...new Set(data.tasks.map((task) => task.source_sha).filter(Boolean))].join("\n");
       }
-      setMessage("Persisted " + data.accepted + " durable planning task(s). This does not execute code or modify the repository.", "ready");
+      setMessage("Persisted " + data.accepted + " durable planning task(s). Playlist is PLANNING only; no worker was started and no code was executed.", "ready");
     } catch (error) {
       setMessage("Durable planning was not started: " + error.message, "error");
     } finally {
@@ -436,18 +436,18 @@
     }
   }
   function pause() {
-    if (state.mode !== "PLAYING") return;
+    if (state.mode !== "PLANNING") return;
     state.mode = "PAUSED"; persist(); render();
-    setMessage("Planner paused. No repository work was running.", "ready");
+    setMessage("Local playlist paused. Existing durable plans remain unchanged; no worker is connected.", "ready");
   }
   function resume() {
     if (state.mode !== "PAUSED") return;
-    state.mode = "PLAYING"; persist(); render();
-    setMessage("Planner resumed from its saved selection. No worker is connected.", "ready");
+    state.mode = "PLANNING"; persist(); render();
+    setMessage("Local playlist resumed from its saved selection. This does not dispatch or execute work.", "ready");
   }
   function stop() {
     state.mode = "STOPPED"; state.selected = null; state.cursor = -1;
-    persist(); render(); setMessage("Planner stopped. Saved review marks were retained.", "ready");
+    persist(); render(); setMessage("Local playlist selection stopped. Existing durable plans were not cancelled or modified; saved review marks were retained.", "ready");
   }
   function init() {
     $("wp-refresh").addEventListener("click", refresh);
