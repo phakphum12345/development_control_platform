@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tools.cloud_gateway.oidc_session_store import OIDCSessionError, OIDCSessionStore
 from tools.cloud_gateway.oidc_session_migrations import (
+    _verify_sqlite_backup,
     migrate_oidc_session_database, migrate_oidc_session_audience_database,
     migrate_oidc_session_identity_database,
 )
@@ -169,15 +170,32 @@ class OIDCSessionStoreTests(unittest.TestCase):
         self.assertTrue(migrate_oidc_session_database(database))
         self.assertTrue(migrate_oidc_session_audience_database(database))
         self.assertTrue(migrate_oidc_session_identity_database(database))
-        self.assertTrue(Path(database + ".pre-issuer.bak").is_file())
-        audience_backup = sqlite3.connect(database + ".pre-audience.bak")
-        try:
-            self.assertEqual(audience_backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
-            audience_backup_columns = {row[1] for row in audience_backup.execute("PRAGMA table_info(oidc_sessions)")}
-            self.assertIn("issuer", audience_backup_columns)
-            self.assertNotIn("audience", audience_backup_columns)
-        finally:
-            audience_backup.close()
+        expected_backup_columns = {
+            ".pre-issuer.bak": set(),
+            ".pre-audience.bak": {"issuer"},
+            ".pre-canonical-identity.bak": {"issuer", "audience"},
+        }
+        for suffix, expected_columns in expected_backup_columns.items():
+            backup_path = database + suffix
+            self.assertTrue(Path(backup_path).is_file())
+            backup = sqlite3.connect(backup_path)
+            try:
+                self.assertEqual(
+                    backup.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+                )
+                backup_columns = {
+                    row[1] for row in backup.execute("PRAGMA table_info(oidc_sessions)")
+                }
+                self.assertTrue(expected_columns.issubset(backup_columns))
+                self.assertTrue(
+                    {"principal_id", "tenant_id", "membership_id"}.isdisjoint(backup_columns)
+                )
+                if suffix == ".pre-issuer.bak":
+                    self.assertTrue({"issuer", "audience"}.isdisjoint(backup_columns))
+                elif suffix == ".pre-audience.bak":
+                    self.assertNotIn("audience", backup_columns)
+            finally:
+                backup.close()
         self.assertFalse(migrate_oidc_session_database(database))
         self.assertFalse(migrate_oidc_session_audience_database(database))
         self.assertFalse(migrate_oidc_session_identity_database(database))
@@ -200,6 +218,76 @@ class OIDCSessionStoreTests(unittest.TestCase):
             legacy_store.get_session(new_id, "https://idp.example.test/tenant", "dcp-client", now=1003)["issuer"],
             "https://idp.example.test/tenant",
         )
+
+
+    def test_backup_verification_rejects_failed_integrity_check(self):
+        source = sqlite3.connect(":memory:")
+
+        class CorruptBackup:
+            def execute(self, statement):
+                self.statement = statement
+                return self
+
+            def fetchall(self):
+                return [("database disk image is malformed",)]
+
+        backup = CorruptBackup()
+        try:
+            with self.assertRaisesRegex(RuntimeError, "failed integrity_check"):
+                _verify_sqlite_backup(source, backup)
+            self.assertEqual(backup.statement, "PRAGMA integrity_check")
+        finally:
+            source.close()
+
+    def test_backup_verification_rejects_integrity_valid_but_different_snapshot(self):
+        source = sqlite3.connect(":memory:")
+        backup = sqlite3.connect(":memory:")
+        try:
+            source.execute("CREATE TABLE oidc_sessions (subject TEXT NOT NULL)")
+            source.execute("INSERT INTO oidc_sessions(subject) VALUES('source-subject')")
+            backup.execute("CREATE TABLE oidc_sessions (subject TEXT NOT NULL)")
+            backup.execute("INSERT INTO oidc_sessions(subject) VALUES('different-subject')")
+            self.assertEqual(
+                backup.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+            )
+            with self.assertRaisesRegex(RuntimeError, "does not match source snapshot"):
+                _verify_sqlite_backup(source, backup)
+        finally:
+            source.close()
+            backup.close()
+
+    def test_migration_removes_unverified_backup_and_rolls_back_schema(self):
+        database = str(Path(self.temp.name) / "unverified-backup.sqlite")
+        backup_path = Path(database + ".pre-issuer.bak")
+        db = sqlite3.connect(database)
+        try:
+            db.execute("""CREATE TABLE oidc_sessions (
+                session_hash TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                role TEXT NOT NULL CHECK(role IN ('owner','operator')),
+                csrf_secret TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                revoked_at INTEGER
+            )""")
+            db.commit()
+        finally:
+            db.close()
+
+        with patch(
+            "tools.cloud_gateway.oidc_session_migrations._verify_sqlite_backup",
+            side_effect=RuntimeError("injected backup verification failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "injected backup verification failure"):
+                migrate_oidc_session_database(database)
+
+        self.assertFalse(backup_path.exists())
+        db = sqlite3.connect(database)
+        try:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(oidc_sessions)")}
+        finally:
+            db.close()
+        self.assertNotIn("issuer", columns)
 
 
     def test_audience_migration_refuses_existing_backup_without_modifying_it(self):
