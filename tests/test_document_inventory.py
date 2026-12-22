@@ -32,7 +32,7 @@ class DocumentInventoryTests(unittest.TestCase):
 
     def test_document_index_relative_links_exist(self) -> None:
         index = (ROOT / "docs" / "INDEX.md").read_text(encoding="utf-8")
-        targets = re.findall(r"\\]\\(([^)]+)\\)", index)
+        targets = re.findall(r"]\\(([^)]+)\\)", index)
         missing = []
         for target in targets:
             target = target.split("#", 1)[0]
