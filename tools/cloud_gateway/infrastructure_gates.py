@@ -6,6 +6,7 @@ readiness, budget checks, or the static fail-closed configuration.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from .sqlite_security import prepare_private_sqlite_file
@@ -54,10 +55,15 @@ class InfrastructureGateStore:
                     (gate, now),
                 )
 
+    @contextmanager
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     @staticmethod
     def _now():

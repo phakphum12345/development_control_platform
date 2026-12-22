@@ -87,8 +87,35 @@ class AzureRunnerBootstrapTests(unittest.TestCase):
         self.assertIn("--ephemeral --disableupdate", script)
         self.assertNotIn("mock-registration-token", str(props["settings"]))
         self.assertEqual(app.repositories, ["phakphum12345/generated-A4-pdf"])
-        if shutil.which("bash"):
-            parsed = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+        bash_candidates = [
+            shutil.which("bash"),
+            r"C:\Program Files\Git\bin\bash.exe",
+        ]
+        bash = None
+        for candidate in bash_candidates:
+            if not candidate:
+                continue
+            try:
+                probe = subprocess.run(
+                    [candidate, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+            if probe.returncode == 0 and "GNU bash" in (probe.stdout + probe.stderr):
+                bash = candidate
+                break
+
+        if bash:
+            parsed = subprocess.run(
+                [bash, "-n"],
+                input=script,
+                text=True,
+                capture_output=True,
+                timeout=10,
+            )
             self.assertEqual(parsed.returncode, 0, parsed.stderr)
 
     def test_windows_token_is_only_in_encoded_protected_command(self):
