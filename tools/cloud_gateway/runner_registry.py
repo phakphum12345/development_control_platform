@@ -1,11 +1,14 @@
 """Local Runner inventory, capability registry, drain controls, and liveness."""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import sqlite3
+import stat
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -46,6 +49,158 @@ class WorkerConflict(RuntimeError):
     pass
 
 
+class RunnerRegistryOwnershipMigrationRequired(RuntimeError):
+    """A legacy Runner Registry needs the explicit offline owner migration."""
+
+
+RUNNER_OWNER_MIGRATION_ID = "runner-registry-platform-owner-v1"
+_RUNNER_OWNER_MIGRATION_SPEC = (
+    "local_runners.owner_kind:platform|quarantined;"
+    "legacy_rows=quarantined; new_credentialed_enrollment=platform;"
+    "owner_kind_immutable; reads_and_mutations_filter_platform"
+)
+RUNNER_OWNER_MIGRATION_CHECKSUM = hashlib.sha256(
+    _RUNNER_OWNER_MIGRATION_SPEC.encode("utf-8")
+).hexdigest()
+
+
+def _runner_db_digest(db):
+    digest = hashlib.sha256()
+    for statement in db.iterdump():
+        digest.update(statement.encode("utf-8"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def _ensure_runner_owner_schema(db, *, initialize_ledger=False):
+    columns = {row[1] for row in db.execute("PRAGMA table_info(local_runners)")}
+    if "owner_kind" not in columns:
+        raise RunnerRegistryOwnershipMigrationRequired(
+            "Runner Registry platform-owner migration is required"
+        )
+    ledger_exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runner_registry_migrations'"
+    ).fetchone()
+    if ledger_exists is None:
+        if not initialize_ledger:
+            raise RunnerRegistryOwnershipMigrationRequired(
+                "Runner Registry migration ledger is missing"
+            )
+        db.execute(
+            "CREATE TABLE runner_registry_migrations("
+            "migration_id TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at TEXT NOT NULL)"
+        )
+    row = db.execute(
+        "SELECT checksum FROM runner_registry_migrations WHERE migration_id=?",
+        (RUNNER_OWNER_MIGRATION_ID,),
+    ).fetchone()
+    if row is None:
+        if not initialize_ledger:
+            raise RunnerRegistryOwnershipMigrationRequired(
+                "Runner Registry platform-owner migration is not recorded"
+            )
+        db.execute(
+            "INSERT INTO runner_registry_migrations(migration_id,checksum,applied_at) "
+            "VALUES(?,?,datetime('now'))",
+            (RUNNER_OWNER_MIGRATION_ID, RUNNER_OWNER_MIGRATION_CHECKSUM),
+        )
+    elif row[0] != RUNNER_OWNER_MIGRATION_CHECKSUM:
+        raise RuntimeError("Runner Registry owner migration checksum mismatch")
+
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS local_runners_owner_seen_idx "
+        "ON local_runners(owner_kind,last_seen,worker_id)"
+    )
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS local_runners_owner_insert
+        BEFORE INSERT ON local_runners
+        WHEN NEW.owner_kind NOT IN ('platform','quarantined')
+        BEGIN SELECT RAISE(ABORT,'invalid Runner Registry owner scope'); END
+    """)
+    db.execute("""
+        CREATE TRIGGER IF NOT EXISTS local_runners_owner_immutable
+        BEFORE UPDATE OF owner_kind ON local_runners
+        WHEN OLD.owner_kind IS NOT NEW.owner_kind
+        BEGIN SELECT RAISE(ABORT,'Runner Registry owner scope is immutable'); END
+    """)
+
+
+def migrate_runner_registry_ownership(database):
+    """Explicit offline migration; all legacy Runner rows are quarantined."""
+    if not isinstance(database, (str, os.PathLike)) or str(database) in ("", ":memory:"):
+        raise ValueError("A durable Runner Registry database path is required")
+    path = Path(database).expanduser()
+    if not path.is_file() or path.is_symlink():
+        raise FileNotFoundError("Runner Registry database must be an existing regular file")
+    prepare_private_sqlite_file(str(path))
+    with closing(sqlite3.connect(str(path), timeout=10, isolation_level=None)) as db:
+        db.execute("PRAGMA busy_timeout=10000")
+        db.execute("BEGIN IMMEDIATE")
+        backup_path = Path(str(path) + ".pre-platform-owner.bak")
+        backup_created = False
+        backup_complete = False
+        try:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(local_runners)")}
+            if not columns:
+                raise RuntimeError("Runner Registry local_runners table does not exist")
+            if "owner_kind" in columns:
+                _ensure_runner_owner_schema(db, initialize_ledger=False)
+                db.commit()
+                return False
+            if columns.intersection({"tenant_id", "principal_id"}):
+                raise RuntimeError("Partial Runner Registry owner schema; manual recovery required")
+
+            if backup_path.exists() or backup_path.is_symlink():
+                info = backup_path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise FileExistsError("Existing Runner Registry backup is not a regular file")
+                if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+                    raise PermissionError(
+                        "Existing Runner Registry backup must have owner-only permissions"
+                    )
+                try:
+                    with closing(sqlite3.connect(str(backup_path), timeout=10)) as backup:
+                        if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                                or _runner_db_digest(db) != _runner_db_digest(backup)):
+                            raise FileExistsError(
+                                "Existing Runner Registry backup does not match source"
+                            )
+                except sqlite3.DatabaseError as exc:
+                    raise FileExistsError("Existing Runner Registry backup is invalid") from exc
+                backup_complete = True
+            else:
+                flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                fd = os.open(str(backup_path), flags, 0o600)
+                backup_created = True
+                os.close(fd)
+                with closing(sqlite3.connect(str(path), timeout=10)) as source, closing(
+                    sqlite3.connect(str(backup_path), timeout=10)
+                ) as backup:
+                    source.backup(backup)
+                    if (backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
+                            or _runner_db_digest(db) != _runner_db_digest(backup)):
+                        raise RuntimeError("Runner Registry pre-migration backup verification failed")
+                backup_complete = True
+
+            db.execute(
+                "ALTER TABLE local_runners ADD COLUMN owner_kind TEXT NOT NULL "
+                "DEFAULT 'quarantined' CHECK(owner_kind IN ('platform','quarantined'))"
+            )
+            _ensure_runner_owner_schema(db, initialize_ledger=True)
+            db.commit()
+        except Exception:
+            db.rollback()
+            if backup_created and not backup_complete:
+                try:
+                    backup_path.unlink()
+                except OSError:
+                    pass
+            raise
+    return True
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -61,6 +216,9 @@ class RunnerRegistry:
         self.stale_after_seconds = stale_after_seconds
         self.lock = threading.RLock()
         with self.db() as conn:
+            existing = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_runners'"
+            ).fetchone()
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS local_runners (
                     worker_id TEXT PRIMARY KEY,
@@ -70,10 +228,16 @@ class RunnerRegistry:
                     registered_at TEXT NOT NULL,
                     last_seen TEXT NOT NULL,
                     preflight_json TEXT,
-                    preflight_reported_at TEXT
+                    preflight_reported_at TEXT,
+                    owner_kind TEXT NOT NULL CHECK(owner_kind IN ('platform','quarantined'))
                 )
             """)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(local_runners)")}
+            if existing is not None and "owner_kind" not in columns:
+                raise RunnerRegistryOwnershipMigrationRequired(
+                    "Existing Runner Registry requires migrate_runner_registry_ownership() before startup"
+                )
+            _ensure_runner_owner_schema(conn, initialize_ledger=existing is None)
             if "preflight_json" not in columns:
                 conn.execute("ALTER TABLE local_runners ADD COLUMN preflight_json TEXT")
             if "preflight_reported_at" not in columns:
@@ -115,6 +279,7 @@ class RunnerRegistry:
         if row is None:
             return None
         item = dict(row)
+        item.pop("owner_kind", None)
         item["capabilities"] = json.loads(item["capabilities"])
         item["preflight_report"] = (
             json.loads(item["preflight_json"]) if item.get("preflight_json") else None
@@ -139,15 +304,20 @@ class RunnerRegistry:
         now = _now().isoformat()
         with self.lock, self.db() as conn:
             old = conn.execute(
-                "SELECT state,registered_at FROM local_runners WHERE worker_id=?", (worker_id,)
+                "SELECT state,registered_at FROM local_runners WHERE worker_id=? AND owner_kind='platform'", (worker_id,)
             ).fetchone()
             # Enrollment records an installed host without claiming it is live.
             # A currently draining runner remains draining until an owner enables it.
+            if old is None:
+                conn.execute(
+                    "DELETE FROM local_runners WHERE worker_id=? AND owner_kind='quarantined'",
+                    (worker_id,),
+                )
             state = "draining" if old and old["state"] == "draining" else ("online" if online else "offline")
             registered_at = old["registered_at"] if old else now
             conn.execute("""
-                INSERT INTO local_runners(worker_id,host_os,capabilities,state,registered_at,last_seen)
-                VALUES(?,?,?,?,?,?)
+                INSERT INTO local_runners(worker_id,host_os,capabilities,state,registered_at,last_seen,owner_kind)
+                VALUES(?,?,?,?,?,?, 'platform')
                 ON CONFLICT(worker_id) DO UPDATE SET
                     host_os=excluded.host_os, capabilities=excluded.capabilities,
                     state=excluded.state, last_seen=excluded.last_seen
@@ -228,7 +398,7 @@ class RunnerRegistry:
         }
         with self.lock, self.db() as conn:
             row = conn.execute(
-                "SELECT host_os,capabilities FROM local_runners WHERE worker_id=?",
+                "SELECT host_os,capabilities FROM local_runners WHERE worker_id=? AND owner_kind='platform'",
                 (worker_id,),
             ).fetchone()
             if row is None:
@@ -237,7 +407,7 @@ class RunnerRegistry:
             if row["host_os"] != host_os or not registered_capabilities.issubset(set(capabilities)):
                 raise ValueError("preflight report does not match registered host capabilities")
             conn.execute(
-                "UPDATE local_runners SET preflight_json=?,preflight_reported_at=? WHERE worker_id=?",
+                "UPDATE local_runners SET preflight_json=?,preflight_reported_at=? WHERE worker_id=? AND owner_kind='platform'",
                 (json.dumps(safe_report, separators=(",", ":"), sort_keys=True), _now().isoformat(), worker_id),
             )
         return self.get(worker_id)
@@ -246,13 +416,13 @@ class RunnerRegistry:
         now = _now().isoformat()
         with self.lock, self.db() as conn:
             row = conn.execute(
-                "SELECT state FROM local_runners WHERE worker_id=?", (worker_id,)
+                "SELECT state FROM local_runners WHERE worker_id=? AND owner_kind='platform'", (worker_id,)
             ).fetchone()
             if row is None:
                 raise WorkerNotFound(worker_id)
             state = "draining" if row["state"] == "draining" else "online"
             conn.execute(
-                "UPDATE local_runners SET state=?,last_seen=? WHERE worker_id=?",
+                "UPDATE local_runners SET state=?,last_seen=? WHERE worker_id=? AND owner_kind='platform'",
                 (state, now, worker_id),
             )
         return self.get(worker_id)
@@ -260,14 +430,14 @@ class RunnerRegistry:
     def get(self, worker_id: str) -> dict | None:
         with self.lock, self.db() as conn:
             row = conn.execute(
-                "SELECT * FROM local_runners WHERE worker_id=?", (worker_id,)
+                "SELECT * FROM local_runners WHERE worker_id=? AND owner_kind='platform'", (worker_id,)
             ).fetchone()
         return self._decode(row)
 
     def list_workers(self) -> list[dict]:
         with self.lock, self.db() as conn:
             rows = conn.execute(
-                "SELECT * FROM local_runners ORDER BY worker_id"
+                "SELECT * FROM local_runners WHERE owner_kind='platform' ORDER BY worker_id"
             ).fetchall()
         return [self._decode(row) for row in rows]
 
@@ -300,7 +470,7 @@ class RunnerRegistry:
     def drain(self, worker_id: str) -> dict:
         with self.lock, self.db() as conn:
             changed = conn.execute(
-                "UPDATE local_runners SET state='draining' WHERE worker_id=?", (worker_id,)
+                "UPDATE local_runners SET state='draining' WHERE worker_id=? AND owner_kind='platform'", (worker_id,)
             ).rowcount
             if not changed:
                 raise WorkerNotFound(worker_id)
@@ -309,7 +479,7 @@ class RunnerRegistry:
     def enable(self, worker_id: str) -> dict:
         with self.lock, self.db() as conn:
             changed = conn.execute(
-                "UPDATE local_runners SET state='online' WHERE worker_id=?", (worker_id,)
+                "UPDATE local_runners SET state='online' WHERE worker_id=? AND owner_kind='platform'", (worker_id,)
             ).rowcount
             if not changed:
                 raise WorkerNotFound(worker_id)
