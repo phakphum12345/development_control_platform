@@ -101,11 +101,18 @@ Before running the migration, create and verify an independently stored,
 access-controlled backup using the site's approved SQLite backup procedure.
 Preserve the database's consistency requirements and any relevant WAL/SHM
 state; do not copy a live SQLite main file while writers are active. The
-migration itself also creates no-overwrite sibling backups named `<database>.pre-issuer.bak` and
-`<database>.pre-audience.bak` for the respective stages. If an exact backup path
-already exists, that migration refuses to proceed. Preserve the independent
-backup and both migration backups until recovery and retention policy permit
-their removal.
+migration itself also creates no-overwrite sibling backups for each explicit
+stage: `.pre-issuer.bak`, `.pre-audience.bak`, and
+`.pre-canonical-identity.bak`. New backup files are created with owner-only
+permissions on POSIX (mode `0600`); on Windows, access is inherited from the
+user-controlled parent directory ACL. Before any schema change can commit, each
+migration verifies that its new backup passes SQLite `PRAGMA integrity_check`
+and that its logical SQLite dump SHA-256 matches the source snapshot. A failed
+verification rolls back the schema transaction and removes only the incomplete
+backup created by that attempt. If an exact backup path already exists, that
+migration refuses to proceed and never overwrites or reuses it. Preserve the
+independent backup and all completed migration backups until recovery and
+retention policy permit their removal.
 
 ### Run the explicit migration
 
@@ -155,9 +162,11 @@ following against the exact database that was migrated:
 
 - `PRAGMA integrity_check` returns `ok`.
 - `PRAGMA table_info(oidc_sessions)` includes nullable `issuer` and `audience` columns.
-- The sibling `.pre-issuer.bak` and `.pre-audience.bak` files exist, are readable
-  only by the intended service/administrator principals, and each passes its own
-  `PRAGMA integrity_check`.
+- The sibling `.pre-issuer.bak`, `.pre-audience.bak`, and (when the
+  canonical identity migration was run) `.pre-canonical-identity.bak` files
+  exist, are readable only by intended service/administrator principals, and
+  each passes its own `PRAGMA integrity_check`. The migration also verifies
+  each new backup's logical SHA-256 snapshot against its source before commit.
 - Existing session rows are preserved with `issuer IS NULL` and/or
   `audience IS NULL`; they must remain unauthenticated. Do not backfill either
   value from email, subject, callback input, or assumptions about the identity
