@@ -61,6 +61,20 @@ from .tenant_repository_grants import TenantRepositoryGrantDenied
 from .tenant_repository_routes import handle_tenant_repository_grant_request
 
 
+def _runner_registry_from_environment(database_path: str) -> RunnerRegistry:
+    """Construct the canonical Runner registry using validated Gateway settings."""
+    registry_path = os.getenv("DCP_GATEWAY_RUNNERS_DATABASE", database_path + ".runners")
+    stale_after_seconds = int(os.getenv("DCP_GATEWAY_RUNNER_STALE_SECONDS", "60"))
+    preflight_max_age_seconds = int(
+        os.getenv("DCP_GATEWAY_RUNNER_PREFLIGHT_MAX_AGE_SECONDS", "86400")
+    )
+    return RunnerRegistry(
+        registry_path,
+        stale_after_seconds=stale_after_seconds,
+        preflight_max_age_seconds=preflight_max_age_seconds,
+    )
+
+
 
 class DisabledProvider:
     """Fail-closed provider used until runner bootstrap is implemented and verified."""
@@ -276,6 +290,33 @@ def make_handler(
                 if hmac.compare_digest(supplied, secret):
                     matched = worker
             return matched
+
+        def reject_runner_request(self):
+            # Drain only a small, explicitly framed body before rejecting
+            # unauthenticated POST requests. Never parse or trust its contents.
+            lengths = self.headers.get_all("Content-Length", [])
+            transfer_encoding = self.headers.get("Transfer-Encoding")
+            drained = False
+
+            if len(lengths) == 1 and not transfer_encoding:
+                try:
+                    size = int(lengths[0])
+                    if 0 <= size <= 65536:
+                        previous_timeout = self.connection.gettimeout()
+                        try:
+                            self.connection.settimeout(0.5)
+                            drained = len(self.rfile.read(size)) == size
+                        finally:
+                            self.connection.settimeout(previous_timeout)
+                except (OSError, ValueError):
+                    drained = False
+
+            if not drained:
+                self.close_connection = True
+
+            return self.send_json(
+                401, {"error": "runner credentials required"}
+            )
 
         def job_store(self):
             return getattr(service, "job_store", None)
@@ -3392,7 +3433,7 @@ def make_handler(
             if path.startswith("/v1/runner/"):
                 worker = self.runner_identity()
                 if not worker:
-                    return self.send_json(401, {"error": "runner credentials required"})
+                    return self.reject_runner_request()
                 if path == "/v1/runner/preflight":
                     registry = self.runner_registry()
                     if registry is None:
@@ -4191,10 +4232,8 @@ def main():
         service.artifact_store = ArtifactStore(artifact_root, artifact_limit)
     except (ValueError, ArtifactError) as exc:
         raise SystemExit("DCP artifact storage configuration is invalid") from exc
-    runner_registry_path = os.getenv("DCP_GATEWAY_RUNNERS_DATABASE", database_path + ".runners")
     try:
-        runner_stale_seconds = int(os.getenv("DCP_GATEWAY_RUNNER_STALE_SECONDS", "60"))
-        service.runner_registry = RunnerRegistry(runner_registry_path, runner_stale_seconds)
+        service.runner_registry = _runner_registry_from_environment(database_path)
     except (ValueError, OSError) as exc:
         raise SystemExit("DCP Runner registry configuration is invalid") from exc
     gates_path = os.getenv("DCP_GATEWAY_GATES_DATABASE", database_path + ".gates")
