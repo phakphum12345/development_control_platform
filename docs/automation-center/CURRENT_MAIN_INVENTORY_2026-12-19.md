@@ -1,10 +1,10 @@
 # UAC-00 — Current-Main Source and Reuse Inventory
 
-**Baseline:** `main@7e5a39e7ee9d27c5668aaf094ef9b07624f51a13`  
+**Baseline:** `main@c1f7d958c4cc3eecf98979ddd60e335d5ab97585`  
 **Snapshot date:** 2026-12-22  
 **Parent:** [Issue #315](https://github.com/phakphum12345/development_control_platform/issues/315)  
 **Program:** [Issue #230](https://github.com/phakphum12345/development_control_platform/issues/230)  
-**Status:** Source-path inventory verified against `main@7e5a39e7ee9d27c5668aaf094ef9b07624f51a13`; runtime acceptance and complete route-by-route proof remain open.
+**Status:** Source-path inventory verified against `main@c1f7d958c4cc3eecf98979ddd60e335d5ab97585`; runtime acceptance and complete route-by-route proof remain open.
 
 ## 1. Evidence boundary
 
@@ -112,3 +112,10 @@ PR #390 remains a distinct open draft for durable `authorization_pending` expiry
 - No production data, real provider credentials, account connections, Runner enrollment, Terminal enablement, host mutation, cloud provisioning or deployment is authorized by this inventory.
 
 **Disposition:** current-main source/reuse map refreshed; UAC runtime/production acceptance remains `IN_PROGRESS`. Exact PR checks, independent review, target-host gates and post-merge evidence remain separate requirements.
+
+
+## Current-main reconciliation — 2026-12-22
+
+- The repository advanced from `7e5a39e7ee9d27c5668aaf094ef9b07624f51a13` to `c1f7d958c4cc3eecf98979ddd60e335d5ab97585` through PR #439, which changed only `docs/DCP-MASTER-WBS-DEPENDENCY-GRAPH.md`.
+- The canonical source files and blob SHAs recorded in this inventory are unchanged by that merge; the source inventory therefore remains valid and is now pinned to the exact current-main SHA.
+- This is a source-path inventory only. It does not close UAC runtime, tenant authorization, provider consent, host acceptance, or operational capability gates.
