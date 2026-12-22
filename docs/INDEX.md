@@ -163,6 +163,8 @@
 - [Native MCP Engine](native-mcp-engine.md)
 - [Native MCP Engine Test Plan](native-mcp-engine-test-plan.md)
 
+- [DCP Document Inventory (2026-12-22)](DCP-DOCUMENT-INVENTORY-2026-12-22.json) — exact-main census of tracked docs, checkpoints, schemas and process templates; path-derived classification is explicitly pending content review.
+
 ## Maintenance rule
 
 Every Work Package must update the relevant implementation, requirements, test and acceptance documentation. Preserve historical audit records; append dated, exact-SHA checkpoints rather than rewriting old evidence. If a document conflicts with source code or a newer exact-SHA checkpoint, mark the older statement stale and reconcile it through a reviewed change.
