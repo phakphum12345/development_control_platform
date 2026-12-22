@@ -2,6 +2,7 @@
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [Declarative Workflow Graph Contract](workflow-graph-contract.md) — bounded DAG schema, pure validator, typed artifact edges and authorization/execution boundaries.
+- [Workflow Operation Catalog Contract](workflow-operation-catalog-contract.md) — server-owned typed operation metadata, capability/owner/risk gates and disabled/unknown enforcement; no execution authority.
 - [ARCHITECTURE AND DEPENDENCY MAP](DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md) — current-main inventory and acceptance evidence.
 - [TEST AND ACCEPTANCE MATRIX](DCP-TEST-AND-ACCEPTANCE-MATRIX.md) — current-main inventory and acceptance evidence.
 - [REQUIREMENTS TRACEABILITY](DCP-REQUIREMENTS-TRACEABILITY.md) — current-main inventory and acceptance evidence.
