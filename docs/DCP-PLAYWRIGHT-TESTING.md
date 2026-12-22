@@ -145,9 +145,9 @@ A real-browser test exercises the owner-authenticated browser-facing preview URL
 The Firefox/WebKit checks are limited to this controlled preview fixture and the tested browser-facing session contract. They do not establish full application compatibility across browsers, visual regression, keyboard accessibility, or WCAG/axe conformance. CI installs these browser engines explicitly; DCP Runner jobs do not download browsers automatically.
 
 
-## Current UXQA source baseline — 2026-12-19
+## Current UXQA source baseline — 2026-12-22
 
-See [DCP-UXQA-SUPPORTED-MATRIX.json](DCP-UXQA-SUPPORTED-MATRIX.json) for the source-backed browser/device matrix and its machine-validated schema/tests.
+Observed source baseline: `main@d3b073cb11d29f917e7912f652ee5684726de9d2` (2026-12-22). See [DCP-UXQA-SUPPORTED-MATRIX.json](DCP-UXQA-SUPPORTED-MATRIX.json) for the source-backed browser/device matrix and its machine-validated schema/tests.
 
 Current source/configuration distinction:
 - Chromium is configured for the static-project smoke, authenticated Preview Proxy and Dashboard shell smoke.
