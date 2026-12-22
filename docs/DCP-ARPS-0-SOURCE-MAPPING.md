@@ -175,3 +175,12 @@ The validator binds each proposal to the exact task ID and canonical SHA-256 dig
 PR #207 was reconciled onto current main on 2026-12-18 without force-push. The branch was updated with a merge commit whose tree preserves current main and only the three ARPS-2 files not already present. Stale workflow, dashboard and worker-document copies from the old stacked base were intentionally discarded in favor of current main. The PR now targets main directly; exact-head CI and a fresh review are pending.
 
 Remaining ARPS-2/ARPS program gates are unchanged: ARPS-3 evidence-based evaluation, ARPS-4 bounded experiment/anti-loop safeguards, ARPS-5 research provenance and independent criticism, and ARPS-6 AI-01 integration. Integration with tenant authorization, Runner authority and project import/build/test remains governed by #234, #239 and #241. No autonomous execution, approval, merge, deployment, secret access or policy override is enabled.
+
+
+## 10. ARPS-5 research provenance and independent criticism — implementation candidate
+
+ARPS-5 is being implemented as an extension of the existing Task Contract / Proposal evidence path, not a separate evidence store or research provider. See `docs/DCP-ARPS-5-RESEARCH-PROVENANCE.md`, `schemas/arps-research-evidence.schema.json`, `schemas/arps-independent-critique.schema.json`, and validators/tests under `tools/arps/` and `tests/`.
+
+The implementation candidate binds source provenance to an existing Task Contract evidence ID and exact Task Contract / Proposal digests. It keeps source text explicitly untrusted; freshness and conflicting-source states remain non-current. A critic record binds to exact task/proposal/evidence digests, requires an actor distinct from proposer and evaluator, and preserves unresolved dissent. Critique schemas hard-code approval and execution authorization to false. These are contract validation controls only: they do not authenticate a publisher, verify a live page, guarantee real critic independence, persist records under tenant authority, or execute approved work.
+
+Follow-up acceptance remains #232/#234 for canonical identity and persisted authorization, #244 for supply-chain source trust, #491 for separate scoped approval/apply, and #504 for AI-01 E2E. The exact-head CI and independent review of the implementation candidate remain required.
