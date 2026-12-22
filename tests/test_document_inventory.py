@@ -25,7 +25,8 @@ class DocumentInventoryTests(unittest.TestCase):
         expected.add("README.md")
         # The manifest is counted in tracked_document_count but cannot list its own blob SHA.
         expected.discard(MANIFEST.relative_to(ROOT).as_posix())
-        self.assertEqual(data["tracked_document_count"], len(expected) + 1)
+        self.assertEqual(data["scope"]["tracked_document_count"], len(expected) + 1)
+        self.assertEqual(data["scope"]["inventory_document_count"], len(listed))
         self.assertEqual(set(listed), expected)
         for row in rows:
             self.assertTrue((ROOT / PurePosixPath(row["path"])).is_file(), row["path"])
