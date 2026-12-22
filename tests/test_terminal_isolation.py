@@ -33,7 +33,27 @@ class TerminalIsolationContractTests(unittest.TestCase):
             require_verified_isolation(result)
 
     def test_windows_without_psec_api_is_blocked(self):
-        result = assess_isolation_backend("windows")
+        unavailable = PsecAssessment(
+            backend="windows-process-security-environment",
+            state="BLOCKED",
+            available=False,
+            version_major=None,
+            version_minor=None,
+            support_flags=None,
+            supported_features=(),
+            missing_features=(
+                "filesystem_deny",
+                "filesystem_enumerate",
+                "network_ingress_policy",
+            ),
+            reason="processmodel.dll is unavailable",
+        )
+        with patch(
+            "tools.local_runner_agent.terminal_isolation.probe_psec",
+            return_value=unavailable,
+        ):
+            result = assess_isolation_backend("windows")
+
         self.assertEqual(result.backend, "windows-process-security-environment")
         self.assertEqual(result.state, "BLOCKED")
         self.assertFalse(result.available)
@@ -70,7 +90,7 @@ class TerminalIsolationContractTests(unittest.TestCase):
         self.assertEqual(result.state, "BLOCKED")
         self.assertFalse(result.available)
 
-    def test_verified_state_requires_all_enforcement_claims(self):
+    def test_incomplete_verified_assessment_is_rejected(self):
         incomplete = IsolationAssessment(
             platform="linux",
             backend="bubblewrap-namespaces-seccomp",
@@ -83,6 +103,22 @@ class TerminalIsolationContractTests(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             require_verified_isolation(incomplete)
+
+    def test_forged_verified_assessment_is_rejected(self):
+        forged = IsolationAssessment(
+            platform="linux",
+            backend="bubblewrap-namespaces-seccomp",
+            state="VERIFIED",
+            available=True,
+            network_isolated=True,
+            filesystem_isolated=True,
+            process_tree_contained=True,
+            reason="forged assessment",
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "trusted host-level isolation verification"
+        ):
+            require_verified_isolation(forged)
 
     def test_unknown_platform_is_blocked(self):
         result = assess_isolation_backend("plan9")
