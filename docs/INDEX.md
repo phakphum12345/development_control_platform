@@ -1,4 +1,5 @@
 # DCP Documentation Index
+- [DCP Document Inventory (2026-12-22)](DCP-DOCUMENT-INVENTORY-2026-12-22.json) — exact-main census of tracked docs, checkpoints, schemas and process templates; path-derived classification is explicitly pending content review.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [Declarative Workflow Graph Contract](workflow-graph-contract.md) — bounded DAG schema, pure validator, typed artifact edges and authorization/execution boundaries.
@@ -163,8 +164,6 @@
 - [Native MCP Engine](native-mcp-engine.md)
 - [Native MCP Engine Test Plan](native-mcp-engine-test-plan.md)
 
-- [DCP Document Inventory (2026-12-22)](DCP-DOCUMENT-INVENTORY-2026-12-22.json) — exact-main census of tracked docs, checkpoints, schemas and process templates; path-derived classification is explicitly pending content review.
-
 ## Maintenance rule
 
 Every Work Package must update the relevant implementation, requirements, test and acceptance documentation. Preserve historical audit records; append dated, exact-SHA checkpoints rather than rewriting old evidence. If a document conflicts with source code or a newer exact-SHA checkpoint, mark the older statement stale and reconcile it through a reviewed change.
@@ -244,4 +243,4 @@ Every Work Package must update the relevant implementation, requirements, test a
 - [WSP-01C Identity Persistence and Safe Migration Design](DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md) — canonical identity/session persistence model, legacy quarantine, additive migration, backup/restore and live-migration safety gates; no live database mutation is authorized.
 - [WSP-04 Tenant Selector Substitution Tests](DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md) — adversarial OIDC selectors across tenant job collection, foreign job detail/logs/events and preview list/status/content routes.
 
-- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@9e3c77c`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
+- [UAC-00 Current-Main Source and Reuse Inventory (2026-12-19)](automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md) — baseline `main@c1f7d958c4cc3eecf98979ddd60e335d5ab97585`, canonical DCP components to reuse, test anchors and unaccepted runtime capabilities.
