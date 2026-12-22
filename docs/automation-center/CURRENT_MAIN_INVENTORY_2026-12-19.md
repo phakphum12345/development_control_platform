@@ -86,7 +86,7 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 
 ## 7. Exact-main merge reconciliation — 2026-12-22
 
-**Authoritative baseline:** `main@ec3280d726aa92adb8456b4155682e42304bbb0c` (the merge commit for PR #415 and current main at this inventory refresh). The recursive main tree was fetched with `truncated=false`; each source blob in Section 2 was re-read from this exact `main` ref.
+**Authoritative baseline:** `main@ec3280d726aa92adb8456b4155682e42304bbb0c` (current main at this inventory refresh; PR #415 is an earlier baseline). The recursive main tree was fetched with `truncated=false`; each source blob in Section 2 was re-read from this exact `main` ref.
 
 ### Merged evidence included in this baseline
 
@@ -95,7 +95,9 @@ No account connection, secret entry/provisioning, live migration, runner enrollm
 | #383 | MERGED at `2e2cf0b1356a0c528c4da400d4a89ebbbdc94430` | WP00-A route/method matrix and test-function crosswalk documentation. It is a documentation crosswalk, not implementation or blanket route acceptance. Its own post-merge push workflows completed 4/4 SUCCESS. |
 | #387 | MERGED at `2ae03a2652084aed4208bd7af9006db8af460f01` | Completion-time verified membership revalidation and deterministic submission/replay race tests. Its post-merge push workflows completed 4/4 SUCCESS. Broader route/revocation matrix remains open. |
 | #388 | MERGED at `0586f0c991e447d76c6e84ba7a459067cdeee81e` | Initial UAC source/reuse inventory; this document refreshes its stale source baseline. Its post-merge push workflows completed 4/4 SUCCESS. |
-| #415 | MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
+| #415 | MERGED at `501693dbea995ef22628609585f291cd656a2d79` | DCP-CEEP v2.0 adoption-reference reconciliation. Current-main post-merge workflows completed 4/4 SUCCESS; the separate optional Windows runner acceptance is not target-host evidence. |
+| #417 | MERGED at `9a5bbdf82deedd0994654d43342302241d4ac52f` | VRAM collector trust inventory reconciliation; current-main source reuse and trust boundaries remain distinct from target-host acceptance. |
+| #418 | MERGED at `ec3280d726aa92adb8456b4155682e42304bbb0c` | OIDC session migration backup integrity verification and rollback tests; does not close the broader tenant authorization/revocation matrix. |
 
 PR #390 remains a distinct open draft for durable `authorization_pending` expiry/reconciliation. It is not the merged PR #387 and remains blocked pending current-main reconciliation, exact-head CI and independent security review. No statement in this inventory treats #390 as accepted.
 
