@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "repository": "phakphum12345/development_control_platform",
-  "baseline_main_sha": "c1f7d958c4cc3eecf98979ddd60e335d5ab97585",
+  "baseline_main_sha": "d3b073cb11d29f917e7912f652ee5684726de9d2",
   "observed_at": "2026-12-22",
   "inventory_status": "INITIAL_CENSUS_NOT_FINAL_CONTENT_AUDIT",
   "scope": {
@@ -12,12 +12,15 @@
       "README.md",
       ".github/ISSUE_TEMPLATE/"
     ],
-    "tracked_document_count": 238,
-    "docs_directory_count": 215
+    "tracked_document_count": 239,
+    "docs_directory_count": 215,
+    "inventory_document_count": 238,
+    "self_reference_excluded": "docs/DCP-DOCUMENT-INVENTORY-2026-12-22.json",
+    "self_reference_reason": "The inventory cannot include its own blob SHA without a recursive self-reference; the manifest itself is counted in tracked_document_count but excluded from documents."
   },
   "index_link_audit": {
     "index_path": "docs/INDEX.md",
-    "relative_link_count": 186,
+    "relative_link_count": 187,
     "unresolved_relative_links": [],
     "result": "PASS_PATH_EXISTENCE_ONLY"
   },
@@ -145,7 +148,7 @@
     },
     {
       "path": "docs/automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md",
-      "blob_sha": "e7cf4dbdff7426be0540feb097d2fc7c6338e4da",
+      "blob_sha": "86b19bf06791f02f6624146fa394742e4d503a8d",
       "category": "INVENTORY_OR_STATUS",
       "owner_workstream": "UAC",
       "classification_basis": "path-derived; verify against document contents",
@@ -1097,7 +1100,7 @@
     },
     {
       "path": "docs/INDEX.md",
-      "blob_sha": "ee12b5a30e57a0e1ee43ecfa7e450db44a72a253",
+      "blob_sha": "a86d8e8dac867fe2d094bc7ef0a4a9cab3cd4dc4",
       "category": "DOCUMENTATION_INDEX",
       "owner_workstream": "DOCS-01",
       "classification_basis": "path-derived; verify against document contents",
@@ -1593,7 +1596,7 @@
     },
     {
       "path": "docs/WSP-01I-CONCURRENCY-AND-REVOCATION-ACCEPTANCE.md",
-      "blob_sha": "6089c1fcd3956351693d74de00fb8b7f0d436a76",
+      "blob_sha": "543f87a471d70d1e40552ea124581e1d229a283f",
       "category": "ACCEPTANCE_OR_OPERATIONS",
       "owner_workstream": "WSP_SECURITY",
       "classification_basis": "path-derived; verify against document contents",
