@@ -186,7 +186,8 @@
       else if (prs.length === 1) status = "PR_OPEN";
       else if (missing.length) status = "UNKNOWN";
       else if (openDeps.length) status = "BLOCKED";
-      else if (readyLabel) status = "READY";
+      else if (readyLabel && acceptanceCriteria) status = "READY";
+      else if (readyLabel) status = "NEEDS_TRIAGE";
       else if (acceptanceCriteria) status = "PLANNABLE";
       return {
         number: Number(issue.number), title: issue.title || "",
