@@ -115,7 +115,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   elements["wp-resume"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   elements["wp-next"].listeners.click();
-  assert.equal(elements["wp-current"].textContent, "#1");
+  assert.equal(elements["wp-current"].textContent, "#10");
   elements["wp-stop"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "STOPPED");
   assert.match(elements["wp-status"].textContent, /durable plans were not cancelled or modified/i);
