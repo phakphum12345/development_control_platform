@@ -1,4 +1,5 @@
 """Offline JobStore ownership migration tests using disposable SQLite databases."""
+import os
 import sqlite3
 from contextlib import closing
 import tempfile
@@ -62,12 +63,34 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             path = self.make_legacy_database(directory)
             backup = Path(str(path) + ".pre-tenant-ownership.bak")
             backup.write_text("preserve existing backup", encoding="utf-8")
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
             with self.assertRaises(FileExistsError):
                 migrate_job_store_ownership(str(path))
             with closing(sqlite3.connect(path)) as db, db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
             self.assertNotIn("owner_kind", columns)
             self.assertEqual(backup.read_text(encoding="utf-8"), "preserve existing backup")
+
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permission check")
+    def test_matching_backup_with_group_or_other_permissions_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.make_legacy_database(directory)
+            backup = Path(str(path) + ".pre-tenant-ownership.bak")
+            with closing(sqlite3.connect(path)) as source, closing(
+                sqlite3.connect(backup)
+            ) as target:
+                source.backup(target)
+            os.chmod(backup, 0o644)
+
+            with self.assertRaisesRegex(PermissionError, "owner-only permissions"):
+                migrate_job_store_ownership(str(path))
+
+            self.assertEqual(os.stat(backup).st_mode & 0o777, 0o644)
+            with closing(sqlite3.connect(path)) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+            self.assertNotIn("owner_kind", columns)
 
 
     def test_valid_but_mismatched_backup_is_not_overwritten(self):
@@ -77,6 +100,8 @@ class JobStoreOwnershipMigrationTests(unittest.TestCase):
             with closing(sqlite3.connect(backup)) as db, db:
                 db.execute("CREATE TABLE unrelated (value TEXT NOT NULL)")
                 db.execute("INSERT INTO unrelated(value) VALUES('preserve')")
+            if os.name == "posix":
+                os.chmod(backup, 0o600)
             with self.assertRaises(FileExistsError):
                 migrate_job_store_ownership(str(path))
             with closing(sqlite3.connect(path)) as db, db:
