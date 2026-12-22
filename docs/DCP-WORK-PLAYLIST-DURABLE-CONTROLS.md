@@ -41,3 +41,11 @@ The original PR #287 audit gap is closed by the current-main server verifier; th
 This is still planning-only. It does not implement a continuously running repository worker, code execution, branch/commit/PR authoring, GitHub App write credentials, review/approval automation, merge, deployment, Runner or Terminal authority. Lease/checkpoint primitives in the durable store are not proof that an execution worker is enabled or accepted.
 
 Before any write-capable execution, #274 must pass its separate event authentication, idempotency, fenced lease, sandbox, audit, budget, kill-switch and explicit human-approval gates. #288 remains open until its full acceptance checklist, including Dashboard state/recovery behavior and exact-head independent review/post-merge verification, is reconciled against current source and evidence. A browser-provided snapshot is never authority to execute code.
+
+
+## 2026-12-20 — Dashboard planning lifecycle clarity (#288)
+
+- The Dashboard now reports the post-Play local mode as `PLANNING`, not `PLAYING`, because Play persists planning records and does not start a worker.
+- Pause and Resume messages explicitly describe local playlist state only. Stop explicitly states that existing durable plans are not cancelled or modified.
+- The UI regression suite now verifies that a paused selection survives page reload and that recovery/Resume do not enqueue or dispatch work.
+- This is a bounded #288 UI-state clarity/recovery slice. It does not close the full #288 acceptance checklist: server-side lifecycle/retry/quarantine evidence, broader adversarial E2E and post-merge verification remain separate gates.
