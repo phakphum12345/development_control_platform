@@ -15,7 +15,10 @@ from unittest.mock import call, patch
 
 from tools.cloud_gateway.terminal_catalog import preview_template
 from tools.cloud_gateway.terminal_execution_contract import template_version_digest
-from tools.local_runner_agent.terminal_isolation import IsolationAssessment
+from tools.local_runner_agent.terminal_isolation import (
+    IsolationAssessment,
+    require_verified_isolation,
+)
 from tools.local_runner_agent.terminal_executor import (
     TerminalExecutionError,
     TerminalScriptExecutor,
@@ -54,17 +57,8 @@ class _TestOnlyPassthroughLauncher:
 class TerminalScriptExecutorTests(unittest.TestCase):
     def setUp(self):
         self.isolation_patch = patch(
-            "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
-            return_value=IsolationAssessment(
-                platform="linux",
-                backend="test-only-verified-backend",
-                state="VERIFIED",
-                available=True,
-                network_isolated=True,
-                filesystem_isolated=True,
-                process_tree_contained=True,
-                reason="unit-test-only injected verifier",
-            ),
+            "tools.local_runner_agent.terminal_executor.require_verified_isolation",
+            return_value=None,
         )
         self.isolation_patch.start()
         self.addCleanup(self.isolation_patch.stop)
@@ -299,6 +293,9 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         with patch(
             "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
             return_value=blocked,
+        ), patch(
+            "tools.local_runner_agent.terminal_executor.require_verified_isolation",
+            side_effect=require_verified_isolation,
         ):
             with self.assertRaisesRegex(TerminalExecutionError, "verified OS isolation"):
                 executor.run(
@@ -682,16 +679,6 @@ class TerminalScriptExecutorTests(unittest.TestCase):
                 captured["command"] = tuple(command)
                 return captured["process"]
 
-        assessment = IsolationAssessment(
-            platform="windows",
-            backend="windows-psec",
-            state="VERIFIED",
-            available=True,
-            network_isolated=True,
-            filesystem_isolated=True,
-            process_tree_contained=True,
-            reason="unit-test-only injected verifier",
-        )
         template = {
             "id": "python_version",
             "executable": "python",
@@ -709,9 +696,6 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         }
         executor = TerminalScriptExecutor(enabled=True)
         with patch(
-            "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
-            return_value=assessment,
-        ), patch(
             "tools.local_runner_agent.terminal_executor.preview_template",
             return_value=template,
         ), patch(
@@ -765,16 +749,6 @@ class TerminalScriptExecutorTests(unittest.TestCase):
                 captured["private_parent"] = Path(workspace).parent.parent
                 return FakeProcess()
 
-        assessment = IsolationAssessment(
-            platform="windows",
-            backend="windows-psec",
-            state="VERIFIED",
-            available=True,
-            network_isolated=True,
-            filesystem_isolated=True,
-            process_tree_contained=True,
-            reason="unit-test-only injected verifier",
-        )
         template = {
             "id": "python_version",
             "executable": "python",
@@ -793,9 +767,6 @@ class TerminalScriptExecutorTests(unittest.TestCase):
         executor = TerminalScriptExecutor(enabled=True)
         try:
             with patch(
-                "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
-                return_value=assessment,
-            ), patch(
                 "tools.local_runner_agent.terminal_executor.preview_template",
                 return_value=template,
             ), patch(
