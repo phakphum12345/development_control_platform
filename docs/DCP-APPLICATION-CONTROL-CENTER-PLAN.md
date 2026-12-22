@@ -391,3 +391,12 @@ The existing Local Project Registry is for explicitly enrolled project sources; 
 | APPCTRL-07 build/release and UI | Reuse #241/#242/#244; no full application lifecycle E2E is claimed | Exact-SHA artifact provenance, Dashboard flows, UXQA and release gates |
 
 The atomic delivery issues #483–#487 now track source reconciliation, registry/authz, import/version/revocation, preview/provenance and Dashboard E2E respectively. They do not authorize production deployment, external publication, cloud provisioning, arbitrary shell, process termination or host mutation. Device discovery begins read-only; control requires explicit adoption, scoped grants, independently reviewed adapters and target-host evidence.
+
+
+## Current-main source reconciliation — 2026-12-22
+
+**Observed source baseline:** `main@d3b073cb11d29f917e7912f652ee5684726de9d2`. The earlier 2026-12-19 source snapshot remains historical; this addendum re-anchors the bounded APPCTRL finding to current main.
+
+A commit-range comparison from the prior APPCTRL evidence baseline `501693dbea995ef22628609585f291cd656a2d79` to current main found no changes to `schemas/application-control.schema.json` or `tests/test_application_control_schema.py`. The intervening changes include other Work Playlist, Gateway, ARPS, COMPAT, RCEP, workflow and VRAM work; they are not evidence of an Application Control registry or runtime implementation.
+
+The source finding remains bounded: the merged plan/schema foundation exists, while a dedicated tenant-owned application registry/store, adoption enforcement, installed-app/device trust and application operation runtime remain unverified. PR #501 adds a closed-record schema regression test; it is not runtime acceptance. Child Issues #484–#487 and parent #249 remain open.
