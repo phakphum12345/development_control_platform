@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dcp.local/schemas/arps-independent-critique.schema.json",
+  "title": "DCP ARPS Independent Critique",
+  "description": "Critic record bound to exact task, proposal and evidence digests. Critique is not approval or execution authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "critique_id",
+    "task_id",
+    "task_contract_sha256",
+    "proposal_sha256",
+    "evidence_bundle_sha256",
+    "proposer_id",
+    "evaluator_id",
+    "critic_id",
+    "critic_type",
+    "status",
+    "summary",
+    "challenges",
+    "unresolved_dissent",
+    "reviewed_at",
+    "approval_granted",
+    "execution_authorized"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "critique_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+    },
+    "task_contract_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "proposal_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "evidence_bundle_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "proposer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "evaluator_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "critic_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "critic_type": {
+      "enum": [
+        "human_reviewer",
+        "independent_model"
+      ]
+    },
+    "status": {
+      "enum": [
+        "no_blocking_findings",
+        "qualified",
+        "blocked",
+        "inconclusive"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "challenges": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/challenge"
+      }
+    },
+    "unresolved_dissent": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "challenge_id",
+          "reason"
+        ],
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "pattern": "^CH-[A-Z0-9_-]{2,30}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "reviewed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "approval_granted": {
+      "const": false
+    },
+    "execution_authorized": {
+      "const": false
+    }
+  },
+  "$defs": {
+    "challenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "target_type",
+        "target_id",
+        "category",
+        "severity",
+        "finding",
+        "evidence_ids",
+        "resolution"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^CH-[A-Z0-9_-]{2,30}$"
+        },
+        "target_type": {
+          "enum": [
+            "task_contract",
+            "acceptance_criterion",
+            "constraint",
+            "assumption",
+            "evidence",
+            "fact",
+            "hypothesis",
+            "strategy",
+            "research_source"
+          ]
+        },
+        "target_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "category": {
+          "enum": [
+            "unsupported_claim",
+            "missing_evidence",
+            "conflicting_source",
+            "stale_source",
+            "constraint_violation",
+            "goal_drift",
+            "security_risk",
+            "compatibility_risk",
+            "budget_or_scope",
+            "other"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        "finding": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 30,
+          "items": {
+            "type": "string"
+          }
+        },
+        "resolution": {
+          "enum": [
+            "unresolved",
+            "deferred",
+            "addressed",
+            "rejected_with_evidence"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "resolution": {
+                "enum": [
+                  "addressed",
+                  "rejected_with_evidence"
+                ]
+              }
+            },
+            "required": [
+              "resolution"
+            ]
+          },
+          "then": {
+            "required": [
+              "rationale"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
