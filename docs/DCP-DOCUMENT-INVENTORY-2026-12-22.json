@@ -1,0 +1,1934 @@
+{
+  "schema_version": "1.0.0",
+  "repository": "phakphum12345/development_control_platform",
+  "baseline_main_sha": "d3b073cb11d29f917e7912f652ee5684726de9d2",
+  "observed_at": "2026-12-22",
+  "inventory_status": "INITIAL_CENSUS_NOT_FINAL_CONTENT_AUDIT",
+  "scope": {
+    "included_roots": [
+      "docs/",
+      "checkpoints/",
+      "schemas/",
+      "README.md",
+      ".github/ISSUE_TEMPLATE/"
+    ],
+    "tracked_document_count": 239,
+    "docs_directory_count": 216,
+    "inventory_document_count": 238,
+    "self_reference_excluded": "docs/DCP-DOCUMENT-INVENTORY-2026-12-22.json",
+    "self_reference_reason": "The inventory cannot include its own blob SHA without a recursive self-reference; the manifest itself is counted in tracked_document_count but excluded from documents."
+  },
+  "index_link_audit": {
+    "index_path": "docs/INDEX.md",
+    "relative_link_count": 187,
+    "unresolved_relative_links": [],
+    "result": "PASS_PATH_EXISTENCE_ONLY"
+  },
+  "classification_policy": "Classification and owner are path-derived starting points; every item remains CONTENT_REVIEW_REQUIRED until content, source, tests, workflows and evidence are reconciled. Historical records are preserved.",
+  "documents": [
+    {
+      "path": ".github/ISSUE_TEMPLATE/failure-remediation.yml",
+      "blob_sha": "be830d1144d340f488e5359395b22f13310390a3",
+      "category": "REPOSITORY_PROCESS_TEMPLATE",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "checkpoints/DCP-CEEP-CONTINUITY.md",
+      "blob_sha": "0b48ebe79d1ebd8a396af0dfc224c19a926a6adf",
+      "category": "CONTINUITY_LEDGER",
+      "owner_workstream": "CEEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "checkpoints/TEMPLATE.md",
+      "blob_sha": "7e72969fc2b33fe8f6143eaca40a8ba28366c121",
+      "category": "CONTINUITY_LEDGER",
+      "owner_workstream": "CEEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/ADR-WSP-01B-CANONICAL-IDENTITY-AUTHORITY.md",
+      "blob_sha": "2ae7c3b4d6c51d4f0c6cf27ec21bd86fdaa59e28",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/architecture/repository-assurance-bridge-v1.md",
+      "blob_sha": "e507143010fb216565e6ec9b32540ca2407d7768",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/architecture/unified-execution-coordinator.md",
+      "blob_sha": "7950da3645ec04b47927e455753dd2ed4fe3b64a",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/archive/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP-2026-11-19-HISTORICAL.md",
+      "blob_sha": "e32a5226294d618dcbedac1f0d155239ea21ee0f",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/archive/DCP-IMPLEMENTATION-STATUS-2026-11-19-HISTORICAL.md",
+      "blob_sha": "8efca406a348158f2b5b356eae23f8d5f77b21d5",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/archive/DCP-REPOSITORY-INVENTORY-2026-11-19-HISTORICAL.md",
+      "blob_sha": "258ff5b220e2e8ea6113c1bda97431fcf73f9fca",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/archive/DCP-REQUIREMENTS-TRACEABILITY-2026-11-19-HISTORICAL.md",
+      "blob_sha": "af4a3d871d9d88aec2cd05a268e134f945c01024",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/archive/DCP-TEST-AND-ACCEPTANCE-MATRIX-2026-11-19-HISTORICAL.md",
+      "blob_sha": "26a09a656c22b11d97d39ac49d4e40e341b7f064",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/authentication-deployment.md",
+      "blob_sha": "918b62c37631be0756adf67e3fb6a35ba829ddda",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/ACCOUNT_AUTH_AND_SECRETS.md",
+      "blob_sha": "4527ecd98ecbb9c7d68fb2e99d9a4e87b7e10835",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/API_CONTRACTS.md",
+      "blob_sha": "ec19d8ddd064c9ce9c496a9736f909b75b6ad7f3",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/ARCHITECTURE.md",
+      "blob_sha": "46ee9131d749d4073a9ba66e81200b70637e73d2",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/CURRENT_MAIN_INVENTORY_2026-12-19.md",
+      "blob_sha": "86b19bf06791f02f6624146fa394742e4d503a8d",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/ORCHESTRATION_AND_CONTINUITY.md",
+      "blob_sha": "16ed54dfaaf8ae6fac18c5f0dac6c10d4dea24a9",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/PLUGIN_FRAMEWORK.md",
+      "blob_sha": "27bb5096da136eade4bec9128c981783d49a3e20",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/PRODUCT_REQUIREMENTS.md",
+      "blob_sha": "04d804f365a39a924178f8d5008a073015a28261",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/PROVIDER_REFERENCE.md",
+      "blob_sha": "21bc5705c7135f947b8ecf7abe17b29cc444952a",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/README.md",
+      "blob_sha": "f161c662423a7a72573ed3c48b6ff0828727180a",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/ROADMAP_TRACEABILITY.md",
+      "blob_sha": "2a9ce5c8eaf0b90670b48033c2ab7c2860ee444d",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/RUNTIME_MODES.md",
+      "blob_sha": "aa6611c5031c6288b08326d2e403bbac4aa7896f",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/SECURITY_THREAT_MODEL.md",
+      "blob_sha": "394bde1a5e496902b38a8cb00ea6dc5a2a4dfb5b",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/TEST_ACCEPTANCE.md",
+      "blob_sha": "af96c486bb494f91a18ed357c95969b29146b3c1",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/UI_UX_SPEC.md",
+      "blob_sha": "b7c56ddafe443a92dac1d8fbea4c0ae4e4e5d458",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/automation-center/VRAM_INTEGRATION.md",
+      "blob_sha": "e6c4cf2bb5370e1ac5c7abd40433cacfc444aa70",
+      "category": "PRODUCT_SPECIFICATION",
+      "owner_workstream": "UAC",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/azure-identity-keyvault-budget.md",
+      "blob_sha": "dd54b24be0850e7e0aba3a0949beb340464d3a20",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/azure-production-deployment.md",
+      "blob_sha": "1c3e428314ccc243f89ff6528976e545b4ddeac6",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/azure-runner-bootstrap.md",
+      "blob_sha": "9ff3099d40865a0672a7b4d2461edaa54c42535b",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/azure-vm-provisioner.md",
+      "blob_sha": "9ad8d25a1c82547784d515ae71b6764200578626",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-gateway-core.md",
+      "blob_sha": "bf6c7af69961b1e17355c8027d3697117aa0e7d3",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-runner-architecture.md",
+      "blob_sha": "72d9d54eb2603c1b082d33c002be04a0a3263785",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-runner-completion-audit-2026-11-12.md",
+      "blob_sha": "4ec3222b28ae70cc0d110c728495d93e03f03a5e",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-runner-control-plane.md",
+      "blob_sha": "cb69a36c3c2f048db6a4b98dd9869d648f2edc94",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-runner-lifecycle-cleanup.md",
+      "blob_sha": "3863ef5589e3611905df9bd00ef0fde9333fa2b7",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/cloud-runner-user-api.md",
+      "blob_sha": "dcf35f51ae0cf153af3c6488fdee43d3865a38de",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ACCEPTANCE-TEST-PLAN.md",
+      "blob_sha": "7ee512f6eb0229c6c38fa94b455e95ea3bc655e1",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ADAPTIVE-REASONING-PROBLEM-SOLVING.md",
+      "blob_sha": "c4d59d651c1a8998a6b437b451da4e6510770da4",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-APPLICATION-CONTROL-CENTER-PLAN.md",
+      "blob_sha": "72d3512e20dbfaa2d117f989dda61f12ba37445d",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "APPCTRL",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ARCHITECTURE-AND-DEPENDENCY-MAP.md",
+      "blob_sha": "e02bff08b8261c1d70c16ff08ddf58172a2a2101",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ARCHITECTURE.md",
+      "blob_sha": "46807f7662479138b8e0dd4993ea3aa409eb6bac",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ARPS-0-SOURCE-MAPPING.md",
+      "blob_sha": "e026910521f56b82c6f1226e84d5f0f72c4d33ec",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-ARPS-5-RESEARCH-PROVENANCE.md",
+      "blob_sha": "932c36b0e66a339b9fb589b5233723e9c45fb071",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-AUTHENTICATED-PREVIEW.md",
+      "blob_sha": "849547dc4b8fbba348ca8883d21445a91b4ed159",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "COMPAT_OR_IMPORT",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-AUTONOMOUS-REPOSITORY-WORKER-ARCHITECTURE.md",
+      "blob_sha": "dffceb5cc2f725fc4fee2414d0b498a07ef1c263",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CAPABILITY-CATALOG.md",
+      "blob_sha": "44604dd77de13686905ee3d8121d731ad093698e",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CEEP-COMMAND-REFERENCE.md",
+      "blob_sha": "e3cb583492702ab0bdc6dc8d66117f9cd6b9b681",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CEEP-PROTOCOL.md",
+      "blob_sha": "f68dc682a07feb25e6f1c11cfd3ec236612b357b",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CEEP-UNIVERSAL-v2.0.md",
+      "blob_sha": "81c3fd26511e277ff2fab20f7efd1cd82b73e71d",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CEEP-V2-MIGRATION.md",
+      "blob_sha": "fa52535abc47998c2b0227e10fbf644719749e0d",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CHANGE-MANAGEMENT-POLICY.md",
+      "blob_sha": "e2fd8b522fb689acaf0eaa48bf3ed492f3b81e49",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-COMMAND-LIBRARY.md",
+      "blob_sha": "426c5d681ddc5887cdb8ca3f6b93f539a41ec1cf",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-COMPAT-01-SOURCE-MAPPING.md",
+      "blob_sha": "680422e24feaae695ac8450fde89ade8697b6151",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "COMPAT_OR_IMPORT",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CROSS-REPOSITORY-INTEGRATION.md",
+      "blob_sha": "166321b872aefc5fc2890c3ce8d1bfa247d9fcb5",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-CURRENT-MAIN-AUDIT-2026-12-04.md",
+      "blob_sha": "7dc521caae6c6b0e0501f28ac6ef991e375bb232",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-DOCUMENT-INGESTION-REGISTER-2026-12-08.md",
+      "blob_sha": "7c655b1c318e5aa457ee419316b229fc4a62ab64",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-IMPLEMENTATION-ROADMAP.md",
+      "blob_sha": "684e826b8c85e39347755a1e8b4f71711e78d1f3",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-IMPLEMENTATION-STATUS.md",
+      "blob_sha": "61f52732946aa225e58fc23f27aeb454be157da8",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-INCIDENT-AND-POSTMORTEM-POLICY.md",
+      "blob_sha": "b48e9a63b83bc6460f8dc428ec5ec646f52509c0",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-LINUX-HOST-ACCEPTANCE.md",
+      "blob_sha": "706f128628d98eac7921b685dc553e3909fc5761",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-LIVE-REPOSITORY-AUDIT-2026-11-23.md",
+      "blob_sha": "5e2a2209765a5e05bc5c33c3d7a16ffc9639aad5",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-LIVE-REPOSITORY-AUDIT-2026-11-25.md",
+      "blob_sha": "cd54747ea20c4cebbcc000c932426b63e9cfe506",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-LIVE-REPOSITORY-AUDIT-2026-12-01.md",
+      "blob_sha": "604dc43cb2cc6be7c7da6c8b1c60b09b0c81869e",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-LOCAL-FOLDER-BUILD.md",
+      "blob_sha": "7d0ec582c96ec9d6dbffcca778ffa1825fd7a230",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "COMPAT_OR_IMPORT",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-MASTER-ENGINEERING-AND-ACCEPTANCE-PLAN.md",
+      "blob_sha": "6e24852a90727318166097112086a44e2a06cfb3",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-MASTER-FEATURE-BACKLOG.md",
+      "blob_sha": "3780e6c15c34544fec4908ffb665b0773ed0f6c6",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-MASTER-PRODUCT-SPECIFICATION.md",
+      "blob_sha": "b09e4d82f235137790fbe475b04e60d49f9e7be9",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-MASTER-PROJECT-PLAN.md",
+      "blob_sha": "a1c5f152e973c2b4edd1e60bdd0951a7b7f524c4",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-MASTER-WBS-DEPENDENCY-GRAPH.md",
+      "blob_sha": "470126f8de2bf3e54a8a6bdebdcdb8f92af181b1",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/dcp-own-infrastructure-roadmap.md",
+      "blob_sha": "312f3da340a7842dd423a7c206a0311fae02ecaf",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/dcp-own-platform-architecture.md",
+      "blob_sha": "2a3120fcab68928f2c3b9cbbcccc13006a873fd2",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-PLAYWRIGHT-TESTING.md",
+      "blob_sha": "f4da122483b4118590dce4a8d6779ad992726c67",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "UXQA",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-PR150-HISTORICAL-CONTENT-RECONCILIATION-2026-11-25.md",
+      "blob_sha": "b3396a98b8292540226d08ae3e22451598e8bab8",
+      "category": "HISTORICAL_RECORD",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md",
+      "blob_sha": "1c1128fc3b281f42564bad95041b5d885bf2e5a2",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-RCEP-0-SOURCE-MAPPING.md",
+      "blob_sha": "6e39923c9ed8942ae2fa2ef7f165751fe09b9c45",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-RCEP-1-UI-ACCEPTANCE.md",
+      "blob_sha": "040e1dbfe174844a8414d389ec35ee1e46cbe3b6",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-RCEP-TENANT-EXECUTION-AUTHORITY.md",
+      "blob_sha": "d8b9bea6af0f2451aab0a07f9c3398d971ddfd46",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REMAINING-WORK-INVENTORY.md",
+      "blob_sha": "d2dc9cad77f48b764340ba76a7fbadfb7909af29",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REPOSITORY-AUDIT-2026-11-11.md",
+      "blob_sha": "29dc535bebbe51d3a31f0c4b2273f4430801f184",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REPOSITORY-AUDIT-2026-11-12.md",
+      "blob_sha": "52bd01e146c9bfce3522941ac1085ce7634c4cd1",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REPOSITORY-AUDIT-2026-11-30.md",
+      "blob_sha": "b0b95c082e2d8798ec14990b2afae2f3d3a443b4",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REPOSITORY-INVENTORY.md",
+      "blob_sha": "0dbbb5d0558bfe0d9353a61dfda2b49face9a53b",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-REQUIREMENTS-TRACEABILITY.md",
+      "blob_sha": "c37c901ad7a595e08fc16d8524514e1512636d89",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-RUNNER-COLLABORATION-EXECUTION-PROTOCOL.md",
+      "blob_sha": "41cd4b7da6b0182aa5b7678cd036928cdca2d632",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-SECURITY-AND-SAFETY-POLICY.md",
+      "blob_sha": "dd79882c8bd94baffa16bf69d973f6a117a3aecc",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TENANT-REPOSITORY-GRANTS.md",
+      "blob_sha": "111e59faaf43254714cacde572692f00563a5785",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-API.md",
+      "blob_sha": "6b10831be9e56b124e4ea5e7c2120e0f0b043821",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-EXECUTION-ARCHITECTURE.md",
+      "blob_sha": "3fbe5f8ece150b1e6e024907034aa38ca9579091",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-OS-ISOLATION.md",
+      "blob_sha": "7a08a9dbb3795a589dbfab55b90adbde2129f879",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-RUNNER-SETUP.md",
+      "blob_sha": "6cf4ddcbff34c95c4faec3552f3fe594b745525c",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-SECURITY.md",
+      "blob_sha": "dfa4d48d0c93c32266c22fcc538ad2442d18028c",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TERMINAL-STUDIO.md",
+      "blob_sha": "4b876ff2c84dad39d230948e189b63aff51716b2",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-TEST-AND-ACCEPTANCE-MATRIX.md",
+      "blob_sha": "b62f39580dae63d000c2562a3a431c4d899942e0",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WINDOWS-PSEC-FILESYSTEM-AUTHORIZATION.md",
+      "blob_sha": "211eb8cbeb46f44b5aa6b9cc1db2626b4d5c206b",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WINDOWS-PSEC-ISOLATION.md",
+      "blob_sha": "82e81c67df6253e989c63c9724c9636f798156bf",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WORK-PLAYLIST-DURABLE-CONTROLS.md",
+      "blob_sha": "1b87fd6f1c5fd078b1c631d8616b6af46b909f1e",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WORKER-PHASE-1-DURABLE-STATE.md",
+      "blob_sha": "5d06400dd909b56b6fe969bdba47ad8eebc0b759",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WORKER-PHASE-1-EVENT-INGRESS.md",
+      "blob_sha": "1731426199abc9c8061a984854be6b8601f173fd",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WORKSPACE-PROJECT-STUDIO-WORK-PACKAGES.md",
+      "blob_sha": "20d9bac677e3f1ccf7842ee7f29cce049209f5a1",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP-01-17-ATOMIC-ACCEPTANCE-MAP-2026-11-25.md",
+      "blob_sha": "53051f60f22b9687d6b32d19780a2d0450eb4ea2",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-DASHBOARD-ACTION-CENSUS-2026-12-08.md",
+      "blob_sha": "706fbb7948b43ac63243c99ca409348b3cc06b04",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-05.md",
+      "blob_sha": "09c4c9dca33b0aed872576fb63298f77b98a410d",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-DASHBOARD-DOM-ACTION-INVENTORY-2026-12-08.md",
+      "blob_sha": "1b41230c61a7576bbaa6bcec66ba62f7b51dccdb",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-DOCUMENT-FRESHNESS-CLASSIFICATION-2026-12-05.md",
+      "blob_sha": "63b8143b914b208ada5e113f6d1dce73fe4e50ed",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-GATEWAY-ROUTE-METHOD-TRACE-2026-12-08.md",
+      "blob_sha": "5fea4c8ede6a1cf45483fd7909b4ff8c6412cedc",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-LIVE-INVENTORY-2026-12-04.md",
+      "blob_sha": "1d1378117f23b14a321b39e66faa44774ca970f7",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-LIVE-INVENTORY-2026-12-05.md",
+      "blob_sha": "229af2a758a04fd7e0580eca19606aa28ae9c0e0",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-LIVE-INVENTORY-2026-12-07.md",
+      "blob_sha": "a7cd5b671821b0e089fe24548ded6929c418971b",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-LIVE-INVENTORY-2026-12-08-MAIN-b908f35.md",
+      "blob_sha": "e262fda3d60c867d238338ffa7004478d4057ac6",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-LIVE-INVENTORY-2026-12-08.md",
+      "blob_sha": "69a34917bc2649183f7a87bb06ccf84679df3863",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-POST-MERGE-RECONCILIATION-2026-12-08.md",
+      "blob_sha": "c3c46c876bafe9a8665210617c58a39aa982f923",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-ROUTE-AUTHZ-EVIDENCE-SLICE-2026-12-04.md",
+      "blob_sha": "e4e9bf4f5eaf8605363431e92e63053f4da2b29f",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-ROUTE-AUTHZ-TEST-GAP-MATRIX-2026-12-05.md",
+      "blob_sha": "3f4a5b5fa4f7885546048abfd2ba26bb552361ba",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-ROUTE-METHOD-AUTHZ-MATRIX-2026-12-05.md",
+      "blob_sha": "6696990a7ed52818cacc41caf6cb6a7c5c295943",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-ROUTE-METHOD-INVENTORY-2026-12-08.md",
+      "blob_sha": "2289ab6c97380eb0f1c1a9cc908e6453e81740c0",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-ROUTE-TEST-FUNCTION-CROSSWALK-2026-12-05.md",
+      "blob_sha": "b4272751940614daf6616266e693a29ceeec99c5",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-SOURCE-API-DASHBOARD-TRACEABILITY.md",
+      "blob_sha": "cdba0ddf810ce9b464126610c4d4cd72cff89ab0",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00A-STORE-SCHEMA-OWNERSHIP-AUDIT-2026-12-05.md",
+      "blob_sha": "684ba0d293369d029b166c25e8f75edd643fb73c",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00B-DASHBOARD-CODE-NAVIGATOR-ACCEPTANCE.md",
+      "blob_sha": "63fe434dd07212eff5a5b3127148beb944748e0b",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP00C-TEST-WORKFLOW-INVENTORY-2026-11-25.md",
+      "blob_sha": "bf973874227f9f5ca25bd421d509d718cfcdfca6",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP01-API-SECURITY-ACCEPTANCE.md",
+      "blob_sha": "57e1ba6cc33e0b174abd2140b89d10e9c8a5ba7b",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP01B-GATEWAY-PROXY-ROUTE-CROSSWALK.md",
+      "blob_sha": "2a1b1b529d5e4f86b3dafde4362cca8122ee5f91",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WP06-WINDOWS-TARGET-HOST-ACCEPTANCE.md",
+      "blob_sha": "a46a198144092b6967150f0f1f366582614da936",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP-01C-IDENTITY-PERSISTENCE-MIGRATION.md",
+      "blob_sha": "1e3fddea261f44473adb244e138a8733f120d3bc",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP-01C4-TENANT-SCOPED-AUTHORIZATION.md",
+      "blob_sha": "6b32de4d78c8ed4b6b424e2958cf66ae05b55c48",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP-01C5-DB-BACKED-TENANT-AUTHORIZATION.md",
+      "blob_sha": "51bdf923ef69025d41ad2a5c36c9eafc1401d757",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP03-TENANT-JOB-EVENT-READS.md",
+      "blob_sha": "52fc2cb4841ab5a9ef8930d029a50f59a4b78e49",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP04-TENANT-ARTIFACT-DOWNLOAD-ACCEPTANCE.md",
+      "blob_sha": "77986170216ee90906cac6bab96c7b1a4e8178b0",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/DCP-WSP04-TENANT-SELECTOR-SUBSTITUTION.md",
+      "blob_sha": "3826274d5bbdb271f60cb96de10bc2dc94b223c0",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/document-generator-operations.md",
+      "blob_sha": "ee98c7195248f6eb4af2b3c1da12fa28e700fc40",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/gateway-deployment-preflight.md",
+      "blob_sha": "a440f45daed621ddd1298a6fd9ac8b9202195c6e",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/github-app-runner-bootstrap.md",
+      "blob_sha": "a876b3effba7c45f83f28d03ef20f201d2156d80",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/IMPLEMENTATION-STATUS.md",
+      "blob_sha": "18adee77793701ef657f6dcb6b9ecc490348ba9b",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/INDEX.md",
+      "blob_sha": "a86d8e8dac867fe2d094bc7ef0a4a9cab3cd4dc4",
+      "category": "DOCUMENTATION_INDEX",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/infrastructure-manager.md",
+      "blob_sha": "b578a8e67a97aa464ca38be008563aae2835ee29",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/live-cloud-gateway-acceptance.md",
+      "blob_sha": "c476d465e5841b99a913ea8188e48d3cfa8203c9",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-auth-proxy-dashboard-routes.md",
+      "blob_sha": "5d81b9a0034ea17afb03060ee984afd71f7a63b1",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-first-mode.md",
+      "blob_sha": "0122fd02d8edf016fc67352a45e8e54254da04ca",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-image-lab.md",
+      "blob_sha": "7215b67a911c817566f0c0b4270f9cef75448f56",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-job-control-plane.md",
+      "blob_sha": "583b82f8b0dddf2fa0c50d732b48f1fadef77ca1",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-owner-password-reset.md",
+      "blob_sha": "b256908da4a8a9671ef9509ca4ed1701ad2b0842",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/local-runner-manager.md",
+      "blob_sha": "1ddfe184782e98267991124cd9cb221599bd2c85",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/macos-cloud-runner-control-plane.md",
+      "blob_sha": "309ab8048f6219052250dae431d4ac476ddb09d7",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/native-mcp-engine-test-plan.md",
+      "blob_sha": "5c7776be4a65d868d5659ede39979efbaa10c049",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/native-mcp-engine.md",
+      "blob_sha": "e0e1264ebdf57effc2e0342c98b3f188184ca06e",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/oidc-canonical-identity-binding.md",
+      "blob_sha": "7c39b5eddf530a77d32423375943929446f7ad54",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/oidc-discovery-jwks-pkce.md",
+      "blob_sha": "0d82b0978ed212bf72d97530f663e14f2d4a58cd",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/oidc-ingress.md",
+      "blob_sha": "065a86922cc381f3518e94f97ad7675f64861b58",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/oidc-production-wsgi-deployment.md",
+      "blob_sha": "b24c5ecb9ebed1cf8af5580b647249cefc11d151",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/oidc-provider-configuration.md",
+      "blob_sha": "ebb5d29dfd0fe0efce6dfd4d1a70f6da55246621",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/orka-adapter.md",
+      "blob_sha": "3d3f95ff78c62e279f2efecde63cb605346560c0",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/orka-api-provisioning.md",
+      "blob_sha": "f8fc619b781e827069fac33f73cd8c83ce6d9606",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/REQUIREMENTS-TRACEABILITY.md",
+      "blob_sha": "efa8db3244aaa6ce04277ad1f8bce9074335fa55",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/runner-scheduler.md",
+      "blob_sha": "62e277c009e5f086136950b4b92b24b42fc44ae4",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/security-readiness-audit-2026-11-08.md",
+      "blob_sha": "98ed1199f81ad2a50ed45fa87ee29aec76d0f4b2",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/selective-code-monitor-editor.md",
+      "blob_sha": "8cbeb8be16789584361aa7dee83b4ee6cc13652f",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/self-learning-runner-platform.md",
+      "blob_sha": "a591f31adb55742694980ce435839464920c4c07",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/templates/DCP-CEEP-PROJECT-PROFILE.md",
+      "blob_sha": "31fd8e46ae929edfcfaf867ea3d59fd3fd571892",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/UNIFIED-BACKEND-MULTI-ACCOUNT-ARCHITECTURE.md",
+      "blob_sha": "6aeaf2b0314a4127daa42cad5f793ef8515a39ec",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/UNIFIED-BACKEND-UB00-CURRENT-MAIN-AUDIT.md",
+      "blob_sha": "a8ba3ec95889b39bbff0c6643b54d5a86014f96a",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/ARCHITECTURE.md",
+      "blob_sha": "da039918d28ad6ca5d97a581d2186d809f0933bb",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/COLLECTOR_TRUST_LIFECYCLE_INVENTORY.md",
+      "blob_sha": "7535daa1fd904f29934f3ab7f19dddab92357414",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/CONFIGURATION_SPEC.md",
+      "blob_sha": "e7b7b41eb502b5ce1f037aa7f303e722ce43a684",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/CORE_MODULES.md",
+      "blob_sha": "3b2e5e968f550ec25f7bf40ba63260c373c619f3",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/DATA_MODEL.md",
+      "blob_sha": "0a5a89214b972f9bccf86a5670e4b62af4d280bf",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/EVIDENCE_TRUST.md",
+      "blob_sha": "97d6fac4bf9627f68c4e1c6383fb123d51753e25",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/INTERFACES.md",
+      "blob_sha": "41ff8026a867ddc5d71eeff82b499239c4d3d3ac",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/PLATFORM_COMPATIBILITY.md",
+      "blob_sha": "6a2f9716e0bea60a95cc67cf5dfc90c6d74c67df",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/PREVIEW_ENGINE.md",
+      "blob_sha": "8cf3955c970baf2180bb99ca6494c0f05fff9aa4",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/README.md",
+      "blob_sha": "aba4115ea9edefadeb0dfadd486b483a07f8f2d1",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/REQUIREMENTS.md",
+      "blob_sha": "670178216f239f68f82c5e7e84a5ec954ef9bf24",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/ROADMAP.md",
+      "blob_sha": "4a72b42f9adb6e83d81b70d9d865a71b41859fb0",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/TEST_STRATEGY.md",
+      "blob_sha": "ca9f1d8dc6238db45d2354bd7ad54b26309a3f9b",
+      "category": "DOMAIN_SPECIFICATION",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/THREAT_MODEL.md",
+      "blob_sha": "82ac69cd4c9b3b4202a706a1ae7f7e3de6c5cdc6",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/TRACEABILITY-IMPLEMENTATION.md",
+      "blob_sha": "8a4b9f3d333818c9fee5593254dea8a92f91b233",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/virtual-ram/TRACEABILITY.md",
+      "blob_sha": "3bab71bef4eb1dd4faffbbbc852527c92b798808",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "VRAM",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/web-build-engine.md",
+      "blob_sha": "253e83afdf3f2112aa98f095952f67c6a6259eb7",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "COMPAT_OR_IMPORT",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/windows-11-one-click.md",
+      "blob_sha": "b5e78a64617c37a83b356a9bd11718502bef8eb2",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/windows-11-self-hosted.md",
+      "blob_sha": "507c878d3fad5849de2c3a91250982a7c25e6c4a",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/workflow-graph-contract.md",
+      "blob_sha": "e568b568980f9e8b541c48d07175e404f2477bae",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/workflow-operation-catalog-contract.md",
+      "blob_sha": "a02e731a4dad81eec40657f95d271bcbb2079982",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/workflow-operation-catalog.json",
+      "blob_sha": "ebd46750f732d8f95dc6d08aeff209b3c070db31",
+      "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01A-IDENTITY-TENANT-DATA-CONTRACT.md",
+      "blob_sha": "b504d86ea7b06926a4f272c8a282ea4ccfccaf44",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01B-IDENTITY-STORE-INVENTORY.md",
+      "blob_sha": "ab1766e0d4bc402705a5d3121d840a6f1053d771",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01B-READ-ONLY-STORE-DIAGNOSTIC.md",
+      "blob_sha": "ac76cf3f2802ae07a50aeefdf3d9fd1bd88aae9c",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01B-SQLITE-BACKUP-REHEARSAL.md",
+      "blob_sha": "77fba843585a844efea5aa26cd20df012721aa4b",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01B-STORE-INVENTORY-AND-MIGRATION-GATES.md",
+      "blob_sha": "df8af285da7c041f7c080eeadb88dc2ecc269fa3",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01C-ARTIFACT-OWNER-SCOPE-MIGRATION.md",
+      "blob_sha": "4e1820fde0badbb727f2b4f1d6b5e5fd24707551",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01C-IDENTITY-RESOLUTION.md",
+      "blob_sha": "211163d6414375929f3f722df6d74744d50b3258",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01D-PLATFORM-STORE-OWNER-MIGRATION.md",
+      "blob_sha": "e8183f3b879153e70cfe493819b8ec7c252504fb",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01D-RESOURCE-OWNERSHIP-INVENTORY.md",
+      "blob_sha": "e8515f70a6df303eceb2bb65cc0b977e2599cb73",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01E-TENANT-STORAGE-MIGRATION-RUNBOOK.md",
+      "blob_sha": "2e51cfcd079922d65b2d530d204823ba4c659071",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01F-GATEWAY-AUTHORIZATION-INTEGRATION.md",
+      "blob_sha": "bd447ff81150abd7b98b86e89589dc4206643f86",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01G-RESOURCE-OWNERSHIP-ENFORCEMENT.md",
+      "blob_sha": "ea16a9ce84d873f3f2478ef6b4aaa980e8500467",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01H-ADVERSARIAL-HTTP-TEST-PLAN.md",
+      "blob_sha": "5245a644eb346b612376adfe9dd99a3be8d8a6a9",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01I-CONCURRENCY-AND-REVOCATION-ACCEPTANCE.md",
+      "blob_sha": "543f87a471d70d1e40552ea124581e1d229a283f",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01J-SECURITY-ACCEPTANCE-REPORT-TEMPLATE.md",
+      "blob_sha": "a8dc6b25c6c9b2c82495869ef25567edf7594f1e",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01K-OPERATIONS-AND-RECOVERY-RUNBOOK.md",
+      "blob_sha": "88dbbc85cfddc8d5404b56a9ffb8bf0e1b7a56dd",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01L-THREAT-MODEL.md",
+      "blob_sha": "7525f5b7117ca67556182b51d3d35d08275af2b1",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01M-AUTHORIZATION-AND-PRIVILEGE-MATRIX.md",
+      "blob_sha": "66b14699888a210f46bbd1da37c2a4ce61555983",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01N-AUDIT-AND-SECURITY-EVENTS.md",
+      "blob_sha": "e03126beefcf7dd05a51b4c998b3a96b50ab6421",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01O-SECRETS-AND-KEY-MANAGEMENT.md",
+      "blob_sha": "e408198002b79cbfeacb2848c5bf422a6018e87b",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01P-DATA-CLASSIFICATION-RETENTION.md",
+      "blob_sha": "50e6f5026b493f9e184956466b75fd9c99a9bfe9",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01Q-WORKER-TRUST-AND-ISOLATION.md",
+      "blob_sha": "2d77faeebdc94afb4f1933796b570cf6e95a0dcc",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01R-JOB-LIFECYCLE-AND-LEASE-PROTOCOL.md",
+      "blob_sha": "7b0f70bee1f8ce87a5e8c52cf25f460d6b96c6d9",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01S-RUNNER-ENROLLMENT-AND-REVOCATION.md",
+      "blob_sha": "979d0ee482713c90b7fbdef5ed2bf61036843323",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01T-PROVIDER-ROUTING-AND-FAILOVER.md",
+      "blob_sha": "9e0b9dde7328f0e2e459b5ea7394f4ec91b1e64a",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01U-GATEWAY-API-CONTRACTS.md",
+      "blob_sha": "dc508a205eaae7c9370d160740c1d1a4b4fcf7f5",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01V-SERVICE-TO-SERVICE-TRUST.md",
+      "blob_sha": "7678863699faeafcbe238b91d6c703195ccdf094",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01W-EVENT-AND-MESSAGE-CONTRACTS.md",
+      "blob_sha": "433c33fea9f6be6ea4eb710a1b03399fd17e0783",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01X-ARTIFACT-SECURITY-AND-PROVENANCE.md",
+      "blob_sha": "6cbd9acde5d6b4b9a1070f1e82f9dc7cb5b97fb5",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01Y-DEPLOYMENT-AND-ROLLBACK.md",
+      "blob_sha": "c34266d9a14ce99a360f6dbf47429ac0780d78ac",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-01Z-DISASTER-RECOVERY.md",
+      "blob_sha": "b50024a49977b0c425c91e2ba0c634fd50d1452c",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-02A-OBSERVABILITY-AND-SLO.md",
+      "blob_sha": "b78d290f54cf08b27b97526a661e14ac56139359",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-02B-CAPACITY-AND-SCALABILITY.md",
+      "blob_sha": "401999e80df3c818c8d3c53a86024e5b3ce59b5b",
+      "category": "SECURITY_OR_PLATFORM_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-02C-SUPPLY-CHAIN-AND-RELEASE-SECURITY.md",
+      "blob_sha": "e6f65c270e715352009df340f47a4ac5ff570a8d",
+      "category": "ACCEPTANCE_OR_OPERATIONS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "docs/WSP-03-AUTHORIZATION-AUDIT-FOUNDATION.md",
+      "blob_sha": "b346371b6ebf053f02e0414ffe67db60428940e6",
+      "category": "INVENTORY_OR_STATUS",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "README.md",
+      "blob_sha": "417b5514f3e553758055d10c4c37f411c42cdbbe",
+      "category": "REPOSITORY_ENTRYPOINT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/application-control.schema.json",
+      "blob_sha": "7496627beca53addb93810305b038b0bdbd25f1c",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "APPCTRL",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-experiment.schema.json",
+      "blob_sha": "876e6f562399817a9af09b29ce775226edbd524c",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-independent-critique.schema.json",
+      "blob_sha": "f95efaa2070ee554e5b246bbb322ac707adf19cf",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-research-evidence.schema.json",
+      "blob_sha": "53360d24a2675479878da42ac0649b0f682e8541",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-strategy-evaluation.schema.json",
+      "blob_sha": "e452624886b347a800a10c70d99dcf693059e581",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-strategy-proposal.schema.json",
+      "blob_sha": "e65341f2ee048bbcf421f49402247ba3df744f07",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/arps-task-contract.schema.json",
+      "blob_sha": "6373039f502517142e792f6ce4af93844cbdf21e",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "ARPS",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/cloud-runner-gateway.openapi.yaml",
+      "blob_sha": "0ac5c35fdc91fab8a92f085489b420ed4ce66faf",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "RCEP",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/identity-context-v2.schema.json",
+      "blob_sha": "ba1e0dca5e08be83a468808148baa8b9e59fc4f0",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/identity-context.schema.json",
+      "blob_sha": "829a626faa8eef7dceffdea13627f3e950f9b03c",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/project-intelligence-result.schema.json",
+      "blob_sha": "475cf97e16b325fe9d0d3887ae209d07a7dd7e36",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/project-state.schema.json",
+      "blob_sha": "d1865d9a0fa498b7a10bf71e90e72560e088431b",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/tenant.schema.json",
+      "blob_sha": "8ed46cc87086a96621353005d250f6cd6ba22689",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "WSP_SECURITY",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/terminal-command-pack.schema.json",
+      "blob_sha": "dd7f96171eebf41068c6110c8371d9e47a19a21b",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/virtual-ram-config.schema.json",
+      "blob_sha": "321521a72baac6624f10fea3c75cd602c09f7fc9",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/workflow-graph.schema.json",
+      "blob_sha": "6403f87c46a0c997278d9176d6046ba8169397af",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/workflow-operation-catalog.schema.json",
+      "blob_sha": "040d49da952bc2e6fd92ce72f7bf899635605851",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/workspace-membership.schema.json",
+      "blob_sha": "f5342627d5c741d8c29314d602f0aa6cc6d048b3",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    },
+    {
+      "path": "schemas/workspace.schema.json",
+      "blob_sha": "eede956f5d26ae6c6edd394babff5b0e2701b663",
+      "category": "MACHINE_READABLE_CONTRACT",
+      "owner_workstream": "DOCS-01",
+      "classification_basis": "path-derived; verify against document contents",
+      "review_status": "CONTENT_REVIEW_REQUIRED"
+    }
+  ]
+}
