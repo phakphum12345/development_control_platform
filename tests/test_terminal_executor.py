@@ -702,6 +702,18 @@ class TerminalScriptExecutorTests(unittest.TestCase):
             "tools.local_runner_agent.terminal_executor.template_version_digest",
             return_value="c" * 64,
         ), patch(
+            "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
+            return_value=IsolationAssessment(
+                platform="windows",
+                backend="windows-psec-test",
+                state="BLOCKED",
+                available=False,
+                network_isolated=False,
+                filesystem_isolated=False,
+                process_tree_contained=False,
+                reason="test-only Windows branch selection; no isolation claim",
+            ),
+        ), patch(
             "tools.local_runner_agent.terminal_executor.WindowsPsecLauncher",
             FakeLauncher,
         ), patch(
@@ -772,6 +784,18 @@ class TerminalScriptExecutorTests(unittest.TestCase):
             ), patch(
                 "tools.local_runner_agent.terminal_executor.template_version_digest",
                 return_value="e" * 64,
+            ), patch(
+                "tools.local_runner_agent.terminal_executor.assess_isolation_backend",
+                return_value=IsolationAssessment(
+                    platform="windows",
+                    backend="windows-psec-test",
+                    state="BLOCKED",
+                    available=False,
+                    network_isolated=False,
+                    filesystem_isolated=False,
+                    process_tree_contained=False,
+                    reason="test-only Windows branch selection; no isolation claim",
+                ),
             ), patch(
                 "tools.local_runner_agent.terminal_executor.WindowsPsecLauncher",
                 FakeLauncher,
