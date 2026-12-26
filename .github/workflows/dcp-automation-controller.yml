@@ -45,6 +45,9 @@ jobs:
       - name: Test durable worker task store
         run: python -m unittest tests.test_worker_tasks -v
 
+      - name: Test bounded worker task lifecycle and recovery
+        run: python -m unittest tests.test_worker_task_lifecycle -v
+
       - name: Test authenticated worker event intake
         run: python -m unittest tests.test_worker_events -v
 
