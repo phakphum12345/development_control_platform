@@ -152,6 +152,7 @@
 - [Terminal OS Isolation](DCP-TERMINAL-OS-ISOLATION.md)
 - [Linux Host Acceptance](DCP-LINUX-HOST-ACCEPTANCE.md) — target-host evidence harness and acceptance criteria.
 - [Windows PSEC Isolation](DCP-WINDOWS-PSEC-ISOLATION.md) — PSEC v1.1 policy probe, CreateProcessW/Job Object launcher, and target-host acceptance steps.
+- [WP-PSEC Trusted Runtime Acceptance](WP-PSEC-TRUSTED-RUNTIME-ACCEPTANCE.md) — trusted Python runtime, workspace/process isolation and supported Windows target-host evidence; acceptance remains blocked until a real host passes.
 - [Windows PSEC Filesystem Authorization](DCP-WINDOWS-PSEC-FILESYSTEM-AUTHORIZATION.md) — WP-18B.1 per-job projection, Package SID authorization, lifecycle and adversarial acceptance design.
 - [Terminal Runner Setup](DCP-TERMINAL-RUNNER-SETUP.md)
 - [Command Library](DCP-COMMAND-LIBRARY.md)
