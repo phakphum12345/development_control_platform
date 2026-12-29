@@ -16,6 +16,7 @@ The Universal Automation Center is a DCP product surface and orchestration polic
 ## Detailed table of contents
 
 - [Current-main source and reuse inventory (2026-12-19)](CURRENT_MAIN_INVENTORY_2026-12-19.md) — exact baseline SHA, reusable DCP components, source/test anchors, missing UAC capabilities and acceptance blockers.
+- [Cross-repository reuse and integration map (2026-12-30)](CROSS_REPOSITORY_REUSE_MAP_2026-12-30.md) — source-pinned reuse map for DCP, Research OS, Universal Platform and VCCC; existing issue/PR links, authority boundaries and dependency gates.
 
 1. [Product requirements](PRODUCT_REQUIREMENTS.md)
    - Goals, non-goals, personas, user journeys
