@@ -142,6 +142,20 @@ DCP PR #531 is a UI/projection slice that reuses the WorkerTaskStore lifecycle f
 
 A dependency being listed here does not mean it has passed. Refresh each upstream issue/PR and exact source SHA before implementation or enablement. Existing PRs #530/#531 and Research OS PRs must be reconciled rather than duplicated.
 
+## 4.1 Current pull-request reconciliation — 2026-12-30
+
+The following existing Research OS pull requests were found and must be advanced in place rather than duplicated:
+
+| PR | Existing slice | Current boundary / blocker |
+|---|---|---|
+| [#226](https://github.com/phakphum12345/Drive-letter/pull/226) | External service-client OpenAPI token binding and per-operation scopes; head `76d84f02091bd63ba149be8b2f8cba79cb82ad36`. | Contract-only. It does not implement route authentication. Its exact-head workflow runs currently conclude `action_required`; no passing CI is established. |
+| [#227](https://github.com/phakphum12345/Drive-letter/pull/227) | Agent task-context secret redaction and size bounds; head `2923b6bbab551879e150b19555a29bf26166cb0a`. | A security-hardening slice, not the #166 provider wiring. Targeted test results are reported in the PR body, but exact-head workflows currently conclude `action_required`; no passing CI is established. |
+| [#228](https://github.com/phakphum12345/Drive-letter/pull/228) | Service-client routes, authenticated request handling and planned Mission-to-Orchestrator linkage; head `039165b49edbb5f973f61f05f1f2964374b4bee3`. | Not production-accepted. The branch uses a JSON MissionStore separate from the Orchestrator store, with an acknowledged crash window that can leave an orphan planned run. Its current identity adapter derives both `owner_id` and `tenant_id` from the Organization ID; this mapping must be reconciled with an authoritative owner/tenant registry before acceptance. Exact-head workflows currently conclude `action_required`; no passing CI is established. |
+
+All three PR heads are in the external fork `mbogdanov/Drive-letter`. Their workflow runs were created for `pull_request` but ended with `action_required` and no jobs were started in the inspected runs. These results are not PASS and cannot be treated as code validation. Do not merge or enable these paths until the fork workflow approval is resolved, exact-head checks actually execute, and the identity/persistence findings above are closed.
+
+The DCP consumer [#530](https://github.com/phakphum12345/development_control_platform/pull/530) remains Draft and disabled by default. It must not be wired to the service API until #226/#228, #166/#147, #143/#149 and the relevant security gates are accepted. DCP [#531](https://github.com/phakphum12345/development_control_platform/pull/531) remains Draft and depends on the canonical lifecycle owner [#374](https://github.com/phakphum12345/development_control_platform/pull/374); it must not introduce a parallel task lifecycle.
+
 ## 5. Explicit non-duplication and safety rules
 
 - Do not create a new central identity database, tenant store, authorization engine, policy engine, audit ledger, JobStore, queue, scheduler, Runner Registry or Work Playlist state machine.
