@@ -340,7 +340,7 @@
     },
     {
       "path": "docs/DCP-APPLICATION-CONTROL-CENTER-PLAN.md",
-      "blob_sha": "72d3512e20dbfaa2d117f989dda61f12ba37445d",
+      "blob_sha": "46ca31c8493b506ecca61d76e8a66208f7775146",
       "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
       "owner_workstream": "APPCTRL",
       "classification_basis": "path-derived; verify against document contents",
@@ -396,7 +396,7 @@
     },
     {
       "path": "docs/DCP-CAPABILITY-CATALOG.md",
-      "blob_sha": "44604dd77de13686905ee3d8121d731ad093698e",
+      "blob_sha": "27a266fde15113308e489334871424304171a81f",
       "category": "DESIGN_OR_TECHNICAL_DOCUMENT",
       "owner_workstream": "DOCS-01",
       "classification_basis": "path-derived; verify against document contents",
@@ -604,7 +604,7 @@
     },
     {
       "path": "docs/DCP-PLAYWRIGHT-TESTING.md",
-      "blob_sha": "f4da122483b4118590dce4a8d6779ad992726c67",
+      "blob_sha": "161e4e0b1fad4573ae1e28e22eea2477728f1688",
       "category": "ACCEPTANCE_OR_OPERATIONS",
       "owner_workstream": "UXQA",
       "classification_basis": "path-derived; verify against document contents",
@@ -620,7 +620,7 @@
     },
     {
       "path": "docs/DCP-PRODUCT-REQUIREMENTS-TRACEABILITY.md",
-      "blob_sha": "1c1128fc3b281f42564bad95041b5d885bf2e5a2",
+      "blob_sha": "36d8dd3c8869037da51d24a68390049f793015db",
       "category": "INVENTORY_OR_STATUS",
       "owner_workstream": "DOCS-01",
       "classification_basis": "path-derived; verify against document contents",
@@ -1108,7 +1108,7 @@
     },
     {
       "path": "docs/INDEX.md",
-      "blob_sha": "a86d8e8dac867fe2d094bc7ef0a4a9cab3cd4dc4",
+      "blob_sha": "1e8f768aba23bcfb209c1619b4069d2436665ca3",
       "category": "DOCUMENTATION_INDEX",
       "owner_workstream": "DOCS-01",
       "classification_basis": "path-derived; verify against document contents",
