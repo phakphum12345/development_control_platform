@@ -82,15 +82,18 @@ class LocalProjectRegistryV2MigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(RegistryV2Error, "v1"):
             preview_v1_migration(self.source)
 
-    def test_quarantine_is_not_silently_activated(self):
+    def test_local_active_flag_cannot_grant_access(self):
         destination = self.base / "v2.json"
         migrate_v1_offline(self.source, destination, self.base / "backup.json", confirm=True)
         raw = json.loads(destination.read_text(encoding="utf-8"))
         raw["projects"]["project-a"]["ownership_state"] = "active"
         destination.write_text(json.dumps(raw), encoding="utf-8")
         registry = LocalProjectRegistryV2(destination)
-        # Even malformed/forged local state has no tenant resolution implementation.
-        self.assertEqual(registry.list_projects(), [{"project_id": "project-a", **raw["projects"]["project-a"]}])
+        self.assertEqual(registry.list_projects(), [])
+        with self.assertRaisesRegex(RegistryV2Error, "disabled"):
+            registry.get_project("project-a")
+        with self.assertRaisesRegex(RegistryV2Error, "disabled"):
+            registry.resolve_workspace("project-a")
 
 
 if __name__ == "__main__":
