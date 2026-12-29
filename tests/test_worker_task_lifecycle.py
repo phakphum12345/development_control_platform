@@ -366,6 +366,18 @@ class WorkerTaskLifecycleTests(unittest.TestCase):
         self.assertIsNone(cancelled["worker"])
         self.assertIsNone(self.tasks.claim("planner-b"))
 
+    def test_cancel_ack_rejects_boolean_lease_generation(self):
+        claimed = self.tasks.claim("planner-a")
+        self.tasks.cancel(self.task["task_id"], "operator")
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            self.tasks.acknowledge_cancel(
+                self.task["task_id"], "planner-a", True
+            )
+        cancelled = self.tasks.acknowledge_cancel(
+            self.task["task_id"], "planner-a", claimed["lease_generation"]
+        )
+        self.assertEqual(cancelled["state"], "CANCELLED")
+
     def test_cancellation_is_completed_after_expired_worker_lease(self):
         self.tasks.claim("planner-a")
         self.tasks.cancel(self.task["task_id"], "operator")
