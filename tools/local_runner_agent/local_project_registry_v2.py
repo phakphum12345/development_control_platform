@@ -220,19 +220,12 @@ class LocalProjectRegistryV2:
         self._data = data
 
     def list_projects(self) -> list[dict[str, Any]]:
-        return [
-            {"project_id": key, **value}
-            for key, value in sorted(self._data["projects"].items())
-            if isinstance(value, dict) and value.get("ownership_state") == "active"
-        ]
+        # A local JSON state flag is not proof of an owner or tenant adoption.
+        # No v2 record is exposed until an independent authorization verifier exists.
+        return []
 
     def get_project(self, project_id: str) -> dict[str, Any]:
-        record = self._data["projects"].get(project_id)
-        if not isinstance(record, dict) or record.get("ownership_state") != "active":
-            raise RegistryV2Error("project is unavailable or quarantined")
-        return {"project_id": project_id, **record}
+        raise RegistryV2Error("project access is disabled until trusted owner and tenant authorization are wired")
 
     def resolve_workspace(self, project_id: str, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
-        # There is intentionally no ownership/adoption verifier in this slice.
-        self.get_project(project_id)
         raise RegistryV2Error("workspace resolution is disabled until trusted owner and tenant authorization are wired")
