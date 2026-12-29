@@ -772,6 +772,9 @@ class WorkerTaskStore:
             return self._decode(updated)
 
     def acknowledge_cancel(self, task_id: str, worker: str, lease_generation: int):
+        if (isinstance(lease_generation, bool) or not isinstance(lease_generation, int)
+                or lease_generation < 1):
+            raise ValueError("lease generation must be a positive integer")
         now = _now().isoformat()
         with self.job_store.lock, self.job_store.db() as db:
             db.execute("BEGIN IMMEDIATE")
