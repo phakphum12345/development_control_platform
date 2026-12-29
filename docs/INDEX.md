@@ -1,4 +1,5 @@
 # DCP Documentation Index
+- [DCP Document Inventory (2026-12-22)](DCP-DOCUMENT-INVENTORY-2026-12-22.json) — exact-main census of tracked docs, checkpoints, schemas and process templates; path-derived classification is explicitly pending content review.
 - [Current-Main Repository Audit (2026-12-04)](DCP-CURRENT-MAIN-AUDIT-2026-12-04.md) — exact main SHA, repository inventory, active PR/CI snapshot, blockers and WBS links.
 - [Master WBS and Dependency Graph](DCP-MASTER-WBS-DEPENDENCY-GRAPH.md) — workstream breakdown, PR mapping, prerequisites and exit evidence.
 - [Declarative Workflow Graph Contract](workflow-graph-contract.md) — bounded DAG schema, pure validator, typed artifact edges and authorization/execution boundaries.
