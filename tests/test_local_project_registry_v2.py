@@ -61,9 +61,9 @@ class LocalProjectRegistryV2MigrationTests(unittest.TestCase):
         self.assertEqual(v2["migration"]["tenant_adoptions"], 0)
         registry = LocalProjectRegistryV2(destination)
         self.assertEqual(registry.list_projects(), [])
-        with self.assertRaisesRegex(RegistryV2Error, "quarantined"):
+        with self.assertRaisesRegex(RegistryV2Error, "disabled"):
             registry.get_project("project-a")
-        with self.assertRaisesRegex(RegistryV2Error, "quarantined"):
+        with self.assertRaisesRegex(RegistryV2Error, "disabled"):
             registry.resolve_workspace("project-a")
 
     def test_existing_destination_or_backup_is_never_overwritten(self):
