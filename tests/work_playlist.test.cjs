@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function harness(seedStorage = []) {
+function harness(seedStorage = [], durableTasks = []) {
   const ids = [
     "wp-refresh", "wp-play", "wp-pause", "wp-resume", "wp-stop", "wp-next",
     "wp-reset-review", "wp-status", "wp-persistence", "wp-open-issues", "wp-open-prs",
@@ -28,7 +28,7 @@ function harness(seedStorage = []) {
   };
   const issues = [
     { number: 1, title: "Ready root", state: "open", html_url: "https://github.com/x/y/issues/1",
-      labels: [{ name: "dcp:automation-ready" }], body: "" },
+      labels: [{ name: "dcp:automation-ready" }], body: "## Acceptance Criteria\n- Reject Play when the submitted source SHA differs from the server-fetched main SHA.\n- Reject enqueue when the Issue lacks the automation-ready label or a measurable Acceptance Criteria bullet." },
     { number: 2, title: "Depends on root", state: "open", html_url: "https://github.com/x/y/issues/2",
       labels: [{ name: "dcp:automation-ready" }], body: "## Dependencies\n- #1" },
     { number: 3, title: "Already has PR", state: "open", html_url: "https://github.com/x/y/issues/3",
@@ -65,15 +65,14 @@ function harness(seedStorage = []) {
       return { ok: true, status: 200, json: async () => ({ authenticated: true, csrfToken: "c".repeat(64) }) };
     }
     if (url === "/api/automation/tasks" && (!options.method || options.method === "GET")) {
-      return { ok: true, status: 200, json: async () => ({ execution_enabled: false, tasks: [] }) };
+      return { ok: true, status: 200, json: async () => ({ execution_enabled: false, tasks: durableTasks }) };
     }
     if (url === "/api/automation/tasks/plan" && options.method === "POST") {
       calls.push({ url, options, payload: JSON.parse(options.body) });
       return { ok: true, status: 200, json: async () => ({
-        execution_enabled: false, accepted: 2,
+        execution_enabled: false, accepted: 1,
         tasks: [
           { task_id: "task-1", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" },
-          { task_id: "task-2", state: "ELIGIBLE", source_sha: "a".repeat(40), updated_at: "2026-12-07T10:00:00Z" }
         ]
       }) };
     }
@@ -91,7 +90,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(elements["wp-open-issues"].textContent, 10);
   assert.equal(elements["wp-open-prs"].textContent, 2);
-  assert.equal(elements["wp-ready"].textContent, 2);
+  assert.equal(elements["wp-ready"].textContent, 1);
   assert.equal(elements["wp-plannable"].textContent, 1);
   assert.equal(elements["wp-blocked"].textContent, 1);
   assert.match(elements["wp-queue"].innerHTML, /NEEDS_TRIAGE|PR_OPEN/);
@@ -103,10 +102,11 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   await elements["wp-play"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].payload.queue.ready_queue.length, 2);
+  assert.equal(calls[0].payload.queue.ready_queue.length, 1);
+  assert.equal(calls[0].payload.queue.ready_queue[0].hasAcceptanceCriteria, true);
   assert.equal(calls[0].payload.queue.policy.mutations_enabled, false);
   assert.equal(calls[0].payload.queue.policy.code_execution_enabled, false);
-  assert.equal(elements["wp-durable-tasks"].textContent, "2");
+  assert.equal(elements["wp-durable-tasks"].textContent, "1");
   assert.match(elements["wp-durable-state"].textContent, /ELIGIBLE · main a{12}/);
   assert.match(elements["wp-durable-state"].textContent, /task updated/);
   assert.equal(elements["wp-durable-state"].title, "a".repeat(40));
@@ -115,7 +115,7 @@ test("live playlist builds dependency-aware fail-closed statuses and controls pe
   elements["wp-resume"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "PLANNING");
   elements["wp-next"].listeners.click();
-  assert.equal(elements["wp-current"].textContent, "#7");
+  assert.equal(elements["wp-current"].textContent, "#10");
   elements["wp-stop"].listeners.click();
   assert.equal(elements["wp-mode"].textContent, "STOPPED");
   assert.match(elements["wp-status"].textContent, /durable plans were not cancelled or modified/i);
@@ -140,4 +140,84 @@ test("playlist checkpoint restores local pause and selection without dispatching
   restored.elements["wp-resume"].listeners.click();
   assert.equal(restored.elements["wp-mode"].textContent, "PLANNING");
   assert.equal(restored.calls.length, 0, "local Resume must not dispatch or execute work");
+});
+
+
+test("durable task view exposes retry, unknown, and dead-letter states without lease internals", async () => {
+  const { elements } = harness([], [
+    {
+      task_id: "task-retry",
+      issue_number: 42,
+      state: "RETRY_WAIT",
+      source_sha: "b".repeat(40),
+      attempt_count: 2,
+      max_attempts: 3,
+      last_error_code: "PLANNING_FAILED",
+      retry_after: "2026-12-20T03:10:00Z",
+      updated_at: "2026-12-20T03:05:00Z"
+    },
+    {
+      task_id: "task-unknown",
+      issue_number: 43,
+      state: "UNKNOWN",
+      source_sha: "b".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      updated_at: "2026-12-20T03:06:00Z"
+    },
+    {
+      task_id: "task-dead-letter",
+      issue_number: 44,
+      state: "DEAD_LETTER",
+      source_sha: "b".repeat(40),
+      attempt_count: 3,
+      max_attempts: 3,
+      last_error_code: "PLANNING_FAILED",
+      dead_lettered_at: "2026-12-20T03:07:00Z",
+      updated_at: "2026-12-20T03:07:00Z"
+    }
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const status = elements["wp-durable-state"].textContent;
+  assert.match(status, /RETRY_WAIT/);
+  assert.match(status, /PLANNING_FAILED/);
+  assert.match(status, /2\/3 attempts/);
+  assert.match(status, /retry after/);
+  assert.match(status, /UNKNOWN · operator recovery required/);
+  assert.match(status, /DEAD_LETTER/);
+  assert.match(status, /3\/3 attempts/);
+  assert.match(status, /dead-lettered/);
+  assert.equal(elements["wp-durable-tasks"].textContent, "3");
+});
+
+
+
+test("durable task view distinguishes fenced cancellation request from completed cancellation", async () => {
+  const { elements } = harness([], [
+    {
+      task_id: "task-cancel-requested",
+      issue_number: 51,
+      state: "CANCEL_REQUESTED",
+      source_sha: "c".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      cancel_requested_at: "2026-12-20T03:10:00Z",
+      updated_at: "2026-12-20T03:10:00Z"
+    },
+    {
+      task_id: "task-cancelled",
+      issue_number: 52,
+      state: "CANCELLED",
+      source_sha: "c".repeat(40),
+      attempt_count: 1,
+      max_attempts: 3,
+      cancel_requested_at: "2026-12-20T03:11:00Z",
+      updated_at: "2026-12-20T03:12:00Z"
+    }
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  const status = elements["wp-durable-state"].textContent;
+  assert.match(status, /CANCEL_REQUESTED · awaiting fenced worker acknowledgement/);
+  assert.match(status, /CANCELLED · cancellation complete/);
+  assert.match(status, /requested/);
 });
