@@ -4251,7 +4251,7 @@ def main():
         raise SystemExit("DCP Infrastructure Manager configuration is invalid") from exc
     _start_expiry_reconciler(service, int(os.getenv("DCP_GATEWAY_RECONCILE_SECONDS", "30")))
     server = ThreadingHTTPServer(
-        (host, port), make_handler(service, settings.api_token, proxy_secret, public_origin, identity_mode=identity_mode or "local-owner", expected_issuer=expected_issuer, expected_audience=expected_audience)
+        (host, port), make_handler(service, settings.api_token, proxy_secret, public_origin, runner_tokens=runner_tokens, identity_mode=identity_mode or "local-owner", expected_issuer=expected_issuer, expected_audience=expected_audience)
     )
     bound_host, bound_port = server.server_address[:2]
     print(f"DCP Gateway listening on http://{bound_host}:{bound_port}", flush=True)
