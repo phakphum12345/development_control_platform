@@ -506,6 +506,20 @@ def _run_job_tree_acceptance(launcher, workspace: Path, scratch: Path, environme
         cleanup_state["safe_to_cleanup"] = True
 
 
+
+def _acceptance_failures(results):
+    """Return check names whose state differs from the expected state.
+
+    workspace_write_probe is expected to be DENIED (the workspace is
+    read-only); *_error entries carry diagnostic detail, not a state.
+    """
+    expected = {"workspace_write_probe": "DENIED"}
+    return [
+        name
+        for name, state in results.items()
+        if not name.endswith("_error") and state != expected.get(name, "PASS")
+    ]
+
 def main() -> int:
     if os.name != "nt":
         print(json.dumps({"state": "BLOCKED", "reason": "Windows host required"}, sort_keys=True))
@@ -637,7 +651,7 @@ def main() -> int:
                 }
             ),
         }
-        failures = [name for name, state in results.items() if state != "PASS"]
+        failures = _acceptance_failures(results)
         output = {
             "state": "PASS" if not failures else "FAIL",
             "host": {
