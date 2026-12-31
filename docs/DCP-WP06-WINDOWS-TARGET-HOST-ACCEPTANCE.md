@@ -1,6 +1,6 @@
 # WP-06 Windows NTFS Target-host Acceptance
 
-**Status:** Exact-head target-host acceptance passed for PR #179 head `309bf501eabca4a381e83da7e8dfb82a2255e47a` on 2026-11-30. Re-run whenever the PR head changes.  
+**Status:** Exact-head target-host acceptance passed for main `9954d825a72c7104a91a27b1ce085b70077e4422` on 2026-12-31 (see recorded evidence below). Re-run whenever the protected-state code changes.  
 **Applies to:** PR #179, handle-relative protected bootstrap state  
 **Safety:** Disposable fixture only; synthetic values only; never point this harness at the real DCP state directory.
 
@@ -62,6 +62,18 @@ The harness requires NTFS and exits non-zero on a failed/blocked acceptance. It 
 - No retained test directory.
 - Scope: disposable test directory and synthetic token/settings only; no real credentials or production state.
 - Private evidence file on the target host: `C:\DCP-Acceptance\wp06-target-host-evidence-309bf501-rerun.json`. It is intentionally not committed because it contains machine, user, and volume metadata.
+
+## Recorded exact-head evidence (2026-12-31)
+
+- Tested commit: `9954d825a72c7104a91a27b1ce085b70077e4422` (main, after PR #210/#212/#213 integration and PR #543)
+- Target: Windows 11 ProfessionalEducation, build `10.0.26300`, Python `3.14.6`, NTFS.
+- Harness exit code: `0`; overall: `PASS`; cleanup: `PASS`.
+- Native regression: `41 tests`, all passed.
+- Functional transaction and synthetic commit/read-back: `PASS`.
+- Reparse-point negative, hardlink negative, and outside-canary unchanged: `PASS`.
+- No retained test directory.
+- Scope: disposable test directory and synthetic token/settings only; no real credentials or production state.
+- Private evidence file on the target host: `C:\dcp-wp06-acceptance\wp06-target-host-evidence-9954d82.json`, SHA256 `495360D84F2CCA4CAF6681B39215540FF6496959E63669531A85C4E428332444`. It is intentionally not committed because it contains machine, user, and volume metadata.
 
 ## Evidence review
 
