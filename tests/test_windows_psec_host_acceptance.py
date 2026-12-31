@@ -200,3 +200,26 @@ class WindowsPsecHostAcceptanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AcceptanceFailuresTests(unittest.TestCase):
+    def test_denied_write_probe_and_error_detail_are_not_failures(self):
+        results = {
+            "workspace_read": "PASS",
+            "workspace_read_only": "PASS",
+            "workspace_write_probe": "DENIED",
+            "workspace_write_error": {"type": "PermissionError", "message": "denied"},
+            "scratch_write": "PASS",
+        }
+        self.assertEqual(host._acceptance_failures(results), [])
+
+    def test_unexpected_write_and_failed_checks_are_failures(self):
+        results = {
+            "workspace_write_probe": "UNEXPECTED_WRITE",
+            "workspace_read_only": "FAIL",
+            "host_profile_deny": "UNKNOWN",
+        }
+        self.assertEqual(
+            host._acceptance_failures(results),
+            ["workspace_write_probe", "workspace_read_only", "host_profile_deny"],
+        )
